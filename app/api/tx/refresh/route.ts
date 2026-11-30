@@ -20,23 +20,16 @@ import { buildLifiSwap, NoLifiRouteError } from '@/lib/lifi-venue'
 import { buildLifiBridgeLeg, isLifiFundedChain, type FundingLeg } from '@/lib/lifi-bridge'
 import { OffTapeError, TapeUnavailableError } from '@/lib/stock-tape'
 import { ensureTokenList } from '@/lib/token-list'
-import { sanitizeChainId, publicClientFor, chainById, DEFAULT_CHAIN_ID } from '@/lib/chains'
+import { sanitizeChainId, DEFAULT_CHAIN_ID } from '@/lib/chains'
 import { dryRunTx, isAllowanceLag } from '@/lib/dry-run'
+import { dryRunGateBody } from '@/lib/dry-run-gate'
+import { bumpAndCheckSwapMeter } from '@/lib/swap-meter'
+import { appSwapFacts } from '@/lib/app-swap'
 import { LINK_SWAP_FEE_BPS, SWAP_FEE_BPS } from '@/lib/fees'
 import { resolveCreatorPayout } from '@/lib/creator-split'
 import { INTENT_SLUG_RE } from '@/lib/intent-links'
 
-/** Dry-run the rebuilt tx before offering it. A tx that reverts at
- *  estimation must NEVER reach the wallet: MetaMask's estimate fails too and
- *  its fee display falls back to the block gas limit — which Arbitrum-family
- *  chains report as the 2^50 sentinel, painting a "$32M network fee" dead-end
- *  (the 2026-07-14 AAPL incident). Returns null when the tx may be offered:
- *  it estimates clean, or the RPC never answered — that is NOT chain
- *  evidence (the 2026-09-08 SPY withhold), and the calldata's own slippage
- *  bound still protects the fill. Otherwise the response the card should
- *  get: `pending` for a node that hasn't indexed the just-confirmed
- *  approval, `blocked` for a real revert or an unfunded gas account. Every
- *  non-clean verdict is logged with the node's own words. */
+/** The shared dry-run gate (lib/dry-run-gate) as this route's response. */
 async function dryRunGate(
   chainId: number,
   from: string,
@@ -44,27 +37,8 @@ async function dryRunGate(
   what: 'swap' | 'bridge',
   kind: string,
 ): Promise<NextResponse | null> {
-  const client = publicClientFor(chainId)
-  if (!client) return null
-  const chainName = chainById(chainId)?.name ?? `chain ${chainId}`
-  const verdict = await dryRunTx(client, { from, ...tx }, { chainName, gasSymbol: chainById(chainId)?.nativeSymbol })
-  if (verdict.kind === 'clean') return null
-  if (verdict.kind === 'unavailable') {
-    console.warn('[tx/refresh] dry-run unavailable — offering the slippage-bounded tx', JSON.stringify({ kind, chainId, detail: verdict.detail.slice(0, 300) }))
-    return null
-  }
-  if (verdict.kind === 'revert' && isAllowanceLag(verdict.reason)) {
-    // The builder just read the allowance on-chain; a node that reverts on
-    // it hasn't indexed the approval yet — the card waits and retries.
-    console.warn('[tx/refresh] dry-run allowance lag — retry', JSON.stringify({ kind, chainId, raw: verdict.raw.slice(0, 200) }))
-    return NextResponse.json({ pending: true, note: 'allowance not visible to the chain node yet' })
-  }
-  const reasons =
-    verdict.kind === 'no-gas'
-      ? `${verdict.reason} — send a little ETH there, then reopen this step`
-      : `the rebuilt ${what} would revert on-chain (${verdict.reason.slice(0, 200)})`
-  console.warn('[tx/refresh] withheld', JSON.stringify({ kind, chainId, verdict: verdict.kind, raw: verdict.raw.slice(0, 200) }))
-  return NextResponse.json({ blocked: true, blockKind: 'execution', reasons })
+  const body = await dryRunGateBody(chainId, from, tx, what, kind)
+  return body ? NextResponse.json(body) : null
 }
 
 export async function POST(req: NextRequest) {
@@ -73,6 +47,18 @@ export async function POST(req: NextRequest) {
     body = (await req.json()) as Record<string, unknown>
   } catch {
     return NextResponse.json({ error: 'invalid JSON' }, { status: 400 })
+  }
+
+  // Metered (squad app-transact, lib/swap-meter) in this route's own `tr`
+  // windows so re-quotes never eat a visitor's chat turns: 150 per IP and 60
+  // per wallet-on-that-IP an hour, 60 per device for a phone's own token,
+  // 300 per address for a SIWE session; loopback is exempt. A
+  // normal chain calls this 1 to 5 times per step (SendTxChain retries a
+  // `pending` up to four times), plus about one deadline re-quote every
+  // 8.5 minutes while a card sits unsigned.
+  {
+    const meterFrom = typeof body?.from === 'string' && /^0x[0-9a-fA-F]{40}$/.test(body.from) ? body.from : null
+    if (await bumpAndCheckSwapMeter(req, 'tr', meterFrom)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
   }
 
   if (body.kind !== 'uniswap-swap' && body.kind !== 'uniswap-v4-swap' && body.kind !== 'lifi-swap' && body.kind !== 'lifi-bridge' && body.kind !== POLICY_POOL_REFRESH_KIND) {
@@ -270,7 +256,15 @@ export async function POST(req: NextRequest) {
     }
     const gate = await dryRunGate(chainId, from, uni.swapTx, 'swap', 'uniswap-swap')
     if (gate) return gate
-    return NextResponse.json({ tx: uni.swapTx, summary: uni.summary, guardrails: uni.guardrails, validUntil: uni.validUntil })
+    // The same structured quote, fee and expect objects /api/swap/build
+    // returns, for THIS re-quote, beside the fields the web card reads.
+    return NextResponse.json({
+      tx: uni.swapTx,
+      summary: uni.summary,
+      guardrails: uni.guardrails,
+      validUntil: uni.validUntil,
+      ...appSwapFacts(uni, { sellToken, buyToken, amountHuman, chainId, feeBps: feeBps ?? SWAP_FEE_BPS }),
+    })
   } catch (err) {
     if (err instanceof OffTapeError) {
       // The pool (or the chain's own venue) moved off the stock's tape since

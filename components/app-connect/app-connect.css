@@ -81,6 +81,7 @@
 }
 .appc-facts dt { flex: none; }
 .appc-facts dd { margin: 0; min-width: 0; font-size: var(--fs-base); color: var(--fg); text-align: right; overflow-wrap: anywhere; }
+.appc-who { display: block; font-size: var(--fs-sm, 13px); color: var(--muted); margin-bottom: 2px; }
 
 .appc-btn { min-height: 48px; font-size: var(--fs-base); }
 .appc-btn--small { min-height: 44px; padding: 0 14px; font-size: var(--fs-md); }
@@ -210,3 +211,67 @@
 .appc-card[data-appc-state='failed'] .appc-qr { display: none; }
 .appc-card[data-appc-state='expired'] .appc-pair,
 .appc-card[data-appc-state='failed'] .appc-pair { grid-template-columns: 1fr; }
+
+/* The page's own three lanes (signed out, cdpEnabled): Apple, Google, email,
+ * each a full-width row, then the wallet lane as a quiet line under them. */
+.appc-lanes { display: flex; flex-direction: column; gap: 10px; }
+.appc-lane {
+  width: 100%;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--surf-2);
+  color: var(--fg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md, 10px);
+  font: inherit;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+.appc-lane:hover { border-color: var(--fg); }
+.appc-lane:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.appc-lane svg { flex: none; }
+.appc-quietlane {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.appc-quietlane:hover { color: var(--fg); }
+
+/* The door in the iPhone app's sheet (CreateAccountModal layout="app"):
+ * Apple, Google and email lead, the wallet lane follows, quieter. Same
+ * flex + order trick as the walled door, so the markup stays one tree. */
+.ca__form--app > .ca__crest { order: 1; margin-bottom: 10px; }
+.ca__form--app > .ca__crest svg { width: 44px; height: 44px; }
+.ca__form--app > .ca__title { order: 2; }
+.ca__form--app > .ca__promise { order: 3; }
+.ca__form--app > .ca__providers { order: 4; margin-top: 20px; }
+.ca__form--app > .ca__emailrow { order: 5; margin-top: 9px; }
+.ca__form--app > .ca__error { order: 6; }
+.ca__form--app > .ca__fine { order: 7; }
+.ca__form--app > .ca__or { order: 8; }
+.ca__form--app > .ca__wallet { order: 9; }
+.ca__form--app > .ca__lanenote { order: 10; }
+.ca__form--app > .ca__consent { order: 11; }
+:root .ca__wallet--app,
+:root .ca__wallet--app:hover {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--line-2);
+  box-shadow: none;
+  clip-path: none;
+  transform: none;
+  font-weight: 500;
+}
