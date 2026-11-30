@@ -204,3 +204,9 @@
 @media (prefers-reduced-motion: reduce) {
   .appc-spin, .appc-pulse { animation: none; }
 }
+
+/* No code to show (expired, or it could not be made): no empty square either. */
+.appc-card[data-appc-state='expired'] .appc-qr,
+.appc-card[data-appc-state='failed'] .appc-qr { display: none; }
+.appc-card[data-appc-state='expired'] .appc-pair,
+.appc-card[data-appc-state='failed'] .appc-pair { grid-template-columns: 1fr; }

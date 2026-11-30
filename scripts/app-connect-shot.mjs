@@ -247,6 +247,10 @@ try {
 } finally {
   chrome.kill()
   await new Promise((r) => chrome.once('exit', r))
-  fs.rmSync(PROFILE, { recursive: true, force: true })
+  try {
+    fs.rmSync(PROFILE, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  } catch {
+    // Chrome was still letting go of its profile: the next run clears it
+  }
 }
 process.exit(code)
