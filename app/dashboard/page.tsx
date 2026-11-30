@@ -22,6 +22,8 @@ import WelcomeNudge from '@/components/WelcomeNudge'
 import PayToAgentsCard from '@/components/PayToAgentsCard'
 import { useOrgStore } from '@/lib/org-store'
 import Button from '@/components/Button'
+import SignInMethods from '@/components/sign-in-methods/SignInMethods'
+import { cdpEnabled } from '@/lib/cdp-embedded'
 
 export default function DashboardOverviewPage() {
   const { activeOrgId } = useOrgStore()
@@ -219,6 +221,11 @@ export default function DashboardOverviewPage() {
       {/* Personal account only — the balance is the connected wallet's USDC.
           Org Overview shows the org budget instead, not a single wallet. */}
       {!activeOrgId && <FundAccountCard />}
+
+      {/* Sign-in methods (wire D): which of email, Google and Apple open this
+          account's wallet, and a way to add the others. Personal account only;
+          the iPhone app links here (#sign-in-methods). */}
+      {!activeOrgId && cdpEnabled && <SignInMethods />}
 
       {/* Spend detail charts. grid-cols-1 (not the implicit auto track) +
           min-w-0 so a chart's transient fixed-px width can never inflate the
