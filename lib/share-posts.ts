@@ -194,10 +194,12 @@ export function listCardRows(symbols: string[]): { rows: string[]; more: number 
 //     call found, in numbers, never a pick of them);
 //   · the standing line is the record's own ("Not verified…" for a plot of
 //     somebody else, "Verified…" only for the account itself);
-//   · everything is ASCII, one line, and fits X's 280 with the link counted
-//     as X counts it (23). A long symbol or a five-digit tally drops the
-//     closing sentence, then the standing line's second half, before it would
-//     ever run over;
+//   · everything is ASCII, one line, and fits the house limit (270, ten under
+//     X's 280) with the link counted as X counts it (23). A long symbol or a
+//     four-digit tally drops the closing sentence, then the standing line's
+//     second half, before it would ever run over; on a cashtag (six letters
+//     at most) and a four-digit tally the standing line's first sentence
+//     ("Not verified." / "Verified.") always stays;
 //   · a record nobody has scanned (its posts were pasted by viewers) is never
 //     written up as a record: the post states no counts at all, and says
 //     there is no tally (squad review R1).
@@ -219,6 +221,8 @@ export interface CalledPostInput {
 /** X's limit, and what X charges a link whatever its length. */
 export const X_POST_MAX = 280
 export const X_LINK_WEIGHT = 23
+/** The house limit for a called-it post (the brand brief: under 270): ten under X's, so an edit in the composer still fits. */
+export const CALLED_POST_MAX = 270
 
 /** What a prefilled post weighs on X: the text, one space, the link. (ASCII text: one per character.) */
 export function xPostWeight(text: string): number {
@@ -241,7 +245,7 @@ function calledTally(record: CalledPostInput): string {
 
 /** The fullest of `variants` that fits a post; the last one whatever it weighs (it is the shortest we write). */
 function fitPost(variants: string[]): string {
-  return variants.find((t) => xPostWeight(t) <= X_POST_MAX) ?? variants[variants.length - 1]
+  return variants.find((t) => xPostWeight(t) <= CALLED_POST_MAX) ?? variants[variants.length - 1]
 }
 
 function calledUrl(record: CalledPostInput): string {
@@ -276,16 +280,17 @@ export function myCalledPost(record: CalledPostInput): SharePost {
   const lean = record.side === 'bull' ? 'bullish ' : record.side === 'bear' ? 'bearish ' : ''
   const ticker = calledTicker(record.symbol.toUpperCase())
   const standing = record.words.standing
+  const short = `${standing.split('. ')[0].replace(/\.$/, '')}.`
   const close = `Plot yours with ${X_MENTION}:`
   if (record.scanned === false) {
     const lead = `My ${lean}${ticker} posts, each pinned to the day I posted it. ${CALLED_NO_TALLY}`
-    return { url: calledUrl(record), title: record.words.headline, text: fitPost([`${lead} ${standing} ${close}`, `${lead} ${standing}`, lead]) }
+    return { url: calledUrl(record), title: record.words.headline, text: fitPost([`${lead} ${standing} ${close}`, `${lead} ${standing}`, `${lead} ${short}`, lead]) }
   }
   const lead = `My ${lean}${ticker} calls, each pinned to the day I posted it: ${calledTally(record)}`
   return {
     url: calledUrl(record),
     title: record.words.headline,
-    text: fitPost([`${lead} ${standing} ${close}`, `${lead} ${standing}`, lead]),
+    text: fitPost([`${lead} ${standing} ${close}`, `${lead} ${standing}`, `${lead} ${short}`, lead]),
   }
 }
 
@@ -331,7 +336,7 @@ export function calledCallPost(record: CalledPostInput, call: CalledCallInput): 
   return {
     url: calledCallUrl(record, call),
     title: `@${record.handle} on ${record.symbol.toUpperCase()}, ${fmtDay(call.postedAt)}: ${VERDICT_WORDS[call.verdict]}.`,
-    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${short} ${close}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${CALLED_FULL_AT_LINK}`]),
+    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${short} ${close}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${short} ${CALLED_FULL_AT_LINK}`, `${lead} ${CALLED_FULL_AT_LINK}`]),
   }
 }
 
@@ -340,6 +345,7 @@ export function myCalledCallPost(record: CalledPostInput, call: CalledCallInput)
   const ticker = calledTicker(record.symbol.toUpperCase())
   const lean = call.stance === 'bull' ? 'bullish' : 'bearish'
   const standing = record.words.standing
+  const short = `${standing.split('. ')[0].replace(/\.$/, '')}.`
   const close = `Plot yours with ${X_MENTION}:`
   const added = call.origin === 'added'
   const lead = `My ${lean} ${ticker} ${added ? `post, ${ADDED_MARK}` : 'call'}, ${fmtDay(call.postedAt)}: ${calledCallResult(call)}`
@@ -347,6 +353,6 @@ export function myCalledCallPost(record: CalledPostInput, call: CalledCallInput)
   return {
     url: calledCallUrl(record, call),
     title: `@${record.handle} on ${record.symbol.toUpperCase()}, ${fmtDay(call.postedAt)}: ${VERDICT_WORDS[call.verdict]}.`,
-    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${standing}`, `${lead} ${full}`, `${lead} ${CALLED_FULL_AT_LINK}`]),
+    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${standing}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${short} ${CALLED_FULL_AT_LINK}`, `${lead} ${CALLED_FULL_AT_LINK}`]),
   }
 }
