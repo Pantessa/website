@@ -83,12 +83,21 @@ const nextConfig: NextConfig = {
   },
   // /embed is the embeddable chat — third-party sites iframe it (embed
   // contract v1, see /docs/embed). frame-ancestors * allows any parent for
-  // THIS path only; we deliberately never set X-Frame-Options anywhere.
+  // THIS path only. The one exception the other way is /app/*: the iPhone
+  // connect and pair pages mint device codes on a press, so nobody may frame
+  // them.
   async headers() {
     return [
       {
         source: '/embed',
         headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }],
+      },
+      {
+        source: '/app/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
       },
       // The chart library's bundles are content-hashed files: cache them hard.
       // (Its entry script is requested with ?v=<version>, lib/tv/loader.)
