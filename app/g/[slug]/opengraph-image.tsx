@@ -46,7 +46,7 @@ export default async function Image({ params }: Params) {
     (
       <OgFrame bg={pal.bg}>
         {/* header: the lockup left, what this is right */}
-        <div style={{ position: 'absolute', top: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={mark} size={48} tag="ROOM" />
           <div style={{ display: 'flex', padding: '10px 18px', border: `1.5px solid ${pal.accent}`, ...ogLabel(17, pal.accent) }}>
             <span>{card.members.toUpperCase()}</span>
@@ -64,7 +64,7 @@ export default async function Image({ params }: Params) {
         </div>
 
         {/* footer: the markets left, the way in right */}
-        <div style={{ position: 'absolute', bottom: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center' }}>
             {card.markets.map((s, i) => (
               <div key={s} style={{ display: 'flex', padding: '9px 16px', marginLeft: i === 0 ? 0 : -1.5, border: `1.5px solid rgba(${OG.inkRgb},0.18)`, color: pal.ink, fontSize: 21, fontWeight: 600 }}>

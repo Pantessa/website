@@ -30,7 +30,7 @@ export default async function Image() {
     (
       <OgFrame>
         {/* header: the house lockup + the eyebrow */}
-        <div style={{ position: 'absolute', top: 48, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} />
           <OgEyebrow>INTENT LINKS · YOUR WALLET SIGNS</OgEyebrow>
         </div>
@@ -49,7 +49,7 @@ export default async function Image() {
         </div>
 
         {/* footer: the contract boxes + the door */}
-        <div style={{ position: 'absolute', bottom: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={CONTRACT_PILLS} size={18} />
           <span style={ogNum(20, OG.violet)}>pantessa.com</span>
         </div>

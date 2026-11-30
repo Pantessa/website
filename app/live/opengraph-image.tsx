@@ -108,7 +108,7 @@ export default async function Image() {
     (
       <OgFrame>
         {/* left: lockup + the claim */}
-        <div style={{ position: 'absolute', left: 64, top: 56, display: 'flex', flexDirection: 'column', width: 530 }}>
+        <div style={{ position: 'absolute', left: 64, top: 62, display: 'flex', flexDirection: 'column', width: 530 }}>
           <div style={{ display: 'flex', alignItems: 'center' }}>
             <OgLockup mark={MARK} size={50} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 16, marginTop: 5, ...ogLabel(17, OG.soft) }}>
@@ -130,7 +130,7 @@ export default async function Image() {
         </div>
 
         {/* left-bottom: what a row offers */}
-        <div style={{ position: 'absolute', left: 64, bottom: 44, display: 'flex' }}>
+        <div style={{ position: 'absolute', left: 64, bottom: 60, display: 'flex' }}>
           <OgChips size={11.5} ink={OG.muted} chips={[{ label: 'EVERY ROW · ONE SENTENCE · ONE TAP', plain: true }, { label: 'NO SIGN-UP TO LOOK', plain: true }]} />
         </div>
 

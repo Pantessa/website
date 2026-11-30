@@ -53,7 +53,7 @@ export default async function Image({ params }: Params) {
   return new ImageResponse(
     (
       <OgFrame bg={pal.bg}>
-        <div style={{ position: 'absolute', top: 48, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             {founding && (
@@ -82,7 +82,7 @@ export default async function Image({ params }: Params) {
           )}
         </div>
 
-        <div style={{ position: 'absolute', bottom: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={['Guarded build', 'A human signs', 'Real traffic only']} />
           <span style={ogNum(20, pal.accent)}>pantessa.com</span>
         </div>

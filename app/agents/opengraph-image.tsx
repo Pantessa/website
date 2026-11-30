@@ -51,7 +51,7 @@ export default async function Image() {
   return new ImageResponse(
     (
       <OgFrame bg={pal.bg}>
-        <div style={{ position: 'absolute', top: 48, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} />
           <OgEyebrow>{SEASON_LABEL.toUpperCase()}</OgEyebrow>
         </div>
@@ -77,7 +77,7 @@ export default async function Image() {
           )}
         </div>
 
-        <div style={{ position: 'absolute', bottom: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={['Real signed volume only', 'Guarded build', 'A human signs']} />
           <span style={ogNum(20, pal.accent)}>pantessa.com/agents</span>
         </div>

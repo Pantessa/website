@@ -120,7 +120,7 @@ function Card({ share, rows, warm, asOf }: { share: LiveShare; rows: CardRow[]; 
   return (
     <OgFrame>
       {/* left: lockup, the view, the names */}
-      <div style={{ position: 'absolute', left: 64, top: 56, display: 'flex', flexDirection: 'column', width: 530 }}>
+      <div style={{ position: 'absolute', left: 64, top: 62, display: 'flex', flexDirection: 'column', width: 530 }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <OgLockup mark={MARK} size={50} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 16, marginTop: 5, ...ogLabel(17, OG.soft) }}>
@@ -150,7 +150,7 @@ function Card({ share, rows, warm, asOf }: { share: LiveShare; rows: CardRow[]; 
         </div>
       </div>
 
-      <div style={{ position: 'absolute', left: 64, bottom: 44, display: 'flex' }}>
+      <div style={{ position: 'absolute', left: 64, bottom: 60, display: 'flex' }}>
         <OgChips size={12} ink={OG.muted} chips={[{ label: 'PRICES · HYPERLIQUID', plain: true }, { label: 'NO SIGN-UP TO LOOK', plain: true }]} />
       </div>
 

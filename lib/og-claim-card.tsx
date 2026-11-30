@@ -43,7 +43,7 @@ export async function claimCardImage(card: ClaimCard): Promise<ImageResponse> {
   return new ImageResponse(
     (
       <OgFrame>
-        <div style={{ position: 'absolute', left: 64, top: 56, display: 'flex', flexDirection: 'column', width: 530 }}>
+        <div style={{ position: 'absolute', left: 64, top: 62, display: 'flex', flexDirection: 'column', width: 530 }}>
           <OgLockup mark={MARK} size={50} tag={card.tag} />
           <div style={{ display: 'flex', marginTop: 28 }}>
             <OgWords words={card.eyebrow} size={15} />

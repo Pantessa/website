@@ -84,7 +84,7 @@ export default async function Image({ params }: Params) {
   const lastLabel = series.last == null ? '' : lookOnly && seo.pair ? fmtIndexValue(seo.pair, series.last) : unit === 'level' ? fmtOgPrice(series.last) : `$${fmtOgPrice(series.last)}`
   const feedLabel = series.feed ? CHART_FEED_LABELS[series.feed] : seo.pair ? CHART_FEED_LABELS[seo.pair.source] : ''
   const session = seo.pair ? sessionLine(sessionKindFor(seo.pair.source)) : ''
-  const chart = candleSvg(series.candles, { width: 1070, height: 236, up: UP, down: DOWN, grid: OG.rule, count: 60 })
+  const chart = candleSvg(series.candles, { width: 1070, height: 224, up: UP, down: DOWN, grid: OG.rule, count: 60 })
   // What the link does, said first and in the accent: the card is a chart in
   // a feed full of charts, and this one takes the order.
   const does: OgChip[] = seo.pair && !lookOnly ? [{ label: 'Trade from this chart', tone: OG.violet, plain: true }] : []
@@ -96,13 +96,13 @@ export default async function Image({ params }: Params) {
     (
       <OgFrame bg={pal.bg}>
         {/* header: lockup left, MARKETS + session right */}
-        <div style={{ position: 'absolute', top: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} size={44} tag="MARKETS" />
           {session && <OgEyebrow size={15}>{session.toUpperCase()}</OgEyebrow>}
         </div>
 
         {/* symbol + name / last + change */}
-        <div style={{ position: 'absolute', top: 124, left: 64, right: 64, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 128, left: 64, right: 64, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ ...ogDisplay(seo.symbol.length > 9 ? 56 : 72), lineHeight: 1 }}>{seo.symbol}</span>
             <span style={{ color: pal.muted, fontSize: 24, marginTop: 12 }}>
@@ -118,18 +118,18 @@ export default async function Image({ params }: Params) {
         </div>
 
         {/* the tape */}
-        <div style={{ position: 'absolute', top: 262, left: 64, width: 1072, height: 238, display: 'flex', border: `1px solid ${OG.line}`, background: OG.panel, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: 264, left: 64, width: 1072, height: 226, display: 'flex', border: `1px solid ${OG.line}`, background: OG.panel, overflow: 'hidden' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={ogDataUri(chart)} width={1070} height={236} alt="" />
+          <img src={ogDataUri(chart)} width={1070} height={224} alt="" />
           {series.candles.length < 2 && (
-            <div style={{ position: 'absolute', top: 0, left: 0, width: 1070, height: 236, display: 'flex', alignItems: 'center', justifyContent: 'center', color: pal.muted, fontSize: 24 }}>
+            <div style={{ position: 'absolute', top: 0, left: 0, width: 1070, height: 224, display: 'flex', alignItems: 'center', justifyContent: 'center', color: pal.muted, fontSize: 24 }}>
               {seo.pair ? (lookOnly ? 'Index data did not answer just now' : 'Live chart · feed warming up') : 'No live chart yet — tradable in chat'}
             </div>
           )}
         </div>
 
         {/* footer: what the link does + the feed / the footnote */}
-        <div style={{ position: 'absolute', bottom: 40, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={chips} size={14} ink={pal.muted} />
           <span style={{ ...ogLabel(12.5, pal.muted), flexShrink: 0 }}>{(lookOnly ? READ_INDEX_VENUE_LINE.split('.')[0] : TAPE_FOOTNOTE).toUpperCase()}</span>
         </div>

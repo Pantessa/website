@@ -27,7 +27,7 @@ export default async function Image() {
   return new ImageResponse(
     (
       <OgFrame>
-        <div style={{ position: 'absolute', top: 48, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} />
           <OgEyebrow>EVERY DAPP · ONE CHAT</OgEyebrow>
         </div>
@@ -46,7 +46,7 @@ export default async function Image() {
           </div>
         </div>
 
-        <div style={{ position: 'absolute', bottom: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={ogLabel(18)}>GUARDED · SIGNED · RECEIPTED</span>
           <span style={ogNum(20, OG.violet)}>pantessa.com/chat</span>
         </div>

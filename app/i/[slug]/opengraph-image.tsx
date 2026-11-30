@@ -148,7 +148,7 @@ export default async function Image({ params }: Params) {
           <div
             style={{
               position: 'absolute',
-              top: 48,
+              top: 60,
               left: 64,
               right: 64,
               display: 'flex',
@@ -232,7 +232,7 @@ export default async function Image({ params }: Params) {
           <div
             style={{
               position: 'absolute',
-              bottom: 44,
+              bottom: 60,
               left: 64,
               right: 64,
               display: 'flex',
@@ -293,7 +293,7 @@ export default async function Image({ params }: Params) {
         <div
           style={{
             position: 'absolute',
-            top: 48,
+            top: 60,
             left: 64,
             right: 64,
             display: 'flex',
@@ -385,7 +385,7 @@ export default async function Image({ params }: Params) {
         <div
           style={{
             position: 'absolute',
-            bottom: 44,
+            bottom: 60,
             left: 64,
             right: 64,
             display: 'flex',

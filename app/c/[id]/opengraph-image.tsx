@@ -41,7 +41,7 @@ export default async function Image({ params }: Params) {
   const moveColor = call?.move == null ? pal.muted : call.move >= 0 ? UP : DOWN
   const chart = callCardSvg(call?.tape ?? [], post?.chartState ?? null, post?.createdAt ?? 0, {
     width: 1070,
-    height: 232,
+    height: 220,
     up: UP,
     down: DOWN,
     grid: OG.rule,
@@ -57,7 +57,7 @@ export default async function Image({ params }: Params) {
     (
       <OgFrame bg={pal.bg}>
         {/* header: lockup left, the symbol + author right */}
-        <div style={{ position: 'absolute', top: 40, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} size={44} tag="CALL" />
           {post && (
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, fontSize: 20, color: pal.muted }}>
@@ -68,13 +68,13 @@ export default async function Image({ params }: Params) {
         </div>
 
         {/* the claim */}
-        <div style={{ position: 'absolute', top: 108, left: 64, right: 64, height: 112, display: 'flex', alignItems: 'center', overflow: 'hidden', ...ogDisplay(title.length > 52 ? 38 : 48, pal.ink), lineHeight: 1.12 }}>
+        <div style={{ position: 'absolute', top: 112, left: 64, right: 64, height: 100, display: 'flex', alignItems: 'center', overflow: 'hidden', ...ogDisplay(title.length > 52 ? 38 : 48, pal.ink), lineHeight: 1.12 }}>
           <span>{title}</span>
         </div>
 
         {/* the stamp */}
         {post && (
-          <div style={{ position: 'absolute', top: 234, left: 64, right: 64, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <div style={{ position: 'absolute', top: 222, left: 64, right: 64, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, fontSize: 21, color: pal.muted }}>
               <span style={ogLabel(13.5, pal.muted)}>CALLED</span>
               <span style={{ color: pal.ink }}>{fmtCallTime(post.createdAt)}</span>
@@ -92,18 +92,18 @@ export default async function Image({ params }: Params) {
         )}
 
         {/* the tape, the lines, the rule on the day of the call */}
-        <div style={{ position: 'absolute', top: 284, left: 64, width: 1072, height: 234, display: 'flex', border: `1px solid ${OG.line}`, background: OG.panel, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: 266, left: 64, width: 1072, height: 222, display: 'flex', border: `1px solid ${OG.line}`, background: OG.panel, overflow: 'hidden' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={ogDataUri(chart)} width={1070} height={232} alt="" />
+          <img src={ogDataUri(chart)} width={1070} height={220} alt="" />
           {(call?.daily.length ?? 0) < 2 && (
-            <div style={{ position: 'absolute', top: 0, left: 0, width: 1070, height: 232, display: 'flex', alignItems: 'center', justifyContent: 'center', color: pal.muted, fontSize: 24 }}>
+            <div style={{ position: 'absolute', top: 0, left: 0, width: 1070, height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', color: pal.muted, fontSize: 24 }}>
               {post ? 'Live chart · feed warming up' : 'No such call'}
             </div>
           )}
         </div>
 
         {/* footer: what is stamped / where to check it */}
-        <div style={{ position: 'absolute', bottom: 36, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={chips} size={14} ink={pal.muted} />
           <span style={{ ...ogNum(17, pal.accent, 500), flexShrink: 0 }}>{post ? `pantessa.com/c/${post.id}` : 'pantessa.com'}</span>
         </div>

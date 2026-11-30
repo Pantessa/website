@@ -31,7 +31,7 @@ export const dynamic = 'force-dynamic'
 const W = 1200
 const H = 630
 const CURVE_W = 1070
-const CURVE_H = 268
+const CURVE_H = 250
 const UP = OG.up
 const DOWN = OG.down
 const MARK = gemMarkSvg(undefined, { bare: true })
@@ -75,13 +75,13 @@ export async function GET(req: Request) {
     (
       <OgFrame bg={pal.bg}>
         {/* header: lockup left, what this is right */}
-        <div style={{ position: 'absolute', top: 40, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgLockup mark={MARK} size={42} tag="MARKETS" />
           <span style={ogLabel(14.5, pal.muted)}>{`ORDER BOOK DEPTH · ${depthWindowWords(w.pct).toUpperCase()}`}</span>
         </div>
 
         {/* symbol + venue / mid + the lean */}
-        <div style={{ position: 'absolute', top: 106, left: 64, right: 64, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 116, left: 64, right: 64, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ ...ogDisplay(read.pair.symbol.length > 9 ? 50 : 64, pal.ink), lineHeight: 1 }}>{read.pair.symbol}</span>
             <span style={{ color: pal.muted, fontSize: 22, marginTop: 10 }}>{seo.name === 'Hyperliquid' && read.venue === 'hyperliquid' ? 'Hyperliquid perp book' : `${seo.name} · ${DEPTH_VENUE_LABEL[read.venue]} book`}</span>
@@ -93,7 +93,7 @@ export async function GET(req: Request) {
         </div>
 
         {/* the curve, with the per-side totals in its top corners */}
-        <div style={{ position: 'absolute', top: 222, left: 64, width: CURVE_W + 2, height: CURVE_H + 34, display: 'flex', border: `1px solid ${OG.line}`, background: OG.panel, overflow: 'hidden' }}>
+        <div style={{ position: 'absolute', top: 226, left: 64, width: CURVE_W + 2, height: CURVE_H + 34, display: 'flex', border: `1px solid ${OG.line}`, background: OG.panel, overflow: 'hidden' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={ogDataUri(curve.svg)} width={CURVE_W} height={CURVE_H} alt="" style={{ position: 'absolute', top: 0, left: 0 }} />
           <div style={{ position: 'absolute', top: 14, left: 18, display: 'flex', ...ogNum(17, UP) }}>
@@ -133,7 +133,7 @@ export async function GET(req: Request) {
         </div>
 
         {/* foot: what the link does, the book and the minute */}
-        <div style={{ position: 'absolute', bottom: 34, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips size={14} ink={pal.muted} chips={[{ label: read.venue === 'coinbase' ? 'Click a level, rest an order' : 'Trade from this chart', tone: OG.violet, plain: true }, { label: 'Your wallet signs', plain: true }]} />
           <span style={ogLabel(12, pal.muted)}>{depthSourceWords(read.venue, read.book.at).toUpperCase()}</span>
         </div>

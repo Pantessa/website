@@ -36,7 +36,7 @@ export default async function Image() {
     (
       <OgFrame bg={pal.bg}>
         {/* WHOSE — the mark + wordmark, big enough to read at 300px. */}
-        <div style={{ position: 'absolute', top: 52, left: 64, display: 'flex' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, display: 'flex' }}>
           <OgLockup mark={MARK} size={60} />
         </div>
 
@@ -52,7 +52,7 @@ export default async function Image() {
           </div>
         </div>
 
-        <div style={{ position: 'absolute', bottom: 48, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ color: pal.muted, fontSize: 24 }}>Hire an AI manager · fire it any time · nothing to withdraw</span>
           <span style={ogNum(22, pal.accent)}>pantessa.com/roster</span>
         </div>

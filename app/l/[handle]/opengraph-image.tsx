@@ -66,7 +66,7 @@ export default async function Image({ params }: Params) {
     (
       <OgFrame bg={pal.bg}>
         {/* header: the creator's lockup when branded, the house lockup when not */}
-        <div style={{ position: 'absolute', top: 48, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', top: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             {brand?.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -98,7 +98,7 @@ export default async function Image({ params }: Params) {
         </div>
 
         {/* footer: the contract + the door */}
-        <div style={{ position: 'absolute', bottom: 44, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={['Guarded build', 'Your wallet signs', 'Receipted']} size={18} ink={pal.ink} inkRgb={pal.inkRgb} accent={pal.accent} strong={pal.branded} />
           <span style={ogNum(20, pal.accent)}>pantessa.com</span>
         </div>

@@ -72,7 +72,7 @@ export default async function Image({ params }: Params) {
   return new ImageResponse(
     (
       <OgFrame>
-        <div style={{ position: 'absolute', left: 64, top: 56, display: 'flex', flexDirection: 'column', width: 530 }}>
+        <div style={{ position: 'absolute', left: 64, top: 62, display: 'flex', flexDirection: 'column', width: 530 }}>
           <OgLockup mark={MARK} size={50} tag="WATCHLIST" />
           <div style={{ display: 'flex', marginTop: 28 }}>
             <OgWords words={facts} size={15} />
@@ -84,7 +84,7 @@ export default async function Image({ params }: Params) {
           </div>
         </div>
 
-        <div style={{ position: 'absolute', left: 64, bottom: 44, display: 'flex' }}>
+        <div style={{ position: 'absolute', left: 64, bottom: 60, display: 'flex' }}>
           <OgChips size={12.5} ink={OG.muted} chips={[{ label: 'UNLIMITED WATCHLISTS · FREE', plain: true }, { label: 'YOUR WALLET SIGNS', plain: true }]} />
         </div>
 

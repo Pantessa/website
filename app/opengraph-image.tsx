@@ -43,6 +43,19 @@ const EYEBROW = ['STOCKS 24/7', 'PERPS', 'SPOT', 'YIELD']
 // The house mark comes from lib/og-marks — ONE source across every OG card.
 const MARK = gemMarkSvg(undefined, { bare: true })
 
+/** The page's own headline (HERO_LINE, the <title> and the h1) on two lines: the break that keeps the longer line shortest, the earlier one on a tie (so the second line carries the weight). */
+function heroLines(line: string): [string, string] {
+  let best: [string, string] = [line, '']
+  for (let i = line.indexOf(' '); i >= 0; i = line.indexOf(' ', i + 1)) {
+    const cut: [string, string] = [line.slice(0, i), line.slice(i + 1)]
+    if (Math.max(cut[0].length, cut[1].length) < Math.max(best[0].length, best[1].length)) best = cut
+  }
+  return best
+}
+
+/** The display size that keeps the longer line inside the 530px column (Fraunces 600 runs about 0.46em a letter). */
+const heroSize = (lines: readonly string[]) => Math.min(74, Math.floor(520 / (Math.max(...lines.map((l) => l.length)) * 0.46)))
+
 interface Quotes {
   quotes: Record<string, Quote>
   asOf: number | null
@@ -87,6 +100,7 @@ function fmtUtc(ms: number): string {
 
 export default async function Image() {
   const board = marketsOgBoard()
+  const hero = heroLines(HERO_LINE)
   const [fonts, live] = await Promise.all([brandOgFonts(), loadQuotes(marketsOgSymbols())])
   const quoted = Object.keys(live.quotes).length
   const strip = sessionStripFor()
@@ -96,24 +110,25 @@ export default async function Image() {
     (
       <OgFrame>
         {/* left: lockup + the claim */}
-        <div style={{ position: 'absolute', left: 64, top: 56, display: 'flex', flexDirection: 'column', width: 530 }}>
+        <div style={{ position: 'absolute', left: 64, top: 62, display: 'flex', flexDirection: 'column', width: 530 }}>
           <OgLockup mark={MARK} size={50} />
           <div style={{ display: 'flex', marginTop: 28 }}>
-            <OgWords words={EYEBROW} size={15} />
+            <OgWords words={EYEBROW} size={18} />
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 46, whiteSpace: 'nowrap', ...ogDisplay(74) }}>
-            <span>The chart</span>
-            <span>that executes.</span>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 40, whiteSpace: 'nowrap', ...ogDisplay(heroSize(hero)) }}>
+            {hero.filter(Boolean).map((l) => (
+              <span key={l}>{l}</span>
+            ))}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 32, gap: 12 }}>
-            <span style={ogLabel(15)}>UNLIMITED WATCHLISTS · ALERTS · FREE</span>
-            <span style={ogLabel(15, OG.soft)}>YOUR WALLET SIGNS</span>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 30, gap: 12 }}>
+            <span style={ogLabel(18)}>UNLIMITED WATCHLISTS · ALERTS · FREE</span>
+            <span style={ogLabel(18, OG.soft)}>YOUR WALLET SIGNS</span>
           </div>
         </div>
 
         {/* left-bottom: the session strip the page shows */}
-        <div style={{ position: 'absolute', left: 64, bottom: 44, display: 'flex' }}>
-          <OgChips size={12.5} ink={OG.muted} accent={strip.nyse.open ? OG.violet : OG.muted} chips={[bell, { label: strip.tokens, plain: true }]} />
+        <div style={{ position: 'absolute', left: 64, bottom: 60, display: 'flex' }}>
+          <OgChips size={13.5} ink={OG.muted} accent={strip.nyse.open ? OG.violet : OG.muted} chips={[bell, { label: strip.tokens, plain: true }]} />
         </div>
 
         {/* right: THE BOARD — the three families the index lists */}

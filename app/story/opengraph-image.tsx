@@ -82,7 +82,7 @@ export default async function Image() {
     (
       <OgFrame>
         {/* left: lockup + the claim */}
-        <div style={{ position: 'absolute', left: 64, top: 56, display: 'flex', flexDirection: 'column', width: 530 }}>
+        <div style={{ position: 'absolute', left: 64, top: 62, display: 'flex', flexDirection: 'column', width: 530 }}>
           <OgLockup mark={MARK} size={50} />
           <div style={{ display: 'flex', marginTop: 28 }}>
             <OgWords words={['STOCKS 24/7', 'PERPS', 'SPOT', 'YIELD']} size={15} />
@@ -118,7 +118,7 @@ export default async function Image() {
             <img src={ogDataUri(chart)} width={518} height={300} alt="" />
           </div>
           {/* the receipt strip: the first beat, complete — bottom-left over the volume pane */}
-          <div style={{ position: 'absolute', left: 16, bottom: 44, maxWidth: 440, display: 'flex', flexDirection: 'column', padding: '12px 14px 10px', border: `1px solid ${OG.line}`, background: OG.bg }}>
+          <div style={{ position: 'absolute', left: 16, bottom: 60, maxWidth: 440, display: 'flex', flexDirection: 'column', padding: '12px 14px 10px', border: `1px solid ${OG.line}`, background: OG.bg }}>
             <span style={{ display: 'flex', color: OG.ink, fontSize: 19, fontWeight: 600, letterSpacing: -0.3 }}>
               <span style={{ color: OG.violet, marginRight: 8 }}>›</span>
               <span>{beat.ask}</span>
