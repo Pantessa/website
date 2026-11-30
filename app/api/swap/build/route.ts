@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getSessionAddress } from '@/lib/auth'
-import { bumpAndCheckUnsignedTurn, clientIpFrom } from '@/lib/turn-limits'
+import { bumpAndCheckSwapMeter, swapMeterWho } from '@/lib/swap-meter'
 import { buildAppSwap, parseAppSwapBody } from '@/lib/app-swap'
 
 // Wire C (squad app-transact): one spot swap on Base through Uniswap v3, as
 // unsigned steps for the caller's own wallet to check and sign. Nothing is
 // signed or sent here. No auth, like the chat fast path: the steps pay `from`
 // and only `from` can sign them. See lib/app-swap for the shape.
-// Metered like an unsigned chat turn (60 per wallet, 150 per IP per hour) in
-// this route's own `sb` windows; a SIWE session passes, loopback is exempt.
+// Metered in this route's own `sb` windows (lib/swap-meter): 150 per IP and
+// 60 per wallet-on-that-IP an hour; a phone's own device token 60 per device;
+// a SIWE session 300 per address. Loopback is exempt.
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,12 +28,15 @@ export async function POST(req: NextRequest) {
     raw && typeof raw === 'object' && typeof (raw as { from?: unknown }).from === 'string' && /^0x[0-9a-fA-F]{40}$/.test((raw as { from: string }).from)
       ? (raw as { from: string }).from
       : null
-  if (!(await getSessionAddress())) {
-    const limited = await bumpAndCheckUnsignedTurn(clientIpFrom(req.headers), meterFrom, 'sb')
-    if (limited) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: NO_STORE })
+  const who = await swapMeterWho(req, meterFrom)
+  if (await bumpAndCheckSwapMeter(req, 'sb', meterFrom, who)) {
+    return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: NO_STORE })
   }
   const parsed = parseAppSwapBody(raw)
   if (!parsed.ok) return NextResponse.json({ error: 'bad_request', detail: parsed.detail }, { status: 400, headers: NO_STORE })
-  const out = await buildAppSwap(parsed.input)
+  // A policy refusal is written to the wallet's ledger only for a caller
+  // that proved the wallet: its own session, or its own device token.
+  const provenWallet = who.kind === 'device' || (who.kind === 'session' && who.address.toLowerCase() === parsed.input.from.toLowerCase())
+  const out = await buildAppSwap(parsed.input, { provenWallet })
   return NextResponse.json(out.body, { status: out.status, headers: NO_STORE })
 }

@@ -35,6 +35,10 @@ export const APP_SIWE_NONCE_RE = /^[0-9a-f]{48}$/
 export const APP_SIWE_MESSAGE_MAX = 2048
 /** POST /api/app/siwe/nonce: mints per IP (IPv6 by /64) per 10-minute window. */
 export const SIWE_NONCE_TRIES_PER_WINDOW = 20
+/** The message's `Issued At` must be this recent (the nonce lives 5 minutes). */
+export const APP_SIWE_ISSUED_MAX_AGE_MS = 10 * 60 * 1000
+/** Clock skew allowed for an `Issued At` a little in the future. */
+export const APP_SIWE_ISSUED_SKEW_MS = 60 * 1000
 
 const ADDR_RE = /^0x[0-9a-fA-F]{40}$/
 
@@ -44,7 +48,7 @@ export function generateAppSiweNonce(): string {
 
 export type AppSiweCheck =
   | { ok: true; address: string; nonce: string }
-  | { ok: false; why: 'unparsable' | 'statement' | 'domain' | 'uri' | 'chain' | 'version' | 'nonce' | 'address' | 'expired' | 'not_yet' }
+  | { ok: false; why: 'unparsable' | 'statement' | 'domain' | 'uri' | 'chain' | 'version' | 'nonce' | 'address' | 'expired' | 'not_yet' | 'issued_at' }
 
 /**
  * Everything about the message that needs no database and no signature:
@@ -71,6 +75,11 @@ export function checkAppSiweMessage(message: unknown, ctx: { host: string; origi
   if (m.chainId !== APP_SIWE_CHAIN_ID) return { ok: false, why: 'chain' }
   if (m.version !== '1') return { ok: false, why: 'version' }
   if (!m.nonce || !APP_SIWE_NONCE_RE.test(m.nonce)) return { ok: false, why: 'nonce' }
+  // Issued At is required, within the last 10 minutes and not beyond a small
+  // skew in the future: a signed message is never a lasting credential.
+  const issued = m.issuedAt?.getTime()
+  if (issued === undefined || !Number.isFinite(issued)) return { ok: false, why: 'issued_at' }
+  if (issued < now.getTime() - APP_SIWE_ISSUED_MAX_AGE_MS || issued > now.getTime() + APP_SIWE_ISSUED_SKEW_MS) return { ok: false, why: 'issued_at' }
   if (m.expirationTime && !(m.expirationTime.getTime() > now.getTime())) return { ok: false, why: 'expired' }
   if (m.notBefore && m.notBefore.getTime() > now.getTime()) return { ok: false, why: 'not_yet' }
   return { ok: true, address: m.address.toLowerCase(), nonce: m.nonce }

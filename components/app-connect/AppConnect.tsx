@@ -22,6 +22,9 @@ import { useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { useSession } from '@/lib/session'
 import { shortAddress } from '@/lib/progress'
+import { useCurrentUser, useIsInitialized } from '@coinbase/cdp-hooks'
+import { cdpEnabled } from '@/lib/cdp-embedded'
+import { signedInAsLine } from '@/components/sign-in-methods/words'
 import { AppcBusy, AppcFrame, AppcSignIn, READ_ONLY_PROMISE, useAppcAccount } from './AppcFrame'
 import { appleSignInEnabled } from '@/components/CreateAccountButton'
 import { connectReturnHref, expiryMs, failureWords, hrefWithoutStart, readConnectAsk, readDoorStart, wire, type ConnectAsk, type DoorStart, type WireFailure } from './wire'
@@ -189,7 +192,10 @@ export default function AppConnect() {
         <dl className="appc-facts">
           <div>
             <dt className="sk-label">Account</dt>
-            <dd className="sk-num">{shortAddress(account.address)}</dd>
+            <dd>
+              <AppcWho address={account.address} />
+              <span className="sk-num">{shortAddress(account.address)}</span>
+            </dd>
           </div>
           {phone ? (
             <div>
@@ -221,4 +227,21 @@ export default function AppConnect() {
       <section className="sk-card appc-card">{body}</section>
     </AppcFrame>
   )
+}
+
+/** How the signed-in account signs in, above its short address: the CDP
+ *  user's sign-in methods when this browser's Coinbase sign-in owns the
+ *  account, else "Your own wallet". Nothing while CDP is still starting. */
+function AppcWho({ address }: { address: string }) {
+  if (!cdpEnabled) return <span className="appc-who" data-appc-who="external">{signedInAsLine(false, null)}</span>
+  return <AppcWhoCdp address={address} />
+}
+
+function AppcWhoCdp({ address }: { address: string }) {
+  const { isInitialized } = useIsInitialized()
+  const { currentUser } = useCurrentUser()
+  if (!isInitialized) return null
+  const mine = [...(currentUser?.evmAccounts ?? []), ...(currentUser?.evmSmartAccounts ?? [])].some((a) => a.toLowerCase() === address.toLowerCase())
+  const line = signedInAsLine(mine, mine ? currentUser?.authenticationMethods : null)
+  return line ? <span className="appc-who" data-appc-who={mine ? 'embedded' : 'external'}>{line}</span> : null
 }

@@ -121,9 +121,59 @@ export async function linkFeeTier(linkSlug: string | undefined): Promise<{ feeBp
 const bad = (detail: string): AppSwapResponse => ({ status: 400, body: { error: 'bad_request', detail } })
 const lower = (a: string) => a.toLowerCase()
 
+/** The structured `quote`, `fee` and `expect` of a built v3 swap: one place,
+ *  so POST /api/swap/build and POST /api/tx/refresh (its re-quote) answer the
+ *  same objects. `expect` is omitted when a token does not resolve on a
+ *  chain with Uniswap v3 (refresh accepts other recipes). */
+export function appSwapFacts(
+  uni: Pick<Awaited<ReturnType<typeof buildUniswapSwap>>, 'guardrails' | 'expectedOut' | 'minimumOut' | 'creatorPaid'>,
+  input: { sellToken: string; buyToken: string; amountHuman: string; chainId: number; feeBps: number },
+) {
+  const { chainId, feeBps } = input
+  const sellSym = input.sellToken.toUpperCase()
+  const buySym = input.buyToken.toUpperCase()
+  const valueUsd = uni.guardrails.valueUsd
+  const chain = chainById(chainId)
+  const sellAddr = resolveToken(input.sellToken, chainId)
+  const buyAddr = resolveToken(input.buyToken, chainId)
+  return {
+    quote: {
+      sell: { symbol: sellSym, amount: input.amountHuman, ...(valueUsd !== null ? { usd: Math.round(valueUsd * 100) / 100 } : {}) },
+      buyExpected: { symbol: buySym, amount: uni.expectedOut ?? null },
+      buyMin: { symbol: buySym, amount: uni.minimumOut },
+      slippageBps: UNI_DEFAULT_SLIPPAGE_BPS,
+    },
+    fee: {
+      bps: feeBps,
+      ...(valueUsd !== null ? { usd: Math.round(((valueUsd * feeBps) / 10_000) * 10_000) / 10_000 } : {}),
+      ...(uni.creatorPaid ? { creator: uni.creatorPaid.address.toLowerCase(), creatorBps: uni.creatorPaid.bps } : {}),
+    },
+    ...(chain?.uniswap && sellAddr && buyAddr
+      ? {
+          expect: {
+            chainId,
+            router: lower(chain.uniswap.swapRouter02),
+            sellTokenAddress: lower(sellAddr),
+            buyTokenAddress: lower(buyAddr),
+            sellIsNative: input.sellToken.trim().toUpperCase() === 'ETH',
+            buyIsNative: buysNativeEth(input.buyToken, chainId),
+            spender: lower(chain.uniswap.swapRouter02),
+            treasury: lower(TREASURY_ADDRESS),
+          },
+        }
+      : {}),
+  }
+}
+
 export async function buildAppSwap(
   input: AppSwapInput,
-  seams: { reader?: BalanceReader; dryRun?: (tx: AppSwapStep['tx'], what: 'swap' | 'approval') => Promise<DryRunGateBody | null> } = {},
+  seams: {
+    reader?: BalanceReader
+    dryRun?: (tx: AppSwapStep['tx'], what: 'swap' | 'approval') => Promise<DryRunGateBody | null>
+    /** The caller proved it holds `from` (a session or device token for it).
+     *  Only then does a policy refusal write a "blocked" row to its ledger. */
+    provenWallet?: boolean
+  } = {},
 ): Promise<AppSwapResponse> {
   const { chainId, from } = input
   const chain = chainById(chainId)
@@ -142,7 +192,7 @@ export async function buildAppSwap(
 
   let uni: Awaited<ReturnType<typeof buildUniswapSwap>>
   try {
-    uni = await buildUniswapSwap({ sellToken: input.sellToken, buyToken: input.buyToken, amountHuman: input.amountHuman, from, chainId, feeBps, creator })
+    uni = await buildUniswapSwap({ sellToken: input.sellToken, buyToken: input.buyToken, amountHuman: input.amountHuman, from, chainId, feeBps, creator, recordBlocked: seams.provenWallet === true })
   } catch (err) {
     if (err instanceof UnknownTokenError) return bad(err.message)
     if (err instanceof NoV3PoolError || err instanceof OffTapeError) return { status: 200, body: { blocked: true, blockKind: 'execution', reasons: [err.message] } }
@@ -198,24 +248,13 @@ export async function buildAppSwap(
     // read; the step is still the right one — offer it, refresh covers the rest.
   }
 
-  const valueUsd = uni.guardrails.valueUsd
-  const sellIsEth = input.sellToken.trim().toUpperCase() === 'ETH'
-  const buyIsEth = buysNativeEth(input.buyToken, chainId)
+  const facts = appSwapFacts(uni, { ...input, feeBps })
   return {
     status: 200,
     body: {
       summary: uni.summary,
-      quote: {
-        sell: { symbol: sellSym, amount: input.amountHuman, ...(valueUsd !== null ? { usd: Math.round(valueUsd * 100) / 100 } : {}) },
-        buyExpected: { symbol: buySym, amount: uni.expectedOut ?? null },
-        buyMin: { symbol: buySym, amount: uni.minimumOut },
-        slippageBps: UNI_DEFAULT_SLIPPAGE_BPS,
-      },
-      fee: {
-        bps: feeBps,
-        ...(valueUsd !== null ? { usd: Math.round(((valueUsd * feeBps) / 10_000) * 10_000) / 10_000 } : {}),
-        ...(uni.creatorPaid ? { creator: uni.creatorPaid.address.toLowerCase(), creatorBps: uni.creatorPaid.bps } : {}),
-      },
+      quote: facts.quote,
+      fee: facts.fee,
       steps,
       refresh: {
         kind: 'uniswap-swap',
@@ -230,16 +269,7 @@ export async function buildAppSwap(
           ...creatorStamp(uni.creatorPaid),
         },
       },
-      expect: {
-        chainId,
-        router: lower(chain.uniswap.swapRouter02),
-        sellTokenAddress: lower(sellAddr),
-        buyTokenAddress: lower(buyAddr),
-        sellIsNative: sellIsEth,
-        buyIsNative: buyIsEth,
-        spender: lower(chain.uniswap.swapRouter02),
-        treasury: lower(TREASURY_ADDRESS),
-      },
+      expect: facts.expect,
       guardrails: uni.guardrails.checks,
       venue: APP_SWAP_VENUE,
     },

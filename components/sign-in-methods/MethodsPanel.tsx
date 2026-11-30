@@ -6,7 +6,7 @@
 import type { FormEvent, Ref } from 'react'
 import { Check, Loader2, Mail } from 'lucide-react'
 import { Card } from '@/lib/dashboard-ui'
-import { METHOD_LABEL, type MethodId } from './words'
+import { LINK_WARNING, METHOD_LABEL, linkConfirmWords, type MethodId } from './words'
 
 export type MethodsNote = { kind: 'ok' | 'err'; text: string } | null
 export type EmailStep = 'closed' | 'address' | 'code'
@@ -23,10 +23,15 @@ export type MethodsView =
       emailStep: EmailStep
       email: string
       otp: string
+      /** The method whose Add was pressed once and waits for the second press. */
+      confirm?: MethodId | null
     }
 
 export type MethodsHandlers = {
   onAdd: (id: MethodId) => void
+  /** Second press: the link really starts. */
+  onConfirm: (id: MethodId) => void
+  onCancel: () => void
   onEmail: (v: string) => void
   onOtp: (v: string) => void
   onSendCode: (e: FormEvent) => void
@@ -34,7 +39,7 @@ export type MethodsHandlers = {
   fieldRef?: Ref<HTMLInputElement>
 }
 
-const NOOP: MethodsHandlers = { onAdd: () => {}, onEmail: () => {}, onOtp: () => {}, onSendCode: () => {}, onVerify: () => {} }
+const NOOP: MethodsHandlers = { onAdd: () => {}, onConfirm: () => {}, onCancel: () => {}, onEmail: () => {}, onOtp: () => {}, onSendCode: () => {}, onVerify: () => {} }
 
 export function MethodsPanel({ view, on = NOOP }: { view: MethodsView; on?: MethodsHandlers }) {
   if (view.state === 'external') {
@@ -62,6 +67,9 @@ export function MethodsPanel({ view, on = NOOP }: { view: MethodsView; on?: Meth
           </p>
         ) : (
           <>
+            <p className="mt-3 text-xs text-[color:var(--fg)]" data-signin-methods-warning="">
+              {LINK_WARNING}
+            </p>
             <ul className="mt-3 divide-y divide-[var(--line)] border-y border-[var(--line)]">
               {view.rows.map((id) => {
                 const m = view.has[id]
@@ -91,6 +99,19 @@ export function MethodsPanel({ view, on = NOOP }: { view: MethodsView; on?: Meth
                 )
               })}
             </ul>
+            {view.confirm && (
+              <div className="mt-3" role="group" aria-label={`Add ${METHOD_LABEL[view.confirm]}`} data-signin-confirm={view.confirm}>
+                <p className="text-xs text-[color:var(--fg)]">{linkConfirmWords(view.confirm)}</p>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" className="signin-methods__add" disabled={view.busy !== null} onClick={() => on.onConfirm(view.confirm!)}>
+                    Yes, add {METHOD_LABEL[view.confirm]}
+                  </button>
+                  <button type="button" className="signin-methods__add" disabled={view.busy !== null} onClick={on.onCancel}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             {view.emailStep === 'address' && (
               <form onSubmit={on.onSendCode} className="mt-3 flex gap-2">
                 <label className="sr-only" htmlFor="sim-email">Email</label>

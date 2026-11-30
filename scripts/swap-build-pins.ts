@@ -10,7 +10,12 @@
 // TEST database (DATABASE_URL in this process), and is skipped without one.
 import { decodeFunctionData, erc20Abi, parseEther, parseUnits } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { APP_SWAP_VENUE, buildAppSwap, parseAppSwapBody, swapAllowlist, type AppSwapInput } from '../lib/app-swap'
+import { APP_SWAP_VENUE, appSwapFacts, buildAppSwap, parseAppSwapBody, swapAllowlist, type AppSwapInput } from '../lib/app-swap'
+import { buildUniswapSwap } from '../lib/uniswap-venue'
+import { SWAP_DEVICE_HOURLY_CAP, SWAP_IP_HOURLY_CAP, SWAP_SESSION_HOURLY_CAP, SWAP_WALLET_HOURLY_CAP, swapMeterIp, swapMeterKeys, swapMeterOver } from '../lib/swap-meter'
+import { createSiweMessage } from 'viem/siwe'
+import { readFileSync } from 'node:fs'
+import { APP_SIWE_STATEMENT } from '../lib/app-siwe'
 import { limitKeysFor, UNSIGNED_IP_HOURLY_CAP, UNSIGNED_WALLET_HOURLY_CAP } from '../lib/turn-limits'
 import { SWAP_ROUTER_02_ABI } from '../lib/uniswap-venue'
 import { LINK_SWAP_FEE_BPS, SWAP_FEE_BPS } from '../lib/fees'
@@ -45,6 +50,28 @@ export function swapBuildPins(check: Check) {
   check('swap-build: meter keys are scoped per route and never collide with chat windows', limitKeysFor('h', '0xAB', 'sb').join(',') === 'i:sb:h,w:sb:0xab' && limitKeysFor('h', '0xAB', 'tr').join(',') === 'i:tr:h,w:tr:0xab' && limitKeysFor('h', '0xAB').join(',') === 'i:h,w:0xab')
   check('swap-build: the caps are the chat caps (60 per wallet, 150 per IP, per hour)', UNSIGNED_WALLET_HOURLY_CAP === 60 && UNSIGNED_IP_HOURLY_CAP === 150)
   check('swap-build: the two fee tiers are 20 and 50 bps', SWAP_FEE_BPS === 20 && LINK_SWAP_FEE_BPS === 50)
+
+  // fix-web (findings 2, 3): lib/swap-meter.
+  const W = '0xAbCdEf0000000000000000000000000000000001'
+  const kA = swapMeterKeys('sb', '198.51.100.7', { kind: 'open', wallet: W })
+  const kB = swapMeterKeys('sb', '198.51.100.8', { kind: 'open', wallet: W })
+  check('swap-meter: an open caller bumps the IP window (150) and a wallet window keyed on wallet AND IP (60); another IP has another wallet window',
+    kA.length === 2 && kA[0].key.startsWith('i:sb:') && kA[0].cap === 150 && kA[1].key.startsWith('w:sb:') && kA[1].key.endsWith(W.toLowerCase()) && kA[1].cap === 60 && kA[1].key !== kB[1].key && kA[0].key !== kB[0].key,
+    JSON.stringify([kA, kB]))
+  const kD = swapMeterKeys('tr', '198.51.100.7', { kind: 'device', deviceId: 'dev-1' })
+  check('swap-meter: a device token reading for `from` is metered on its own window per device id, same cap (60), and no wallet window', kD.length === 1 && kD[0].key === 'sd:tr:dev-1' && kD[0].cap === SWAP_DEVICE_HOURLY_CAP && SWAP_DEVICE_HOURLY_CAP === 60)
+  const kS = swapMeterKeys('sb', '198.51.100.7', { kind: 'session', address: W })
+  check('swap-meter: a SIWE session is metered per session address at 300 an hour', kS.length === 1 && kS[0].key === `ss:sb:${W.toLowerCase()}` && kS[0].cap === 300 && SWAP_SESSION_HOURLY_CAP === 300)
+  check('swap-meter: over = any window past its own cap', swapMeterOver(kS, [{ key: kS[0].key, count: 300 }]) === false && swapMeterOver(kS, [{ key: kS[0].key, count: 301 }]) === true && swapMeterOver(kA, [{ key: kA[0].key, count: 150 }, { key: kA[1].key, count: 61 }]) === true && SWAP_IP_HOURLY_CAP === 150 && SWAP_WALLET_HOURLY_CAP === 60)
+  const h = (ip: string) => new Headers({ 'x-real-ip': ip })
+  check('swap-meter: IPv6 is keyed by its /64 (two hosts in one /64 share it), IPv4 as is, loopback exempt',
+    swapMeterIp(h('2001:db8:1:2::5')) === '2001:db8:1:2::/64' && swapMeterIp(h('2001:db8:1:2:aaaa::9')) === '2001:db8:1:2::/64' && swapMeterIp(h('198.51.100.7')) === '198.51.100.7' && swapMeterIp(h('127.0.0.1')) === null && swapMeterIp(new Headers()) === null,
+    String(swapMeterIp(h('2001:db8:1:2::5'))))
+  const buildSrc = readFileSync('app/api/swap/build/route.ts', 'utf8')
+  const refreshSrc = readFileSync('app/api/tx/refresh/route.ts', 'utf8')
+  check('swap-meter: both routes meter through lib/swap-meter, no session exemption left', /bumpAndCheckSwapMeter\(req, 'sb'/.test(buildSrc) && /bumpAndCheckSwapMeter\(req, 'tr'/.test(refreshSrc) && !/getSessionAddress\(\)\)\)\s*\{\s*const limited/.test(buildSrc + refreshSrc))
+  check('tx-refresh: the uniswap-swap answer carries appSwapFacts (quote, fee, expect) beside tx, summary, guardrails, validUntil', /tx: uni\.swapTx,\s*summary: uni\.summary,\s*guardrails: uni\.guardrails,\s*validUntil: uni\.validUntil,\s*\.\.\.appSwapFacts\(uni,/.test(refreshSrc))
+  check('swap-build: a policy refusal writes the ledger only for a caller that proved the wallet (note 9)', /provenWallet/.test(buildSrc) && /recordBlocked: seams\.provenWallet === true/.test(readFileSync('lib/app-swap.ts', 'utf8')) && /params\.recordBlocked !== false/.test(readFileSync('lib/uniswap-venue.ts', 'utf8')))
 }
 
 /** A reader that says the wallet holds plenty: the unblocked shape, with no money anywhere. */
@@ -121,6 +148,19 @@ export async function swapBuildDirectPins(check: Check) {
   // USDC → ETH: approve first (to USDC, approve(spender = router, exact amount)), then the swap.
   const u = (await buildAppSwap(input({ sellToken: 'USDC', buyToken: 'ETH', amountHuman: '5' }), { reader: richReader, dryRun: cleanDryRun })).body as Built
   lastDirect.usdcEth = u
+  // fix-web (finding 4): the re-quote for the build's own recipe answers the
+  // same quote / fee / expect objects, computed for the re-quote.
+  if (u.refresh) {
+    const p = u.refresh.params
+    const re = await buildUniswapSwap({ sellToken: p.sellToken, buyToken: p.buyToken, amountHuman: p.amountHuman, chainId: Number(p.chainId), from, feeBps: Number(p.feeBps) })
+    const rf = appSwapFacts(re, { sellToken: p.sellToken, buyToken: p.buyToken, amountHuman: p.amountHuman, chainId: Number(p.chainId), feeBps: Number(p.feeBps) })
+    const near = (a: string | undefined, b: string | undefined) => !!a && !!b && Math.abs(Number(a) - Number(b)) <= Number(b) * 0.02
+    check('tx-refresh (direct): the re-quote of the USDC→ETH recipe carries quote.buyMin (same token, within 2% of the build), fee.bps and expect.router/spender/tokens equal to the build',
+      rf.quote.buyMin.symbol === u.quote?.buyMin.symbol && near(rf.quote.buyMin.amount, u.quote?.buyMin.amount) && rf.quote.slippageBps === u.quote?.slippageBps &&
+        rf.fee.bps === u.fee?.bps && rf.expect?.router === u.expect?.router && rf.expect?.spender === u.expect?.spender &&
+        rf.expect?.sellTokenAddress === u.expect?.sellTokenAddress && rf.expect?.buyTokenAddress === u.expect?.buyTokenAddress && rf.expect?.chainId === 8453,
+      JSON.stringify({ build: u.quote?.buyMin, refresh: rf.quote.buyMin, fee: rf.fee, router: rf.expect?.router }))
+  }
   const [ua, us] = u.steps ?? []
   let spender = ''
   let amount = BigInt(-1)
@@ -238,6 +278,77 @@ export async function swapBuildServedPins(check: Check, base: string) {
   }
 }
 
+/** fix-web (findings 2, 3): no wallet lockout from another network, a
+ *  phone's own window, sessions metered at their own cap. Uses fresh
+ *  documentation-range IPs (IPv6, so the /64 keying is exercised) and
+ *  throwaway keys; the one test phone is removed at the end. */
+export async function swapMeterServedPins(check: Check, base: string) {
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  const rnd = () => Math.floor(Math.random() * 0xffff).toString(16)
+  const net = () => `2001:db8:${rnd()}:${rnd()}`
+  const badBuild = (w: string) => ({ sellToken: 'ETH', buyToken: 'USDC', amountHuman: '1', chainId: '1', from: w })
+  const run = async (n: number, path: string, body: unknown, headers: Record<string, string>) => {
+    const out: number[] = []
+    for (let i = 0; i < n; i++) {
+      const r = await post(path, body, headers)
+      out.push(r.status)
+      await r.body?.cancel()
+    }
+    return out
+  }
+
+  // A stranger on network A burns 61 calls for the victim's address.
+  const victim = throwaway()
+  const netA = net()
+  for (const [path, label, body] of [
+    ['/api/swap/build', 'swap/build', badBuild(victim)],
+    ['/api/tx/refresh', 'tx/refresh', { kind: 'not-a-kind', from: victim }],
+  ] as const) {
+    const a = await run(61, path, body, { 'x-real-ip': `${netA}::1` })
+    const sameNet = await run(1, path, body, { 'x-real-ip': `${netA}::abcd` })
+    const b = await run(1, path, body, { 'x-real-ip': `${net()}::1` })
+    check(`swap-meter (served): ${label}: 61 calls for one address from network A end in 429, another host in A's /64 is walled too, and network B is not`,
+      a[60] === 429 && a.slice(0, 60).every((x) => x === 400) && sameNet[0] === 429 && b[0] === 400, `${a.slice(-2).join(',')} sameNet=${sameNet[0]} B=${b[0]}`)
+  }
+
+  // A phone's own device token: its own window per device, not the wallet-on-IP one.
+  const phone = privateKeyToAccount(generatePrivateKey())
+  const u = new URL(base)
+  const nn = await post('/api/app/siwe/nonce', { address: phone.address })
+  const { nonce } = (await nn.json()) as { nonce: string }
+  const msg = createSiweMessage({ address: phone.address, chainId: 8453, domain: u.host, uri: u.origin, version: '1', nonce, statement: APP_SIWE_STATEMENT, issuedAt: new Date() })
+  const tk = await post('/api/app/siwe/token', { message: msg, signature: await phone.signMessage({ message: msg }), deviceName: 'fix-web meter' })
+  const { token } = (await tk.json()) as { token?: string }
+  if (!token) {
+    check('swap-meter (served): a test phone token was minted', false, String(tk.status))
+  } else {
+    const T = { authorization: `Bearer ${token}` }
+    const netC = net()
+    const dev = await run(61, '/api/swap/build', badBuild(phone.address), { ...T, 'x-real-ip': `${netC}::1` })
+    const noTokenSameNet = await run(1, '/api/swap/build', badBuild(phone.address), { 'x-real-ip': `${netC}::2` })
+    const otherAddrWithToken = await run(1, '/api/swap/build', badBuild(throwaway()), { ...T, 'x-real-ip': `${net()}::1` })
+    check('swap-meter (served): a device token whose address is `from` is metered on its own window (61st is 429) and did not touch the wallet-on-IP window',
+      dev.slice(0, 60).every((x) => x === 400) && dev[60] === 429 && noTokenSameNet[0] === 400 && otherAddrWithToken[0] === 400, `${dev.slice(-2).join(',')} noToken=${noTokenSameNet[0]} other=${otherAddrWithToken[0]}`)
+    const del = await fetch(`${base}/api/app/me`, { method: 'DELETE', headers: T })
+    check('swap-meter (served): the test phone is removed', del.status === 200, String(del.status))
+  }
+
+  // A SIWE session is metered too, at its own (higher) cap: 61 calls pass.
+  const sAcct = privateKeyToAccount(generatePrivateKey())
+  const nr = await fetch(`${base}/api/auth/nonce`)
+  const nc = (nr.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).find((c) => c.startsWith('yf_siwe_nonce='))
+  const { nonce: sn } = (await nr.json()) as { nonce: string }
+  const smsg = createSiweMessage({ address: sAcct.address, chainId: 8453, domain: u.host, nonce: sn, uri: base, version: '1' })
+  const vr = await fetch(`${base}/api/auth/verify`, { method: 'POST', headers: { 'content-type': 'application/json', ...(nc ? { cookie: nc } : {}) }, body: JSON.stringify({ message: smsg, signature: await sAcct.signMessage({ message: smsg }) }) })
+  const sess = (vr.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).find((c) => c.startsWith('yf_session='))
+  check('swap-meter (served): a real site sign-in with a throwaway key returns a session', vr.status === 200 && !!sess, String(vr.status))
+  if (sess) {
+    const netD = net()
+    const s61 = await run(61, '/api/tx/refresh', { kind: 'not-a-kind', from: throwaway() }, { cookie: sess, 'x-real-ip': `${netD}::1` })
+    check('swap-meter (served): a signed-in caller is not held to the 60 wallet cap (61 calls answered; its own cap is 300)', s61.every((x) => x === 400), s61.slice(-2).join(','))
+  }
+}
+
 if (process.argv[1]?.endsWith('swap-build-pins.ts')) {
   ;(async () => {
     let failed = 0
@@ -250,7 +361,10 @@ if (process.argv[1]?.endsWith('swap-build-pins.ts')) {
     swapBuildPins(check)
     if (process.env.DATABASE_URL) await swapBuildDirectPins(check)
     else console.log('  ⚪ swap-build (direct): skipped (no DATABASE_URL in this process)')
-    if (process.env.BASE) await swapBuildServedPins(check, process.env.BASE)
+    if (process.env.BASE) {
+      await swapBuildServedPins(check, process.env.BASE)
+      await swapMeterServedPins(check, process.env.BASE)
+    }
     console.log(failed ? `\n${failed} of ${n} swap-build pins failed` : `\nall ${n} swap-build pins green`)
     process.exit(failed ? 1 : 0)
   })()

@@ -462,6 +462,10 @@ export function stableUsd(chainId: number, token: string, atoms: bigint): number
 }
 
 export interface UniswapSwapParams {
+  /** false = do not write a "blocked" row into the wallet's guardian ledger
+   *  when its policy refuses this build (a caller that did not prove the
+   *  wallet, POST /api/swap/build). Default true, as every other caller. */
+  recordBlocked?: boolean
   sellToken: string
   buyToken: string
   /** Human units — converted with real decimals. */
@@ -771,7 +775,7 @@ export async function buildUniswapSwap(params: UniswapSwapParams): Promise<Unisw
   const { check: polCheck, violation } = policyCheck(valueUsd, policy, spentToday, UNISWAP_POLICY_HOST, 0, { selfSigned: true })
   checks.push(polCheck)
   const guardrails = buildReport(valueUsd, checks, violation ? { violation, valueUsd, host: UNISWAP_POLICY_HOST } : null)
-  if (violation && grant) {
+  if (violation && grant && params.recordBlocked !== false) {
     await recordLedger({
       grantId: grant.id,
       orgId: grant.orgId ?? undefined,

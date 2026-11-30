@@ -106,6 +106,16 @@ export function iosConnectServerPins(check: Check) {
   check('app-siwe: an expired message and a not-yet-valid one are refused', why(msg({ expirationTime: new Date('2026-11-30T17:59:59Z') })) === 'expired' && why(msg({ notBefore: new Date('2026-11-30T18:05:00Z') })) === 'not_yet' && why(msg({ expirationTime: new Date('2026-11-30T18:04:00Z') })) === 'ok')
   check('app-siwe: garbage, a non-string and an oversize message are refused', why('hello') !== 'ok' && !checkAppSiweMessage(42, ctx).ok && why(msg() + '\n' + 'x'.repeat(APP_SIWE_MESSAGE_MAX)) === 'unparsable')
   check('app-siwe: the nonce fence is 20 per IP per 10 minutes', SIWE_NONCE_TRIES_PER_WINDOW === 20)
+  // fix-web (finding 1): Issued At within the last 10 minutes, at most a minute ahead.
+  check(
+    'app-siwe: an Issued At older than 10 minutes, more than a minute ahead, or missing is refused; 9 minutes old and 30 s ahead pass',
+    why(msg({ issuedAt: new Date('2026-11-30T17:49:59Z') })) === 'issued_at' &&
+      why(msg({ issuedAt: new Date('2026-11-30T18:01:01Z') })) === 'issued_at' &&
+      why(msg().replace(/\nIssued At: .*$/m, '')) !== 'ok' &&
+      why(msg({ issuedAt: new Date('2026-11-30T17:51:00Z') })) === 'ok' &&
+      why(msg({ issuedAt: new Date('2026-11-30T18:00:30Z') })) === 'ok',
+    [why(msg({ issuedAt: new Date('2026-11-30T17:49:59Z') })), why(msg({ issuedAt: new Date('2026-11-30T18:01:01Z') })), why(msg().replace(/\nIssued At: .*$/m, ''))].join(','),
+  )
 }
 
 function getCookie(res: Response, name: string): string | null {
@@ -427,6 +437,36 @@ async function siweServedPins(
     Object.values(refusals).every(isInvalid),
     Object.entries(refusals).map(([k, v]) => `${k}=${v.r.status}:${JSON.stringify(v.b)}`).join(' '),
   )
+  // fix-web (finding 1): a stale or future Issued At is refused the same way, and does not spend the nonce.
+  const staleIssued = await redeem(a, message(a, nonce1, { issuedAt: new Date(Date.now() - 11 * 60_000) }))
+  const futureIssued = await redeem(a, message(a, nonce1, { issuedAt: new Date(Date.now() + 5 * 60_000) }))
+  check('siwe (served): an app message issued over 10 minutes ago, or 5 minutes in the future, is 400 invalid_or_expired at /api/app/siwe/token', isInvalid(staleIssued) && isInvalid(futureIssued), `${show(staleIssued.r, staleIssued.b)} ${show(futureIssued.r, futureIssued.b)}`)
+
+  // fix-web (finding 1): the app's message never signs anyone in to the site,
+  // even with a fresh site nonce cookie carrying the message's own nonce.
+  {
+    const siteNonceRes = await fetch(`${base}/api/auth/nonce`)
+    const siteCookie = getCookie(siteNonceRes, 'yf_siwe_nonce')
+    const { nonce: siteNonce } = (await siteNonceRes.json()) as { nonce: string }
+    const appMsg = message(a, siteNonce)
+    const v = await fetch(`${base}/api/auth/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(siteCookie ? { cookie: siteCookie } : {}) },
+      body: JSON.stringify({ message: appMsg, signature: await a.signMessage({ message: appMsg }) }),
+    })
+    const vB = await j(v)
+    check('siwe (served): the app message + a fresh site nonce cookie at /api/auth/verify is refused (401, the bad-signature answer) and sets no session', v.status === 401 && vB.error === 'Signature verification failed.' && !getCookie(v, 'yf_session'), show(v, vB))
+    const appNonceMsg = message(a, nonce1)
+    const v2 = await fetch(`${base}/api/auth/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: `yf_siwe_nonce=${nonce1}` },
+      body: JSON.stringify({ message: appNonceMsg, signature: await a.signMessage({ message: appNonceMsg }) }),
+    })
+    check('siwe (served): the app message with a cookie set to its own app nonce is refused at /api/auth/verify (no session)', v2.status === 401 && !getCookie(v2, 'yf_session'), `${v2.status}`)
+    const site = await signIn(base, a)
+    check('siwe (served): a normal site sign-in (the harness message) still returns a session', /^yf_session=/.test(site))
+  }
+
   const badShape = await post('/api/app/siwe/token', { message: 42, signature: 'zz' })
   check('siwe (served): token with a non-string message or a non-hex signature is 400 bad_request', badShape.status === 400 && (await j(badShape)).error === 'bad_request')
 

@@ -23,8 +23,8 @@ import { ensureTokenList } from '@/lib/token-list'
 import { sanitizeChainId, DEFAULT_CHAIN_ID } from '@/lib/chains'
 import { dryRunTx, isAllowanceLag } from '@/lib/dry-run'
 import { dryRunGateBody } from '@/lib/dry-run-gate'
-import { getSessionAddress } from '@/lib/auth'
-import { bumpAndCheckUnsignedTurn, clientIpFrom } from '@/lib/turn-limits'
+import { bumpAndCheckSwapMeter } from '@/lib/swap-meter'
+import { appSwapFacts } from '@/lib/app-swap'
 import { LINK_SWAP_FEE_BPS, SWAP_FEE_BPS } from '@/lib/fees'
 import { resolveCreatorPayout } from '@/lib/creator-split'
 import { INTENT_SLUG_RE } from '@/lib/intent-links'
@@ -49,19 +49,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'invalid JSON' }, { status: 400 })
   }
 
-  // Metered like an unsigned chat turn (squad app-transact): 60 per wallet
-  // and 150 per IP per hour, in this route's own `tr` windows so re-quotes
-  // never eat a visitor's chat turns. A SIWE session passes untouched (as in
-  // /api/chat); direct (loopback) traffic is exempt inside the limiter. A
+  // Metered (squad app-transact, lib/swap-meter) in this route's own `tr`
+  // windows so re-quotes never eat a visitor's chat turns: 150 per IP and 60
+  // per wallet-on-that-IP an hour, 60 per device for a phone's own token,
+  // 300 per address for a SIWE session; loopback is exempt. A
   // normal chain calls this 1 to 5 times per step (SendTxChain retries a
   // `pending` up to four times), plus about one deadline re-quote every
   // 8.5 minutes while a card sits unsigned.
   {
     const meterFrom = typeof body?.from === 'string' && /^0x[0-9a-fA-F]{40}$/.test(body.from) ? body.from : null
-    if (!(await getSessionAddress())) {
-      const limited = await bumpAndCheckUnsignedTurn(clientIpFrom(req.headers), meterFrom, 'tr')
-      if (limited) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
-    }
+    if (await bumpAndCheckSwapMeter(req, 'tr', meterFrom)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
   }
 
   if (body.kind !== 'uniswap-swap' && body.kind !== 'uniswap-v4-swap' && body.kind !== 'lifi-swap' && body.kind !== 'lifi-bridge' && body.kind !== POLICY_POOL_REFRESH_KIND) {
@@ -259,7 +256,15 @@ export async function POST(req: NextRequest) {
     }
     const gate = await dryRunGate(chainId, from, uni.swapTx, 'swap', 'uniswap-swap')
     if (gate) return gate
-    return NextResponse.json({ tx: uni.swapTx, summary: uni.summary, guardrails: uni.guardrails, validUntil: uni.validUntil })
+    // The same structured quote, fee and expect objects /api/swap/build
+    // returns, for THIS re-quote, beside the fields the web card reads.
+    return NextResponse.json({
+      tx: uni.swapTx,
+      summary: uni.summary,
+      guardrails: uni.guardrails,
+      validUntil: uni.validUntil,
+      ...appSwapFacts(uni, { sellToken, buyToken, amountHuman, chainId, feeBps: feeBps ?? SWAP_FEE_BPS }),
+    })
   } catch (err) {
     if (err instanceof OffTapeError) {
       // The pool (or the chain's own venue) moved off the stock's tape since
