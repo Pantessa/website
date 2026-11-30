@@ -501,6 +501,9 @@ export interface UniswapBuilt {
   swapTx: { to: string; data: string; value: string; chainId: number; action: string }
   approveTx: { to: string; data: string; value: string; chainId: number; action: string } | null
   minimumOut: string
+  /** The pool's quoted output (human units, before the Pantessa fee) — the
+   *  `~` figure in the summary. Read by POST /api/swap/build. */
+  expectedOut?: string
   /** Unix seconds the swap calldata dies (the multicall deadline) — rides
    *  into TxChainStep.validUntil so the card re-quotes before it lapses. */
   validUntil: number
@@ -788,7 +791,7 @@ export async function buildUniswapSwap(params: UniswapSwapParams): Promise<Unisw
   const feeNote = feeOn ? (creatorPaid ? `, incl. ${feeBps / 100}% Pantessa fee, half paid to the link's creator` : `, incl. ${feeBps / 100}% Pantessa fee on the output`) : ''
   const summary = `Swap ${inHuman} ${tokenLabel(params.sellToken, chainId)} → ~${outHuman} ${buyLabel} via Uniswap v3 on ${chain.name} (${best.fee / 100}bps pool), min received ${minHuman} (${slippageBps}bps slippage${feeNote})`
 
-  return { summary, guardrails, blocked: !guardrails.ok, swapTx, approveTx, resetTx, minimumOut: minHuman, validUntil: deadline, ...(creatorPaid ? { creatorPaid } : {}) }
+  return { summary, guardrails, blocked: !guardrails.ok, swapTx, approveTx, resetTx, minimumOut: minHuman, expectedOut: outHuman, validUntil: deadline, ...(creatorPaid ? { creatorPaid } : {}) }
 }
 
 /** The approval step(s) of a built v3 swap as chain steps, in signing order:
