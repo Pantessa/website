@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const title = `What Pantessa noticed in ${short(address)} — wallet briefing`
   const description =
     snap && snap.needs > 0
-      ? `${snap.needs} thing${snap.needs === 1 ? '' : 's'} need attention in this wallet — unprotected positions, stuck funds, idle stables. Pantessa builds the fix; only the owner's wallet can sign it.`
+      ? `${snap.needs} thing${snap.needs === 1 ? ' needs' : 's need'} attention in this wallet — unprotected positions, stuck funds, idle stables. Pantessa builds the fix; only the owner's wallet can sign it.`
       : 'A live read of this wallet — positions, protection, idle funds. Run Pantessa on your own wallet: it notices, you sign.'
   return pageMeta({ path: `/w/${address}`, title, description, images: SITE_CARD, index: false })
 }

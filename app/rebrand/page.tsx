@@ -15,7 +15,7 @@ import { SITE_CARD } from '@/lib/og-defaults'
 const TITLE = 'Yeetful is now Pantessa'
 const DESCRIPTION = 'On August 5, 2026 Yeetful renamed to Pantessa. Same company, same product, same non-custodial model. The public record of what changed and why.'
 
-export const metadata: Metadata = pageMeta({ path: '/rebrand', title: TITLE, description: DESCRIPTION, images: SITE_CARD })
+export const metadata: Metadata = pageMeta({ path: '/rebrand', title: `${TITLE} — Pantessa`, description: DESCRIPTION, images: SITE_CARD })
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
 
