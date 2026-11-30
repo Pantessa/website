@@ -57,13 +57,15 @@ export function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export type WireFailure = 'signed_out' | 'rate_limited' | 'offline' | 'failed'
+/** `gone` is a 404: a pair code or a phone that is not there any more. */
+export type WireFailure = 'signed_out' | 'rate_limited' | 'offline' | 'gone' | 'failed'
 
 /** Which failure a response is. 401 means the session went away. */
 export function failureOf(status: number | null): WireFailure {
   if (status === null) return 'offline'
   if (status === 401) return 'signed_out'
   if (status === 429) return 'rate_limited'
+  if (status === 404) return 'gone'
   return 'failed'
 }
 

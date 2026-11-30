@@ -136,8 +136,10 @@ function Paired({ address }: { address: string }) {
       const res = await wire<{ status: 'waiting' | 'paired' | 'expired'; deviceName?: string }>(`/api/app/pair?id=${encodeURIComponent(waitingId)}`)
       if (!live) return
       if (!res.ok) {
-        // One missed poll is nothing; a lost session is the door's business.
-        signedOut(res.failure)
+        // One missed poll is nothing; a lost session is the door's business;
+        // a code the server no longer knows (404) is an expired one.
+        if (res.failure === 'gone') ranOut()
+        else signedOut(res.failure)
         return
       }
       if (res.data.status === 'paired') {
@@ -265,7 +267,8 @@ function DeviceList({
     setRemoving(id)
     setFailed(null)
     const res = await wire<{ ok: boolean }>(`/api/app/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
-    if (res.ok) await reload()
+    // A phone that is already gone (404) is removed: show the list as it is now.
+    if (res.ok || res.failure === 'gone') await reload()
     else {
       setFailed({ id, failure: res.failure })
       onFailure(res.failure)
