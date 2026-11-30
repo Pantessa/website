@@ -60,7 +60,7 @@ function stylesheets(dir: string, out: string[] = []): string[] {
   return out
 }
 
-const LIVE = (over: Partial<AssetLive> = {}): AssetLive => ({ at: Date.UTC(2026, 10, 30, 14, 5), last: 97123.4, unit: 'usd', chg: 1190, chgPct: 1.24, basis: '24h', feed: 'coinbase', perp: null, ...over })
+const LIVE = (over: Partial<AssetLive> = {}): AssetLive => ({ at: Date.UTC(2026, 10, 30, 14, 5), readAt: Date.UTC(2026, 10, 30, 14, 5), last: 97123.4, unit: 'usd', chg: 1190, chgPct: 1.24, basis: '24h', feed: 'coinbase', perp: null, ...over })
 
 export function seoAssetsPins(check: Check): void {
   const all = chartableSymbols()
@@ -81,10 +81,11 @@ export function seoAssetsPins(check: Check): void {
   const xmr = symbolPageSeo('XMR')
   const us10y = symbolPageSeo('US10Y')
   check(
-    'seo/assets (titles): one rule per family — a coin leads with name and ticker and says price; a stock token says "stock token" and 24/7, never "stock" alone; a perp leads with "<TICKER> perp"; an index is a chart, with no "price", "live" or "trade"',
+    'seo/assets (titles): one rule per family — a coin leads with name and ticker and says price; a stock token says "24/7 stock token" (24/7 is the token\'s trading, never the chart\'s: review S1), never "stock" alone; a perp leads with "<TICKER> perp"; an index is a chart, with no "price", "live" or "trade"',
     btc.title === 'Bitcoin (BTC) price and live chart | Pantessa' &&
       symbolPageSeo('eth').title === 'Ethereum (ETH) price and live chart | Pantessa' &&
-      nvda.title === 'NVIDIA (NVDA) stock token: 24/7 price chart | Pantessa' &&
+      nvda.title === 'NVIDIA (NVDA) 24/7 stock token: price chart | Pantessa' &&
+      seos.filter((x) => x.pair?.source === 'robinhood').every((x) => !/24\/7 (?:price )?chart|chart[^|]*24\/7/i.test(x.title) && !/24\/7 (?:price )?chart/i.test(x.description)) &&
       hype.title === 'HYPE perp: live price chart on Hyperliquid | Pantessa' &&
       xmr.title === 'XMR perp: Monero live price chart on Hyperliquid | Pantessa' &&
       us10y.title === 'US10Y chart — US 10-year Treasury yield | Pantessa Markets' &&
@@ -93,7 +94,7 @@ export function seoAssetsPins(check: Check): void {
   )
   check(
     'seo/assets (titles): a long company name still fits (the brand goes first, then "price"; the name and ticker stay), and a coin with no name is titled by its ticker once',
-    symbolPageSeo('AMC').title.length <= ASSET_TITLE_MAX && /^AMC Entertainment Holdings Inc\. \(AMC\) stock token/.test(symbolPageSeo('AMC').title) && symbolPageSeo('VIRTUAL').title === 'VIRTUAL price and live chart | Pantessa',
+    symbolPageSeo('AMC').title.length <= ASSET_TITLE_MAX && /^AMC Entertainment Holdings Inc\. \(AMC\) 24\/7 stock token/.test(symbolPageSeo('AMC').title) && symbolPageSeo('VIRTUAL').title === 'VIRTUAL price and live chart | Pantessa',
     symbolPageSeo('AMC').title,
   )
   check(
@@ -133,14 +134,20 @@ export function seoAssetsPins(check: Check): void {
       }),
   )
   check(
-    'seo/assets (stock hours): the hours line reads the clock it is given — open on a weekday morning, closed after the bell with the next day named, closed on a Saturday until Monday, "today" before the open — and says holidays are not counted',
-    /market is open now/.test(stockHoursLine(new Date('2026-11-25T15:00:00Z'))) &&
-      /closed now and next opens Thu 9:30 ET/.test(stockHoursLine(new Date('2026-11-25T22:00:00Z'))) &&
-      /closed now and next opens Mon 9:30 ET/.test(stockHoursLine(new Date('2026-11-28T15:00:00Z'))) &&
-      /closed now and next opens today 9:30 ET/.test(stockHoursLine(new Date('2026-11-25T12:00:00Z'))) &&
-      /Holidays are not counted/.test(stockHoursLine(now)) &&
-      assetFacts(pairOf('NVDA'), { now }).rows.some((r) => r.id === 'hours' && /next opens Mon/.test(r.text)),
-    stockHoursLine(now).slice(0, 110),
+    'seo/assets (stock hours): the hours line is fixed words — regular hours, holidays excepted, the chart\'s feed weekdays only — with no open/closed verdict a search snippet could show days late or a holiday could make false (review S2), whatever the clock',
+    stockHoursLine() === assetFacts(pairOf('NVDA'), { now: new Date('2026-11-26T15:00:00Z') }).rows.find((r) => r.id === 'hours')!.text &&
+      stockHoursLine() === assetFacts(pairOf('NVDA'), { now }).rows.find((r) => r.id === 'hours')!.text &&
+      /9:30 to 16:00 ET on weekdays, except market holidays/.test(stockHoursLine()) && /prints on weekdays only/.test(stockHoursLine()) &&
+      !/\bopen now\b|\bclosed now\b|next opens|By that clock/.test(stockHoursLine()) && !/nyseSession/.test(src('lib/asset-seo.ts')),
+    stockHoursLine().slice(0, 110),
+  )
+  check(
+    'seo/assets (stock feed): no stock page says its chart or feed runs 24/7, overnight or on weekends (the tape prints on weekdays only: lib/quotes RH_WIDE_WINDOW); the weekend Q&A answers No and says the token itself can trade at any hour (review M2)',
+    stocks.every((f) => {
+      const t = [...f.rows.map((r) => r.text), ...f.faq.flatMap((q) => [q.q, q.a])].join(' ')
+      const wk = f.faq.find((q) => /move on weekends/.test(q.q))
+      return !/24\/7 (?:market-data )?tape|prints overnight|prints on weekends|chart (?:runs|moves) 24\/7/i.test(t) && !!wk && /^No\. /.test(wk.a) && /weekdays only/.test(wk.a) && /token can trade on-chain at any hour/.test(wk.a)
+    }),
   )
   const perps = facts.filter((f) => f.family === 'perp')
   check(
@@ -180,17 +187,17 @@ export function seoAssetsPins(check: Check): void {
   const stockTape = assetLiveText(pairOf('NVDA'), LIVE({ last: 142.31, chgPct: 1.2, basis: 'prev-close', feed: 'robinhood' }))
   const stockYahoo = assetLiveText(pairOf('NVDA'), LIVE({ last: 142.31, chgPct: 1.2, basis: 'prev-close', feed: 'yahoo' }))
   check(
-    'seo/assets (live): a stock token\'s number is the 24/7 tape\'s, measured from the previous close, never "the stock price"; when the fallback feed answered, the line says it is a regular-session price and names Yahoo Finance',
-    stockTape.lead === 'NVDA last on the 24/7 tape' && stockTape.value === '$142.31' && stockTape.change === 'up 1.20% from the previous close' && stockTape.source === 'Robinhood' &&
+    'seo/assets (live): a stock token\'s number is the extended-hours tape\'s, measured from the previous close, never "the stock price"; when the fallback feed answered, the line says it is a regular-session price and names Yahoo Finance',
+    stockTape.lead === 'NVDA last on the extended-hours tape' && stockTape.value === '$142.31' && stockTape.change === 'up 1.20% from the previous close' && stockTape.source === 'Robinhood' &&
       stockYahoo.lead === 'NVDA last regular-session price' && stockYahoo.source === 'Yahoo Finance',
   )
   const perpLive = assetLiveText(pairOf('HYPE'), LIVE({ last: 34.1234, chgPct: -2.1, feed: 'hyperliquid', perp: { fundingHr: 0.0000125, oiUsd: 1_234_000_000, maxLeverage: 10 } }))
   const perpBare = assetLiveText(pairOf('HYPE'), LIVE({ last: 34.1234, chgPct: null, feed: 'hyperliquid', perp: { fundingHr: null, oiUsd: null, maxLeverage: null } }))
   const perpNeg = assetLiveText(pairOf('HYPE'), LIVE({ feed: 'hyperliquid', perp: { fundingHr: -0.00002, oiUsd: 0, maxLeverage: null } }))
   check(
-    'seo/assets (live): a perp\'s line is its mark price, funding in lib/derivs\' own words with who pays whom, open interest in dollars, and the venue\'s maximum leverage as a limit and not a suggestion; a number the venue did not state is left out, never printed as zero',
+    'seo/assets (live): a perp\'s line is its mark price, funding as the venue states it (per hour, beside "settled every hour"; never "/ 8h") with who pays whom, open interest in dollars, and the venue\'s maximum leverage as a limit and not a suggestion; a number the venue did not state is left out, never printed as zero',
     perpLive.lead === 'HYPE perp mark price' && perpLive.value === '$34.1234' &&
-      perpLive.perp === 'Funding: +0.0100% / 8h, longs pay shorts. Open interest: $1.23B. The venue’s maximum leverage on this market is 10x. That is the venue’s limit, not a suggestion.' &&
+      perpLive.perp === 'Funding: +0.0013% per hour, longs pay shorts. Open interest: $1.23B. The venue’s maximum leverage on this market is 10x. That is the venue’s limit, not a suggestion.' &&
       perpBare.perp === null && perpBare.change === '' && /shorts pay longs/.test(perpNeg.perp ?? '') && !/Open interest/.test(perpNeg.perp ?? '') && !/leverage/.test(perpNeg.perp ?? ''),
     perpLive.perp ?? '',
   )
@@ -330,8 +337,8 @@ export function seoAssetsPins(check: Check): void {
       /<h1 className="sym__name truncate">\s*\{name\}\s*<span className="sr-only">/.test(shell) && (page.match(/application\/ld\+json/g) ?? []).length === 1 && /__html: jsonLd/.test(page),
   )
   check(
-    'seo/assets (page): the header\'s seed price is the pair\'s own feed only, stands until the chart\'s first number, and is dropped once it is a minute old (checked before paint, so the first render still matches the server\'s)',
-    /live\.feed === pair\.source \? \{ last: live\.last, at: now\.getTime\(\) \}/.test(page) && /SEED_FRESH_MS = 60_000/.test(shell) && /useLayoutEffect\(\(\) => \{\s*setSeedFresh\(!seed \|\| Date\.now\(\) - seed\.at < SEED_FRESH_MS\)/.test(shell) && /useState\(true\)/.test(shell) && /data-seed=""/.test(shell),
+    'seo/assets (page): the header\'s seed price is the pair\'s own feed only, stamped with the time the server READ it (reads are held for minutes), stands until the chart\'s first number, and is dropped once that read is a minute old (checked before paint, so the first render still matches the server\'s)',
+    /live\.feed === pair\.source \? \{ last: live\.last, at: live\.readAt \}/.test(page) && /SEED_FRESH_MS = 60_000/.test(shell) && /useLayoutEffect\(\(\) => \{\s*setSeedFresh\(!seed \|\| Date\.now\(\) - seed\.at < SEED_FRESH_MS\)/.test(shell) && /useState\(true\)/.test(shell) && /data-seed=""/.test(shell),
   )
   const others = stylesheets('.').filter((p) => !p.endsWith('components/markets/seo/asset-about.css'))
   const clash = others.filter((p) => /\.aseo\b/.test(src(p)))
@@ -417,15 +424,15 @@ export async function seoAssetsServedPins(check: Check, base: string): Promise<v
     // The live line is fail-soft: when it is there it must be dated, and the header must then hold a number too.
     const liveLine = /<p class="aseo__live"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1]
     check(
-      `seo/assets (served /t/${sym}): the last price is text in the HTML with the time it was read (fail-soft: no number when the feed did not answer, and then no date on the WebPage either${sym === 'NVDA' ? ', a stock page aside: its hours line is dated by the render' : ''})`,
-      liveLine ? /<strong>[^<]*\d[^<]*<\/strong>/.test(liveLine) && /<p class="aseo__stamp">[\s\S]*?<time dateTime="20\d\d-[^"]+">\d\d:\d\d UTC, /.test(html) && typeof ld.find((n) => n['@type'] === 'WebPage')?.dateModified === 'string' : sym === 'NVDA' || !('dateModified' in (ld.find((n) => n['@type'] === 'WebPage') ?? {})),
+      `seo/assets (served /t/${sym}): the last price is text in the HTML with the time it was read, both kept out of search snippets (data-nosnippet) (fail-soft: no number when the feed did not answer, and then no date on the WebPage either)`,
+      liveLine ? /<strong>[^<]*\d[^<]*<\/strong>/.test(liveLine) && /<p class="aseo__live"[^>]*data-nosnippet/.test(html) && /<p class="aseo__stamp" data-nosnippet="">[\s\S]*?<time dateTime="20\d\d-[^"]+">\d\d:\d\d UTC, /.test(html) && typeof ld.find((n) => n['@type'] === 'WebPage')?.dateModified === 'string' : !('dateModified' in (ld.find((n) => n['@type'] === 'WebPage') ?? {})),
       liveLine ? text(liveLine).trim() : 'no live number on this render',
     )
   }
   const nvda = await (await get('/t/NVDA')).text()
   check(
-    'seo/assets (served /t/NVDA): the stock page says in plain HTML that the token is not a share, whether the stock market is open by the clock, and that access is regional',
-    /It is a token, not a share\./.test(nvda) && /By that clock the market is (?:open now|closed now and next opens [A-Za-z]+ 9:30 ET)/.test(nvda) && nvda.includes(esc(REGIONAL_NOTE)) && /data-fact="hours"/.test(nvda),
+    'seo/assets (served /t/NVDA): the stock page says in plain HTML that the token is not a share, the regular hours (no open/closed verdict), that the chart\'s feed prints on weekdays only, and that access is regional',
+    /It is a token, not a share\./.test(nvda) && /9:30 to 16:00 ET on weekdays, except market holidays/.test(nvda) && /prints on weekdays only/.test(nvda) && !/By that clock|market is (?:open|closed) now/.test(nvda) && nvda.includes(esc(REGIONAL_NOTE)) && /data-fact="hours"/.test(nvda),
   )
   const hype = await (await get('/t/HYPE')).text()
   check('seo/assets (served /t/HYPE): the perp page says funding is not a yield, and a leverage number, when one was read, is called the venue\'s limit', /it is not a yield/.test(hype) && (!/maximum leverage on this market is \d+x/.test(hype) || /not a suggestion/.test(hype)))

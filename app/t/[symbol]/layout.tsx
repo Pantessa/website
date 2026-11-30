@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { chartSymbolByName, normalizeChartSymbol, resolveChartPair } from '@/lib/charts'
+import { HL_PERPS_HANDOFF_GLOBAL, chartSymbolByName, isLiveOnlyHlPair, liveHlPerpNames, normalizeChartSymbol, resolveChartPair } from '@/lib/charts'
 import { hlPerpUniverseFresh } from '@/lib/hl-universe'
 import { symbolStanding } from '@/lib/markets'
 
@@ -30,5 +30,22 @@ export default async function SymbolLayout({ children, params }: { children: Rea
     const shapeless = !norm || norm.length > 12
     if (shapeless || (hlPerpUniverseFresh('main') && hlPerpUniverseFresh('xyz'))) notFound()
   }
-  return children
+  // A perp only the venue's live table knows (ZK, GOLD, NVDAPERP…): hand the
+  // listing to the browser HERE, in the shell, not from the page (review M1,
+  // squad seo round 2). The page renders under loading.tsx and awaits the live
+  // price (lib/asset-seo-live, up to 1.5 s on a cold cache); a handoff written
+  // by the page then streams after the shell, the root-level readers (the ask
+  // pill) hydrate against a cold table, and React throws #418. The layout
+  // renders before that boundary and has just resolved the pair, so the table
+  // is warm and the script lands in the first flush, ahead of hydration.
+  // The page keeps HlPerpsPrime (soft navigation) and the stock-twin handoff
+  // (read inside its own boundary, by components inside that boundary).
+  const names = isLiveOnlyHlPair(pair) ? liveHlPerpNames() : null
+  const handoff = names ? `window.${HL_PERPS_HANDOFF_GLOBAL}=${JSON.stringify(names).replace(/</g, '\\u003c')}` : null
+  return (
+    <>
+      {handoff && <script data-hl-handoff="layout" dangerouslySetInnerHTML={{ __html: handoff }} />}
+      {children}
+    </>
+  )
 }

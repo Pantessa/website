@@ -54,6 +54,7 @@ export const COIN_NAMES: Readonly<Record<string, string>> = {
   SUI: 'Sui',
   APT: 'Aptos',
   LDO: 'Lido',
+  SPX: 'SPX6900',
   MKR: 'Maker',
   CRV: 'Curve',
   COMP: 'Compound',

@@ -35,7 +35,7 @@ export default async function StocksHubPage() {
         <div className="hub__eyebrow">Stocks · Robinhood Chain · 24/7</div>
         <h1 className="hub__title">{STOCKS_HUB_H1}</h1>
         <p className="hub__sub">
-          The {rows.length} stock tokens Pantessa charts, each with a live chart. The token trades around the clock; the NYSE tape it tracks keeps its hours.
+          The {rows.length} stock tokens Pantessa charts, each with a live chart. The token trades around the clock; the US stock market it tracks keeps regular hours.
           {twins > 0 && ` ${twins} of them also have a perp on Hyperliquid, linked beside the name.`}
         </p>
       </header>

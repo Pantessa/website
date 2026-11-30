@@ -13,7 +13,10 @@ import { createVerify } from 'node:crypto'
 import path from 'node:path'
 import { analyzeHtml, duplicates, judge, parseRobots, parseSitemap, robotsAllows, sameUrl, summarize, LIMITS } from '../lib/seo-watch/audit-core.mjs'
 import {
+  GSC_CALL_TIMEOUT_MS,
   GSC_SCOPE,
+  GSC_SNAPSHOT_BUDGET_MS,
+  GscError,
   SEARCH_ANALYTICS_URL,
   TOKEN_URL,
   URL_INSPECTION_URL,
@@ -24,6 +27,7 @@ import {
   prioritiseForInspection,
   readInspection,
   signServiceAccountJwt,
+  type FetchLike,
 } from '../lib/seo-watch/gsc'
 import { FIXTURE_SITE, INSPECT_FAIL, INSPECT_PASS, fixtureFetch, throwawayServiceAccount, type FixtureCall } from '../lib/seo-watch/fixtures'
 import { GSC_SETUP_STEPS } from '../lib/seo-watch/setup'
@@ -169,8 +173,30 @@ async function main() {
   check('PASS → indexed, link kept', r1.state === 'indexed' && !!r1.link && !r1.canonicalMismatch)
   check('FAIL → not-indexed with coverage state', readInspection('https://www.pantessa.com/t/ETH', INSPECT_FAIL).coverageState === 'Soft 404')
   check('Google picking another canonical is flagged', readInspection('https://www.pantessa.com/t/btc', INSPECT_FAIL).canonicalMismatch)
-  const forb = await gscSnapshot({ account: sa, siteUrl: FIXTURE_SITE }, { sitemapUrls: urls, inspectBudget: 10, fetchImpl: fixtureFetch({ forbid: true }), concurrency: 1 })
-  check('a 403 stops inspection early and says why', !!forb.stoppedEarly && forb.stoppedEarly.includes('PERMISSION_DENIED') && forb.counts.error === 1, String(forb.stoppedEarly))
+  // A 403 (the account is not a user on the property) stops at the first refusal and THROWS, so the
+  // admin route's hour cache (which keeps no throw) cannot hold it after the owner fixes the permission.
+  const forbCalls: FixtureCall[] = []
+  const forb = await gscSnapshot({ account: sa, siteUrl: FIXTURE_SITE }, { sitemapUrls: urls, inspectBudget: 10, fetchImpl: fixtureFetch({ forbid: true, calls: forbCalls }), concurrency: 1 }).then(
+    () => null,
+    (e: unknown) => e,
+  )
+  const forbInspections = forbCalls.filter((x) => x.url === URL_INSPECTION_URL).length
+  check('a 403 stops inspection at the first refusal and throws (never a snapshot to cache), saying why', forb instanceof GscError && forb.status === 403 && forb.message.includes('PERMISSION_DENIED') && forbInspections === 1, `${String(forb)} · ${forbInspections} inspection call(s)`)
+  // Every call to Google carries a timeout well under the route's 60 s, and inspections stop starting once the snapshot's budget is spent.
+  const sigCalls: { url: string; signal: boolean }[] = []
+  const base = fixtureFetch()
+  const sigFetch: FetchLike = async (url, init) => {
+    sigCalls.push({ url, signal: init?.signal instanceof AbortSignal })
+    return base(url, init)
+  }
+  await gscSnapshot({ account: sa, siteUrl: FIXTURE_SITE }, { sitemapUrls: urls, inspectBudget: 10, fetchImpl: sigFetch, now: new Date('2026-11-30T12:00:00Z') })
+  const late = await gscSnapshot({ account: sa, siteUrl: FIXTURE_SITE }, { sitemapUrls: urls, inspectBudget: 10, fetchImpl: fixtureFetch(), budgetMs: -1 })
+  check(
+    `every Google call carries an AbortSignal (timeout ${GSC_CALL_TIMEOUT_MS / 1000} s), inspections stop starting after ${GSC_SNAPSHOT_BUDGET_MS / 1000} s, and the route's limit is 60 s`,
+    sigCalls.length >= 5 && sigCalls.every((x) => x.signal) && GSC_CALL_TIMEOUT_MS <= 15_000 && GSC_SNAPSHOT_BUDGET_MS + GSC_CALL_TIMEOUT_MS < 60_000 &&
+      /maxDuration = 60/.test(src('app/api/admin/seo/route.ts')) && late.counts.inspected === 0 && /time budget/.test(late.stoppedEarly ?? ''),
+    `${sigCalls.filter((x) => x.signal).length}/${sigCalls.length} signed · late: ${late.counts.inspected} inspected, ${late.stoppedEarly}`,
+  )
 
   // ── admin route + page (source pins) ─────────────────────────────────
   const route = src('app/api/admin/seo/route.ts')

@@ -153,7 +153,10 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // here (one read per ten minutes per process, never thrown).
   if (pair?.source === 'robinhood') await warmHlPerps()
   const hlPerps = isLiveOnlyHlPair(pair) || (pair?.source === 'robinhood' && perpTwinOf(pair.symbol)) ? liveHlPerpNames() : null
-  const handoff = hlPerps ? `window.${HL_PERPS_HANDOFF_GLOBAL}=${JSON.stringify(hlPerps).replace(/</g, '\\u003c')}` : null
+  // The inline script for a live-only perp is the layout's (it must be in the
+  // shell, before anything here awaits a feed: review M1); this page writes it
+  // only for a stock's perp twin, which is read inside this page's boundary.
+  const handoff = hlPerps && !isLiveOnlyHlPair(pair) ? `window.${HL_PERPS_HANDOFF_GLOBAL}=${JSON.stringify(hlPerps).replace(/</g, '\\u003c')}` : null
   // The /markets frame (no .x-main) inside the markets shell (the app spine
   // on the left, no brochure nav): SymbolPage's <main class="sym"> and the
   // side column (ask + account strip over the watchlist rail) are its two
@@ -167,11 +170,12 @@ export default async function TokenPage({ params, searchParams }: Params) {
   const perpTwin = pair?.source === 'robinhood' ? perpTwinOf(pair.symbol) : null
   const facts = pair ? assetFacts(pair, { perpTwin, now }) : null
   const related = pair ? relatedMarkets(pair, { perpTwin }) : []
-  // When the page's numbers were read. A stock page states the market's hours against this render's clock, so it is "now".
-  const modifiedAt = pair?.source === 'robinhood' ? now.getTime() : (live?.at ?? null)
+  // When the page's numbers were read (a stock page no longer states the market's hours against a clock: review S2).
+  const modifiedAt = live?.at ?? null
   const jsonLd = assetJsonLd(seo, facts, { modifiedAt })
-  // The header's seed: only a number from the pair's own feed (a stock's fallback feed states a regular-session price, which is not the 24/7 tape's).
-  const seed = pair && live && live.feed === pair.source ? { last: live.last, at: now.getTime() } : null
+  // The header's seed: only a number from the pair's own feed (a stock's fallback feed states a regular-session price, which is not the extended-hours tape's).
+  // Stamped with the time the server READ it (reads are held for minutes), so the header's own freshness rule can drop an old one.
+  const seed = pair && live && live.feed === pair.source ? { last: live.last, at: live.readAt } : null
   const below = pair && facts ? <AssetAbout pair={pair} seo={seo} live={live} perpTwin={perpTwin} now={now} facts={facts} related={related} /> : null
   return (
     <>

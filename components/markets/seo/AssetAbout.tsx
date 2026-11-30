@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { assetFacts, assetLiveText, fmtAssetStamp, relatedMarkets, type AssetFacts, type AssetLive, type RelatedGroup } from '@/lib/asset-seo'
+import { assetFacts, assetLiveText, relatedMarkets, type AssetFacts, type AssetLive, type RelatedGroup } from '@/lib/asset-seo'
 import type { ChartPair } from '@/lib/charts'
 import type { SymbolSeo } from '@/lib/markets-seo'
 import { SITE_URL } from '@/lib/site-url'
@@ -87,11 +87,12 @@ export default function AssetAbout({
         </header>
         {text && (
           <>
-            <p className="aseo__live" data-aseo-live={facts.symbol}>
+            {/* data-nosnippet: a dated number in server HTML must not stand in a search snippet days later (review S2). */}
+            <p className="aseo__live" data-aseo-live={facts.symbol} data-nosnippet="">
               {text.lead}: <strong>{text.value}</strong>
               {text.change ? `, ${text.change}` : ''}.{text.perp ? ` ${text.perp}` : ''}
             </p>
-            <p className="aseo__stamp">
+            <p className="aseo__stamp" data-nosnippet="">
               Read from {text.source} at <time dateTime={new Date(text.at).toISOString()}>{text.stamp}</time>. The chart above keeps moving; this line is the read at that time.
             </p>
           </>
@@ -100,15 +101,7 @@ export default function AssetAbout({
           {facts.rows.map((r) => (
             <div key={r.id} data-fact={r.id}>
               <dt>{r.label}</dt>
-              <dd>
-                {r.text}
-                {r.id === 'hours' ? (
-                  <>
-                    {' '}
-                    (Clock read at <time dateTime={now.toISOString()}>{fmtAssetStamp(now.getTime())}</time>.)
-                  </>
-                ) : null}
-              </dd>
+              <dd>{r.text}</dd>
             </div>
           ))}
         </dl>

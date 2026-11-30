@@ -17,7 +17,7 @@ export default function TokenVsPerp({ here }: { here: 'stocks' | 'perps' }) {
         <div className="hub__card" data-kind="token">
           <div className="hub__card-k">Stock token · Robinhood Chain</div>
           <p>A token on Robinhood Chain that tracks a share’s price. You buy it, it sits in your own wallet, and there is no leverage.</p>
-          <p>The token trades around the clock. The NYSE it tracks keeps its hours (9:30 to 16:00 ET on weekdays), so outside them the token’s price may differ from the share’s.</p>
+          <p>The token trades around the clock. The US stock market it tracks keeps regular hours (9:30 to 16:00 ET on weekdays), so outside them the token’s price may differ from the share’s.</p>
           <p>
             It is not the share. Tokens like it are issued by third parties and may not carry the rights of holding the stock.{' '}
             <a href={ROBINHOOD_STOCK_TOKEN_DOCS} rel="noopener" target="_blank">Robinhood’s page on stock tokens</a> says what they are.

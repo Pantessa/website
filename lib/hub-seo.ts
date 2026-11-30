@@ -44,7 +44,7 @@ export const PERPS_HUB_H1 = 'Perps on Hyperliquid'
 
 /** Descriptions name the count read from the rows (≤ 155, pinned). */
 export function stocksHubDescription(count: number): string {
-  return `The ${count} stock tokens Pantessa charts on Robinhood Chain, each with a live chart that runs 24/7. Look for free; act from the chart with your own wallet.`
+  return `The ${count} stock tokens Pantessa charts on Robinhood Chain. Each token trades 24/7 and has a price chart. Look for free; act with your own wallet.`
 }
 export function perpsHubDescription(count: number): string {
   return `The ${count} Hyperliquid perps Pantessa charts: crypto, stock, index and commodity markets, each with a live chart. Go long or short; your wallet signs.`

@@ -11,8 +11,9 @@
 //      feed) + a BreadcrumbList. NOT FinancialProduct: Pantessa is not the
 //      issuer of AAPL or ETH, and claiming an offer we don't make is exactly
 //      the kind of structured lie that gets a domain flagged;
-//    · a stock title says 24/7 and Robinhood Chain — that is what trades
-//      here — and the description names the tape;
+//    · a stock title calls the TOKEN 24/7 (it trades around the clock; the
+//      chart's feed prints on weekdays only, so "24/7" never describes the
+//      chart) and the description names Robinhood Chain;
 //    · a look-only index (US10Y, VIX… lib/charts) is titled as a chart and
 //      described as delayed data nothing here trades. It gets the breadcrumb
 //      and NO Dataset: the series is someone else's index, read through an
@@ -104,7 +105,7 @@ export interface SymbolSeo {
 }
 
 const FEED_LINE: Record<ChartPair['source'], string> = {
-  robinhood: 'Robinhood’s 24/7 market-data tape — the print the on-chain token tracks',
+  robinhood: 'Robinhood’s extended-hours market-data tape (weekdays) — the print the on-chain token tracks',
   coinbase: 'Coinbase spot',
   hyperliquid: 'Hyperliquid perps',
   index: 'delayed index data',
@@ -139,22 +140,25 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
     )
   } else if (pair.source === 'robinhood') {
     // A stock token: the name and the ticker lead, then what it is ("stock
-    // token", never "stock" alone: the token is not the share), 24/7, price.
+    // token", never "stock" alone: the token is not the share), price, chart.
+    // "24/7" is said of the TOKEN ("24/7 stock token", "trades 24/7"), never
+    // of the chart: the chart's feed prints on weekdays only (review S1/M2).
     const lead = `${name} (${symbol})`
     title = firstThatFits(
       [
-        `${lead} stock token: 24/7 price chart | ${ASSET_TITLE_BRAND}`,
-        `${lead} stock token: 24/7 price chart`,
-        `${lead} stock token 24/7 chart`,
-        `${symbol} stock token: 24/7 price chart | ${ASSET_TITLE_BRAND}`,
+        `${lead} 24/7 stock token: price chart | ${ASSET_TITLE_BRAND}`,
+        `${lead} 24/7 stock token: price chart`,
+        `${lead} 24/7 stock token chart`,
+        `${symbol} 24/7 stock token: price chart | ${ASSET_TITLE_BRAND}`,
       ],
       ASSET_TITLE_MAX,
     )
     description = firstThatFits(
       [
-        `${lead} stock token on Robinhood Chain: 24/7 price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
-        `${lead} stock token on Robinhood Chain: 24/7 price chart. Buy or sell from the chart; your wallet signs. Access is regional.`,
-        `${symbol} stock token on Robinhood Chain: 24/7 price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${lead} stock token on Robinhood Chain, which trades 24/7: price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${lead} stock token on Robinhood Chain, which trades 24/7: price chart. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${lead} stock token on Robinhood Chain: price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${symbol} stock token on Robinhood Chain: price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
       ],
       ASSET_DESCRIPTION_MAX,
     )
