@@ -44,7 +44,7 @@ export default function EmbeddedWalletPage() {
             with it.
           </li>
           <li>
-            <strong>Continue with Google.</strong> Pantessa sets up a Coinbase embedded wallet for you.
+            <strong>Google.</strong> Press the Google logo and Pantessa sets up a Coinbase embedded wallet for you.
           </li>
           <li>
             <strong>Continue with email.</strong> The same embedded wallet, unlocked with a code sent to your inbox.
@@ -68,7 +68,7 @@ export default function EmbeddedWalletPage() {
             <p>Press a price or a chip and sign the trade.</p>
           </DocsStep>
         </DocsSteps>
-        <p>Continue with Google works the same way, without the code.</p>
+        <p>The Google button works the same way, without the code.</p>
 
         <h2>Coming back</h2>
         <p>

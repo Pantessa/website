@@ -2745,9 +2745,11 @@
   .ca__or span { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--line), transparent); }
 
   /* Lane 2 — Google. Lane 3 — email. Secondary to connect, but full doors. */
-  .ca__providers { display: flex; flex-direction: column; gap: 9px; }
+  /* Side by side, equal widths; the blocked-lane note runs under them all. */
+  .ca__providers { display: flex; flex-wrap: wrap; gap: 9px; }
+  .ca__providers > .ca__lanenote { flex: 1 0 100%; }
   .ca__oauth {
-    width: 100%; padding: 12px;
+    flex: 1 1 0; min-height: 48px; padding: 12px;
     display: inline-flex; align-items: center; justify-content: center; gap: 9px;
     background: color-mix(in oklch, var(--fg) 4%, transparent);
     border: 1px solid var(--line-2); border-radius: var(--r-md);
