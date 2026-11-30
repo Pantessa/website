@@ -83,7 +83,7 @@ export default async function CalledDoorPage() {
           <div className="xrc-gallery__head">
             <h2 className="xrc-gallery__title">Recently scanned</h2>
             <p className="xrc-gallery__sub">Already read and judged. Open one: no scan, no wait.</p>
-            {summaries.length > 0 && <span className="xrc-gallery__n">{String(summaries.length).padStart(2, '0')}</span>}
+            {summaries.length > 0 && <span className="xrc-gallery__n">{summaries.length} {summaries.length === 1 ? 'record' : 'records'}</span>}
           </div>
           {summaries.length > 0 ? (
             <>

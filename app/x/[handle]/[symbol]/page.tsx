@@ -18,6 +18,7 @@ import { calledCallPost, calledPost, myCalledCallPost, myCalledPost } from '@/li
 import { absoluteUrl } from '@/lib/site-url'
 import { loadRecordView, type RecordView } from '../../_lib/view'
 import { Avatar, DoorBlock, Eyebrow, MethodBlock } from '../../_lib/parts'
+import DockShare from '../../_lib/DockShare'
 import '@/components/called/called-record.css'
 import '@/components/called/called-call.css'
 
@@ -229,7 +230,14 @@ function Who({ view, record }: { view: RecordView; record: CalledRecord | null }
       <Avatar uri={view.avatar} name={name} handle={handle} size="lg" />
       <span className="xrc-who__id">
         <span className="xrc-who__name">{named ? <bdi>{name}</bdi> : `@${handle}`}</span>
-        {(named || followers) && <span className="xrc-who__handle">{[named ? `@${handle}` : null, followers].filter(Boolean).join(' · ')}</span>}
+        {(named || followers) && <span className="xrc-who__handle">{[named ? `@${handle}` : null, followers]
+            .filter((x): x is string => !!x)
+            .map((part, i) => (
+              <Fragment key={part}>
+                {i > 0 ? ' · ' : null}
+                <span className="xrc-who__part">{part}</span>
+              </Fragment>
+            ))}</span>}
       </span>
     </Link>
   )
@@ -264,7 +272,8 @@ export default async function RecordPage(props: Props) {
                 </p>
               )}
             </header>
-            <DoorBlock symbol={symbol ?? undefined} initialHandle={handle ?? undefined} heading="Plot a handle" />
+            {/* The market the address named may be what was refused: the door offers it to edit, and asks nothing of it until a handle is plotted. */}
+            <DoorBlock market={symbol ?? undefined} initialHandle={handle ?? undefined} heading="Plot a handle" />
             <MethodBlock />
           </div>
         </main>
@@ -383,7 +392,7 @@ export default async function RecordPage(props: Props) {
             {call ? (
               <>
                 {/* ONE CALL leads: the verdict, the post, the proof, the whole tally, the next press. */}
-                <CallLead record={record} call={call} avatar={view.avatar} unit={view.unit} closes={view.closes} />
+                <CallLead record={record} call={call} avatar={view.avatar} unit={view.unit} closes={view.closes} sharePost={post} />
                 {/* Then the record, as it always reads. */}
                 <header className="xrc-head xcl-rest" id="record">
                   <Eyebrow jump>
@@ -437,9 +446,9 @@ export default async function RecordPage(props: Props) {
                     Open the live {record.symbol} chart <span aria-hidden>&rarr;</span>
                   </Link>
                   {record.calls.length > 0 && (
-                    <a href="#share" className="xrc-dock__alt sk-btn sk-btn--quiet" data-journey="called_jump_share">
+                    <DockShare post={post} className="xrc-dock__alt sk-btn sk-btn--quiet" journey="called_jump_share">
                       Share
-                    </a>
+                    </DockShare>
                   )}
                 </div>
                 {found > 0 && <Sides record={record} />}

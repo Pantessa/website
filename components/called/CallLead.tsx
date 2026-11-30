@@ -29,6 +29,8 @@ import { Fragment, type CSSProperties } from 'react'
 import CallActs from '@/components/called/CallActs'
 import ScoreBar from '@/components/sleek/ScoreBar'
 import VerdictTile from '@/components/sleek/VerdictTile'
+import DockShare from '@/app/x/_lib/DockShare'
+import type { SharePost } from '@/lib/share-posts'
 import { ADDED_MARK, VERDICT_WORDS, judgedLine, postUrl, sinceLine, type CalledCall, type CalledRecord } from '@/lib/called-it/spec'
 import { callHref, callPlaceOf, chartCallHref } from '@/lib/called-it/gtm'
 import { cleanLine, fmtCallPrice, fmtCount, fmtUtcDate, fmtUtcDateTime, headlineParts, initialOf, linePaths, plotScale, sentenceCase, splitQuote, unreadShare, type ClosePoint } from '@/lib/called-it/card-layout'
@@ -113,9 +115,11 @@ export interface CallLeadProps {
   closes: readonly ClosePoint[]
   /** The share jump is offered when the page has a share row. */
   share?: boolean
+  /** The page's share words (the share row's own post): a phone's share sheet opens with them from the docked Share. */
+  sharePost?: SharePost
 }
 
-export default function CallLead({ record, call, avatar, unit = 'usd', closes, share = true }: CallLeadProps) {
+export default function CallLead({ record, call, avatar, unit = 'usd', closes, share = true, sharePost }: CallLeadProps) {
   const handle = record.handle
   const symbol = record.symbol
   const added = call.origin === 'added'
@@ -168,7 +172,14 @@ export default function CallLead({ record, call, avatar, unit = 'usd', closes, s
         </span>
         <span className="xcl-who__id">
           <span className="xcl-who__name">{named ? <bdi>{name}</bdi> : `@${handle}`}</span>
-          {(named || followers) && <span className="xcl-who__handle">{[named ? `@${handle}` : null, followers].filter(Boolean).join(' · ')}</span>}
+          {(named || followers) && <span className="xcl-who__handle">{[named ? `@${handle}` : null, followers]
+            .filter((x): x is string => !!x)
+            .map((part, i) => (
+              <Fragment key={part}>
+                {i > 0 ? ' · ' : null}
+                <span className="xcl-who__part">{part}</span>
+              </Fragment>
+            ))}</span>}
         </span>
       </Link>
 
@@ -259,11 +270,16 @@ export default function CallLead({ record, call, avatar, unit = 'usd', closes, s
               Open the live {symbol} chart<span className="xcl-btn__tail"> on this call</span>
             </span>
           </Link>
-          {share && (
-            <a href="#share" className="xcl-dock__alt" data-journey="called_call_jump_share">
-              Share
-            </a>
-          )}
+          {share &&
+            (sharePost ? (
+              <DockShare post={sharePost} className="xcl-dock__alt" journey="called_call_jump_share">
+                Share
+              </DockShare>
+            ) : (
+              <a href="#share" className="xcl-dock__alt" data-journey="called_call_jump_share">
+                Share
+              </a>
+            ))}
         </div>
         <CallActs symbol={symbol} stance={call.stance} handle={handle} postId={call.postId} variant="stack" />
         {/* The account itself lands here from a message: say what signing in changes, and where. */}

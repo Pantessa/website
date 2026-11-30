@@ -20,7 +20,7 @@ import { MIN_JUDGED, callHref, type BoardCall, type BoardEntry } from '../lib/ca
 import { LIST_MIN_FOLLOWERS, STANDING_NOT_VERIFIED, VERDICT_WORDS, chartHref, recordHeadline, recordHref, standingVerified, type CalledTally, type CallVerdict } from '../lib/called-it/spec'
 import { CREATOR_FEE_SPLIT, LINK_FEE_PCT } from '../lib/fees'
 import { LINKS_STUDIO_HREF } from '../lib/links-href'
-import { SHARE_ASCII_RE, X_POST_MAX, xPostWeight } from '../lib/share-posts'
+import { CALLED_POST_MAX, SHARE_ASCII_RE, X_POST_MAX, xPostWeight } from '../lib/share-posts'
 import { SITE_URL } from '../lib/site-url'
 import { X_MENTION } from '../lib/social'
 
@@ -103,7 +103,8 @@ export function calledGtmProfilePins(check: Check): void {
       one.text === `Calls by @somebody, each pinned to the day it was posted: 8 calls, 1 called it, 4 missed, 2 no real move, 1 too early to say. ${STANDING_NOT_VERIFIED} Plot any handle with ${X_MENTION}:` &&
       mine.text === `My calls on 3 markets, each pinned to the day I posted it: 16 calls, 5 called it, 6 missed, 3 no real move, 2 too early to say. ${standingVerified('somebody')} Plot yours with ${X_MENTION}:` &&
       theirs.url === `${SITE_URL}/x/somebody` && theirs.title === line && one.title === btc.headline &&
-      posts.every((p) => SHARE_ASCII_RE.test(p.text) && xPostWeight(p.text) <= X_POST_MAX && !p.text.startsWith('@') && !/#|https?:/.test(p.text)) &&
+      posts.every((p) => SHARE_ASCII_RE.test(p.text) && xPostWeight(p.text) <= CALLED_POST_MAX && CALLED_POST_MAX < X_POST_MAX && !p.text.startsWith('@') && !/#|https?:/.test(p.text)) && /(^|\. )(Not verified|Verified)\./.test(longest.text) && // RE-PINNED 2026-11-30: the house limit, 270, and the standing line stays
+      
       longest.text.includes('9999 called it, 9999 missed') && longest.text.includes('@a_fifteen_chars'),
     `${xPostWeight(theirs.text)} ${xPostWeight(longest.text)}`,
   )

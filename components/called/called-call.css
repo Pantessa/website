@@ -221,3 +221,7 @@
   /* The four counts as a tidy two-by-two under the bar (the bar's own list, addressed by element). */
   .xcl-record ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-4); }
 }
+
+/* ── PRIME (squad called-prime, 2026-11-30): a long display name or handle wraps, never cut to "…"; "@handle · 275K followers" keeps each part's words together. */
+.xcl .xcl-who__name, .xcl .xcl-who__handle { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.xcl-who__part { white-space: nowrap; }
