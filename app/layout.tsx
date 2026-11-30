@@ -14,6 +14,7 @@ import JourneyTracker from '@/components/JourneyTracker'
 import PhoneShellMount from '@/components/mobile/PhoneShellMount'
 import { THEME_COLORS } from '@/lib/phone-shell'
 import SiteAnalytics from '@/components/SiteAnalytics'
+import { FONT_CLASSES } from './fonts'
 
 
 // Matches the SITE convention used by robots.ts / sitemap.ts / blog.
@@ -121,14 +122,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Hanken+Grotesk:wght@400..700&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,500..600;1,6..72,500..600&display=swap"
-          rel="stylesheet"
-        />
+        {/* Fonts: self-hosted by next/font (app/fonts.ts), no Google Fonts stylesheet in the way of the first paint. */}
       </head>
-      <body className="text-white min-h-screen antialiased">
+      <body className={`text-white min-h-screen antialiased ${FONT_CLASSES}`}>
         <Providers>
           {/* Share-loop attribution: cookies ?via= on any landing so the
               visitor's first sign-in can stamp where they came from. Suspense

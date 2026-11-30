@@ -11,8 +11,9 @@
 // chips fall back to prefill links, so a read-only mount never fires a turn.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import type { ChartStats } from '@/components/CandleChart'
-import MarketChart, { type ChartMarker } from '@/components/markets/chart/MarketChart'
+import type { ChartMarker } from '@/components/markets/chart/MarketChart'
 import AdvancedChart from '@/components/markets/chart/AdvancedChart'
 import { DEFAULT_CHART_TF, type ChartTf } from '@/lib/charts'
 import { syncViewParam, type ChartView } from '@/lib/markets'
@@ -35,6 +36,42 @@ export type { ChartStats, ChartMarker }
 const ADVANCED_BUILT = advancedChartsBuilt()
 /** The library failed in this tab: every later chart opens on the built-in engine. */
 let advancedFailed = false
+
+// SPEED (squad seo, 2026-11-30). The built-in engine is its own chunk (~110 KB
+// gzipped: lightweight-charts plus the Depth, Tape, Heat and Wall views). A
+// mount that draws it on the server still gets it in the first HTML (next/dynamic
+// preloads what the server rendered); the symbol page, which opens on the
+// Advanced chart, no longer downloads it unless the visitor asks for it.
+const MarketChart = dynamic(() => import('@/components/markets/chart/MarketChart'), {
+  loading: () => <div className="mkt-chart min-h-0 flex-1" aria-busy="true" />,
+})
+
+/**
+ * Run `fn` once the page has painted and gone quiet: after the window's load
+ * event, at the browser's first idle moment (or 2 s, whichever is sooner).
+ * TradingView's library is about 600 KB gzipped and some 70 files; asked for
+ * at hydration it raced the page's own scripts on a phone. Its box is reserved
+ * by the shell, so waiting moves nothing on the page. Returns a cancel.
+ */
+function afterFirstPaintIdle(fn: () => void): () => void {
+  let dead = false
+  let idle: number | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void }
+  const go = () => {
+    if (dead) return
+    if (w.requestIdleCallback) idle = w.requestIdleCallback(() => !dead && fn(), { timeout: 2000 })
+    else timer = setTimeout(() => !dead && fn(), 200)
+  }
+  if (document.readyState === 'complete') go()
+  else window.addEventListener('load', go, { once: true })
+  return () => {
+    dead = true
+    window.removeEventListener('load', go)
+    if (idle != null) w.cancelIdleCallback?.(idle)
+    if (timer) clearTimeout(timer)
+  }
+}
 
 function readEnginePref(): EnginePref | null {
   try {
@@ -139,14 +176,18 @@ export default function ChartMount({
   // The server renders the Advanced chart's shell where the build has it
   // (the view switch, the plan, the foot): most visitors stay on it. The
   // library itself is not asked for until the choice is settled (`armed`),
-  // so a visitor headed for the built-in chart never downloads it.
+  // so a visitor headed for the built-in chart never downloads it. The choice
+  // settles at mount (`settled`: the engine switch shows); the library is asked
+  // for only after the page has painted and gone idle (`armed`).
   const [engine, setEngine] = useState<EnginePref>(offered ? 'advanced' : 'classic')
+  const [settled, setSettled] = useState(false)
   const [armed, setArmed] = useState(false)
   const [liveTf, setLiveTf] = useState<ChartTf | undefined>(undefined)
   useEffect(() => {
     if (!offered) return
     setEngine(engineFor({ built: true, pref: readEnginePref(), search: window.location.search, failed: advancedFailed }))
-    setArmed(true)
+    setSettled(true)
+    return afterFirstPaintIdle(() => setArmed(true))
   }, [offered, symbol])
   const chooseEngine = useCallback((next: EnginePref) => {
     writeEnginePref(next)
@@ -203,7 +244,7 @@ export default function ChartMount({
   )
 
   const engineSwitch =
-    offered && armed && !advancedFailed ? (
+    offered && settled && !advancedFailed ? (
       <button
         type="button"
         className="tvx-engine mono"
