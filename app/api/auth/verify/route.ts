@@ -9,6 +9,7 @@ import {
 } from '@/lib/auth'
 import prisma from '@/lib/db'
 import { VIA_RE } from '@/lib/share-receipts'
+import { APP_SIWE_STATEMENT } from '@/lib/app-siwe'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -32,6 +33,13 @@ export async function POST(req: NextRequest) {
   const parsed = parseSiweMessage(message)
   if (!parsed.address) {
     return NextResponse.json({ error: 'Could not parse SIWE message.' }, { status: 400 })
+  }
+
+  // The iPhone app's connect message (lib/app-siwe) is read-only by contract:
+  // it mints a phone token and never a site session. Refused with the same
+  // answer as any other message that does not verify.
+  if (parsed.statement === APP_SIWE_STATEMENT) {
+    return NextResponse.json({ error: 'Signature verification failed.' }, { status: 401 })
   }
 
   // Replay protection: the message nonce must match the one we issued.

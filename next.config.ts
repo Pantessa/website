@@ -99,6 +99,15 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
         ],
       },
+      // The dashboard holds account settings and the sign-in methods block
+      // (adding one opens the wallet to it): nobody may frame it either.
+      {
+        source: '/dashboard/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
       // The chart library's bundles are content-hashed files: cache them hard.
       // (Its entry script is requested with ?v=<version>, lib/tv/loader.)
       {

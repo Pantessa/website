@@ -81,6 +81,7 @@
 }
 .appc-facts dt { flex: none; }
 .appc-facts dd { margin: 0; min-width: 0; font-size: var(--fs-base); color: var(--fg); text-align: right; overflow-wrap: anywhere; }
+.appc-who { display: block; font-size: var(--fs-sm, 13px); color: var(--muted); margin-bottom: 2px; }
 
 .appc-btn { min-height: 48px; font-size: var(--fs-base); }
 .appc-btn--small { min-height: 44px; padding: 0 14px; font-size: var(--fs-md); }

@@ -4,7 +4,7 @@
 //   npx tsx scripts/web-door-pins.ts
 import { readFileSync } from 'node:fs'
 import { hrefWithoutStart, readConnectAsk, readDoorStart } from '../components/app-connect/wire'
-import { linkFailureOf, linkFailureWords, methodRows, methodsOf } from '../components/sign-in-methods/words'
+import { LINK_WARNING, linkConfirmWords, linkFailureOf, linkFailureWords, methodRows, methodsOf, signedInAsLine } from '../components/sign-in-methods/words'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -120,6 +120,34 @@ export function webDoorPins(check: Check) {
       /if \(connector\?\.id !== CDP_CONNECTOR_ID\)/.test(methods) &&
       /You sign in with your own wallet\. Email, Google and Apple sign-in are for accounts made here\./.test(methods) &&
       /\{!activeOrgId && cdpEnabled && <SignInMethods \/>\}/.test(readFileSync('app/dashboard/page.tsx', 'utf8')),
+  )
+
+  // ── fix-web (finding 7): the connect card says whose account it is ──
+  check(
+    'fix-web: the connect card line names how the account signs in and the identifier, or "Your own wallet"',
+    signedInAsLine(true, { apple: { email: 'a@icloud.com' } }) === 'Signed in with Apple · a@icloud.com' &&
+      signedInAsLine(true, { google: { email: 'n@gmail.com' } }) === 'Signed in with Google · n@gmail.com' &&
+      signedInAsLine(true, { email: { email: 'n@example.com' } }) === 'Signed in with Email · n@example.com' &&
+      signedInAsLine(true, { apple: { email: '' }, email: { email: 'n@example.com' } }) === 'Signed in with Apple, or Email · n@example.com' &&
+      signedInAsLine(true, null) === null &&
+      signedInAsLine(false, null) === 'Your own wallet',
+  )
+  const connect = readFileSync('components/app-connect/AppConnect.tsx', 'utf8')
+  check(
+    'fix-web (sources): the signed-in card shows the line above the short address and keeps "Not your account? Sign out"',
+    /<AppcWho address=\{account\.address\} \/>\s*<span className="sk-num">\{shortAddress\(account\.address\)\}<\/span>/.test(connect) && /Not your account\? Sign out/.test(connect) && /currentUser\?\.authenticationMethods/.test(connect) && !/console\.|searchParams\.set|router\.(push|replace)\([^)]*email/.test(connect.slice(connect.indexOf('function AppcWho'))),
+  )
+  // ── fix-web (finding 8): linking is deliberate and explained ──
+  check('fix-web: the warning sentence is exactly the one above the Add buttons', LINK_WARNING === 'Anyone who can sign in with a method you add can open this wallet. Add only your own.' && /data-signin-methods-warning[\s\S]*\{LINK_WARNING\}[\s\S]*<ul/.test(methods))
+  check('fix-web: the confirm step names the method', /^Add an Apple account/.test(linkConfirmWords('apple')) && /^Add a Google account/.test(linkConfirmWords('google')) && /email address/.test(linkConfirmWords('email')))
+  check(
+    'fix-web (sources): the first Add press only asks (setConfirm); the link starts on the second press (onConfirm)',
+    /onAdd: \(id\) => \{\s*setNote\(null\)\s*setEmailStep\('closed'\)\s*setConfirm\(id\)\s*\}/.test(methods) && /onConfirm: \(id\) => \{\s*setConfirm\(null\)\s*if \(id === 'email'\)[\s\S]*?else void addOAuth\(id\)/.test(methods) && /Yes, add \{METHOD_LABEL\[view\.confirm\]\}/.test(methods),
+  )
+  const cfg = readFileSync('next.config.ts', 'utf8')
+  check(
+    "fix-web (sources): /dashboard/:path* sends frame-ancestors 'none' and X-Frame-Options DENY; /embed still frame-ancestors *",
+    /source: '\/dashboard\/:path\*',\s*headers: \[\s*\{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" \},\s*\{ key: 'X-Frame-Options', value: 'DENY' \}/.test(cfg) && /source: '\/embed',\s*headers: \[\{ key: 'Content-Security-Policy', value: 'frame-ancestors \*' \}\]/.test(cfg),
   )
 }
 

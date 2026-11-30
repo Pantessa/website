@@ -61,3 +61,28 @@ export function linkFailureWords(f: LinkFailure, method: MethodId): string {
   if (f === 'cancelled') return `${name} was not added. Nothing changed.`
   return `Could not add ${name}. Try again.`
 }
+
+/** The connect card's "who is this" line (/app/connect): how this account
+ *  signs in and the identifier the person gave, so a browser signed in as
+ *  someone else is noticed before the press. `embedded` = the CDP embedded
+ *  wallet; otherwise the person's own wallet. Null while unknown. Shown on
+ *  the page only, never put in a URL or a log. */
+export function signedInAsLine(embedded: boolean, m: AuthMethods): string | null {
+  if (!embedded) return 'Your own wallet'
+  const has = methodsOf(m)
+  const parts = (['apple', 'google', 'email'] as const)
+    .filter((id) => has[id].on)
+    .map((id) => (has[id].detail ? `${METHOD_LABEL[id]} · ${has[id].detail}` : METHOD_LABEL[id]))
+  if (parts.length === 0) return null
+  return `Signed in with ${parts.join(', or ')}`
+}
+
+/** Above the Add buttons, always: what adding a method grants. */
+export const LINK_WARNING = 'Anyone who can sign in with a method you add can open this wallet. Add only your own.'
+
+/** The confirm step before a link starts, naming the method. */
+export function linkConfirmWords(method: MethodId): string {
+  return method === 'email'
+    ? 'Add an email address to this wallet? Whoever reads that inbox can sign in and open it.'
+    : `Add ${method === 'apple' ? 'an' : 'a'} ${METHOD_LABEL[method]} account to this wallet? Whoever signs in with that ${METHOD_LABEL[method]} account can open it.`
+}

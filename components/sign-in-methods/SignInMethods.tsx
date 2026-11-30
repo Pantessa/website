@@ -51,6 +51,7 @@ function EmbeddedMethods() {
   const { verifyEmailOTP } = useVerifyEmailOTP()
 
   const [busy, setBusy] = useState<MethodId | null>(null)
+  const [confirm, setConfirm] = useState<MethodId | null>(null)
   const [note, setNote] = useState<MethodsNote>(null)
   const [emailStep, setEmailStep] = useState<EmailStep>('closed')
   const [email, setEmail] = useState('')
@@ -159,9 +160,17 @@ function EmbeddedMethods() {
   if (!isInitialized || !currentUser) return <MethodsPanel view={{ state: 'loading' }} />
   return (
     <MethodsPanel
-      view={{ state: 'ready', rows, has, busy, note, emailStep, email, otp }}
+      view={{ state: 'ready', rows, has, busy, note, emailStep, email, otp, confirm }}
       on={{
+        // First press asks; the link starts only on the second (onConfirm).
         onAdd: (id) => {
+          setNote(null)
+          setEmailStep('closed')
+          setConfirm(id)
+        },
+        onCancel: () => setConfirm(null),
+        onConfirm: (id) => {
+          setConfirm(null)
           if (id === 'email') {
             setNote(null)
             setEmailStep('address')
