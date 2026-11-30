@@ -172,10 +172,12 @@ a, button, [role='button'], [role='tab'], [role='menuitem'], input, select, text
   .mintstage__input { min-height: 44px; }
 }
 /* /i's "No wallet on this phone? Make one with email or Google" is the door for a stranger without a wallet — a
-   169×18 underlined phrase inside a sentence. A 44px-tall hit area, same look (the line has air above and below). */
-@media (hover: none) {
-  [data-no-wallet-lane] button { position: relative; }
-  [data-no-wallet-lane] button::after { content: ''; position: absolute; inset: -13px -4px; }
+   169×18 underlined phrase inside a sentence. Below lg the button's own box is 44px tall: 13px of padding above
+   and below, taken back by an equal negative margin, so the line, its words and the rows around it do not move.
+   The hit area is the box itself (hit-44's wider pseudo box is folded back to it). */
+@media (max-width: 1023px) {
+  [data-no-wallet-lane] button { position: relative; padding-block: 13px; margin-block: -13px; }
+  [data-no-wallet-lane] button::before { inset: 0 -3px; }
 }
 /* Docs: the section copy-link buttons (26×26, ×8 on a page) and the breadcrumb's DOCS link (29×18). */
 @media (hover: none) {
@@ -335,7 +337,9 @@ a, button, [role='button'], [role='tab'], [role='menuitem'], input, select, text
 @media (max-width: 1023px) {
   :root .footer { margin-top: var(--sp-5); }
   :root .footer__cols { display: block; padding: var(--sp-4) var(--gutter-phone, 16px) 0; }
-  :root .footer__brand { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); max-width: none; padding-bottom: var(--sp-4); }
+  /* The wordmark and the four 44px squares need 317px; a 320 phone has 288 between its gutters, so there the
+     squares take the next line (they ran to x=335 and the last one was cut). From 360 up they share one line. */
+  :root .footer__brand { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); max-width: none; padding-bottom: var(--sp-4); }
   :root .footer__tag { display: none; }
   :root .footer__socials { margin-top: 0; gap: var(--sp-2); }
   :root .footer__group { border-top: 1px solid var(--line); }
