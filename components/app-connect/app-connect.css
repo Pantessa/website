@@ -1,0 +1,206 @@
+/* The iPhone app's connect pages: /app/connect and /app/pair (squad
+ * ios-connect, 2026-11-30). Prefix `appc-`. Tokens only, both themes; shapes
+ * come from the sleek kit (components/sleek/sleek.css): the cut card, the cut
+ * button, mono capitals for labels, Fraunces for the one display line.
+ * Flat fills, hairlines, no gradient, glow or shadow.
+ *
+ * The one fixed colour here is the QR's white field: a QR is dark modules on
+ * a light field in BOTH themes, or a phone camera will not read it. */
+
+.appc {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 16px calc(32px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+.appc > * { width: 100%; max-width: 420px; }
+.appc--wide > * { max-width: 720px; }
+.appc--wide > .appc-card--narrow { max-width: 420px; }
+@media (min-width: 720px) {
+  .appc { padding-top: 56px; gap: 24px; }
+}
+
+.appc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.appc-brand { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; }
+
+.appc-card {
+  --sk-fill: var(--surf-1);
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (min-width: 720px) {
+  .appc-card { padding: 32px; gap: 20px; }
+}
+@media (max-width: 359px) {
+  .appc-card { padding: 20px 16px; }
+}
+
+.appc-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.appc-title { margin: 0; font-size: 28px; color: var(--fg); text-wrap: balance; }
+@media (min-width: 720px) {
+  .appc-title { font-size: 34px; }
+}
+
+.appc-text { margin: 0; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); }
+.appc-text--quiet { font-size: var(--fs-md); color: var(--muted); }
+.appc-strong { font-weight: 600; color: var(--fg); }
+.appc-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* The read-only promise: one sentence, set apart by a rule, never small print. */
+.appc-promise {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  font-size: var(--fs-base);
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+.appc-facts { margin: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+.appc-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.appc-facts dt { flex: none; }
+.appc-facts dd { margin: 0; min-width: 0; font-size: var(--fs-base); color: var(--fg); text-align: right; overflow-wrap: anywhere; }
+
+.appc-btn { min-height: 48px; font-size: var(--fs-base); }
+.appc-btn--small { min-height: 44px; padding: 0 14px; font-size: var(--fs-md); }
+.appc-btn:disabled { opacity: 0.6; cursor: default; }
+
+.appc-quiet {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.appc-quiet:hover { color: var(--fg); }
+.appc-quiet:disabled { opacity: 0.5; cursor: default; }
+
+.appc-busy { margin: 0; display: flex; align-items: center; gap: 10px; font-size: var(--fs-base); color: var(--muted); }
+.appc-spin { flex: none; animation: appc-spin 0.9s linear infinite; }
+@keyframes appc-spin { to { transform: rotate(360deg); } }
+
+/* Something went wrong, or ran out. Words first; the colour is the site's
+   destructive tone, as a rule on the left, never a filled box. */
+.appc-alert {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--sell);
+  font-size: var(--fs-base);
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+/* ── /app/pair ───────────────────────────────────────────────────────── */
+
+.appc-pair { display: grid; gap: 24px; justify-items: center; }
+.appc-pair__side { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; align-items: center; text-align: center; }
+@media (min-width: 720px) {
+  .appc-pair { grid-template-columns: auto 1fr; gap: 36px; justify-items: start; align-items: center; }
+  .appc-pair__side { align-items: flex-start; text-align: left; }
+}
+
+/* The QR's field: white in both themes, with the library's own 4-module
+   quiet zone inside it. Square corners; a hairline so it has an edge on paper. */
+.appc-qr {
+  flex: none;
+  width: min(240px, 100%);
+  aspect-ratio: 1;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  line-height: 0;
+}
+.appc-qr svg { display: block; width: 100%; height: 100%; }
+.appc-qr__blank { width: 100%; height: 100%; display: grid; place-items: center; background: var(--surf-2); color: var(--muted); }
+
+/* The code: read across a desk. Mono, wide tracking, two groups. */
+.appc-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: clamp(34px, 11vw, 56px);
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+  white-space: nowrap;
+  user-select: all;
+}
+
+.appc-count { margin: 0; display: flex; align-items: center; flex-wrap: wrap; justify-content: inherit; gap: 0 8px; font-size: var(--fs-md); color: var(--muted); }
+.appc-count .sk-num { color: var(--fg); }
+.appc-pulse { flex: none; width: 8px; height: 8px; background: var(--accent); animation: appc-pulse 1.6s ease-in-out infinite; }
+@keyframes appc-pulse { 50% { opacity: 0.25; } }
+
+.appc-steps {
+  margin: 4px 0 0;
+  padding: 12px 0 0 20px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: left;
+  list-style: decimal;
+}
+
+/* Paired. Green is the market's "done", and this is done. */
+.appc-done { display: grid; grid-template-columns: auto 1fr; gap: 14px 16px; align-items: center; }
+.appc-done__tick { display: grid; place-items: center; width: 44px; height: 44px; background: var(--up); color: var(--ink); }
+.appc-done__line { margin: 0 0 2px; font-size: var(--fs-xl); font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.appc-done > .appc-btn { grid-column: 1 / -1; justify-self: start; }
+
+.appc-devices { display: flex; flex-direction: column; gap: 10px; }
+.appc-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.appc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.appc-row--note { margin: 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.appc-row__icon { flex: none; color: var(--muted); }
+.appc-row__main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.appc-row__name { margin: 0; font-size: var(--fs-base); font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.appc-row__meta { margin: 0; font-size: var(--fs-md); color: var(--muted); }
+.appc-row__acts { display: flex; gap: 8px; flex: none; }
+.appc-devices__foot { margin-top: 2px; }
+@media (max-width: 420px) {
+  .appc-row { flex-wrap: wrap; }
+  .appc-row__main { flex-basis: calc(100% - 30px); }
+  .appc-row > .appc-btn, .appc-row__acts { margin-left: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appc-spin, .appc-pulse { animation: none; }
+}

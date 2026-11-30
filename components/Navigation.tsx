@@ -78,6 +78,11 @@ export default function Navigation() {
   // ('/i/' with the trailing slash: /incidents must keep its nav.)
   if (pathname.startsWith('/i/')) return null
 
+  // /app/connect and /app/pair connect the iPhone app (squad ios-connect).
+  // /app/connect shows inside iOS's sign-in sheet: one task, its own small
+  // header, no way to wander off. ('/app/' with the slash, like /i/.)
+  if (pathname.startsWith('/app/')) return null
+
   // The wallet page (/wallet) is an app page: the spine is its navigation
   // and its own header carries its one account action (switch or
   // disconnect). No brochure nav for anyone. Pure path test, same on the
