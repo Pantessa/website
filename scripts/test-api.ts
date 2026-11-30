@@ -4134,7 +4134,7 @@ async function main() {
     // The sitemap reads the SAME fenced set (source pin — sitemap.ts is ISR,
     // re-rendered hourly, so an HTTP round-trip can't see a claim land; the
     // shared helper is what keeps a crawler from ever seeing a drill handle).
-    const sitemapSrc = (await import('node:fs')).readFileSync('app/sitemap.ts', 'utf8')
+    const sitemapSrc = (await import('node:fs')).readFileSync('lib/seo-urls.ts', 'utf8') // the sitemap's list (seo/crawl)
     const sitemapXmlNow = await (await fetch(`${BASE}/sitemap.xml`)).text()
     check(
       'sitemap: creator pages come from publicCreatorHandles (the fenced set), never a raw creator_handles read; the harness handle is never listed',
