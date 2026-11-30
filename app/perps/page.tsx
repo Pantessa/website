@@ -3,7 +3,7 @@ import HubFrame from '@/components/markets/hubs/HubFrame'
 import HubList from '@/components/markets/hubs/HubList'
 import TokenVsPerp from '@/components/markets/hubs/TokenVsPerp'
 import { warmHubTable } from '@/components/markets/hubs/warm'
-import { PERPS_HUB_H1, PERPS_HUB_PATH, PERPS_HUB_TITLE, PERPS_HUB_URL, hubJsonLd, perpHubGroups, perpHubRows, perpsHubDescription } from '@/lib/hub-seo'
+import { PERPS_HUB_H1, PERPS_HUB_PATH, PERPS_HUB_TITLE, hubJsonLd, hubMetadata, perpHubGroups, perpHubRows, perpsHubDescription } from '@/lib/hub-seo'
 
 // /perps — the Hyperliquid perp markets Pantessa charts and names on its
 // boards: crypto perps, the stock perps (each beside its stock token) and the
@@ -22,13 +22,7 @@ async function read() {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { description } = await read()
-  return {
-    title: PERPS_HUB_TITLE,
-    description,
-    alternates: { canonical: PERPS_HUB_URL },
-    openGraph: { title: PERPS_HUB_TITLE, description, url: PERPS_HUB_URL, type: 'website', siteName: 'Pantessa' },
-    twitter: { card: 'summary_large_image', title: PERPS_HUB_TITLE, description },
-  }
+  return hubMetadata({ path: PERPS_HUB_PATH, title: PERPS_HUB_TITLE, description })
 }
 
 export default async function PerpsHubPage() {
@@ -51,7 +45,7 @@ export default async function PerpsHubPage() {
             </h2>
             <p className="hub__group-note">{g.blurb}</p>
           </div>
-          <HubList rows={g.rows} twinLabel="Stock" id={g.id} />
+          <HubList rows={g.rows} twinLabel="Stock" id={g.id} tag={g.id === 'stock-perps' ? 'perp' : undefined} />
         </section>
       ))}
       <TokenVsPerp here="perps" />

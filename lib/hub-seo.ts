@@ -50,6 +50,22 @@ export function perpsHubDescription(count: number): string {
   return `The ${count} Hyperliquid perps Pantessa charts: crypto, stock, index and commodity markets, each with a live chart. Go long or short; your wallet signs.`
 }
 
+/** The page's Metadata: self canonical, og:url, and the site card named
+ *  explicitly. A page that sets its own `openGraph` loses the root's
+ *  file-based card (app/opengraph-image.tsx; /leaderboard ships with none
+ *  for exactly this reason), so the hub points at it by URL. */
+export function hubMetadata(input: { path: string; title: string; description: string }) {
+  const url = `${SITE_URL}${input.path}`
+  const card = { url: `${SITE_URL}/opengraph-image`, width: 1200, height: 630, alt: input.title }
+  return {
+    title: input.title,
+    description: input.description,
+    alternates: { canonical: url },
+    openGraph: { title: input.title, description: input.description, url, type: 'website' as const, siteName: 'Pantessa', images: [card] },
+    twitter: { card: 'summary_large_image' as const, title: input.title, description: input.description, images: [`${SITE_URL}/twitter-image`] },
+  }
+}
+
 // ── Rows ─────────────────────────────────────────────────────────────────
 
 export interface HubRow {

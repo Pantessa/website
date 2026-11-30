@@ -3,7 +3,7 @@ import HubFrame from '@/components/markets/hubs/HubFrame'
 import HubList from '@/components/markets/hubs/HubList'
 import TokenVsPerp from '@/components/markets/hubs/TokenVsPerp'
 import { warmHubTable } from '@/components/markets/hubs/warm'
-import { STOCKS_HUB_H1, STOCKS_HUB_PATH, STOCKS_HUB_TITLE, STOCKS_HUB_URL, hubJsonLd, stockHubRows, stocksHubDescription } from '@/lib/hub-seo'
+import { STOCKS_HUB_H1, STOCKS_HUB_PATH, STOCKS_HUB_TITLE, hubJsonLd, hubMetadata, stockHubRows, stocksHubDescription } from '@/lib/hub-seo'
 
 // /stocks — every stock token Pantessa charts on Robinhood Chain, as plain
 // links to their symbol pages (squad seo, lane hubs, 2026-11-30). The search
@@ -22,13 +22,7 @@ async function read() {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { description } = await read()
-  return {
-    title: STOCKS_HUB_TITLE,
-    description,
-    alternates: { canonical: STOCKS_HUB_URL },
-    openGraph: { title: STOCKS_HUB_TITLE, description, url: STOCKS_HUB_URL, type: 'website', siteName: 'Pantessa' },
-    twitter: { card: 'summary_large_image', title: STOCKS_HUB_TITLE, description },
-  }
+  return hubMetadata({ path: STOCKS_HUB_PATH, title: STOCKS_HUB_TITLE, description })
 }
 
 export default async function StocksHubPage() {

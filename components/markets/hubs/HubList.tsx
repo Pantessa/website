@@ -7,7 +7,7 @@ import type { HubRow } from '@/lib/hub-seo'
 // `<a href="/t/SYM">` with the name inside it. prefetch is off: a list of two
 // hundred symbol pages must not prefetch two hundred dynamic documents.
 
-export default function HubList({ rows, twinLabel, id }: { rows: readonly HubRow[]; twinLabel: string; id: string }) {
+export default function HubList({ rows, twinLabel, id, tag }: { rows: readonly HubRow[]; twinLabel: string; id: string; tag?: string }) {
   return (
     <ul className="hub__list" data-hub-list={id}>
       {rows.map((r) => (
@@ -15,6 +15,7 @@ export default function HubList({ rows, twinLabel, id }: { rows: readonly HubRow
           <Link href={r.href} prefetch={false} className="hub__main">
             <span className="hub__sym">{r.ticker}</span>
             <span className="hub__name">{r.name}</span>
+            {tag && <span className="hub__tag">{tag}</span>}
             {r.chartOnly && <span className="hub__tag">chart only</span>}
           </Link>
           {r.twin && (
