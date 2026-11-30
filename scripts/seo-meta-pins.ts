@@ -1,0 +1,127 @@
+// Pins for lane meta of squad seo (2026-11-30): every public route carries a
+// self canonical, a matching og:url, a title ≤ 60 and a description ≤ 155;
+// every private or state-only route is noindex. One helper writes them:
+// lib/page-meta.ts.
+//
+//   npx tsx scripts/seo-meta-pins.ts                          # pure + source
+//   BASE=http://localhost:4123 npx tsx scripts/seo-meta-pins.ts  # + served, as Googlebot
+//
+// Served pins fetch each route as Googlebot from a `next start`; a route whose
+// data is absent from the TEST database (a house link, a creator page) is
+// skipped with a note when it answers 404, never counted as a pass.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '../lib/page-meta'
+import { SITE_URL } from '../lib/site-url'
+
+const ROOT = join(__dirname, '..')
+let pass = 0
+let fail = 0
+let skip = 0
+const check = (name: string, ok: boolean, extra = '') => {
+  if (ok) pass++
+  else fail++
+  console.log(`${ok ? '✅' : '❌'} ${name}${extra ? ` — ${extra}` : ''}`)
+}
+
+// ── 1. The helper ──────────────────────────────────────────────────────────
+{
+  const m = pageMeta({ path: '/markets', title: 'T', description: 'D' })
+  const og = m.openGraph as { url?: string } | undefined
+  check('pageMeta: canonical = og:url = SITE_URL + path', m.alternates?.canonical === `${SITE_URL}/markets` && og?.url === `${SITE_URL}/markets`)
+  check('pageMeta: no robots on an indexable page (the root default: index, follow)', m.robots === undefined)
+  const home = pageMeta({ path: '/', title: 'T', description: 'D' })
+  check('pageMeta: the home is the bare origin', home.alternates?.canonical === SITE_URL && (home.openGraph as { url?: string }).url === SITE_URL)
+  const p = pageMeta({ path: '/chat', title: 'T', description: 'D', index: false })
+  const r = p.robots as { index?: boolean; follow?: boolean }
+  check('pageMeta index:false → noindex, follow, no canonical, no og:url', r?.index === false && r?.follow === true && !p.alternates && !(p.openGraph as { url?: string }).url)
+  const long = 'word '.repeat(80)
+  check('clip: cuts at a word boundary inside the budget, with an ellipsis', clip(long, DESCRIPTION_MAX).length <= DESCRIPTION_MAX && clip(long, DESCRIPTION_MAX).endsWith('…') && !/\s…$/.test(clip(long, DESCRIPTION_MAX)))
+  check('clip: a short string is untouched', clip('Pantessa', TITLE_MAX) === 'Pantessa')
+}
+
+// ── 2. Source: the routes this lane owns go through the helper ─────────────
+// (app/t/** = lane assets, app/docs/** = another squad, app/layout.tsx = lane crawl.)
+const THROUGH_HELPER = [
+  'app/page.tsx', 'app/story/page.tsx', 'app/markets/page.tsx', 'app/pricing/page.tsx', 'app/compare/page.tsx',
+  'app/rebrand/page.tsx', 'app/community/page.tsx', 'app/x/page.tsx', 'app/live/page.tsx', 'app/leaderboard/page.tsx',
+  'app/links/page.tsx', 'app/links/embed/page.tsx', 'app/analytics/page.tsx', 'app/activity/page.tsx', 'app/agents/page.tsx',
+  'app/benchmarks/page.tsx', 'app/mosaic/page.tsx', 'app/roster/page.tsx', 'app/tools/page.tsx', 'app/policy-pool/page.tsx',
+  'app/servers/page.tsx', 'app/servers/[slug]/page.tsx', 'app/agents/[handle]/page.tsx', 'app/i/[slug]/page.tsx',
+  'app/l/[handle]/page.tsx', 'app/chat/page.tsx', 'app/chat/[id]/page.tsx', 'app/dashboard/layout.tsx',
+  'app/servers/add/layout.tsx', 'app/inbox/[address]/page.tsx', 'app/w/[address]/page.tsx', 'app/dev-workspace/page.tsx',
+]
+const missing = THROUGH_HELPER.filter((f) => !existsSync(join(ROOT, f)) || !/from '@\/lib\/page-meta'/.test(readFileSync(join(ROOT, f), 'utf8')))
+check(`source: ${THROUGH_HELPER.length} route files import lib/page-meta`, missing.length === 0, missing.join(', '))
+const dashLayout = readFileSync(join(ROOT, 'app/dashboard/layout.tsx'), 'utf8')
+check("source: app/dashboard/layout.tsx is a server file (no 'use client'), so its metadata applies", !/^'use client'/m.test(dashLayout))
+check('source: /live no longer leads with Dune in its metadata', !/Dune/.test(readFileSync(join(ROOT, 'app/live/page.tsx'), 'utf8').split('const BASE')[0].split('const TITLE')[1] ?? ''))
+
+// ── 3. Served, as Googlebot ────────────────────────────────────────────────
+const PUBLIC = [
+  '/', '/story', '/markets', '/pricing', '/compare', '/rebrand', '/blog', '/community', '/g', '/g/new', '/x', '/live',
+  '/leaderboard', '/links', '/links/embed', '/analytics', '/activity', '/agents', '/benchmarks', '/mosaic', '/roster',
+  '/tools', '/policy-pool', '/servers',
+]
+// Data-backed public pages: skipped when the TEST database lacks the row.
+const PUBLIC_DATA = ['/servers/claude', '/i/stake-eth', '/i/buy-aapl', '/l/yeet']
+const PRIVATE = [
+  '/chat', '/chat/pins-not-a-chat', '/wallet', '/dashboard', '/dashboard/plan', '/dashboard/keys', '/servers/add', '/sign', '/tg',
+  '/embed', '/app/connect', '/app/pair', '/dev-workspace',
+  '/w/0x0000000000000000000000000000000000000001', '/inbox/0x0000000000000000000000000000000000000001',
+]
+const UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+const head = (html: string) => html.slice(0, html.indexOf('</head>') > 0 ? html.indexOf('</head>') : html.length)
+const tag = (h: string, re: RegExp) => decode(re.exec(h)?.[1] ?? '')
+
+type Row = { path: string; status: number; title: string; description: string; canonical: string; ogUrl: string; robots: string }
+async function read(path: string): Promise<Row> {
+  const res = await fetch(`${process.env.BASE}${path}`, { headers: { 'user-agent': UA }, redirect: 'manual' })
+  const h = head(await res.text())
+  return {
+    path,
+    status: res.status,
+    title: tag(h, /<title>([^<]*)<\/title>/),
+    description: tag(h, /<meta name="description" content="([^"]*)"/),
+    canonical: tag(h, /<link rel="canonical" href="([^"]*)"/),
+    ogUrl: tag(h, /<meta property="og:url" content="([^"]*)"/),
+    robots: tag(h, /<meta name="robots" content="([^"]*)"/),
+  }
+}
+
+async function served() {
+  const rows: Row[] = []
+  for (const path of [...PUBLIC, ...PUBLIC_DATA]) {
+    const r = await read(path)
+    if (r.status === 404 && (PUBLIC_DATA.includes(path) || path === '/agents' || path === '/roster')) {
+      skip++
+      console.log(`⏭️  ${path}: 404 here (no row in this database, or the flag is off) — not counted`)
+      continue
+    }
+    rows.push(r)
+    const self = path === '/' ? SITE_URL : `${SITE_URL}${path}`
+    check(
+      `served ${path}: 200, canonical = og:url = self, indexable, title ${r.title.length}/${TITLE_MAX}, description ${r.description.length}/${DESCRIPTION_MAX}`,
+      r.status === 200 && r.canonical === self && r.ogUrl === self && !/noindex/.test(r.robots) &&
+        r.title.length > 0 && r.title.length <= TITLE_MAX && r.description.length > 0 && r.description.length <= DESCRIPTION_MAX,
+      `status=${r.status} canonical=${r.canonical || '-'} og:url=${r.ogUrl || '-'} robots=${r.robots || '-'} title="${r.title}" description="${r.description}"`,
+    )
+  }
+  for (const path of PRIVATE) {
+    const r = await read(path)
+    rows.push(r)
+    check(`served ${path}: noindex (${r.robots || '-'})`, /noindex/.test(r.robots), `status=${r.status}`)
+  }
+  const titles = rows.filter((r) => r.status === 200 && !/noindex/.test(r.robots)).map((r) => r.title)
+  const dup = titles.filter((t, i) => titles.indexOf(t) !== i)
+  check('served: no two indexable routes share a title', dup.length === 0, dup.join(' | '))
+  if (process.env.ROWS_OUT) (await import('node:fs')).writeFileSync(process.env.ROWS_OUT, JSON.stringify(rows, null, 1))
+}
+
+;(async () => {
+  if (process.env.BASE) await served()
+  else console.log('(BASE unset: served pins skipped)')
+  console.log(`\npins:seo-meta ${pass} passed / ${fail} failed${skip ? ` / ${skip} skipped` : ''}`)
+  process.exit(fail ? 1 : 0)
+})()

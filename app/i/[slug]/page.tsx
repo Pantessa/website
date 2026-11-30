@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { TITLE_MAX, clip, pageMeta } from '@/lib/page-meta'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 import prisma from '@/lib/db'
@@ -58,17 +59,19 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!found) return { title: 'Intent link · Pantessa', robots: { index: false, follow: false } }
   if (!found.link) return { title: 'This link is no longer live · Pantessa', robots: { index: false, follow: false } }
   const link = found.link
-  const title = `${link.ask} · Pantessa`
+  const title = `${clip(link.ask, TITLE_MAX - ' · Pantessa'.length)} · Pantessa`
   const description =
-    'One tap from ask to signed. Pantessa compiles this into guarded transactions — deterministic builders, fail-closed checks, receipts — and your wallet is the only thing that can sign.'
+    'One tap from ask to signed. Pantessa turns this ask into checked transactions, and your own wallet is the only thing that can sign them.'
   // House links (creator-less seeds, the asks the landing sends strangers
   // to) are first-party product pages and ride the sitemap; a creator's
   // link is theirs to share and stays out of the index (v1 default kept).
   const house = link.creator === null
+  // A house link is indexed under its own address; a creator's keeps its noindex, nofollow.
+  if (house) return pageMeta({ path: `/i/${encodeURIComponent(slug)}`, title, description })
   return {
     title,
     description,
-    robots: house ? { index: true, follow: true } : { index: false, follow: false },
+    robots: { index: false, follow: false },
     openGraph: { title, description, siteName: 'Pantessa', type: 'website' },
     twitter: { card: 'summary_large_image', title, description },
   }

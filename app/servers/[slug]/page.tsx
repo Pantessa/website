@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import SpineLink from '@/components/SpineLink'
 import { notFound } from 'next/navigation'
@@ -52,13 +53,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
   const server = await getServer(slug)
   if (!server || !isLiveServer(server)) return { title: 'Service not found — Pantessa', robots: { index: false } }
-  return {
-    title:
-      server.gated === false
-        ? `${cleanServerName(server.name)} — free MCP on Pantessa`
-        : `${cleanServerName(server.name)} — x402 agent on Pantessa`,
-    description: server.description,
-  }
+  const title = clip(
+    server.gated === false
+      ? `${cleanServerName(server.name)} — free MCP on Pantessa`
+      : `${cleanServerName(server.name)} — x402 agent on Pantessa`,
+    TITLE_MAX,
+  )
+  return pageMeta({ path: `/servers/${encodeURIComponent(slug)}`, title, description: clip(server.description ?? title, DESCRIPTION_MAX) })
 }
 
 /** "$0.001" or "$0.001 – $10.00" for upto schemes; null when unpriced.

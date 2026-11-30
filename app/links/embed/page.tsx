@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import { YeetfulMark } from '@/components/Logo'
 import ButtonGenerator from './generator'
@@ -9,16 +10,10 @@ import { LINKS_CARD } from '@/lib/og-defaults'
 // return URL) and emits the copy-paste <a> snippet + optional trust badge.
 // Zero new runtime — the button is just an intent link a site can wear.
 
-const TITLE = 'Put a money button on your site — Pantessa intent links'
-const DESCRIPTION =
-  'Generate a copy-paste button that carries an ask — "Buy $10 of X on ours". Visitors tap it, connect their own wallet, sign, and come back to your site. Non-custodial; you earn on conversions.'
+const TITLE = 'Put a trade button on your site — Pantessa intent links'
+const DESCRIPTION = 'Make a copy-paste button that carries an ask. Visitors tap it, connect their own wallet, sign and come back to your site. Non-custodial.'
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'Pantessa', type: 'website', images: LINKS_CARD },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: LINKS_CARD },
-}
+export const metadata: Metadata = pageMeta({ path: '/links/embed', title: TITLE, description: DESCRIPTION, images: LINKS_CARD })
 
 export default function LinksEmbedPage() {
   return (

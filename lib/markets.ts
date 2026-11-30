@@ -464,7 +464,10 @@ export function isMarketsPath(pathname: string): boolean {
   // side and put the user directly on the app"): `/` IS the markets splash
   // — the index with the live pulse on top, in the app shell. /markets
   // redirects there (next.config). The brochure moved to /story.
-  return pathname === '/' || pathname === '/markets' || pathname.startsWith('/markets/') || pathname.startsWith('/t/') || pathname === '/live'
+  // The hubs (squad seo, 2026-11-30; lib/hub-seo STOCKS_HUB_PATH,
+  // PERPS_HUB_PATH, literal here because lib/hub-seo imports this module):
+  // the list pages ride the same frame, public like the index.
+  return pathname === '/' || pathname === '/markets' || pathname.startsWith('/markets/') || pathname.startsWith('/t/') || pathname === '/live' || pathname === '/stocks' || pathname === '/perps'
 }
 
 /** Where "Markets" lives: the splash at `/` (squad front-door, 2026-10-06).

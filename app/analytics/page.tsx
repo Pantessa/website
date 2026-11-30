@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
+import { SITE_CARD } from '@/lib/og-defaults'
 import { Analytics } from '@/components/progress/Analytics'
 import { ProgressFrame, ProgressHead } from '@/components/progress/ProgressFrame'
 import { ANALYTICS_HREF, parseWindow, shareLine } from '@/lib/progress'
@@ -9,16 +11,10 @@ import { readAnalytics } from '@/lib/progress-read'
 // funnel, venues, chains, the fee split. Aggregates only; cached two minutes
 // per window. The ANALYTICS seat on the spine lights here.
 
-const TITLE = 'Analytics — the whole system, in the open'
-const DESCRIPTION =
-  'Money moved through Pantessa by day, links minted and signed through, new wallets step by step, where the money went by venue and chain, and where the fees go. Public, receipt-verified, our own traffic excluded.'
+const TITLE = 'Analytics — the whole system, in the open · Pantessa'
+const DESCRIPTION = 'Money moved through Pantessa by day, links made and signed, new wallets, volume by venue and chain, and where the fees go. Our own traffic excluded.'
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'Pantessa', type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+export const metadata: Metadata = pageMeta({ path: '/analytics', title: TITLE, description: DESCRIPTION, images: SITE_CARD })
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'

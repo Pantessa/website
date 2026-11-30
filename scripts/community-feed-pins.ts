@@ -280,7 +280,7 @@ export function communityFeedPins(check: Check): void {
     )
     check(
       'community feed: the brochure nav hides on the community surface, the sitemap lists /community, and the page is static with a one-minute revalidate (never force-dynamic)',
-      /if \(isCommunityPath\(pathname\)\) return null/.test(src('components/Navigation.tsx')) && /\$\{SITE\}\/community`/.test(src('app/sitemap.ts')) &&
+      /if \(isCommunityPath\(pathname\)\) return null/.test(src('components/Navigation.tsx')) && /page\('\/community'/.test(src('lib/seo-urls.ts')) &&
         /export const revalidate = 60/.test(code('app/community/page.tsx')) && !/force-dynamic/.test(code('app/community/page.tsx')) && /<h1 className="cmy-page__title">Chart ideas, videos and trades with proof<\/h1>/.test(src('app/community/page.tsx')),
     )
     const cpage = code('app/c/[id]/page.tsx')

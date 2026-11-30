@@ -4134,7 +4134,7 @@ async function main() {
     // The sitemap reads the SAME fenced set (source pin — sitemap.ts is ISR,
     // re-rendered hourly, so an HTTP round-trip can't see a claim land; the
     // shared helper is what keeps a crawler from ever seeing a drill handle).
-    const sitemapSrc = (await import('node:fs')).readFileSync('app/sitemap.ts', 'utf8')
+    const sitemapSrc = (await import('node:fs')).readFileSync('lib/seo-urls.ts', 'utf8') // the sitemap's list (seo/crawl)
     const sitemapXmlNow = await (await fetch(`${BASE}/sitemap.xml`)).text()
     check(
       'sitemap: creator pages come from publicCreatorHandles (the fenced set), never a raw creator_handles read; the harness handle is never listed',
@@ -24233,9 +24233,9 @@ async function main() {
     const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
     const syms = chartableSymbols()
     check(
-      // RE-PINNED 2026-10-06 (front-door): /markets is a 308 now; the index is `/` and the brochure /story.
-      'markets/msg: sitemap lists `/`, /story, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE — and never /markets (a redirect is not a page)',
-      /\/story<\/loc>/.test(smap) && !/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
+      // RE-PINNED 2026-11-30 (seo/crawl): /markets stopped redirecting on 2026-11-19 and is its own self-canonical page, so it is listed.
+      'markets/msg: sitemap lists `/`, /story, /markets, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE',
+      /\/story<\/loc>/.test(smap) && /<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
         /\/t\/AAPL<\/loc>/.test(smap) && /\/t\/ETH<\/loc>/.test(smap) && /\/t\/HYPE<\/loc>/.test(smap),
     )
     check(
@@ -24627,7 +24627,7 @@ async function main() {
       const [doorS, authS, oauthS, acctS, navS, sessS, mctaS, spineLinkS, dashLayoutS] = await Promise.all(
         [
           'components/CreateAccountButton.tsx', 'components/AuthButton.tsx', 'components/CdpOAuthReturn.tsx', 'components/NavAccount.tsx',
-          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/layout.tsx',
+          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/dashboard-shell.tsx',
         ].map(src),
       )
       // SIGN-IN KEEPS YOU ON TASK (2026-09-16, Nate: "If the user is in a chat
@@ -35725,7 +35725,7 @@ async function main() {
     check('native shell: /markets renders <div class="mkt-shell" data-app-frame> with the spine bar as its direct child and .mkt-frame as its data-app-scroll scroller', frameWithBarAndScroller(nsDoc, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame" data-app-scroll="">/))
     check('native shell: /t/AAPL renders the same frame with .mkt-frame.mkt-frame--sym as the scroller', frameWithBarAndScroller(tHtml, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame mkt-frame--sym" data-app-scroll="">/))
     check('native shell: /wallet renders the frame on its wrapper (no max-lg bottom reserve, lg:min-h-dvh only) with the bar a direct child and a flex column scroller around WalletPage', frameWithBarAndScroller(wHtml, /<div data-shell="wallet" class="flex items-stretch lg:min-h-dvh" data-app-frame="">(?=<aside)/, /<div class="flex flex-1 min-w-0 flex-col" data-app-scroll="">/) && !/max-lg:pb-\[/.test(wHtml.slice(0, wHtml.indexOf('data-app-scroll') + 40)))
-    const dashLayout = await readSrc('app/dashboard/layout.tsx')
+    const dashLayout = await readSrc('app/dashboard/dashboard-shell.tsx')
     check('native shell: the dashboard layout (client-only, so a source pin) puts the frame on .dashshell and the scroller on .dash', /<div className="dashshell" \{\.\.\.frame\}>/.test(dashLayout) && /<div className="dash" \{\.\.\.scroll\}>/.test(dashLayout) && /const frame = \{ \[FRAME_ATTR\]: '' \}/.test(dashLayout) && /const scroll = \{ \[SCROLL_ATTR\]: '' \}/.test(dashLayout))
 
     // The hand reserves are gone from every file SHELL owns.

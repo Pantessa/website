@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { isAddress } from 'viem'
@@ -30,7 +31,7 @@ const ago = (d: Date) => {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { address } = await params
-  if (!isAddress(address)) return { title: 'Wallet inbox — Pantessa' }
+  if (!isAddress(address)) return { title: 'Wallet inbox — Pantessa', robots: { index: false, follow: true } }
   const items = await inboxFor(address).catch(() => [])
   const title =
     items.length > 0
@@ -38,12 +39,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       : `Inbox for ${short(address)} — Pantessa`
   const description =
     'Intents addressed to this wallet: one tap opens the guarded build, and only this wallet’s own signature moves anything.'
-  return {
-    title,
-    description,
-    openGraph: { title, description, siteName: 'Pantessa', type: 'website', images: LINKS_CARD },
-    twitter: { card: 'summary_large_image', title, description, images: LINKS_CARD },
-  }
+  return pageMeta({ path: `/inbox/${address}`, title, description, images: LINKS_CARD, index: false })
 }
 
 function InboxRow({ item }: { item: InboxItem }) {
