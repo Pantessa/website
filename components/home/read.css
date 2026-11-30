@@ -223,6 +223,14 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
     .read__range { height: 36px; min-width: 44px; }
     .read__chip { min-height: 44px; }
     .read__lvtag { height: 28px; margin-top: -14px; }
+    /* A tag that carries an act is a 44px press on the same centre line; its chip is still drawn at 28px, on
+       ::before (8px in from top and bottom), so the tag looks exactly as it did. The box drops its 1px border and
+       takes it back as padding (6px + 1px), so the label sits where it did and the clip does not cut the chip. */
+    button.read__lvtag { height: 44px; margin-top: -22px; padding: 0 7px; isolation: isolate; }
+    button.read__lvtag, button.read__lvtag:is(:hover, :focus-visible, .is-hot) { background: transparent; border-width: 0; }
+    button.read__lvtag::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid color-mix(in srgb, var(--lv) 55%, transparent); border-radius: var(--r-sm); background: var(--surf-1); pointer-events: none; transition: background var(--dur-1) ease, border-color var(--dur-1) ease; }
+    button.read__lvtag--alert::before { border-style: dotted; }
+    button.read__lvtag:is(:hover, :focus-visible, .is-hot)::before { background: var(--lv); border-color: var(--lv); }
     .read__mover { min-height: 32px; align-items: center; position: relative; }
     .read__mover::after { content: ''; position: absolute; inset: -6px 0; }
     .read__door { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
@@ -236,7 +244,7 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .read__clause, .read__tile, .read__range, .read__chip, .read__mover, .read__back, .read__view, .read__watch, .read__more, .read__lvline, .read__lvtag, .read__where { transition: none; }
+  .read__clause, .read__tile, .read__range, .read__chip, .read__mover, .read__back, .read__view, .read__watch, .read__more, .read__lvline, .read__lvtag, .read__lvtag::before, .read__where { transition: none; }
   .read__chip:hover { transform: none; }
 }
 

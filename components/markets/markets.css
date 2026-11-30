@@ -269,8 +269,11 @@ button.mk-held:hover { border-color: var(--accent); }
   .mkt-compound__leg, .mkp__sortbtn, .mkc__ghost, .mkc__cta, .mkn__pin, .mk-fund__chip { min-height: 44px; }
   .mkp__sortbtn { padding-inline: 14px; }
   .mk-fund__ranges button { min-height: 44px; min-width: 44px; } /* pre-gtm: 40 → 44 (the ranges have their own row on a phone) */
-  .mkt-route__toggle, .mkt-routes__why, .wl__link, .mk-ai__ghost { position: relative; }
-  .mkt-route__toggle::after, .mkt-routes__why::after, .wl__link::after { content: ''; position: absolute; inset: -15px -6px; }
+  .mkt-route__toggle, .mkt-routes__why, .mk-ai__ghost { position: relative; }
+  .mkt-route__toggle::after, .mkt-routes__why::after { content: ''; position: absolute; inset: -15px -6px; }
+  /* The watchlist foot's "sign in to keep it everywhere": the button itself is 44px tall (15px more padding above
+     and below, taken back by a -15px margin: an inline-block's margin box keeps the line, so the foot does not move). */
+  .wl__foot .wl__link { display: inline-block; padding-block: 15px; margin-block: -15px; }
   .mk-ai__ghost::after { content: ''; position: absolute; inset: -8px; }
   .mk-table__row:active, .mk-trend__row:active, .wl__row:active { background: color-mix(in srgb, var(--fg) 9%, transparent); }
   .mkt-frame__tab:active, .mk-table__sort:active, .mkt-sec__more:active, .mk-view__btn:active, .mk-earn__chip:active,

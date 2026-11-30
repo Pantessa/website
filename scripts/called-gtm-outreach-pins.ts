@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { OUTREACH_DESK_MAX, OUTREACH_TAG, noKitReason, outreachKit, quoteOf, xWeight, type OutreachKit } from '../lib/called-it/outreach'
 import { callHref, type BoardCall, type BoardEntry } from '../lib/called-it/gtm'
+import { CALLED_POST_MAX } from '../lib/share-posts'
 import { parseBatchArgs, parseBatchCsv, scansThatFit } from './called-batch-scan'
 import { parsePublishArgs } from './called-publish'
 
@@ -70,13 +71,13 @@ export function calledGtmOutreachPins(check: Check): void {
     check(`outreach (${t.kind}): carries the link`, t.text.includes(base.link))
     check(`outreach (${t.kind}): says "hits and misses"`, t.text.includes('hits and misses'))
     check(`outreach (${t.kind}): the verdict and the day are the entry's`, t.text.includes('called it') && t.text.includes('10 Jan 2026'), t.text)
-    check(`outreach (${t.kind}): within X's 280`, t.weight <= 280 && t.weight === xWeight(t.text), `${t.weight}`)
+    check(`outreach (${t.kind}): within the house 270`, CALLED_POST_MAX === 270 && t.weight <= CALLED_POST_MAX && t.weight === xWeight(t.text), `${t.weight}`)
     check(`outreach (${t.kind}): never "verified" for an unverified entry`, !/verif/i.test(t.text), t.text)
   }
   check('outreach: the reply carries the record\'s tally and the move', base.reply.text.includes('8 calls, 1 called it, 4 missed') && base.reply.text.includes('+23.4% in 30 days'), base.reply.text)
   check('outreach: the post never opens with an @mention', !base.post.text.startsWith('@'))
 
-  // Long handle, long move, long non-ASCII quote: still within 280, still the full record.
+  // Long handle, long move, long non-ASCII quote: still within 270, still the full record.
   const long = outreachKit(
     entry({
       handle: LONG_HANDLE,
@@ -88,13 +89,15 @@ export function calledGtmOutreachPins(check: Check): void {
   )
   check('outreach (long): a kit', long !== null)
   if (long) for (const t of texts(long)) {
-    check(`outreach (long ${t.kind}): within X's 280`, t.weight <= 280, `${t.weight}: ${t.text}`)
+    check(`outreach (long ${t.kind}): within the house 270`, t.weight <= CALLED_POST_MAX, `${t.weight}: ${t.text}`)
     check(`outreach (long ${t.kind}): link + "hits and misses"`, t.text.includes(long.link) && t.text.includes('hits and misses'))
   }
   check('outreach: xWeight counts a link as 23 and non-ASCII as 2', xWeight('ab https://www.pantessa.com/x/a/BTC?call=1') === 26 && xWeight('é🚀') === 4)
 
-  // Verified: the word may appear, and only then.
-  const v = outreachKit(entry({ verified: true }), ORIGIN)
+  // Verified: the word may appear, and only then. Under the house 270 a five-part
+  // tally leaves no room for the verified line (the fitter drops it with the
+  // other extras), so this record has a shorter tally.
+  const v = outreachKit(entry({ verified: true, tally: { total: 3, right: 1, wrong: 2, flat: 0, open: 0 } as BoardEntry['tally'], headline: '@cz_binance on BTC: 3 calls, 1 called it, 2 missed.' }), ORIGIN)
   check('outreach: a verified entry may say verified (the DM does)', !!v && /verified/i.test(v.dm.text), v?.dm.text)
 
   // No hit: no kit, and a reason in words.
