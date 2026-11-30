@@ -58,15 +58,16 @@ export const ASSET_HUB_PATHS: Readonly<Record<ChartSource, string>> = {
   coinbase: MARKETS_HREF,
   index: MARKETS_HREF,
 }
+/** The hub's name in the trail: the word the hub page's own breadcrumb uses (app/stocks, app/perps). */
 const ASSET_HUB_NAMES: Readonly<Record<ChartSource, string>> = {
-  robinhood: 'Stock tokens',
+  robinhood: 'Stocks',
   hyperliquid: 'Perps',
   coinbase: 'Markets',
   index: 'Markets',
 }
 /** The hub an asset page sits under, or null while the hubs are not live (or the family's hub IS the markets index). */
-export function assetHubFor(pair: ChartPair | null | undefined): { name: string; path: string; url: string } | null {
-  if (!ASSET_HUBS_LIVE || !pair) return null
+export function assetHubFor(pair: ChartPair | null | undefined, live: boolean = ASSET_HUBS_LIVE): { name: string; path: string; url: string } | null {
+  if (!live || !pair) return null
   const path = ASSET_HUB_PATHS[pair.source]
   if (path === MARKETS_HREF) return null
   return { name: ASSET_HUB_NAMES[pair.source], path, url: `${SITE_URL}${path}` }
@@ -109,7 +110,8 @@ const FEED_LINE: Record<ChartPair['source'], string> = {
   index: 'delayed index data',
 }
 
-export function symbolPageSeo(symbolRaw: string): SymbolSeo {
+/** `opts.hubs` overrides ASSET_HUBS_LIVE (the pins read the trail both ways; pages pass nothing). */
+export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}): SymbolSeo {
   const norm = normalizeChartSymbol(symbolRaw)
   const pair = chartPairFor(norm)
   const symbol = pair?.symbol ?? norm
@@ -190,7 +192,7 @@ export function symbolPageSeo(symbolRaw: string): SymbolSeo {
   }
 
   // The trail: Markets → (the family's hub, once it is live) → the symbol.
-  const hub = assetHubFor(pair)
+  const hub = assetHubFor(pair, opts.hubs ?? ASSET_HUBS_LIVE)
   const trail = [{ name: 'Markets', url: MARKETS_URL }, ...(hub ? [{ name: hub.name, url: hub.url }] : []), { name: symbol, url: canonical }]
   const crumbs = {
     '@context': 'https://schema.org',

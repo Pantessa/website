@@ -24250,8 +24250,9 @@ async function main() {
     // /t/<sym> — honest title, canonical (aliases collapse), Dataset JSON-LD.
     const aapl = await (await fetch(`${BASE}/t/AAPL`)).text()
     check(
-      'markets/msg: /t/AAPL — <title> says 24/7 + Robinhood Chain + Pantessa Markets, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
-      /<title>AAPL 24\/7 — trade Apple on Robinhood Chain \| Pantessa Markets<\/title>/.test(aapl) &&
+      'markets/msg: /t/AAPL — <title> says stock token + 24/7 + Pantessa, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
+      // RE-PINNED 2026-11-30 (squad seo, assets): the name and ticker lead, "stock token" says what trades, and the brand is the short one.
+      /<title>Apple \(AAPL\) stock token: 24\/7 price chart \| Pantessa<\/title>/.test(aapl) &&
         /rel="canonical" href="[^"]+\/t\/AAPL"/.test(aapl) &&
         /"@type":"Dataset"/.test(aapl) && /"@type":"BreadcrumbList"/.test(aapl) && !/FinancialProduct/.test(aapl),
     )
@@ -24263,8 +24264,9 @@ async function main() {
     )
     check(
       'markets/msg: symbolPageSeo — perps + coins get their own honest titles; the list pattern splits chartable vs not-yet',
-      /HYPE perps live chart/.test(symbolPageSeo('HYPE').title) &&
-        /ETH live chart — trade Ether/.test(symbolPageSeo('eth').title) &&
+      // RE-PINNED 2026-11-30 (squad seo, assets): one title rule per family (scripts/seo-assets-pins holds the full set).
+      /^HYPE perp: live price chart on Hyperliquid/.test(symbolPageSeo('HYPE').title) &&
+        /^Ethereum \(ETH\) price and live chart/.test(symbolPageSeo('eth').title) &&
         (() => {
           const l = listPageSeo({ slug: 'nates-247', name: 'Nate’s 24/7 stocks', symbols: ['AAPL', 'TSLA', 'CASHCAT', 'USDC'] })
           return l.chartable.join(',') === 'AAPL,TSLA' && l.notYet.join(',') === 'CASHCAT,USDC' && /2 tradable 24\/7/.test(l.description) && /"ItemList"/.test(l.jsonLd)
