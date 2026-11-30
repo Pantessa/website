@@ -178,7 +178,7 @@ export default function CalledItDocsPage() {
             It proves you own the handle, and it counts as being known for a scan. It does not sign you in to Pantessa, connect
             a wallet or post.
           </li>
-          <li>Pantessa keeps only the public profile: user id, handle, name and avatar. The X token is used once and dropped.</li>
+          <li>Pantessa keeps only the public profile: user id, handle, name, avatar, follower count and whether X shows a blue check. The X token is used once and dropped.</li>
           <li>Verified does not mean the calls are right. X&rsquo;s blue check is not our verification.</li>
         </ul>
         <h3>What you earn</h3>
