@@ -215,6 +215,14 @@ export async function iosConnectServerPinsServed(check: Check, base: string) {
   check('app (served): POST /api/intent-links/handle with the device token is 401', hPost.status === 401, `${hPost.status}`)
   const keysPost = await post('/api/keys', { label: 'from a phone' }, T1)
   check('app (served): POST /api/keys with the device token is 401', keysPost.status === 401, `${keysPost.status}`)
+  // The phone shows the account's watchlists; it never changes them.
+  const wlGet = await fetch(`${base}/api/watchlists`, { headers: T1 })
+  const wlGetB = await j(wlGet)
+  check('app (served): GET /api/watchlists reads with the device token (200)', wlGet.status === 200 && Array.isArray(wlGetB.lists), show(wlGet, wlGetB))
+  const wlPost = await post('/api/watchlists', { name: 'from a phone', symbols: ['BTC'] }, T1)
+  const wlPatch = await fetch(`${base}/api/watchlists`, { method: 'PATCH', headers: { 'content-type': 'application/json', ...T1 }, body: JSON.stringify({ id: 'x', name: 'y' }) })
+  const wlDelete = await fetch(`${base}/api/watchlists?id=x`, { method: 'DELETE', headers: T1 })
+  check('app (served): POST, PATCH and DELETE /api/watchlists with the device token are 401', wlPost.status === 401 && wlPatch.status === 401 && wlDelete.status === 401, `${wlPost.status} ${wlPatch.status} ${wlDelete.status}`)
 
   // A yfa_ token or a yf_ key can never mint another device.
   const minted = await j(await post('/api/keys', { label: 'ios-connect pin' }, S))

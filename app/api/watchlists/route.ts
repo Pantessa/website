@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthAddress } from '@/lib/api-key'
+import { getReadAddress } from '@/lib/app-device'
 import { isInternalRun } from '@/lib/internal-run'
 import { createWatchlist, deleteWatchlist, listWatchlists, updateWatchlist } from '@/lib/watchlists-store'
 
@@ -22,7 +23,10 @@ async function readBody(req: NextRequest): Promise<Record<string, unknown> | nul
 }
 
 export async function GET(req: NextRequest) {
-  const addr = await getAuthAddress(req)
+  // Reading the lists is also open to the iPhone app's read-only yfa_ token
+  // (lib/app-device). Every handler below stays on getAuthAddress: the phone
+  // can show the account's lists, never change them.
+  const addr = await getReadAddress(req)
   if (!addr) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
   return NextResponse.json({ lists: await listWatchlists(addr) }, { headers: { 'cache-control': 'no-store' } })
 }
