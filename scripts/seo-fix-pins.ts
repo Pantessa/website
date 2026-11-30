@@ -84,8 +84,8 @@ export function seoFixPins(check: Check): void {
   // ── S7: a crawl does not make one upstream call a page ────────────────
   const live = src('lib/asset-seo-live.ts')
   check(
-    `seo/fix (S7): live reads are held ${SEO_LIVE_TTL_MS / 60_000} minutes (the page prints the read's own time), a stock page reads its whole ROBINHOOD_BATCH_MAX slice in one batched call, a feed that answered nothing is not asked again for a minute, and the header seed carries the read's time`,
-    SEO_LIVE_TTL_MS >= 60_000 && SEO_LIVE_TTL_MS <= 10 * 60_000 && /stockSliceOf\(sym\)/.test(live) && /readQuotes\(symbols\)/.test(live) && /SEO_LIVE_MISS_MS = 60_000/.test(live) && /quoteInflight/.test(live) &&
+    `seo/fix (S7): live reads are held 5 minutes by default (the page prints the read's own time; ASSET_SEO_LIVE_TTL_MS, 5 s–10 min, only shortens it for a cold drive: ${SEO_LIVE_TTL_MS / 1000} s in this process), a stock page reads its whole ROBINHOOD_BATCH_MAX slice in one batched call, a feed that answered nothing is not asked again for a minute, and the header seed carries the read's time`,
+    /TTL_ENV <= 600_000 \? TTL_ENV : 5 \* 60_000/.test(live) && (process.env.ASSET_SEO_LIVE_TTL_MS ? SEO_LIVE_TTL_MS >= 5_000 : SEO_LIVE_TTL_MS === 5 * 60_000) && /stockSliceOf\(sym\)/.test(live) && /readQuotes\(symbols\)/.test(live) && /SEO_LIVE_MISS_MS = 60_000/.test(live) && /quoteInflight/.test(live) &&
       /at: live\.readAt \}/.test(page),
   )
 
@@ -112,7 +112,8 @@ export async function seoFixServedPins(check: Check, base: string, opts: { drive
     const boundary = html.search(/<!--\$\?-->|<template id="B:/)
     check(
       `seo/fix (served M1 ${p}): the perp-table handoff is in the shell, before the first streamed boundary, and appears once`,
-      at > 0 && (boundary === -1 || at < boundary) && (html.match(/__pantessaHlPerps=/g) ?? []).length === 1,
+      // Once as a script: the second copy of the string in the HTML is the RSC payload's description of that same element.
+      at > 0 && (boundary === -1 || at < boundary) && (html.match(/<script data-hl-handoff="layout">window\.__pantessaHlPerps=/g) ?? []).length === 1 && !/<script>window\.__pantessaHlPerps=/.test(html),
       `handoff at byte ${at}, first boundary at ${boundary}`,
     )
   }
