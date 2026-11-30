@@ -736,6 +736,25 @@ export function calledChartPins(check: Check): void {
       !/scrollIntoView/.test(panel) && /list\.scrollTop/.test(panel) && /<CallFocus symbol=\{sym\} \/>/.test(adv) && adv.indexOf('<CallFocus') > adv.indexOf('className="tvx__host"') && /<aside ref=\{dockRef\} className="tvx__dock" data-call-dock="side"[^>]*>\s*\{wide && <CallFocus symbol=\{sym\} \/>\}/.test(adv) && /\{!wide && <CallFocus symbol=\{sym\} \/>\}/.test(adv) && /href=\{call\.url\} target="_blank" rel="noopener noreferrer nofollow"/.test(card) && /<PostText call=\{call\} \/>/.test(card) && !/dangerouslySetInnerHTML/.test(card) && /judgedLine\(call\)/.test(card) && /focusId === postId \? null : postId/.test(hook) && /e\.key === 'Escape'/.test(card),
     )
   }
+
+  // ── The phone's first screen, budgeted by height (squad called-prime, 2026-11-30) ─────
+  {
+    const card = read('components/called/CallFocus.tsx')
+    const adv = read('components/markets/chart/AdvancedChart.tsx')
+    const advCss = read('components/markets/chart/advanced-chart.css')
+    const symCss = read('components/markets/shell/symbol-sleek.css')
+    const short = css.slice(css.indexOf('@media (max-width: 640px) and (max-height: 700px)'))
+    check(
+      'called chart first screen (2026-11-30): a link\'s visitor lands with the page at its top (the strip and its price whole under the top bar); a phone moves its page for an opened call only when the plot over the card is under 180px, and then to the STRIP under the top bar (never the band under the tabs, which cut the price in half); a short phone (700px tall and under) folds the band to one row whose "more" opens the side filter, the standing and Share (the standing one press away, never cut to "Not…"), the call card goes compact (the post on one line, its cut marked by "more"), the chart\'s tool bar sits under the plot and the plot\'s measured height gives that room back; the shortest (600px and under) seats the card over the tab bar; under 360px wide the bar\'s cells wrap whole instead of one being cut at the edge',
+      /const PHONE_CHART_ROOM = 180/.test(card) && /document\.querySelector\('\.sym__strip'\)/.test(card) && !/PHONE_LANDS_AT/.test(card) &&
+        /\.xch:has\(\.xch__more\):not\(\[data-facts\]\) \.xch__sides,/.test(short) && /\.xch:has\(\.xch__more\):not\(\[data-facts\]\) \.xch__more \{ grid-column: 3;/.test(short) && /\.xcf:not\(\[data-more\]\) \.xcf__text \{ -webkit-line-clamp: 1; \}/.test(short) &&
+        /@media \(max-width: 640px\) and \(max-height: 600px\) \{\s*\.xcf, \.xcf\[data-dock='left'\], \.xcf\[data-dock='right'\] \{ z-index: 51; bottom: 0; padding-bottom: env\(safe-area-inset-bottom, 0px\); \}/.test(css) &&
+        /\.xch:not\(\[data-facts\]\) \.xch__row:has\(\.xch__sides\) \.xch__facts \{ grid-column: 1 \/ -1; grid-row: 5;/.test(css) && /\.xch__sub \{ flex: 0 1 auto; overflow: visible; text-overflow: clip; \}/.test(css) &&
+        /\.sym\[data-plotted\]:not\(#_\) \.tchart:not\(\.tchart--expanded\) \.tvx > \.mkt-chart__bar \{ order: 1;/.test(advCss) && /const barUnder = /.test(adv) && /dockTop - plotTop - tfRow - barUnder - 20/.test(adv) &&
+        /@media \(max-width: 359px\) \{\s*\.sym\.sym:not\(#_\) \.tvx > \.mkt-chart__bar \{ flex-wrap: wrap;/.test(advCss) &&
+        /\[data-plotted\] \.sym__strip \.sym__last \{ font-size: 20px; \}/.test(symCss) && /\.sym__twin-opt \{ display: inline-flex; align-items: center; min-height: 44px;/.test(symCss),
+    )
+  }
 }
 
 // ── The controller, against a chart that is not the library ─────────────

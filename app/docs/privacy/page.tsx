@@ -4,7 +4,7 @@ import { DOCS_PAGES, docsUrl } from '@/lib/docs'
 import { SITE_CARD } from '@/lib/og-defaults'
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'privacy')!
-const UPDATED = 'September 18, 2026'
+const UPDATED = 'November 30, 2026'
 
 // See the note in app/docs/terms/page.tsx — these are the counsel-owned values.
 const LEGAL_ENTITY = 'Yeetful, Inc.'
@@ -53,7 +53,7 @@ export default function PrivacyPage() {
           <strong>Sign-in and account data.</strong>{' '}When you sign in or create an embedded wallet,
           authentication is handled by Coinbase Developer Platform (&ldquo;CDP&rdquo;). Depending on
           the method, we or CDP receive: your <strong>email address</strong> (email sign-in), or
-          basic profile details from <strong>Google or X</strong>{' '}single sign-on (such as your name,
+          basic profile details from <strong>Google</strong>{' '}single sign-on (such as your name,
           email, and a provider account identifier). We never receive your Google, X, or wallet
           password, and the embedded wallet&rsquo;s private keys are held in CDP&rsquo;s secure
           infrastructure, not by us.
@@ -99,18 +99,58 @@ export default function PrivacyPage() {
           your full card details. If you buy crypto through a fiat on-ramp, that purchase is handled
           by the on-ramp provider under its own policy, and we do not receive your payment details.
         </p>
+        <p>
+          <strong>Public posts on X (Called it).</strong>{' '}This part is about people who may never use
+          Pantessa. On <Link href="/docs/called-it">Called it</Link>, a visitor names a public X account
+          and a market, and we read that account&rsquo;s posts about the market through X&rsquo;s API. A
+          visitor can also paste a link to one post, which we read from X&rsquo;s public embed page. We
+          read public posts only: a protected account&rsquo;s record is not shown. We do this for any
+          public account, whether or not its owner uses Pantessa. We store each post&rsquo;s text, X id,
+          date, and like, reply and repost counts. About the account we store its handle, X user id,
+          display name, profile picture address, follower count, and whether X shows it a blue check.
+        </p>
+        <p>
+          We send the text of each post, and the name of the market, to Anthropic&rsquo;s model. It
+          labels the post bull, bear, or neither, and quotes the words that say so. A label can be
+          wrong. Our own code then judges each labeled call by what the price did next. The record
+          (the posts, their labels and results, and the account&rsquo;s name, picture and follower
+          count) is public: anyone with the link can open it, and search engines may list it. We
+          re-read posts from time to time, and a post X no longer shows is taken off the record. The
+          account&rsquo;s owner can sign in with X on the page to mark the record verified (section 2).
+          If a record is of your own account, write to {CONTACT} to have it taken down. A record that
+          is taken down is no longer shown or listed. We do not delete the stored posts and profile
+          details on a schedule, including those of a record that was taken down or a post taken off a
+          record.
+        </p>
+        <p>
+          When you ask for a record or paste a post, we note who asked: your X user id if you used
+          Verify with X, otherwise your wallet address if you are signed in with one, otherwise a hash
+          of your IP address. We use it to apply daily limits. A scan paid with answers also records
+          the wallet that paid.
+        </p>
 
-        <h2>2. Single sign-on (Google, X) and email</h2>
+        <h2>2. Single sign-on (Google), email, and Verify with X</h2>
         <p>
           Social sign-in (&ldquo;SSO&rdquo;) and email sign-in are provided through Coinbase CDP&rsquo;s
-          embedded-wallet authentication. When you choose &ldquo;Continue with Google&rdquo; or
-          &ldquo;Continue with X,&rdquo; you authenticate with that provider, which returns a limited
-          set of profile information (typically email, name, and an account identifier) used to
-          create or sign you into your Pantessa embedded wallet. We use this only to authenticate you,
-          create your account, and contact you about the Service. We do not post to your social
-          accounts or access your contacts. Your use of Google or X is also governed by their own
-          privacy policies, and your use of the embedded wallet by Coinbase&rsquo;s privacy policy.
-          You can use a self-custodied wallet instead if you prefer not to use SSO or email.
+          embedded-wallet authentication. When you choose &ldquo;Continue with Google,&rdquo; you
+          authenticate with Google, which returns a limited set of profile information (typically
+          email, name, and an account identifier) used to create or sign you into your Pantessa
+          embedded wallet. We use this only to authenticate you, create your account, and contact you
+          about the Service. We do not post to your social accounts or access your contacts. Your use
+          of Google is also governed by Google&rsquo;s privacy policy, and your use of the embedded
+          wallet by Coinbase&rsquo;s privacy policy. You can use a self-custodied wallet instead if you
+          prefer not to use SSO or email.
+        </p>
+        <p>
+          <strong>Verify with X</strong>{' '}is separate. It does not sign you in to Pantessa or create a
+          wallet. It proves you own an X handle, and it is how an account&rsquo;s owner marks its Called
+          it records as verified. You sign in at X, and X gives us read-only access. We use it once, to
+          read your public profile, then ask X to revoke it. We do not store it, and we do not post to
+          your X account. We store your X user id, handle, display name, profile picture address,
+          follower count, and whether X shows you a blue check, and we record that you claimed the
+          handle. Your browser keeps a signed cookie with your X user id, handle, name and picture for
+          30 days. Signing out clears the cookie; the record stays verified. Your use of X is governed
+          by X&rsquo;s privacy policy.
         </p>
 
         <h2>3. AI processing of your requests</h2>
@@ -242,6 +282,12 @@ export default function PrivacyPage() {
             <strong>Consent</strong> — where we ask for it, which you can withdraw at any time.
           </li>
         </ul>
+        <p>
+          For the public X posts and profile details described under &ldquo;Public posts on X&rdquo;
+          in section 1, which may be about people who do not use Pantessa, we rely on legitimate
+          interests (showing how public calls about a market turned out), balanced against the
+          rights of the account&rsquo;s owner, who can object by writing to {CONTACT}.
+        </p>
         <p>
           You have the right to access, correct, erase, restrict, or object to processing of your
           personal data, to data portability, and to withdraw consent. You also have the right to

@@ -36,19 +36,25 @@ export default function IntentLinksBoard({ board }: { board: LinksBoard }) {
   return (
     <div>
       <div className="flex items-center gap-1.5 mb-3" role="tablist" aria-label="Rank links by">
+        {/* Each tab is a 44px press: 7px more above and below, taken back by a -7px margin so the row does not
+            move. The chip is drawn by the inner span at its old size (31px on one line). */}
         {TABS.map((t) => (
           <button
             key={t.key}
             role="tab"
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
-            className={`mono text-[11px] uppercase tracking-wider px-3 py-1.5 rounded-[var(--r-pill)] border border-solid transition-colors ${
-              tab === t.key
-                ? 'border-[var(--accent)] text-[color:var(--accent)] bg-[var(--surf-1)]'
-                : 'border-[var(--line)] text-[color:var(--muted-2)] hover:text-[color:var(--fg)]'
+            className={`group mono text-[11px] uppercase tracking-wider py-[7px] -my-[7px] focus-visible:outline-none transition-colors ${
+              tab === t.key ? 'text-[color:var(--accent)]' : 'text-[color:var(--muted-2)] hover:text-[color:var(--fg)]'
             }`}
           >
-            {t.label}
+            <span
+              className={`block px-3 py-1.5 rounded-[var(--r-pill)] border border-solid transition-colors group-focus-visible:[outline:2px_solid_color-mix(in_srgb,var(--fg)_30%,transparent)] group-focus-visible:[outline-offset:2px] ${
+                tab === t.key ? 'border-[var(--accent)] bg-[var(--surf-1)]' : 'border-[var(--line)]'
+              }`}
+            >
+              {t.label}
+            </span>
           </button>
         ))}
       </div>

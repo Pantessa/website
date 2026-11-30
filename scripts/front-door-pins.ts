@@ -199,6 +199,7 @@ export async function frontDoorPins(check: Check): Promise<void> {
     'front door: the sitemap lists `/` (hourly, priority 1) and /story, and never /markets (a crawler is not handed a 308)',
     /\{ url: SITE, changeFrequency: 'hourly', priority: 1 \}/.test(sitemap) && /url: `\$\{SITE\}\/story`/.test(sitemap) && !/\$\{SITE\}\/markets`/.test(sitemap),
   )
+  // RE-PINNED 2026-11-30 (called-prime cards): the root card prints the page's own headline (HERO_LINE, broken in two by heroLines), no longer a hand-typed copy of it.
   const rootOg = src('app/opengraph-image.tsx')
   const storyOg = src('app/story/opengraph-image.tsx')
   const liveOg = src('app/live/opengraph-image.tsx')
@@ -206,7 +207,7 @@ export async function frontDoorPins(check: Check): Promise<void> {
   check(
     'front door: the root social card is THE BOARD (self-fetched /api/quotes with a timeout, the dashed board on a miss, the claim beside it, pantessa.com — no /markets), /story\'s card is the brochure\'s rehearsal (live tape + HUD + stamp), both twitter mirrors declare their own runtime + dynamic, both draw the house mark, and app/markets holds only the trending reader and the signed-in home (page.tsx, 2026-11-19)',
     /marketsOgBoard\(\)/.test(rootOg) && /\/api\/quotes\?symbols=/.test(rootOg) && /AbortSignal\.timeout\(/.test(rootOg) && /return NO_QUOTES/.test(rootOg) && /FEED WARMING UP/.test(rootOg) &&
-      /that executes\./.test(rootOg) && /YOUR WALLET SIGNS/.test(rootOg) && /gemMarkSvg\(/.test(rootOg) && !/REEL_STAMP|pantessa\.com\/markets/.test(rootOg) && /alt = `Pantessa — \$\{HERO_LINE\} /.test(rootOg) &&
+      /heroLines\(HERO_LINE\)/.test(rootOg) && /YOUR WALLET SIGNS/.test(rootOg) && /gemMarkSvg\(/.test(rootOg) && !/REEL_STAMP|pantessa\.com\/markets/.test(rootOg) && /alt = `Pantessa — \$\{HERO_LINE\} /.test(rootOg) &&
       /REEL_STAMP/.test(storyOg) && /candleSvg\(/.test(storyOg) && /loadSeries\(beat\.symbol\)/.test(storyOg) && /venueLabel\(pair\)/.test(storyOg) && /gemMarkSvg\(/.test(storyOg) &&
       mirror('app/twitter-image.tsx') && mirror('app/story/twitter-image.tsx') &&
       !existsSync('app/markets/opengraph-image.tsx') && !existsSync('app/markets/twitter-image.tsx') && existsSync('app/markets/page.tsx') && readdirSync('app/markets').sort().join(',') === 'page.tsx,trending.ts',

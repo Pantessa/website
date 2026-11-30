@@ -17,8 +17,10 @@
 //
 // X's weight: a link counts 23 whatever its length; an ASCII character 1;
 // anything else 2 (CJK and emoji weigh 2 on X; counting every non-ASCII
-// character as 2 can only over-count, never run over). Every text fits 280.
-import { X_LINK_WEIGHT, X_POST_MAX, maskAddresses } from '@/lib/share-posts'
+// character as 2 can only over-count, never run over). Every text fits the
+// house limit, CALLED_POST_MAX (270): ten under X's 280, so an edit in the
+// composer still fits.
+import { CALLED_POST_MAX, X_LINK_WEIGHT, maskAddresses } from '@/lib/share-posts'
 import { fmtDay } from './spec'
 import { CALL_PARAM, callHref, type BoardEntry } from './gtm'
 
@@ -75,9 +77,9 @@ export function xWeight(text: string): number {
   return n
 }
 
-/** The fullest variant that fits X's 280; the last one whatever it weighs (it is the shortest we write). */
+/** The fullest variant that fits the house limit (CALLED_POST_MAX, 270); the last one whatever it weighs (it is the shortest we write). */
 export function fitX(variants: readonly string[]): string {
-  return variants.find((t) => xWeight(t) <= X_POST_MAX) ?? variants[variants.length - 1]
+  return variants.find((t) => xWeight(t) <= CALLED_POST_MAX) ?? variants[variants.length - 1]
 }
 
 /** `$BTC` where X draws a cashtag; the plain symbol where it would not. */

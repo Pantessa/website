@@ -2578,8 +2578,13 @@
     .edemo__live { min-height: 44px; }
     .film__cap a { display: inline-flex; align-items: center; min-height: 44px; }
     .lh__doit .btn { min-height: 44px; }
-    .mintstage__edit { position: relative; }
-    .mintstage__edit::before { content: ''; position: absolute; inset: -9px -4px; }
+    /* "choose": the box itself is 44px tall (9px more padding above and
+       below, taken back by a -9px margin, so its row does not move); the
+       dashed chip is drawn on ::before at the old 26px box. */
+    :root .mintstage__edit { position: relative; padding-block: 13px; margin-block: -9px; border-color: transparent; }
+    .mintstage__edit::before { content: ''; position: absolute; inset: 8px -1px; border: 1px dashed rgba(255, 255, 255, 0.18); border-radius: inherit; pointer-events: none; transition: border-color var(--dur-1); }
+    :root .mintstage__edit:hover { border-color: transparent; }
+    .mintstage__edit:hover::before { border-color: rgba(255, 255, 255, 0.4); }
   }
   /* 44px link rows would stack a long footer in one column: the groups pair
      up on a phone instead (the brand line spans both), so it stays as tall

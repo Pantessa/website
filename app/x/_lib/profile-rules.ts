@@ -16,7 +16,7 @@ import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { hitRateWords, judgedOf, type BoardCall, type BoardEntry } from '@/lib/called-it/gtm'
 import { VERDICT_WORDS, recordHeadline, type CalledTally } from '@/lib/called-it/spec'
 import { headlineTally } from '@/lib/called-it/card-layout'
-import { X_POST_MAX, xPostWeight, type SharePost } from '@/lib/share-posts'
+import { CALLED_POST_MAX, xPostWeight, type SharePost } from '@/lib/share-posts'
 import { absoluteUrl } from '@/lib/site-url'
 import { X_MENTION } from '@/lib/social'
 
@@ -99,7 +99,7 @@ export function creatorShareWords(split: number): string {
   return split === 0.5 ? 'half' : `${Math.round(split * 100)}%`
 }
 
-const fitPost = (variants: string[]): string => variants.find((t) => xPostWeight(t) <= X_POST_MAX) ?? variants[variants.length - 1]
+const fitPost = (variants: string[]): string => variants.find((t) => xPostWeight(t) <= CALLED_POST_MAX) ?? variants[variants.length - 1]
 
 /**
  * The post for an account's page. The house rules of lib/share-posts hold:
