@@ -27,7 +27,7 @@ export const URL_INSPECTION_URL = 'https://searchconsole.googleapis.com/v1/urlIn
 /** URL Inspection quota per property: 2,000 a day, 600 a minute. */
 export const INSPECTION_DAILY_QUOTA = 2000
 
-export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
+export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
   ok: boolean
   status: number
   json(): Promise<unknown>
@@ -164,12 +164,21 @@ async function errorText(res: Awaited<ReturnType<FetchLike>>): Promise<string> {
   }
 }
 
+/** Every call to Google gives up after this long (review S6): the admin route
+ *  has 60 s in all for a token, three Search Analytics reads and the
+ *  inspections, and one hung call must not take the whole budget. */
+export const GSC_CALL_TIMEOUT_MS = 10_000
+/** No inspection STARTS after this much of the snapshot has gone by; the rest
+ *  are counted as not inspected, and the next hour's snapshot tries again. */
+export const GSC_SNAPSHOT_BUDGET_MS = 35_000
+
 export async function getAccessToken(account: ServiceAccount, fetchImpl: FetchLike = fetch as unknown as FetchLike): Promise<string> {
   const assertion = signServiceAccountJwt(account)
   const res = await fetchImpl(TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
+    signal: AbortSignal.timeout(GSC_CALL_TIMEOUT_MS),
   })
   if (!res.ok) throw new GscError(`token request refused (${res.status}): ${await errorText(res)}`, res.status)
   const j = (await res.json()) as { access_token?: string }
@@ -178,7 +187,7 @@ export async function getAccessToken(account: ServiceAccount, fetchImpl: FetchLi
 }
 
 async function postJson<T>(fetchImpl: FetchLike, url: string, token: string, body: unknown): Promise<T> {
-  const res = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetchImpl(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(GSC_CALL_TIMEOUT_MS) })
   if (!res.ok) throw new GscError(`${new URL(url).pathname} answered ${res.status}: ${await errorText(res)}`, res.status)
   return (await res.json()) as T
 }
@@ -295,18 +304,31 @@ export interface SnapshotOptions {
   concurrency?: number
   now?: Date
   fetchImpl?: FetchLike
+  /** Stop starting inspections after this many ms (default GSC_SNAPSHOT_BUDGET_MS). */
+  budgetMs?: number
 }
 
 /** Everything the script and the admin page show, in one read-only pass. */
 export async function gscSnapshot(config: GscConfig, o: SnapshotOptions): Promise<GscSnapshot> {
   const f = o.fetchImpl ?? (fetch as unknown as FetchLike)
+  const started = Date.now()
+  const budgetMs = o.budgetMs ?? GSC_SNAPSHOT_BUDGET_MS
   const token = await getAccessToken(config.account, f)
   const window = last28Days(o.now)
   const errors: string[] = []
+  // A 401 or 403 means the key or the property permission is wrong: every
+  // number in this snapshot would be missing for that reason. The snapshot
+  // THROWS then, so the admin route's hour cache (which keeps no throw) does
+  // not hold the refusal for an hour after the owner fixes it (review S6).
+  let refused: GscError | null = null
+  const noteRefusal = (e: unknown) => {
+    if (e instanceof GscError && (e.status === 401 || e.status === 403)) refused ??= e
+  }
   const soft = async <T>(label: string, p: Promise<T>, fallback: T): Promise<T> => {
     try {
       return await p
     } catch (e) {
+      noteRefusal(e)
       errors.push(`${label}: ${e instanceof Error ? e.message : String(e)}`)
       return fallback
     }
@@ -323,19 +345,25 @@ export async function gscSnapshot(config: GscConfig, o: SnapshotOptions): Promis
   let stoppedEarly: string | null = null
   let next = 0
   const worker = async () => {
-    while (next < targets.length && !stoppedEarly) {
+    while (next < targets.length && !stoppedEarly && !refused) {
+      if (Date.now() - started > budgetMs) {
+        stoppedEarly ??= `time budget: no inspection starts after ${Math.round(budgetMs / 1000)} s; the rest are not inspected this time`
+        break
+      }
       const url = targets[next++]
       try {
         inspected.push(readInspection(url, await inspectUrl(f, token, config.siteUrl, url)))
       } catch (e) {
         const status = e instanceof GscError ? e.status : 0
-        // 429 = quota; 403 = the account is not a user on the property. Either way, every next call fails the same.
-        if (status === 429 || status === 403) stoppedEarly = e instanceof Error ? e.message : String(e)
+        // 429 = quota (kept: a cached quota stop spends no more quota); 401/403 = the key or the property permission (thrown below, never cached). Either way, every next call fails the same.
+        noteRefusal(e)
+        if (status === 429 || status === 403 || status === 401) stoppedEarly = e instanceof Error ? e.message : String(e)
         inspected.push({ url, state: 'error', verdict: null, coverageState: null, pageFetchState: null, indexingState: null, robotsTxtState: null, lastCrawlTime: null, googleCanonical: null, userCanonical: null, canonicalMismatch: false, link: null, error: e instanceof Error ? e.message : String(e) })
       }
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency ?? 4, 8)) }, worker))
+  if (refused) throw refused
   const order = new Map(targets.map((u, i) => [u, i]))
   inspected.sort((a, b) => (order.get(a.url) ?? 0) - (order.get(b.url) ?? 0))
 

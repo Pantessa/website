@@ -15,8 +15,9 @@
 //      that, so we do not write it;
 //    · a stock token is never called a share, and nothing says who may buy
 //      it beyond the regional note the product already carries;
-//    · a price printed while the stock market is shut is the 24/7 tape's,
-//      never "the stock's price";
+//    · a price printed while the stock market is shut is the extended-hours
+//      tape's, never "the stock's price"; "24/7" is said of the token's
+//      trading, never of the chart or its feed (that feed prints on weekdays);
 //    · funding is a payment between traders, never a yield; a venue's
 //      maximum leverage is the venue's limit, never a suggestion;
 //    · the FAQPage JSON-LD is the visible Q&A and nothing else.
@@ -36,12 +37,12 @@ import {
   type ChartPair,
   type ChartUnit,
 } from '@/lib/charts'
-import { fmtUsdShort, fundingLine } from '@/lib/derivs'
+import { fmtUsdShort } from '@/lib/derivs'
 import { HL_BUILDER_FEE_TENTH_BPS, SWAP_FEE_PCT, feePctLabel } from '@/lib/fees'
 import { HL_BUILDER_DEXES } from '@/lib/hl-dex'
 import { LOOK_ONLY_SOURCE_LINE, fmtIndexValue, lookOnlyBasis, lookOnlyNear, lookOnlyNoActLine, lookOnlySpoken, macroChangeOf } from '@/lib/macro'
 import { fmtReadChange } from '@/lib/read'
-import { FEATURED, marketSections, nyseSession } from '@/lib/markets'
+import { FEATURED, marketSections } from '@/lib/markets'
 import { HONEST_RISKS, REGIONAL_NOTE } from '@/lib/markets-copy'
 import { symbolName, type SymbolSeo } from '@/lib/markets-seo'
 import { SITE_URL } from '@/lib/site-url'
@@ -114,11 +115,17 @@ const ACT_OPEN = 'Looking is free and needs no account.'
 const THIN_LIQUIDITY = HONEST_RISKS.find((r) => /liquidity is thin/i.test(r.title))?.body ?? ''
 const ACT_CLOSE = 'Pantessa never holds your money.'
 
-/** The stock market's regular hours against a clock, as words. Holidays are not modelled (lib/markets nyseSession), and the line says so. */
-export function stockHoursLine(now: Date): string {
-  const s = nyseSession(now)
-  const state = s.open ? 'By that clock the market is open now.' : `By that clock the market is closed now and next opens ${s.reopens}.`
-  return `Regular US stock market hours are 9:30 to 16:00 ET on weekdays. ${state} Holidays are not counted here. Outside regular hours the price on this page is the 24/7 tape’s: it can differ from the last exchange close and it does not predict the next open.`
+/** The tape a stock page's chart and price line read, as the page names it.
+ *  Robinhood's tape prints on weekdays only, roughly 08:00 to 24:00 UTC
+ *  (lib/quotes RH_WIDE_WINDOW, measured): it is NOT a 24/7 feed. The TOKEN
+ *  trades around the clock; the feed does not, and the page says both. */
+export const STOCK_TAPE = 'Robinhood’s extended-hours tape'
+
+/** The stock market's regular hours, fixed words. No open/closed verdict:
+ *  holidays and early closes are not modelled, and a verdict printed in server
+ *  HTML can be shown by a search snippet days later (review S2). */
+export function stockHoursLine(): string {
+  return `Regular US stock market hours are 9:30 to 16:00 ET on weekdays, except market holidays. The chart’s feed, ${STOCK_TAPE}, prints on weekdays only, before and after those hours too. When it is quiet (overnight, on weekends) the price on this page is its last print: it can differ from the last exchange close and it does not predict the next open.`
 }
 
 export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; now?: Date } = {}): AssetFacts {
@@ -138,16 +145,16 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
   if (family === 'stock') {
     subject = `${name} (${symbol})`
     rows.push({ id: 'market', label: 'Market', text: `${symbol} (${name}) is listed on Robinhood Chain as a stock token. The token trades around the clock. It is a token, not a share.` })
-    rows.push({ id: 'hours', label: 'Hours', text: stockHoursLine(opts.now ?? new Date()) })
+    rows.push({ id: 'hours', label: 'Hours', text: stockHoursLine() })
     rows.push({ id: 'where', label: 'Trades on', text: 'Robinhood Chain. Buys and sells fill at market and settle in USDG. The token has no perp, lending market or resting order book.' })
-    rows.push({ id: 'feed', label: 'Chart feed', text: `Robinhood’s 24/7 market-data tape, the print the on-chain token tracks. If that feed is down the chart reads Yahoo Finance and says so. ${frames}` })
+    rows.push({ id: 'feed', label: 'Chart feed', text: `${STOCK_TAPE} (market data, weekdays only), the print the on-chain token tracks. If that feed is down the chart reads Yahoo Finance and says so. ${frames}` })
     rows.push({ id: 'act', label: 'To act', text: `${ACT_OPEN} To buy or sell, connect a wallet. Pantessa builds the swap and checks it, and your wallet signs. ${ACT_CLOSE}` })
     rows.push({ id: 'fee', label: 'Fee', text: `Pantessa’s fee on a swap is ${SWAP_FEE_PCT}, shown before you sign.` })
     rows.push({ id: 'note', label: 'Know this', text: `${REGIONAL_NOTE} On-chain stock liquidity is thin. ${THIN_LIQUIDITY}`.trim() })
     if (opts.perpTwin) twin = { kind: 'perp', symbol: opts.perpTwin, label: `${symbol} perp`, note: 'A separate market on Hyperliquid: a contract with margin in USDC, long or short. It is not this token.' }
     faq.push({ q: `Is the ${symbol} token the same as a share of ${name}?`, a: `No. ${symbol} here is a token on Robinhood Chain. It is not the share, and outside regular market hours its price can differ from the last exchange close.` })
     faq.push({ q: `Who can buy ${symbol} stock tokens?`, a: REGIONAL_NOTE })
-    faq.push({ q: `Does the ${symbol} chart move on weekends?`, a: `Yes. It reads a 24/7 tape, so it prints overnight and on weekends. That price is the tape’s. It is not an exchange close and it does not predict the next open.` })
+    faq.push({ q: `Does the ${symbol} chart move on weekends?`, a: `No. The feed this chart reads, ${STOCK_TAPE}, prints on weekdays only. The token can trade on-chain at any hour; on a weekend the price here is the last weekday print. It is not an exchange close and it does not predict the next open.` })
   } else if (family === 'perp') {
     const dex = builderDexOfPair(pair)
     const dexLabel = dex ? (HL_BUILDER_DEXES[dex]?.label ?? dex) : null
@@ -223,6 +230,8 @@ export type ChangeBasis = '24h' | 'prev-close' | 'index-open' | 'index-closed'
 export interface AssetLive {
   /** Unix ms the numbers were read (a quote's own stamp when it has one). */
   at: number
+  /** Unix ms the server asked the feed. Reads are held for minutes (lib/asset-seo-live SEO_LIVE_TTL_MS), so this can be well before the render: anything that shows the number without a time judges its freshness by this. */
+  readAt: number
   last: number
   unit: ChartUnit
   /** The change in percent. Null when the feed states none. */
@@ -237,7 +246,7 @@ export interface AssetLive {
 }
 
 export interface AssetLiveText {
-  /** "BTC price", "NVDA last on the 24/7 tape", "HYPE perp mark price". */
+  /** "BTC price", "NVDA last on the extended-hours tape", "HYPE perp mark price". */
   lead: string
   /** "$97,123" · "4.837%" · "27,495.25". */
   value: string
@@ -268,16 +277,17 @@ export function assetLiveText(pair: ChartPair, live: AssetLive): AssetLiveText {
     const a = Math.abs(live.chgPct).toFixed(2)
     change = `${a === '0.00' ? 'unchanged' : `${live.chgPct > 0 ? 'up' : 'down'} ${a}%`} ${BASIS_WORDS[live.basis]}`
   }
-  // A stock whose 24/7 tape did not answer is quoted from the fallback feed, and that number is a regular-session price.
+  // A stock whose extended-hours tape did not answer is quoted from the fallback feed, and that number is a regular-session price.
   const standIn = family === 'stock' && live.feed !== 'robinhood'
-  const lead = index ? `${pair.symbol} last value` : family === 'perp' ? `${ticker} perp mark price` : family === 'stock' ? (standIn ? `${pair.symbol} last regular-session price` : `${pair.symbol} last on the 24/7 tape`) : `${pair.symbol} price`
+  const lead = index ? `${pair.symbol} last value` : family === 'perp' ? `${ticker} perp mark price` : family === 'stock' ? (standIn ? `${pair.symbol} last regular-session price` : `${pair.symbol} last on the extended-hours tape`) : `${pair.symbol} price`
   const source = index ? 'index data (delayed up to 15 minutes)' : (CHART_FEED_LABELS[live.feed as ChartFeed] ?? live.feed)
   const perp: string[] = []
   if (live.perp) {
     if (live.perp.fundingHr !== null) {
-      // lib/derivs fundingLine words an 8-hour rate; the venue states it by the hour.
-      const [rate, who] = fundingLine(live.perp.fundingHr * 8).split(' · ')
-      perp.push(`Funding: ${rate}${who && who !== 'flat' ? `, ${who}` : ''}.`)
+      // The venue states and settles funding by the hour (metaAndAssetCtxs `funding`), so the page prints the hourly rate as read. Not × 8: lib/derivs fundingLine words an 8-hour rate, which this line beside "settled every hour" would contradict.
+      const f = live.perp.fundingHr
+      const who = f > 0 ? ', longs pay shorts' : f < 0 ? ', shorts pay longs' : ''
+      perp.push(`Funding: ${f >= 0 ? '+' : '−'}${Math.abs(f * 100).toFixed(4)}% per hour${who}.`)
     }
     if (live.perp.oiUsd !== null && live.perp.oiUsd > 0) perp.push(`Open interest: ${fmtUsdShort(live.perp.oiUsd)}.`)
     if (live.perp.maxLeverage !== null) perp.push(`The venue’s maximum leverage on this market is ${live.perp.maxLeverage}x. That is the venue’s limit, not a suggestion.`)

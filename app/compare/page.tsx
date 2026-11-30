@@ -27,7 +27,7 @@ import { MARKETS_HREF } from '@/lib/markets'
  * have that we don't, and the risks we say out loud. Zero JS. */
 
 const TITLE = 'Pantessa vs TradingView: free alerts and watchlists'
-const DESCRIPTION = `TradingView charges for charts per tab, indicators, alerts and watchlists. Pantessa charges for none of it and earns ${SWAP_FEE_PCT} when a chart becomes a trade.`
+const DESCRIPTION = `TradingView meters charts per tab, indicators, alerts and watchlists. Pantessa meters none of it and earns ${SWAP_FEE_PCT} when a chart becomes a trade.`
 
 export const metadata: Metadata = pageMeta({ path: '/compare', title: TITLE, description: DESCRIPTION })
 

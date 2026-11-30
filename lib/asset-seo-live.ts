@@ -10,11 +10,19 @@
 //  better than a wrong or an old one. Every number carries the time it was
 //  read (`at`), and the page prints that time beside it.
 //
-//  No new upstream:
-//    · a coin, a stock and an index read lib/quotes readQuotes — the reader
-//      behind /api/quotes, cached per symbol for 15 seconds;
+//  No new upstream, and few calls (review S7, squad seo round 2): a crawl
+//  walks the sitemap's 270 asset pages one after another, and per-symbol
+//  reads made that hundreds of upstream calls. So every read here is held
+//  for SEO_LIVE_TTL_MS (minutes, not seconds). That is honest because the
+//  page prints the time of the READ beside the number, never "now":
+//    · a stock reads lib/quotes readQuotes for its whole batch (the
+//      ROBINHOOD_BATCH_MAX-symbol slice of the stock list it sits in): one
+//      Robinhood call answers up to 75 stock pages, so a crawl of every
+//      stock page costs one call per slice, not one per page;
+//    · a coin and an index read readQuotes for the one symbol (Coinbase has
+//      no batched stats read; the index host is per symbol), held as long;
 //    · a perp reads Hyperliquid's `metaAndAssetCtxs` ONCE per dex per
-//      PERP_TTL_MS (the call lib/quotes and lib/derivs-read already make).
+//      SEO_LIVE_TTL_MS (the call lib/quotes and lib/derivs-read already make).
 //      One answer holds the mark, the day-ago price, the hourly funding, the
 //      open interest and the max leverage of every market on the dex.
 //      lib/derivs-read readDerivs returns the same `hl` block, but only
@@ -24,12 +32,18 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type { AssetLive, ChangeBasis } from '@/lib/asset-seo'
-import { chartUnitOf, type ChartPair } from '@/lib/charts'
-import { readQuotes } from '@/lib/quotes'
+import { chartPairFor, chartUnitOf, chartableSymbols, type ChartPair } from '@/lib/charts'
+import { ROBINHOOD_BATCH_MAX, readQuotes, type QuoteMap } from '@/lib/quotes'
 
 /** How long the page waits on a live read before it renders without numbers. */
 export const ASSET_LIVE_TIMEOUT_MS = 1_500
-const PERP_TTL_MS = 30_000
+/** How long a read serves pages. The printed time is the read's own, so a
+ *  number up to this old is labelled as exactly that old. */
+const TTL_ENV = Number(process.env.ASSET_SEO_LIVE_TTL_MS)
+/** `ASSET_SEO_LIVE_TTL_MS` (5 s–10 min) shortens it for a cold-load drive (scripts/seo-fix-pins.ts); production leaves it unset. */
+export const SEO_LIVE_TTL_MS = Number.isFinite(TTL_ENV) && TTL_ENV >= 5_000 && TTL_ENV <= 600_000 ? TTL_ENV : 5 * 60_000
+/** After a read that answered nothing, wait this long before asking again (a feed that is down is not asked once per page). */
+const SEO_LIVE_MISS_MS = 60_000
 const PERP_UPSTREAM_TIMEOUT_MS = 4_000
 
 interface PerpRow {
@@ -76,7 +90,7 @@ const perpInflight = new Map<Dex, Promise<{ at: number; rows: Map<string, PerpRo
 
 async function perpRows(dex: Dex): Promise<{ at: number; rows: Map<string, PerpRow> }> {
   const hit = perpCache.get(dex)
-  if (hit && Date.now() - hit.at < PERP_TTL_MS) return hit
+  if (hit && Date.now() - hit.at < SEO_LIVE_TTL_MS) return hit
   const running = perpInflight.get(dex)
   if (running) return running
   const run = (async () => {
@@ -107,6 +121,7 @@ async function readPerp(pair: ChartPair): Promise<AssetLive | null> {
   const chg = row.prevDay ? row.mark - row.prevDay : null
   return {
     at: snap.at,
+    readAt: snap.at,
     last: row.mark,
     unit: chartUnitOf(pair),
     chg,
@@ -117,12 +132,58 @@ async function readPerp(pair: ChartPair): Promise<AssetLive | null> {
   }
 }
 
+/** The stock list in a fixed order, cut into the slices one batched read answers. */
+let stockSlices: string[][] | null = null
+function stockSliceOf(symbol: string): string[] {
+  if (!stockSlices) {
+    const stocks = chartableSymbols().filter((s) => chartPairFor(s)?.source === 'robinhood')
+    stockSlices = []
+    for (let i = 0; i < stocks.length; i += ROBINHOOD_BATCH_MAX) stockSlices.push(stocks.slice(i, i + ROBINHOOD_BATCH_MAX))
+  }
+  return stockSlices.find((slice) => slice.includes(symbol)) ?? [symbol]
+}
+
+/** Quotes held for SEO_LIVE_TTL_MS, by symbol; a read in flight is shared by its key (a stock slice, or one symbol). */
+type Quote = QuoteMap[string]
+const quoteCache = new Map<string, { at: number; quote: Quote }>()
+const quoteMissAt = new Map<string, number>()
+const quoteInflight = new Map<string, Promise<void>>()
+
+async function heldQuote(pair: ChartPair): Promise<{ at: number; quote: Quote } | null> {
+  const sym = pair.symbol
+  const hit = quoteCache.get(sym)
+  if (hit && Date.now() - hit.at < SEO_LIVE_TTL_MS) return hit
+  if (Date.now() - (quoteMissAt.get(sym) ?? 0) < SEO_LIVE_MISS_MS) return null
+  const symbols = pair.source === 'robinhood' ? stockSliceOf(sym) : [sym]
+  const key = symbols.join(',')
+  let run = quoteInflight.get(key)
+  if (!run) {
+    run = readQuotes(symbols)
+      .then(({ quotes }) => {
+        const at = Date.now()
+        for (const s of symbols) {
+          const q = quotes[s]
+          if (q && q.last > 0) quoteCache.set(s, { at, quote: q })
+          else quoteMissAt.set(s, at)
+        }
+      })
+      .catch(() => {
+        const at = Date.now()
+        for (const s of symbols) quoteMissAt.set(s, at)
+      })
+      .finally(() => quoteInflight.delete(key))
+    quoteInflight.set(key, run)
+  }
+  await run
+  return quoteCache.get(sym) ?? null
+}
+
 async function readQuote(pair: ChartPair): Promise<AssetLive | null> {
-  const { quotes } = await readQuotes([pair.symbol])
-  const q = quotes[pair.symbol]
-  if (!q || !(q.last > 0)) return null
+  const held = await heldQuote(pair)
+  const q = held?.quote
+  if (!held || !q || !(q.last > 0)) return null
   const basis: ChangeBasis = pair.source === 'index' ? (q.session === 'closed' ? 'index-closed' : 'index-open') : pair.source === 'robinhood' ? 'prev-close' : '24h'
-  return { at: q.asOf, last: q.last, unit: chartUnitOf(pair), chg: Number.isFinite(q.chg) ? q.chg : null, chgPct: Number.isFinite(q.chgPct) ? q.chgPct : null, basis, feed: q.feed, perp: null }
+  return { at: q.asOf, readAt: held.at, last: q.last, unit: chartUnitOf(pair), chg: Number.isFinite(q.chg) ? q.chg : null, chgPct: Number.isFinite(q.chgPct) ? q.chgPct : null, basis, feed: q.feed, perp: null }
 }
 
 /**
@@ -147,4 +208,6 @@ export async function readAssetLive(pair: ChartPair | null | undefined, timeoutM
 /** Test seam. */
 export function resetAssetLiveCache(): void {
   perpCache.clear()
+  quoteCache.clear()
+  quoteMissAt.clear()
 }
