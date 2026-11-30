@@ -431,6 +431,7 @@ import { calledSourcePins, calledSourcePinsServed } from './called-source-pins'
 import { calledJudgePins, calledJudgePinsServed } from './called-judge-pins'
 import { calledAuthPins, calledAuthPinsServed } from './called-auth-pins'
 import { iosConnectServerPins, iosConnectServerPinsServed } from './ios-connect-server-pins'
+import { swapBuildDirectPins, swapBuildPins, swapBuildServedPins } from './swap-build-pins'
 import { calledChartPins, calledChartPinsServed } from './called-chart-pins'
 import { calledRecordPins, calledRecordPinsServed } from './called-record-pins'
 import { calledHomePins, calledHomePinsServed } from './called-home-pins'
@@ -36292,6 +36293,11 @@ async function main() {
   // ── squad ios-connect (2026-11-30): the phone's read-only yfa_ token + /api/app/* (SERVER lane) ──
   iosConnectServerPins(check)
   await iosConnectServerPinsServed(check, BASE)
+
+  // ── squad app-transact (2026-11-30): wire C, /api/swap/build + allowlist + the build/refresh meter (SERVER lane) ──
+  swapBuildPins(check)
+  if (process.env.DATABASE_URL) await swapBuildDirectPins(check)
+  await swapBuildServedPins(check, BASE)
 
   // ── squad called-it (2026-11-11): one pin file per lane, wired once here ──
   calledCoordPins(check)

@@ -55,10 +55,11 @@ export function hashIp(ip: string): string {
 }
 
 /** Window keys for an unsigned turn: `i:<hash>` and/or `w:<address>`. */
-export function limitKeysFor(ipHash: string | null, wallet: string | null | undefined): string[] {
+export function limitKeysFor(ipHash: string | null, wallet: string | null | undefined, scope?: string): string[] {
   const keys: string[] = []
-  if (ipHash) keys.push(`i:${ipHash}`)
-  if (wallet) keys.push(`w:${wallet.toLowerCase()}`)
+  const sc = scope ? `${scope}:` : ''
+  if (ipHash) keys.push(`i:${sc}${ipHash}`)
+  if (wallet) keys.push(`w:${sc}${wallet.toLowerCase()}`)
   return keys
 }
 
@@ -81,6 +82,10 @@ export function decideTurnLimit(counts: { key: string; count: number }[]): 'ip' 
 export async function bumpAndCheckUnsignedTurn(
   ip: string | null,
   wallet: string | null | undefined,
+  /** Own windows for a non-chat caller, same caps: 'sb' = POST
+   *  /api/swap/build, 'tr' = POST /api/tx/refresh (squad app-transact).
+   *  Omitted = the chat turn's windows, unchanged. */
+  scope?: 'sb' | 'tr',
 ): Promise<'ip' | 'wallet' | null> {
   // Direct traffic (no platform-stamped IP) skips the fence ENTIRELY — the
   // module contract above: that's local dev and the API harness, and in
@@ -88,7 +93,7 @@ export async function bumpAndCheckUnsignedTurn(
   // tier here made harness dummy wallets accumulate walls across runs in
   // the shared DB (live 2026-07-28).
   if (!ip) return null
-  const keys = limitKeysFor(hashIp(ip), wallet)
+  const keys = limitKeysFor(hashIp(ip), wallet, scope)
   if (keys.length === 0) return null
   try {
     // Lazy so the module stays import-safe for the pure helpers (the API
