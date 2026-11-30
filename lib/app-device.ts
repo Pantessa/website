@@ -1,0 +1,288 @@
+// The iPhone app's read-only device token (squad ios-connect, 2026-11-30).
+//
+// A phone never holds a key that can act. It holds `yfa_` + 64 hex: a token
+// that reads the account's identity and link stats and nothing else. Only its
+// sha256 is stored (app_devices). Two ways to get one, both one-use codes in
+// app_codes:
+//   - sign in on the phone: /app/connect → POST /api/app/authorize mints a
+//     64-hex code bound to a PKCE S256 challenge (2 minutes);
+//   - pair with a computer: POST /api/app/pair mints an 8-character code from
+//     PAIR_ALPHABET (5 minutes), shown as XXXX-XXXX.
+// POST /api/app/token spends either code in ONE statement (UPDATE … WHERE
+// used_at IS NULL, then INSERT the device from what it returned), so a second
+// use finds nothing.
+//
+// Where a yfa_ token is accepted: getReadAddress (the GET handlers of
+// /api/intent-links and /api/intent-links/handle) and /api/app/me. It never
+// passes lib/api-key getAuthAddress, whose Bearer pattern is `yf_` + hex, so
+// every write route refuses it. Minting another device (authorize, pair,
+// devices) takes the SIWE session ONLY.
+//
+// The pure half (generation, hashing, normalising, PKCE) has no database and
+// is pinned directly by scripts/ios-connect-server-pins.ts.
+
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import type { NextRequest } from 'next/server'
+import prisma from '@/lib/db'
+import { getSessionAddress } from '@/lib/auth'
+import { getBearerAddress } from '@/lib/api-key'
+import { clientIpFrom, hashIp } from '@/lib/turn-limits'
+
+// ── Pure ───────────────────────────────────────────────────────────────────
+
+export const DEVICE_TOKEN_PREFIX = 'yfa_'
+export const DEVICE_TOKEN_RE = /^yfa_[0-9a-f]{64}$/
+/** No 0 O 1 I L U: nothing a person can misread off a screen. */
+export const PAIR_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
+export const PAIR_CODE_LENGTH = 8
+export const PAIR_CODE_TTL_MS = 5 * 60 * 1000
+export const SIGNIN_CODE_TTL_MS = 2 * 60 * 1000
+export const SIGNIN_CODE_RE = /^[0-9a-f]{64}$/
+/** base64url(sha256(x)) without padding is always 43 characters. */
+export const PKCE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/
+/** RFC 7636 §4.1: 43 to 128 unreserved characters. */
+export const PKCE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/
+export const DEVICE_NAME_MAX = 40
+export const DEVICE_NAME_DEFAULT = 'iPhone'
+/** POST /api/app/token: tries per IP per window. Pair codes are short. */
+export const TOKEN_TRIES_PER_WINDOW = 10
+export const TOKEN_WINDOW_MS = 10 * 60 * 1000
+
+export function sha256Hex(s: string): string {
+  return createHash('sha256').update(s).digest('hex')
+}
+
+/** A fresh device token. The plaintext goes to the phone once and is never stored. */
+export function generateDeviceToken(): { token: string; hash: string } {
+  const token = DEVICE_TOKEN_PREFIX + randomBytes(32).toString('hex')
+  return { token, hash: sha256Hex(token) }
+}
+
+/** A fresh sign-in code: 64 lowercase hex. */
+export function generateSigninCode(): string {
+  return randomBytes(32).toString('hex')
+}
+
+/** A fresh pair code, 8 characters from PAIR_ALPHABET, no dash. */
+export function generatePairCode(): string {
+  let out = ''
+  for (let i = 0; i < PAIR_CODE_LENGTH; i++) out += PAIR_ALPHABET[randomInt(PAIR_ALPHABET.length)]
+  return out
+}
+
+/** How a pair code is shown: XXXX-XXXX. */
+export function formatPairCode(code: string): string {
+  return `${code.slice(0, 4)}-${code.slice(4)}`
+}
+
+/** A typed or scanned pair code in canonical form (8 upper-case alphabet
+ *  characters), or null. Accepts any case, with or without the dash, and
+ *  ignores spaces. Never "fixes" a look-alike (0 → O): an ambiguous character
+ *  is simply not a code. */
+export function normalizePairCode(input: unknown): string | null {
+  if (typeof input !== 'string') return null
+  const s = input.replace(/[\s-]/g, '').toUpperCase()
+  if (s.length !== PAIR_CODE_LENGTH) return null
+  for (const ch of s) if (!PAIR_ALPHABET.includes(ch)) return null
+  return s
+}
+
+/** A sign-in code in canonical form (lowercase), or null. */
+export function normalizeSigninCode(input: unknown): string | null {
+  if (typeof input !== 'string') return null
+  const s = input.trim().toLowerCase()
+  return SIGNIN_CODE_RE.test(s) ? s : null
+}
+
+/** What is stored for a code: kind-scoped so a pair code can never collide with a sign-in code. */
+export function codeHash(kind: 'signin' | 'pair', canonical: string): string {
+  return sha256Hex(`${kind}:${canonical}`)
+}
+
+/** base64url(sha256(verifier)), no padding: the S256 challenge. */
+export function pkceChallengeOf(verifier: string): string {
+  return createHash('sha256').update(verifier, 'ascii').digest('base64url')
+}
+
+/** True when `verifier` is well formed and hashes to `challenge` (constant time). */
+export function pkceMatches(verifier: unknown, challenge: unknown): boolean {
+  if (typeof verifier !== 'string' || typeof challenge !== 'string') return false
+  if (!PKCE_VERIFIER_RE.test(verifier) || !PKCE_CHALLENGE_RE.test(challenge)) return false
+  const a = Buffer.from(pkceChallengeOf(verifier))
+  const b = Buffer.from(challenge)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+/** Trimmed, control characters out, at most 40 characters; "iPhone" when empty. */
+export function cleanDeviceName(input: unknown): string {
+  if (typeof input !== 'string') return DEVICE_NAME_DEFAULT
+  // eslint-disable-next-line no-control-regex
+  const s = input.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+  return s ? [...s].slice(0, DEVICE_NAME_MAX).join('').trim() : DEVICE_NAME_DEFAULT
+}
+
+/** The device token in an Authorization header, or null. Only `yfa_` + 64 lowercase hex. */
+export function deviceTokenFromHeader(header: string | null | undefined): string | null {
+  const m = /^Bearer\s+(\S+)$/.exec((header ?? '').trim())
+  return m && DEVICE_TOKEN_RE.test(m[1]) ? m[1] : null
+}
+
+/** Start of the fixed 10-minute window `now` falls in. */
+export function tokenWindowStart(now = new Date()): Date {
+  return new Date(Math.floor(now.getTime() / TOKEN_WINDOW_MS) * TOKEN_WINDOW_MS)
+}
+
+export const appError = (error: 'unauthorized' | 'invalid_or_expired' | 'bad_request' | 'rate_limited' | 'not_found') => ({ error })
+
+// ── Database ───────────────────────────────────────────────────────────────
+
+export interface AppDeviceInfo {
+  id: string
+  address: string
+  name: string
+  createdAt: Date
+}
+
+/** The live (not revoked) device behind `Authorization: Bearer yfa_…`, or null. Touches lastUsedAt. */
+export async function getDevice(req: NextRequest): Promise<AppDeviceInfo | null> {
+  const token = deviceTokenFromHeader(req.headers.get('authorization'))
+  if (!token) return null
+  const row = await prisma.appDevice.findUnique({ where: { tokenHash: sha256Hex(token) } })
+  if (!row || row.revokedAt) return null
+  prisma.appDevice
+    .update({ where: { id: row.id }, data: { lastUsedAt: new Date() } })
+    .catch(() => {}) // telemetry only
+  return { id: row.id, address: row.ownerAddress.toLowerCase(), name: row.name, createdAt: row.createdAt }
+}
+
+/** The wallet a live device token reads for, or null. */
+export async function getDeviceAddress(req: NextRequest): Promise<string | null> {
+  return (await getDevice(req))?.address ?? null
+}
+
+/** Who may READ: SIWE session, else a `yf_` key, else a `yfa_` device token.
+ *  For GET handlers only. A write route keeps lib/api-key getAuthAddress. */
+export async function getReadAddress(req: NextRequest): Promise<string | null> {
+  return (await getSessionAddress()) ?? (await getBearerAddress(req)) ?? (await getDeviceAddress(req))
+}
+
+/** Bump this IP's /api/app/token window; true when it is over the cap.
+ *  Shares the unsigned_turn_windows table with lib/turn-limits (its own
+ *  `at:` keys, 10-minute window starts). Loopback (no platform IP) is exempt,
+ *  like every other per-IP fence here; a store hiccup fails open. */
+export async function bumpAndCheckTokenTry(headers: Headers, now = new Date()): Promise<boolean> {
+  const ip = clientIpFrom(headers)
+  if (!ip) return false
+  try {
+    const rows = await prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO unsigned_turn_windows (key, window_start, count)
+      VALUES (${`at:${hashIp(ip)}`}, ${tokenWindowStart(now)}, 1)
+      ON CONFLICT (key, window_start)
+      DO UPDATE SET count = unsigned_turn_windows.count + 1
+      RETURNING count
+    `
+    return Number(rows[0]?.count ?? 0) > TOKEN_TRIES_PER_WINDOW
+  } catch {
+    return false
+  }
+}
+
+/** Store a fresh code. Retries on the (vanishingly rare) hash collision. */
+async function insertCode(
+  kind: 'signin' | 'pair',
+  ownerAddress: string,
+  extra: { challenge?: string; deviceName?: string | null },
+): Promise<{ id: string; code: string; expiresAt: Date }> {
+  const ttl = kind === 'pair' ? PAIR_CODE_TTL_MS : SIGNIN_CODE_TTL_MS
+  for (let attempt = 0; ; attempt++) {
+    const code = kind === 'pair' ? generatePairCode() : generateSigninCode()
+    const expiresAt = new Date(Date.now() + ttl)
+    try {
+      const row = await prisma.appCode.create({
+        data: {
+          id: randomUUID(),
+          kind,
+          codeHash: codeHash(kind, code),
+          ownerAddress: ownerAddress.toLowerCase(),
+          challenge: extra.challenge ?? null,
+          deviceName: extra.deviceName ?? null,
+          expiresAt,
+        },
+      })
+      return { id: row.id, code, expiresAt }
+    } catch (e) {
+      if (attempt < 3 && (e as { code?: string })?.code === 'P2002') continue
+      throw e
+    }
+  }
+}
+
+export async function createSigninCode(ownerAddress: string, challenge: string, deviceName: string | null) {
+  return insertCode('signin', ownerAddress, { challenge, deviceName })
+}
+
+export async function createPairCode(ownerAddress: string) {
+  const r = await insertCode('pair', ownerAddress, {})
+  return { pairId: r.id, code: formatPairCode(r.code), expiresAt: r.expiresAt }
+}
+
+/** Spend a code and create its device in ONE statement. The UPDATE only
+ *  matches an unused, unexpired code (and, for a sign-in code, the challenge
+ *  the verifier hashes to), so a second use, a wrong verifier, an expired or
+ *  an unknown code all find no row: null. */
+export async function redeemCode(
+  input: { kind: 'signin'; code: string; verifier: string } | { kind: 'pair'; code: string },
+  deviceName: string | null,
+): Promise<{ token: string; address: string; deviceId: string } | null> {
+  const hash = codeHash(input.kind, input.code)
+  const challenge = input.kind === 'signin' ? pkceChallengeOf(input.verifier) : null
+  const deviceId = randomUUID()
+  const { token, hash: tokenHash } = generateDeviceToken()
+  const rows = await prisma.$queryRaw<{ id: string; owner_address: string }[]>`
+    WITH spent AS (
+      UPDATE app_codes
+         SET used_at = now(), device_id = ${deviceId}, device_name = COALESCE(${deviceName}::text, device_name, ${DEVICE_NAME_DEFAULT})
+       WHERE code_hash = ${hash}
+         AND kind = ${input.kind}
+         AND used_at IS NULL
+         AND expires_at > now()
+         AND (${challenge}::text IS NULL OR challenge = ${challenge}::text)
+      RETURNING owner_address, device_name
+    )
+    INSERT INTO app_devices (id, owner_address, name, token_hash, created_at)
+    SELECT ${deviceId}, owner_address, device_name, ${tokenHash}, now() FROM spent
+    RETURNING id, owner_address
+  `
+  const row = rows[0]
+  if (!row) return null
+  return { token, address: row.owner_address.toLowerCase(), deviceId: row.id }
+}
+
+/** Status of a pair code its owner minted, or null when it is not theirs. */
+export async function pairStatus(
+  pairId: string,
+  ownerAddress: string,
+): Promise<{ status: 'waiting' | 'paired' | 'expired'; deviceName?: string } | null> {
+  const row = await prisma.appCode.findUnique({ where: { id: pairId } })
+  if (!row || row.kind !== 'pair' || row.ownerAddress !== ownerAddress.toLowerCase()) return null
+  if (row.usedAt) return { status: 'paired', deviceName: row.deviceName ?? DEVICE_NAME_DEFAULT }
+  if (row.expiresAt.getTime() <= Date.now()) return { status: 'expired' }
+  return { status: 'waiting' }
+}
+
+/** Revoke a live device. `ownerAddress` scopes it to its owner. True when a row changed. */
+export async function revokeDevice(id: string, ownerAddress: string): Promise<boolean> {
+  const r = await prisma.appDevice.updateMany({
+    where: { id, ownerAddress: ownerAddress.toLowerCase(), revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
+  return r.count === 1
+}
+
+export async function listDevices(ownerAddress: string) {
+  return prisma.appDevice.findMany({
+    where: { ownerAddress: ownerAddress.toLowerCase(), revokedAt: null },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, name: true, createdAt: true, lastUsedAt: true },
+  })
+}

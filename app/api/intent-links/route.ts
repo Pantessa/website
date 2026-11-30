@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { getAuthAddress } from '@/lib/api-key'
+import { getReadAddress } from '@/lib/app-device'
 import { LINK_FENCE_REPLY, cleanAsk, composeMcps, mintSlug, parseAllowWallets, parseExpiry, parseMaxSigns, sanitizeMcps, sanitizeVariants, validateRedirect } from '@/lib/intent-links'
 import { FEE_BEARING_BUILD_PATHS, creatorEarningsUsd, netFeeBpsForTurn } from '@/lib/fees'
 import { mayMintLink } from '@/lib/link-fence'
@@ -180,7 +181,7 @@ export async function POST(req: NextRequest) {
  * slugs.
  */
 export async function GET(req: NextRequest) {
-  const addr = await getAuthAddress(req)
+  const addr = await getReadAddress(req) // session, yf_ key, or the phone's read-only yfa_ token
   if (!addr) return NextResponse.json({ error: 'Sign in to list your intent links.' }, { status: 401 })
   const creator = addr.toLowerCase()
 
