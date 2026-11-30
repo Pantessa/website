@@ -7,8 +7,10 @@
 // record cannot be read is left out; this never throws.
 //
 // Each entry is held five minutes per handle and market (unstable_cache), so
-// a cached page and a public API route can both read it. The background
-// re-check for deleted posts is left to the record's own page.
+// a cached page and a public API route can both read it. A query for ONE
+// account skips the hold and reads its records live (its page sits one press
+// from the record page; the two tallies must agree). The background re-check
+// for deleted posts is left to the record's own page.
 import { unstable_cache } from 'next/cache'
 import { loadCandleSeries } from '@/lib/candles-server'
 import { defaultRecordDeps, readRecord } from './record'
@@ -105,7 +107,9 @@ export async function readBoard(q: BoardQuery = {}): Promise<BoardAnswer> {
   const out = await Promise.all(
     rows.map(async (r): Promise<BoardEntry | null> => {
       try {
-        const s = await cachedEntry(r.handle, r.symbol)
+        // One account's own page reads each record live: it is one press from the record page, and the two
+        // must show the same tally. The wider lists (a market's board, the desk) keep the five-minute hold.
+        const s = q.handle ? await summarize(r.handle, r.symbol) : await cachedEntry(r.handle, r.symbol)
         return s ? { ...s, name: r.name, avatarUrl: r.avatarUrl, verified: r.verified, scannedAt: r.scannedAt } : null
       } catch {
         return null

@@ -430,6 +430,8 @@ export const MIN_CALL_CONVICTION: Conviction = 2
 export const JUDGE_DAYS = 30
 /** A move smaller than this either way is "no real move". */
 export const DEAD_BAND = 0.03
+/** The same line in tenths of a percent, the unit a move is printed and judged in. */
+const DEAD_BAND_TENTHS = Math.round(DEAD_BAND * 1000)
 export const HORIZON_DAYS = [7, 30, 90] as const
 
 /** The last bar that had opened by `ms`. -1 before the first bar. Candles are date ascending. */
@@ -464,8 +466,13 @@ export function movesFor(candles: readonly Candle[], postedAt: number, nowMs: nu
 
 export function verdictFor(stance: CallStance, moves: Pick<CallMoves, 'd30' | 'now'>): { verdict: CallVerdict; judgedPct: number } {
   if (moves.d30 === null) return { verdict: 'open', judgedPct: moves.now }
-  const signed = stance === 'bull' ? moves.d30 : -moves.d30
-  return { verdict: signed >= DEAD_BAND ? 'right' : signed <= -DEAD_BAND ? 'wrong' : 'flat', judgedPct: moves.d30 }
+  // Judged on the move as the page prints it (fmtMove: one decimal of a percent), so the word beside
+  // "-3.0% in 30 days" is always the same word. The daily feed can serve a closed day's close a few
+  // cents apart from one read to the next; judged on the raw move, a call 0.01 points from the line
+  // read "missed" on one load and "no real move" on the next.
+  const tenths = Math.round(moves.d30 * 1000)
+  const signed = stance === 'bull' ? tenths : -tenths
+  return { verdict: signed >= DEAD_BAND_TENTHS ? 'right' : signed <= -DEAD_BAND_TENTHS ? 'wrong' : 'flat', judgedPct: moves.d30 }
 }
 
 // ── A call that names a level ───────────────────────────────────────────

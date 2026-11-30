@@ -108,6 +108,12 @@ export function calledCoordPins(check: Check): void {
       verdictFor('bear', { d30: -0.2, now: 0.9 }).verdict === 'right' && verdictFor('bear', { d30: 0.2, now: -0.9 }).verdict === 'wrong' && verdictFor('bear', { d30: 0.2, now: -0.9 }).judgedPct === 0.2 &&
       verdictFor('bull', { d30: null, now: 0.4 }).verdict === 'open' && verdictFor('bull', { d30: null, now: 0.4 }).judgedPct === 0.4,
   )
+  check(
+    'called-it verdict: judged on the move as printed (one decimal of a percent), so a closed day served a few cents apart never changes the word. -3.011% and -2.967% both print -3.0% and both read wrong; +2.95% prints +3.0% and reads right; +2.94% prints +2.9% and reads flat; a bear call mirrors it; judgedPct stays the raw move',
+    verdictFor('bull', { d30: -0.03011, now: 0 }).verdict === 'wrong' && verdictFor('bull', { d30: -0.02967, now: 0 }).verdict === 'wrong' && fmtMove(-0.03011) === fmtMove(-0.02967) &&
+      verdictFor('bull', { d30: 0.0295, now: 0 }).verdict === 'right' && verdictFor('bull', { d30: 0.0294, now: 0 }).verdict === 'flat' && verdictFor('bull', { d30: -0.0294, now: 0 }).verdict === 'flat' &&
+      verdictFor('bear', { d30: 0.02967, now: 0 }).verdict === 'wrong' && verdictFor('bear', { d30: -0.02967, now: 0 }).verdict === 'right' && verdictFor('bull', { d30: -0.02967, now: 0 }).judgedPct === -0.02967,
+  )
   const imp = (conviction: 1 | 2 | 3, likes: number | null, judgedPct: number, verdict: 'right' | 'wrong' | 'flat' | 'open') => impactOf({ conviction, likes, judgedPct, verdict })
   check(
     'called-it impact: a hit and a miss of the same size weigh the same; surer words, more likes and a bigger move each weigh more; an open call weighs less than a judged one, a flat one least; a move past 100% is capped',
