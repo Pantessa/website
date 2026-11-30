@@ -1,9 +1,13 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
+import { permanentRedirect, redirect } from 'next/navigation'
 import { CHART_TFS, HL_PERPS_HANDOFF_GLOBAL, chartSymbolByName, isLiveOnlyHlPair, liveHlPerpNames, normalizeChartSymbol, perpTwinOf, resolveChartPair, warmHlPerps, type ChartTf } from '@/lib/charts'
 import { parseMarketTab, parseVsParam } from '@/lib/markets'
 import { normalizeHandle } from '@/lib/called-it/spec'
 import { symbolPageSeo } from '@/lib/markets-seo'
+import { assetFacts, assetJsonLd, relatedMarkets } from '@/lib/asset-seo'
+import { readAssetLive } from '@/lib/asset-seo-live'
+import { canonicalAssetSegment } from '@/lib/asset-seo-path'
+import AssetAbout from '@/components/markets/seo/AssetAbout'
 import { depthPlanFor, parseDepthSettings } from '@/lib/depth'
 import { depthCardMeta, depthOgPath } from '@/lib/depth-share'
 import Footer from '@/components/Footer'
@@ -25,6 +29,15 @@ import HlPerpsPrime from '@/components/markets/shell/HlPerpsPrime'
 // description, canonical (aliases collapse — /t/weth canonicalizes to
 // /t/ETH), the Dataset + breadcrumb JSON-LD and the per-symbol OG card all
 // read lib/markets-seo, so a symbol is indexed iff chartPairFor accepts it.
+//
+// Squad seo (2026-11-30): the market's facts as server text under the tab's
+// body (components/markets/seo/AssetAbout: what it is, where it trades, the
+// feed, the fee, a short Q&A, 8–12 links to other asset pages), the last
+// price in the first HTML (read with a short clock, left out when the feed
+// is slow), and one address per page. The status codes that must be real
+// are decided BEFORE this file runs, because it renders under loading.tsx
+// and a redirect or a notFound() thrown here reaches the browser as a 200:
+// `/t/btc` → 308 `/t/BTC` in proxy.ts, an unknown symbol → 404 in layout.tsx.
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -89,6 +102,17 @@ export default async function TokenPage({ params, searchParams }: Params) {
       redirect(`/t/${named}${qs ? `?${qs}` : ''}`)
     }
   }
+  // One spelling per address: `/t/btc` is `/t/BTC` (proxy.ts answers the 308
+  // before this renders; this is the same rule for a deployment without it,
+  // where it reaches the browser as a client redirect). Spelling only: an
+  // alias keeps its canonical tag, as before.
+  const spelled = canonicalAssetSegment(symbol)
+  if (spelled) {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(sp)) if (typeof v === 'string') q.set(k, v)
+    const qs = q.toString()
+    permanentRedirect(`/t/${spelled}${qs ? `?${qs}` : ''}`)
+  }
   const seo = symbolPageSeo(norm)
   // ?tab= and ?tf= are deep links (every gauge is a link target): the server
   // renders the addressed tab so the HTML matches the URL — the client then
@@ -111,7 +135,10 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // is right on the FIRST paint: a Buy chip that renders and then vanishes is
   // worse than one that was never offered (lib/tradability-store; fail-soft
   // to {}, which offers everything).
-  const tradable = await readTradability()
+  // The last price as TEXT in the first HTML (lib/asset-seo-live): read beside
+  // the venue verdicts, on a short clock, null when the feed is slow or down
+  // (the page then prints no number, never an old one).
+  const [tradable, live] = await Promise.all([readTradability(), readAssetLive(pair)])
   // A perp only the live table knows (ZK, AZTEC, an xyz market…): the
   // browser's table is cold until a universe lands, and every client reader
   // calls the SYNC chartPairFor — the root-level ask-door pill before this
@@ -132,13 +159,27 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // side column (ask + account strip over the watchlist rail) are its two
   // columns, and the footer sits under the page in the left column, so the
   // rail stays docked through the last footer line.
+  // The facts under the cockpit, built once: the block prints them and the
+  // JSON-LD's Q&A is the same list, so the two cannot differ. A stock's perp
+  // twin is read here, on the server, where the venue's table is warm (the
+  // block is server-rendered and never re-run in the browser).
+  const now = new Date()
+  const perpTwin = pair?.source === 'robinhood' ? perpTwinOf(pair.symbol) : null
+  const facts = pair ? assetFacts(pair, { perpTwin, now }) : null
+  const related = pair ? relatedMarkets(pair, { perpTwin }) : []
+  // When the page's numbers were read. A stock page states the market's hours against this render's clock, so it is "now".
+  const modifiedAt = pair?.source === 'robinhood' ? now.getTime() : (live?.at ?? null)
+  const jsonLd = assetJsonLd(seo, facts, { modifiedAt })
+  // The header's seed: only a number from the pair's own feed (a stock's fallback feed states a regular-session price, which is not the 24/7 tape's).
+  const seed = pair && live && live.feed === pair.source ? { last: live.last, at: now.getTime() } : null
+  const below = pair && facts ? <AssetAbout pair={pair} seo={seo} live={live} perpTwin={perpTwin} now={now} facts={facts} related={related} /> : null
   return (
     <>
       {handoff && <script dangerouslySetInnerHTML={{ __html: handoff }} />}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: seo.jsonLd }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <HlPerpsPrime hlPerps={hlPerps}>
         <MarketsShell sym>
-          <SymbolPage symbol={norm} initialTab={initialTab} initialTf={initialTf} initialVs={initialVs} initialPlotted={initialPlotted} tradable={tradable} />
+          <SymbolPage symbol={norm} initialTab={initialTab} initialTf={initialTf} initialVs={initialVs} initialPlotted={initialPlotted} tradable={tradable} below={below} seed={seed} />
           <div className="mkt-frame__foot">
             <Footer />
           </div>
