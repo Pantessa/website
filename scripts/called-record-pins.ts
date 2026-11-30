@@ -81,9 +81,11 @@ import {
   type Pt,
   type Rect,
 } from '../lib/called-it/card-layout'
-import { CALLED_NO_TALLY, SHARE_ASCII_RE, X_LINK_WEIGHT, X_POST_MAX, calledPost, myCalledPost, postHref, xPostWeight } from '../lib/share-posts'
+import { CALLED_NO_TALLY, CALLED_POST_MAX, SHARE_ASCII_RE, X_LINK_WEIGHT, X_POST_MAX, calledPost, myCalledPost, postHref, xPostWeight } from '../lib/share-posts'
 import { isCalledPath, isPublicAppPath } from '../lib/app-entry'
 import { X_MENTION } from '../lib/social'
+import { afterSheet, dockShareMode } from '../app/x/_lib/dock-share'
+import { RAIL_CAP_W, chipsPastCap } from '../app/x/_lib/rail-cap'
 import { SITE_URL } from '../lib/site-url'
 import type { Candle } from '../lib/charts'
 
@@ -407,14 +409,19 @@ export function calledRecordPins(check: Check): void {
     return { handle, symbol, side: sideOf, words: { headline: recordHeadline(handle, symbol, sideOf, tally), standing: verified ? standingVerified(handle) : STANDING_NOT_VERIFIED } }
   }
   const h15 = 'abcdefghijklmno'
-  const cases = (['all', 'bull', 'bear'] as const).flatMap((s) => [calledPost(worst(h15, 'BTC', s, false, 4)), myCalledPost(worst(h15, 'BTC', s, true, 4)), calledPost(worst(h15, 'XYZ:LONGSYMBOL.NAME-24CH', s, false, 5)), myCalledPost(worst(h15, 'XYZ:LONGSYMBOL.NAME-24CH', s, true, 5)), calledPost(worst(h15, 'SP500', s, false, 4))])
-  const full = calledPost(worst(h15, 'BTC', 'bear', false, 4))
+  const cases = (['all', 'bull', 'bear'] as const).flatMap((s) => [calledPost(worst(h15, 'BTC', s, false, 4)), myCalledPost(worst(h15, 'BTC', s, true, 4)), calledPost(worst(h15, 'ABCDEF', s, false, 4)), myCalledPost(worst(h15, 'ABCDEF', s, true, 4)), calledPost(worst(h15, 'XYZ:LONGSYMBOL.NAME-24CH', s, false, 5)), myCalledPost(worst(h15, 'XYZ:LONGSYMBOL.NAME-24CH', s, true, 5)), calledPost(worst(h15, 'SP500', s, false, 4))])
+  // RE-PINNED 2026-11-30 (squad called-prime): the house limit is 270 (the brand brief: under 270), ten under X's 280.
+  // The longest tally a record can show on a 6-letter cashtag and a 15-character handle keeps the standing line's first sentence.
+  const longest = (['all', 'bull', 'bear'] as const).flatMap((s) => [calledPost(worst(h15, 'ABCDEF', s, false, 4)), myCalledPost(worst(h15, 'ABCDEF', s, true, 4)), calledPost(worst(h15, 'BTC', s, false, 4)), myCalledPost(worst(h15, 'BTC', s, true, 4))])
+  const roomy = calledPost(worst(h15, 'BTC', 'all', false, 2))
   check(
-    `called-it share text length: on a 15-character handle with a four-digit tally in every count the fullest text fits X's ${X_POST_MAX} with the link counted as X counts it (${X_LINK_WEIGHT}); a 24-character symbol with five-digit counts drops the closing sentence before it would run over, and still tags the handle and states every count; every text is one line of printable ASCII, opens with no mention, carries no hashtag and no link of its own, and tags the handle exactly once`,
-    cases.every((p) => xPostWeight(p.text) <= X_POST_MAX && SHARE_ASCII_RE.test(p.text) && !p.text.startsWith('@') && !p.text.includes('#') && !/https?:|www\./.test(p.text) && p.text.split(`@${h15}`).length === 2 && /\d{4,5} calls, \d+ called it, \d+ missed, \d+ no real move, \d+ too early to say\./.test(p.text)) &&
-      full.text.endsWith(`${STANDING_NOT_VERIFIED} Plot any handle with ${X_MENTION}:`) && xPostWeight(full.text) <= X_POST_MAX && xPostWeight('a'.repeat(256)) === 280 &&
+    `called-it share text length: on a 15-character handle with a four-digit tally in every count (and a 6-letter cashtag) the text fits the house limit of ${CALLED_POST_MAX} (under X's ${X_POST_MAX}) with the link counted as X counts it (${X_LINK_WEIGHT}) and still carries the standing line ("Not verified." / "Verified."); the closing sentence and the standing line's second half go first; a 24-character symbol with five-digit counts still tags the handle and states every count; a short tally keeps the whole text; every text is one line of printable ASCII, opens with no mention, carries no hashtag and no link of its own, and tags the handle exactly once`,
+    CALLED_POST_MAX === 270 && X_POST_MAX === 280 &&
+      cases.every((p) => xPostWeight(p.text) <= CALLED_POST_MAX && SHARE_ASCII_RE.test(p.text) && !p.text.startsWith('@') && !p.text.includes('#') && !/https?:|www\./.test(p.text) && p.text.split(`@${h15}`).length === 2 && /\d{4,5} calls, \d+ called it, \d+ missed, \d+ no real move, \d+ too early to say\./.test(p.text)) &&
+      longest.every((p) => /(^|\. )(Not verified|Verified)\./.test(p.text)) && longest.some((p) => p.text.includes('$ABCDEF calls')) &&
+      roomy.text.endsWith(`${STANDING_NOT_VERIFIED} Plot any handle with ${X_MENTION}:`) && xPostWeight('a'.repeat(256)) === 280 &&
       calledPost(worst(h15, 'SP500', 'all', false, 2)).text.startsWith('SP500 calls by @') && calledPost(worst(h15, 'btc', 'all', false, 2)).text.startsWith('$BTC calls by @'),
-    `${xPostWeight(full.text)} · ${Math.max(...cases.map((p) => xPostWeight(p.text)))} · ${full.text}`,
+    `${Math.max(...cases.map((p) => xPostWeight(p.text)))} · ${longest.map((p) => xPostWeight(p.text)).join(',')} · ${longest[0].text}`,
   )
 
   // A record nobody scanned: its posts were pasted by viewers. No tally on the page, in the picture or in the post.
@@ -428,7 +435,7 @@ export function calledRecordPins(check: Check): void {
     'called-it share text (a record nobody scanned): posts a viewer pasted are never written up as a record. The record itself has no tally (scanned false, every count zero, the headline says so), and the post states no number and no verdict at all, says the posts were pinned by a viewer and that there is no tally, still tags the handle, still carries the standing line, still fits',
     !pasted(false).scanned && pasted(false).tally.total === 0 && pasted(false).added === 3 && pasted(false).words.headline === '@pantessa_test on BTC: 3 posts added by a viewer. No scan yet, so no tally.' && headlineParts(pasted(false).words.headline) === null &&
       pp.text === `$BTC posts by @pantessa_test, pinned by a viewer to the day each was posted. ${CALLED_NO_TALLY} Not verified. Plot any handle with ${X_MENTION}:` && pm.text === `My $BTC posts, each pinned to the day I posted it. ${CALLED_NO_TALLY} ${standingVerified(FIXTURE_HANDLE)} Plot yours with ${X_MENTION}:` &&
-      [pp, pm, calledPost(pasted(false, 'bear')), myCalledPost(pasted(true, 'bull')), longPasted].every((x) => noCounts(x.text) && SHARE_ASCII_RE.test(x.text) && xPostWeight(x.text) <= X_POST_MAX && x.text.includes(CALLED_NO_TALLY) && !x.text.startsWith('@')) && CALLED_NO_TALLY === 'No scan yet, so no tally.',
+      [pp, pm, calledPost(pasted(false, 'bear')), myCalledPost(pasted(true, 'bull')), longPasted].every((x) => noCounts(x.text) && SHARE_ASCII_RE.test(x.text) && xPostWeight(x.text) <= X_POST_MAX && x.text.includes(CALLED_NO_TALLY) && !x.text.startsWith('@')) && [pp, pm, longPasted].every((x) => xPostWeight(x.text) <= CALLED_POST_MAX) && CALLED_NO_TALLY === 'No scan yet, so no tally.',
     `${pp.text} | ${pm.text} | ${longPasted.text}`,
   )
   // A display name is X's text and never enters a post: the handle alone names the account.
@@ -548,6 +555,37 @@ export function calledRecordPins(check: Check): void {
   check('called-it sitemap: /x is listed, and a record\'s own page is not (it reaches a crawler by its link)', /\{ url: `\$\{SITE\}\/x`, changeFrequency: 'hourly'/.test(read('app/sitemap.ts')) && !/\/x\/\$\{/.test(read('app/sitemap.ts')))
   void PICK_MAX
   void ADDED_MARK
+
+  // ── The phone matrix (squad called-prime, 2026-11-30) ──
+  {
+    const recordPage = read('app/x/[handle]/[symbol]/page.tsx')
+    const handlePage = read('app/x/[handle]/page.tsx')
+    const doorPage = read('app/x/page.tsx')
+    const lead = read('components/called/CallLead.tsx')
+    const dock = read('app/x/_lib/DockShare.tsx')
+    const door = read('components/called/HandleDoor.tsx')
+    const css = read('components/called/called-record.css')
+    check(
+      'called-prime docked Share: on a phone with a share sheet (a coarse pointer, no hover, navigator.share) the press opens the sheet with the page\'s link and the share row\'s own words; anywhere else it is the anchor to #share it always was (no script needed); closing the sheet leaves the visitor where they are and any other failure scrolls to the section; the record, the one call and the account page all dock it with the post their share row sends',
+      dockShareMode({ canShare: true, coarse: true }) === 'sheet' && dockShareMode({ canShare: true, coarse: false }) === 'section' && dockShareMode({ canShare: false, coarse: true }) === 'section' && dockShareMode({ canShare: false, coarse: false }) === 'section' &&
+        afterSheet(undefined) === 'stay' && afterSheet(Object.assign(new Error('x'), { name: 'AbortError' })) === 'stay' && afterSheet(Object.assign(new Error('x'), { name: 'NotAllowedError' })) === 'section' && afterSheet('weird') === 'section' &&
+        dock.startsWith("'use client'") && /href="#share"/.test(dock) && /navigator\.share\(\{ title: post\.title, text: post\.text, url: post\.url \}\)/.test(dock) && /e\.preventDefault\(\)/.test(dock) && /\(hover: none\) and \(pointer: coarse\)/.test(dock) &&
+        /<DockShare post=\{post\} className="xrc-dock__alt sk-btn sk-btn--quiet" journey="called_jump_share">/.test(recordPage) && /sharePost=\{post\}/.test(recordPage) && /<DockShare post=\{sharePost\} className="xcl-dock__alt" journey="called_call_jump_share">/.test(lead) &&
+        /<DockShare post=\{sharePost\} className="xpf-acts__alt" journey="called_jump_share">/.test(handlePage) && /<ProfileShare handle=\{handle\} post=\{sharePost\}/.test(handlePage),
+    )
+    check(
+      'called-prime plotted rail: where the rail of plotted handles runs past its box, a hard cap at its right end says how many are still to the right ("+N") and steps the rail on; scrolled to the end, or a rail that fits, has no cap; the chip under it is cut at the cap\'s own edge; only the page door wears it (the chart\'s popover is untouched)',
+      chipsPastCap([[0, 100], [110, 210], [220, 320], [330, 430]], 320, false) === 2 && chipsPastCap([[0, 100], [110, 210]], 320, false) === 0 && chipsPastCap([[0, 100], [110, 210], [220, 320], [330, 430]], 320, true) === 0 && chipsPastCap([[0, 100], [110, 264]], 320, false) === 0 && chipsPastCap([[0, 100], [110, 265]], 320, false) === 1 && RAIL_CAP_W === 56 &&
+        /variant === 'page' \? \(\s*<span className="xrc-chiprail"/.test(door) && /pastCap > 0 && \(\s*<button type="button" className="xrc-chiprail__cap"/.test(door) && /\+\{pastCap\}/.test(door) &&
+        /\.xrc-chiprail__cap \{[^}]*position: absolute[^}]*width: 56px[^}]*min-height: 44px[^}]*background: var\(--bg\)/.test(css),
+    )
+    check(
+      'called-prime phone copy: the door\'s count of scanned records is labelled ("4 records"), never a bare zero-padded number; a name and a handle wrap and are never cut to "…" on the record and the call; the docked primary takes two lines before Share is pushed off a 320 screen; a refused address does not ask the list of plotted handles about a market it may have refused',
+      /\{summaries\.length\} \{summaries\.length === 1 \? 'record' : 'records'\}/.test(doorPage) && !/padStart\(2, '0'\)/.test(doorPage) &&
+        /\.xrc \.xrc-who__name, \.xrc \.xrc-who__handle \{ white-space: normal; overflow: visible; text-overflow: clip;/.test(css) && /\.xrc \.xrc-dock__go \{ min-width: 0; white-space: normal;/.test(css) &&
+        /<DoorBlock market=\{symbol \?\? undefined\}/.test(recordPage),
+    )
+  }
 }
 
 // ── Served ──────────────────────────────────────────────────────────────

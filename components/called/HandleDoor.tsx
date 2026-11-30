@@ -16,6 +16,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AtSign, X } from 'lucide-react'
 import VerifyWithX from '@/components/called/VerifyWithX'
+import { chipsPastCap } from '@/app/x/_lib/rail-cap'
 import { chartHref, normalizeHandle, recordHref, type CalledSide } from '@/lib/called-it/spec'
 import { PLOT_INTENT_KEY, plotIntentValue, plotStatus, plottedFrom, useCalled, useXViewer } from '@/lib/called-it/use-record'
 import './called-chart.css'
@@ -59,6 +60,9 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   // handle's plot and claims nothing: whether a plot is verified is the record's to say.
   const me = useXViewer()?.handle ?? null
   const inputRef = useRef<HTMLInputElement | null>(null)
+  // The page door's rail of plotted handles: how many sit past its right end (the cap says "+N"; rail-cap.ts).
+  const railRef = useRef<HTMLSpanElement | null>(null)
+  const [pastCap, setPastCap] = useState(0)
   const id = useId()
   const handle = normalizeHandle(value)
   const sym = (symbol ?? market).trim().toUpperCase()
@@ -80,6 +84,27 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     }
   }, [symbol])
 
+  useEffect(() => {
+    const rail = railRef.current
+    if (variant !== 'page' || !rail) return
+    const measure = () => {
+      const box = rail.getBoundingClientRect()
+      const atEnd = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1
+      const chips = Array.from(rail.children, (c) => {
+        const r = c.getBoundingClientRect()
+        return [r.left, r.right] as const
+      })
+      setPastCap(chipsPastCap(chips, box.right, atEnd))
+    }
+    measure()
+    rail.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      rail.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+    }
+  }, [variant, plotted.length])
+
   const go = (h: string, s: CalledSide, on: string) => {
     if (onPlot) return onPlot(h, s)
     if (variant === 'page') {
@@ -92,6 +117,16 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     }
     window.location.href = variant === 'chart' ? chartHref(h, on, s) : recordHref(h, on, s)
   }
+
+  const rail = (
+    <span className="xcc-door__chips sk-rail" ref={railRef}>
+      {plotted.map((p) => (
+        <button key={p.handle} type="button" className="xcc-chip" title={p.name ? `${p.name} (@${p.handle})` : `@${p.handle}`} onClick={() => go(p.handle, side, symbol ? sym : (p.symbol ?? sym))} data-journey="called_plot_suggested">
+          @{p.handle}
+        </button>
+      ))}
+    </span>
+  )
 
   return (
     <form
@@ -152,14 +187,19 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
       {plotted.length > 0 && (
         <div className="xcc-door__more">
           <span className="xcc-door__k mono">Already plotted</span>
-          {/* One row that scrolls sideways (the kit's rail): hard chips a thumb can hit. */}
-          <span className="xcc-door__chips sk-rail">
-            {plotted.map((p) => (
-              <button key={p.handle} type="button" className="xcc-chip" title={p.name ? `${p.name} (@${p.handle})` : `@${p.handle}`} onClick={() => go(p.handle, side, symbol ? sym : (p.symbol ?? sym))} data-journey="called_plot_suggested">
-                @{p.handle}
-              </button>
-            ))}
-          </span>
+          {/* One row that scrolls sideways (the kit's rail): hard chips a thumb can hit. On the page door a hard cap at its end says how many more ("+N") and steps the rail on. */}
+          {variant === 'page' ? (
+            <span className="xrc-chiprail" data-past={pastCap}>
+              {rail}
+              {pastCap > 0 && (
+                <button type="button" className="xrc-chiprail__cap" aria-label={`${pastCap} more plotted ${pastCap === 1 ? 'handle' : 'handles'}: scroll the row`} onClick={() => railRef.current?.scrollBy({ left: Math.max(120, (railRef.current?.clientWidth ?? 240) - 64), behavior: 'smooth' })} data-journey="called_plot_suggested_more">
+                  +{pastCap}
+                </button>
+              )}
+            </span>
+          ) : (
+            rail
+          )}
         </div>
       )}
       {/* On /x the page gives "Plot yourself" a block of its own beside this form (lane RECORD mounts Verify with X there). */}

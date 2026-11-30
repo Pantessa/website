@@ -254,3 +254,18 @@
   .xpf .xpf-acts__alt { display: none; }
   .xpf .xpf-btn--lead { padding: 0 var(--sp-5); }
 }
+
+/* ── PRIME (squad called-prime, 2026-11-30): the phone matrix ── */
+.xpf-sum ul > li, .xpf-mkt__tally ul > li { min-width: 0; white-space: normal; }
+/* The account's display line (app/x/[handle]): a long one sets smaller and takes the row's width under the avatar. */
+@media (max-width: 640px) {
+  .xpf-id:has(.xpf-id__name[data-long]) { flex-wrap: wrap; }
+  .xpf-id:has(.xpf-id__name[data-long]) .xpf-id__text { order: 3; flex: 1 1 100%; }
+  .xpf-id:has(.xpf-id__name[data-long]) .xpf-id__x { margin-left: auto; }
+  .xpf-id__name[data-long] { font-size: clamp(1.5rem, 1.1rem + 2.2vw, 2rem); overflow-wrap: break-word; }
+}
+@media (max-width: 359px) {
+  .xpf-id { flex-wrap: wrap; }
+  .xpf-id__text { order: 3; flex: 1 1 100%; }
+  .xpf-id__x { margin-left: auto; }
+}

@@ -610,3 +610,35 @@
   .xrc-gallery:has(.xrc-tiles > li:nth-child(9)) .xrc-tiles__more { display: flex; }
   .xrc--splash .xrc-tile { padding: var(--sp-4) var(--sp-5); }
 }
+
+/* ── PRIME (squad called-prime, 2026-11-30): the phone matrix ──────────────
+   320 to 430 wide, 568 to 932 tall, dark and light. Nothing past the right
+   edge, nothing cut to "…", the rail of plotted handles says it scrolls. */
+
+/* The rail's end cap (HandleDoor, app/x/_lib/rail-cap.ts): flat on the ground, one hairline, "+N", a 44px press. */
+.xrc-chiprail { position: relative; display: block; min-width: 0; }
+.xrc-chiprail__cap { position: absolute; top: 0; right: 0; bottom: 0; width: 56px; min-height: 44px; display: grid; place-items: center; padding: 0 0 0 8px; border: 0; border-radius: 0; background: var(--bg); color: var(--fg); font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* The cap's own square, a chip's edge, 8px of ground clear of the chip it cuts. */
+.xrc-chiprail__cap::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 8px; border: 1px solid var(--line-2); pointer-events: none; }
+.xrc-chiprail__cap:hover, .xrc-chiprail__cap:focus-visible { color: var(--accent); outline: none; }
+.xrc-chiprail__cap:hover::before { border-color: var(--fg); }
+.xrc-chiprail__cap:focus-visible::before { border: 2px solid var(--accent); }
+
+/* Who: a long display name or handle wraps; it is never cut to "…". */
+.xrc .xrc-who__name, .xrc .xrc-who__handle { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* The tally's four counts: a count wraps inside its column rather than run past the gutter (320 wide). */
+.xrc-tally ul > li, .xrc-feat__tally ul > li { min-width: 0; white-space: normal; }
+
+/* The docked pair at 320: the primary press takes two lines before Share is pushed past the edge. */
+.xrc .xrc-dock__go { min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
+.xrc .xrc-dock__alt { flex: none; }
+@media (max-width: 359px) {
+  .xrc .xrc-dock__go, .xrc .xrc-dock__alt { padding-inline: var(--sp-3); }
+}
+
+/* "or open the live chart" sits in the row's gap, never indented on a line of its own. */
+.xrc-next__also { margin-left: 0; }
+
+/* "@handle · 275K followers": each part keeps its words together when the line wraps. */
+.xrc-who__part { white-space: nowrap; }
