@@ -205,7 +205,7 @@ export async function seoCrawlServedPins(check: Check, base: string, opts: { str
     envKey ? key.s === 200 && key.t === envKey : key.s === 404, `status ${key.s}`)
   const hasG = /<meta name="google-site-verification"/.test(home)
   const hasB = /<meta name="msvalidate\.01"/.test(home)
-  check('crawl served: the verification tags appear on / exactly when their env is set (run the pins with the server's env)',
+  check('crawl served: the verification tags appear on / exactly when their env is set (run the pins with the server env)',
     hasG === Boolean(process.env.GOOGLE_SITE_VERIFICATION) && hasB === Boolean(process.env.BING_SITE_VERIFICATION), `google ${hasG} bing ${hasB}`)
 }
 
