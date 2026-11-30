@@ -387,6 +387,12 @@ button.mk-held:hover { border-color: var(--accent); }
   .mkt-routes__filter { min-width: 44px; }
   .mkt-routes__slider input[type='range'] { height: 44px; }
 }
+@media (max-width: 359px) {
+  /* The Trade tab's perp row at 320: "LEVERAGE", its track and the "1x" value
+     ran 27px past the screen, clipped by the frame. The row wraps instead
+     (from 360 up it fits on one line, unchanged). */
+  .mkt-routes__kind { flex-wrap: wrap; }
+}
 @media (max-width: 640px) {
   /* Performance: six tiles wrapped 5 + 1 with the note squeezed beside the
      orphan; three columns, two rows, the note on its own line. */
