@@ -12,9 +12,13 @@ import { randomBytes } from 'node:crypto'
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts'
 import { createSiweMessage } from 'viem/siwe'
 import {
+  CODE_MINTS_PER_WINDOW,
   DEVICE_TOKEN_RE,
+  MAX_DEVICES_PER_ACCOUNT,
   PAIR_ALPHABET,
+  PAIR_FAILS_GLOBAL_PER_WINDOW,
   TOKEN_TRIES_PER_WINDOW,
+  TOKEN_WINDOW_MS,
   cleanDeviceName,
   codeHash,
   deviceTokenFromHeader,
@@ -22,11 +26,15 @@ import {
   generateDeviceToken,
   generatePairCode,
   generateSigninCode,
+  ipv6Prefix64,
+  isJsonContentType,
   normalizePairCode,
   normalizeSigninCode,
   pkceChallengeOf,
   pkceMatches,
+  sameOriginJson,
   sha256Hex,
+  tokenFenceIp,
   tokenWindowStart,
 } from '../lib/app-device'
 
@@ -51,6 +59,20 @@ export function iosConnectServerPins(check: Check) {
   check('app-device: PKCE S256 matches the RFC 7636 vector', pkceChallengeOf(rfcV) === 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' && pkceMatches(rfcV, 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'))
   check('app-device: PKCE refuses a wrong verifier, a short verifier, a padded challenge', !pkceMatches(rfcV.slice(0, -1) + 'a', 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM') && !pkceMatches('short', pkceChallengeOf('short')) && !pkceMatches(rfcV, 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM='))
   check('app-device: deviceName is trimmed, max 40, "iPhone" by default', cleanDeviceName('  Nate’s phone \n') === 'Nate’s phone' && cleanDeviceName('x'.repeat(60)).length === 40 && cleanDeviceName('   ') === 'iPhone' && cleanDeviceName(undefined) === 'iPhone')
+  // ── Hardening (lane fix, 2026-11-30) ──
+  check('app-device: an IPv6 address is fenced by its /64', ipv6Prefix64('2001:db8:1:2:3:4:5:6') === '2001:db8:1:2::/64' && ipv6Prefix64('2001:DB8:0001:0002::9') === '2001:db8:1:2::/64' && ipv6Prefix64('2001:db8::1') === '2001:db8:0:0::/64' && ipv6Prefix64('[2001:db8:1:2::1]') === '2001:db8:1:2::/64' && ipv6Prefix64('::ffff:198.51.100.7') === '198.51.100.7' && ipv6Prefix64('198.51.100.7') === null)
+  const hdr = (ip: string) => new Headers(ip ? { 'x-real-ip': ip } : {})
+  check('app-device: two addresses in one /64 share a token fence key; IPv4 keys as itself', tokenFenceIp(hdr('2001:db8:aa:bb::1'), false) === tokenFenceIp(hdr('2001:db8:aa:bb:ffff:1:2:3'), false) && tokenFenceIp(hdr('2001:db8:aa:bb::1'), false) !== tokenFenceIp(hdr('2001:db8:aa:bc::1'), false) && tokenFenceIp(hdr('203.0.113.9'), false) === '203.0.113.9' && tokenFenceIp(new Headers({ 'x-forwarded-for': '2001:db8:aa:bb::7, 10.0.0.1' }), false) === '2001:db8:aa:bb::/64')
+  check('app-device: loopback (or no address) is exempt off Vercel only; on Vercel it is counted', tokenFenceIp(hdr('127.0.0.1'), false) === null && tokenFenceIp(hdr('::1'), false) === null && tokenFenceIp(hdr(''), false) === null && tokenFenceIp(hdr('127.0.0.1'), true) === '127.0.0.1' && tokenFenceIp(hdr('::1'), true) === '::1' && tokenFenceIp(hdr(''), true) === 'unknown')
+  // Global fence on failed pair tries: at the cap, all day every day, against
+  // ten live codes at once, the expected wins in a year stay far below one.
+  const yearTries = PAIR_FAILS_GLOBAL_PER_WINDOW * ((365 * 24 * 3600_000) / TOKEN_WINDOW_MS)
+  check('app-device: the global pair-fail fence makes guessing 30^8 codes hopeless (300 per 10 minutes)', PAIR_FAILS_GLOBAL_PER_WINDOW === 300 && TOKEN_WINDOW_MS === 600_000 && (yearTries * 10) / 30 ** 8 < 0.001, `expected wins a year ≈ ${((yearTries * 10) / 30 ** 8).toExponential(1)}`)
+  check('app-device: an account holds at most 10 phones and mints at most 20 codes per 10 minutes', MAX_DEVICES_PER_ACCOUNT === 10 && CODE_MINTS_PER_WINDOW === 20)
+  const H = (h: Record<string, string>) => new Headers({ host: 'www.pantessa.com', ...h })
+  check('app-device: code minting takes JSON only', isJsonContentType('application/json') && isJsonContentType('Application/JSON; charset=utf-8') && !isJsonContentType('text/plain') && !isJsonContentType(null) && !isJsonContentType('application/x-www-form-urlencoded'))
+  check('app-device: code minting takes no Origin or our own origin only', sameOriginJson(H({ 'content-type': 'application/json' }), 'https:') && sameOriginJson(H({ 'content-type': 'application/json', origin: 'https://www.pantessa.com' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'https://evil.example' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'https://pantessa.com' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'http://www.pantessa.com' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'null' }), 'https:') && !sameOriginJson(H({ 'content-type': 'text/plain', origin: 'https://www.pantessa.com' }), 'https:'))
+  check('app-device: deviceName drops bidi controls, invisible format characters and separators', cleanDeviceName('Nate\u202Es phone') === 'Nates phone' && cleanDeviceName('a\u200Bb\u2066c\u2069\uFEFF') === 'abc' && cleanDeviceName('one\u2028two\u2029three') === 'one two three' && cleanDeviceName('x\u0085y\u009Bz') === 'x y z' && cleanDeviceName('\u202E\u200F') === 'iPhone')
   check('app-device: the token window is 10 fixed minutes', tokenWindowStart(new Date('2026-11-30T13:47:12Z')).toISOString() === '2026-11-30T13:40:00.000Z' && TOKEN_TRIES_PER_WINDOW === 10)
 }
 
@@ -242,6 +264,71 @@ export async function iosConnectServerPinsServed(check: Check, base: string) {
     if (i === TOKEN_TRIES_PER_WINDOW) check('app (served): the 11th token try from one IP in 10 minutes is 429 rate_limited', r.status === 429 && (await j(r)).error === 'rate_limited', tries.join(','))
   }
   check('app (served): the first 10 tries were answered (400), not limited', tries.slice(0, TOKEN_TRIES_PER_WINDOW).every((s) => s === 400), tries.join(','))
+
+  // ── Hardening (lane fix, 2026-11-30) ──
+  // IPv6 by /64: two addresses in one random documentation /64 share ten tries.
+  const hex = () => Math.floor(Math.random() * 0xffff).toString(16)
+  const net = `2001:db8:${hex()}:${hex()}`
+  const v6: number[] = []
+  for (let i = 0; i < TOKEN_TRIES_PER_WINDOW + 1; i++) {
+    const r = await post('/api/app/token', { pairCode: 'ZZZZ-ZZZZ', deviceName: 'x' }, { 'x-real-ip': `${net}::${i < 6 ? 1 : 2}` })
+    v6.push(r.status)
+  }
+  check('app (served): two IPv6 addresses in one /64 share one fence (11th try is 429)', v6.slice(0, TOKEN_TRIES_PER_WINDOW).every((s) => s === 400) && v6[TOKEN_TRIES_PER_WINDOW] === 429, v6.join(','))
+
+  // Frame headers: /app/* may not be framed; /embed still may.
+  for (const path of ['/app/pair', `/app/connect?challenge=${challenge}&state=abcdefgh12`]) {
+    const r = await fetch(`${base}${path}`, { redirect: 'manual' })
+    check(`app (served): ${path.split('?')[0]} answers frame-ancestors 'none' and X-Frame-Options DENY`, (r.headers.get('content-security-policy') ?? '').includes("frame-ancestors 'none'") && r.headers.get('x-frame-options') === 'DENY', `${r.status} csp=${r.headers.get('content-security-policy')} xfo=${r.headers.get('x-frame-options')}`)
+    await r.body?.cancel()
+  }
+  const emb = await fetch(`${base}/embed`, { redirect: 'manual' })
+  check('app (served): /embed keeps frame-ancestors * and no X-Frame-Options', (emb.headers.get('content-security-policy') ?? '').includes('frame-ancestors *') && !emb.headers.get('x-frame-options'), `${emb.status} csp=${emb.headers.get('content-security-policy')} xfo=${emb.headers.get('x-frame-options')}`)
+  await emb.body?.cancel()
+
+  // Origin and content type on the two minting routes.
+  const oc = { cookie: await signIn(base, privateKeyToAccount(generatePrivateKey())) }
+  const ownOrigin = new URL(base).origin
+  const evilA = await post('/api/app/authorize', { challenge }, { ...oc, origin: 'https://evil.example' })
+  const evilP = await post('/api/app/pair', {}, { ...oc, origin: 'https://evil.example' })
+  const plainA = await fetch(`${base}/api/app/authorize`, { method: 'POST', headers: { ...oc, 'content-type': 'text/plain' }, body: JSON.stringify({ challenge }) })
+  const plainP = await fetch(`${base}/api/app/pair`, { method: 'POST', headers: oc })
+  check('app (served): authorize and pair refuse a foreign Origin or a non-JSON body (400 bad_request)', [evilA, evilP, plainA, plainP].every((r) => r.status === 400) && (await j(evilA)).error === 'bad_request' && (await j(plainP)).error === 'bad_request', [evilA, evilP, plainA, plainP].map((r) => r.status).join(','))
+  const ownA = await post('/api/app/authorize', { challenge }, { ...oc, origin: ownOrigin })
+  const ownP = await post('/api/app/pair', {}, { ...oc, origin: ownOrigin })
+  check('app (served): authorize and pair take our own Origin (200)', ownA.status === 200 && ownP.status === 200, `${ownA.status},${ownP.status}`)
+
+  // Phone cap: 10 live phones; an 11th redemption keeps its code; racing redemptions stop at 10.
+  const capOwner = privateKeyToAccount(generatePrivateKey())
+  const C = { cookie: await signIn(base, capOwner) }
+  const capCodes: string[] = []
+  for (let i = 0; i < MAX_DEVICES_PER_ACCOUNT + 2; i++) capCodes.push(String((await j(await post('/api/app/pair', {}, C))).code))
+  const first8: number[] = []
+  for (const c of capCodes.slice(0, 8)) first8.push((await post('/api/app/token', { pairCode: c, deviceName: 'Cap phone' })).status)
+  const capRace = await Promise.all(capCodes.slice(8, 12).map((c) => post('/api/app/token', { pairCode: c, deviceName: 'Cap race' })))
+  const capRaceB = await Promise.all(capRace.map(j))
+  const capList = (await j(await fetch(`${base}/api/app/devices`, { headers: C }))) as { devices?: { id: string }[] }
+  check('app (served): four racing redemptions at 8 phones end at exactly 10 (2 win, 2 too_many_devices)', first8.every((s) => s === 200) && capRace.filter((r) => r.status === 200).length === 2 && capRaceB.filter((b) => b.error === 'too_many_devices').length === 2 && capList.devices?.length === 10, `${first8.join(',')} | ${capRace.map((r) => r.status).join(',')} | live=${capList.devices?.length}`)
+  const capA = await post('/api/app/authorize', { challenge }, C)
+  const capP = await post('/api/app/pair', {}, C)
+  check('app (served): at 10 phones authorize and pair answer 400 too_many_devices', capA.status === 400 && (await j(capA)).error === 'too_many_devices' && capP.status === 400 && (await j(capP)).error === 'too_many_devices', `${capA.status},${capP.status}`)
+  const loser = capCodes.slice(8, 12).find((_, i) => capRaceB[i].error === 'too_many_devices')
+  await fetch(`${base}/api/app/devices/${capList.devices?.[0]?.id}`, { method: 'DELETE', headers: C })
+  const kept = await post('/api/app/token', { pairCode: String(loser), deviceName: 'Cap later' })
+  check('app (served): a code refused for too_many_devices was not spent (works once a phone is removed)', kept.status === 200, `${kept.status}`)
+  const capAll = (await j(await fetch(`${base}/api/app/devices`, { headers: C }))) as { devices?: { id: string }[] }
+  for (const d of capAll.devices ?? []) await fetch(`${base}/api/app/devices/${d.id}`, { method: 'DELETE', headers: C })
+
+  // Mint fence: 20 codes (authorize + pair together) per account per 10 minutes.
+  const M = { cookie: await signIn(base, privateKeyToAccount(generatePrivateKey())) }
+  const mints: number[] = []
+  for (let i = 0; i < CODE_MINTS_PER_WINDOW; i++) {
+    const r = i % 2 ? await post('/api/app/pair', {}, M) : await post('/api/app/authorize', { challenge }, M)
+    mints.push(r.status)
+  }
+  const over = await post('/api/app/pair', {}, M)
+  const overA = await post('/api/app/authorize', { challenge }, M)
+  check('app (served): the 21st code an account mints in 10 minutes is 429 rate_limited', mints.every((s) => s === 200) && over.status === 429 && (await j(over)).error === 'rate_limited' && overA.status === 429, `${mints.join(',')} | ${over.status},${overA.status}`)
 }
 
 if (process.argv[1]?.endsWith('ios-connect-server-pins.ts')) {

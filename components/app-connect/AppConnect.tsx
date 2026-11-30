@@ -99,7 +99,9 @@ export default function AppConnect() {
     return () => clearTimeout(t)
   }, [run])
 
-  const phone = ask?.name || 'this iPhone'
+  // The name comes from the link that opened this page, so it is what the
+  // phone says about itself, not something we checked.
+  const phone = ask?.name || null
 
   let body
   if (!settled || account.phase === 'loading') {
@@ -151,10 +153,12 @@ export default function AppConnect() {
             <dt className="sk-label">Account</dt>
             <dd className="sk-num">{shortAddress(account.address)}</dd>
           </div>
-          <div>
-            <dt className="sk-label">Phone</dt>
-            <dd>{phone}</dd>
-          </div>
+          {phone ? (
+            <div>
+              <dt className="sk-label">Name the phone gave</dt>
+              <dd>{phone}</dd>
+            </div>
+          ) : null}
         </dl>
         <p className="appc-promise">{READ_ONLY_PROMISE}</p>
         {run.kind === 'failed' && (
