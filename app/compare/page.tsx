@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import SpineLink from '@/components/SpineLink'
 import Footer from '@/components/Footer'
@@ -25,16 +26,10 @@ import { MARKETS_HREF } from '@/lib/markets'
  * body copy (rule 7). Credibility comes from the second half: what they
  * have that we don't, and the risks we say out loud. Zero JS. */
 
-const TITLE = 'Every line on a charting subscription’s pricing page. Free.'
-const DESCRIPTION = `TradingView meters looking — charts per tab, indicators, bars, alerts, watchlists. Pantessa meters nothing you look at: unlimited watchlists and alerts, every timeframe, no ads, €0. We earn ${SWAP_FEE_PCT} when a chart becomes a trade. Their table verbatim, our column, and what they have that we don’t.`
+const TITLE = 'Pantessa vs TradingView: free alerts and watchlists'
+const DESCRIPTION = `TradingView charges for charts per tab, indicators, alerts and watchlists. Pantessa charges for none of it and earns ${SWAP_FEE_PCT} when a chart becomes a trade.`
 
-export const metadata: Metadata = {
-  title: `${TITLE} — Pantessa Markets`,
-  description: DESCRIPTION,
-  alternates: { canonical: `${SITE}/compare` },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE}/compare`, type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+export const metadata: Metadata = pageMeta({ path: '/compare', title: TITLE, description: DESCRIPTION })
 
 const JSON_LD = JSON.stringify({
   '@context': 'https://schema.org',

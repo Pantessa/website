@@ -24625,7 +24625,7 @@ async function main() {
       const [doorS, authS, oauthS, acctS, navS, sessS, mctaS, spineLinkS, dashLayoutS] = await Promise.all(
         [
           'components/CreateAccountButton.tsx', 'components/AuthButton.tsx', 'components/CdpOAuthReturn.tsx', 'components/NavAccount.tsx',
-          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/layout.tsx',
+          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/dashboard-shell.tsx',
         ].map(src),
       )
       // SIGN-IN KEEPS YOU ON TASK (2026-09-16, Nate: "If the user is in a chat
@@ -35723,7 +35723,7 @@ async function main() {
     check('native shell: /markets renders <div class="mkt-shell" data-app-frame> with the spine bar as its direct child and .mkt-frame as its data-app-scroll scroller', frameWithBarAndScroller(nsDoc, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame" data-app-scroll="">/))
     check('native shell: /t/AAPL renders the same frame with .mkt-frame.mkt-frame--sym as the scroller', frameWithBarAndScroller(tHtml, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame mkt-frame--sym" data-app-scroll="">/))
     check('native shell: /wallet renders the frame on its wrapper (no max-lg bottom reserve, lg:min-h-dvh only) with the bar a direct child and a flex column scroller around WalletPage', frameWithBarAndScroller(wHtml, /<div data-shell="wallet" class="flex items-stretch lg:min-h-dvh" data-app-frame="">(?=<aside)/, /<div class="flex flex-1 min-w-0 flex-col" data-app-scroll="">/) && !/max-lg:pb-\[/.test(wHtml.slice(0, wHtml.indexOf('data-app-scroll') + 40)))
-    const dashLayout = await readSrc('app/dashboard/layout.tsx')
+    const dashLayout = await readSrc('app/dashboard/dashboard-shell.tsx')
     check('native shell: the dashboard layout (client-only, so a source pin) puts the frame on .dashshell and the scroller on .dash', /<div className="dashshell" \{\.\.\.frame\}>/.test(dashLayout) && /<div className="dash" \{\.\.\.scroll\}>/.test(dashLayout) && /const frame = \{ \[FRAME_ATTR\]: '' \}/.test(dashLayout) && /const scroll = \{ \[SCROLL_ATTR\]: '' \}/.test(dashLayout))
 
     // The hand reserves are gone from every file SHELL owns.

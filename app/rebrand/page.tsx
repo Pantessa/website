@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import Footer from '@/components/Footer'
-import { SITE } from '@/lib/docs'
 import { X_MENTION, X_PROFILE_URL } from '@/lib/social'
 import { SITE_CARD } from '@/lib/og-defaults'
 
@@ -13,16 +13,9 @@ import { SITE_CARD } from '@/lib/og-defaults'
  * Blockaid submission (DISCLOSURE-REBRAND.md at the repo root). */
 
 const TITLE = 'Yeetful is now Pantessa'
-const DESCRIPTION =
-  'On August 5, 2026 Yeetful renamed to Pantessa. Same company, same product, same non-custodial model. yeetful.com redirects here; this page is the public record of what changed and why.'
+const DESCRIPTION = 'On August 5, 2026 Yeetful renamed to Pantessa. Same company, same product, same non-custodial model. The public record of what changed and why.'
 
-export const metadata: Metadata = {
-  title: `${TITLE} — Pantessa`,
-  description: DESCRIPTION,
-  alternates: { canonical: `${SITE}/rebrand` },
-  openGraph: { images: SITE_CARD, title: TITLE, description: DESCRIPTION, url: `${SITE}/rebrand`, type: 'website' },
-  twitter: { images: SITE_CARD, card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+export const metadata: Metadata = pageMeta({ path: '/rebrand', title: TITLE, description: DESCRIPTION, images: SITE_CARD })
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const
 

@@ -46,7 +46,7 @@
   "tw-color": 2,
   "font-px": 1
  },
- "app/dashboard/layout.tsx": {
+ "app/dashboard/dashboard-shell.tsx": {
   "font-px": 1
  },
  "app/dashboard/mcp-requests/page.tsx": {

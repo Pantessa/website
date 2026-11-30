@@ -4,6 +4,7 @@ import RosterHome from '@/components/RosterHome'
 import HomeSurface from '@/components/home/HomeSurface'
 import MarketsShell from '@/components/markets/shell/MarketsShell'
 import { SITE } from '@/lib/docs'
+import { pageMeta } from '@/lib/page-meta'
 import { LINK_FEE_PCT } from '@/lib/fees'
 import { HOME_DESCRIPTION, HOME_TITLE } from '@/lib/markets-copy'
 import { readTradability } from '@/lib/tradability-store'
@@ -40,6 +41,9 @@ import { readSuggestions } from '@/lib/suggestions-server'
 
 const TITLE = HOME_TITLE
 const DESCRIPTION = HOME_DESCRIPTION
+/** The search snippet (≤ 155, lib/page-meta). HOME_DESCRIPTION stays the JSON-LD's longer line. */
+const META_DESCRIPTION =
+  'Live charts for crypto, tokenized stocks and perps. Press a price and Pantessa builds the trade; your own wallet signs. Watchlists and alerts are free.'
 
 /** The Roster homepage tripwire (ROSTER-MEMO: flip when a stranger signs
  *  twice OR one real non-house hire lands) — one env change + redeploy.
@@ -58,13 +62,7 @@ export const metadata: Metadata = ROSTER_HOME
       openGraph: { title: ROSTER_TITLE, description: ROSTER_DESCRIPTION, url: SITE, type: 'website' },
       twitter: { card: 'summary_large_image', title: ROSTER_TITLE, description: ROSTER_DESCRIPTION },
     }
-  : {
-      title: TITLE,
-      description: DESCRIPTION,
-      alternates: { canonical: SITE },
-      openGraph: { title: TITLE, description: DESCRIPTION, url: SITE, type: 'website' },
-      twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-    }
+  : pageMeta({ path: '/', title: TITLE, description: META_DESCRIPTION })
 
 const JSON_LD = JSON.stringify([
   {

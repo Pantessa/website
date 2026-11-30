@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import Footer from '@/components/Footer'
 import ActivityOverview from '@/components/ActivityOverview'
@@ -21,24 +22,12 @@ import { SITE_CARD } from '@/lib/og-defaults'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
+  path: '/activity',
   title: 'Network activity — money moved · Pantessa',
-  description:
-    'The Pantessa system, live: notional USD moved through signed transactions across every venue — swaps, lending, staking, cross-chain — plus the intent-links board and the fees the link economy pays creators.',
-  openGraph: {
-    images: SITE_CARD,
-    title: 'Pantessa network activity',
-    description:
-      'Money moved through the whole system, live — per-venue flow, the intent-links board, and where the fees go.',
-    type: 'website',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Pantessa network activity',
-    description: 'Money moved through the whole system, live — per-venue flow, the intent-links board, and where the fees go.',
-    images: SITE_CARD,
-  },
-}
+  description: 'Dollars moved through signed transactions on Pantessa by venue: swaps, lending, staking and cross-chain, plus the links board and creator fees.',
+  images: SITE_CARD,
+})
 
 const fmtUsd = (n: number) =>
   n >= 1000
