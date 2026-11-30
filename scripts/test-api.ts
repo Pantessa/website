@@ -420,6 +420,13 @@ import { deckPins } from './deck-pins'
 import { readPins, readRedirectPins, readServedPins } from './read-pins'
 import { newsFrontPins, newsFrontServedPins } from './news-front-pins'
 import { newsSourcesPins, newsSourcesServedPins } from './news-sources-pins'
+// squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). The cold-load drive of seo-fix-pins is NOT run here: `npm run drive:seo-cold`.
+import { seoAssetsPins, seoAssetsServedPins } from './seo-assets-pins'
+import { seoCrawlSourcePins, seoCrawlServedPins } from './seo-crawl-pins'
+import { seoMetaPins, seoMetaServedPins } from './seo-meta-pins'
+import { seoHubsPins } from './seo-hubs-pins'
+import { seoSpeedPins, seoSpeedServedPins } from './seo-speed-pins'
+import { seoFixPins, seoFixServedPins } from './seo-fix-pins'
 import { guidePins } from './guide-pins'
 import { macroLivePins, macroPins, macroServedPins } from './macro-pins'
 import { homeAppsPins } from './home-apps-pins'
@@ -36340,6 +36347,23 @@ async function main() {
   await calledGtmTradePinsServed(check, BASE)
   calledGtmOutreachPins(check)
   await calledGtmOutreachPinsServed(check, BASE)
+
+  // ── squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). `npm run pins:seo` runs the source halves alone
+  // (seo-watch-pins has no served half and runs only there). The sitemap sweep fetches every listed URL, strict canonical.
+  seoAssetsPins(check)
+  await seoAssetsServedPins(check, BASE)
+  seoCrawlSourcePins(check)
+  await seoCrawlServedPins(check, BASE)
+  {
+    const metaCheck: typeof check = (name, ok, extra) => check(`seo/meta: ${name}`, ok, extra)
+    seoMetaPins(metaCheck)
+    await seoMetaServedPins(metaCheck, BASE)
+  }
+  await seoHubsPins(check, BASE)
+  seoSpeedPins(check)
+  await seoSpeedServedPins(check, BASE)
+  seoFixPins(check)
+  await seoFixServedPins(check, BASE, { drive: false, rounds: 1 })
   // Own-wallet reads with no wallet (2026-10-06, the /live ask door): the
   // sign-in door, never a planner promise to "fetch your tokens".
   {
