@@ -213,7 +213,7 @@ export async function buildAppSwap(
       },
       fee: {
         bps: feeBps,
-        ...(valueUsd !== null ? { usd: Math.round(((valueUsd * feeBps) / 10_000) * 100) / 100 } : {}),
+        ...(valueUsd !== null ? { usd: Math.round(((valueUsd * feeBps) / 10_000) * 10_000) / 10_000 } : {}),
         ...(uni.creatorPaid ? { creator: uni.creatorPaid.address.toLowerCase(), creatorBps: uni.creatorPaid.bps } : {}),
       },
       steps,
