@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db'
 import { getAuthAddress } from '@/lib/api-key'
+import { getReadAddress } from '@/lib/app-device'
 import { normalizeHandle } from '@/lib/intent-links'
 import { deniedBrandNameReason, isDeniedBrandName } from '@/lib/brand-denylist'
 
@@ -12,7 +13,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
-  const addr = await getAuthAddress(req)
+  const addr = await getReadAddress(req) // session, yf_ key, or the phone's read-only yfa_ token
   if (!addr) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 })
   const row = await prisma.creatorHandle.findUnique({ where: { creator: addr.toLowerCase() } })
   const brand =
