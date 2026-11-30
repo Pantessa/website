@@ -31,9 +31,19 @@ import { useSwipeToClose } from '@/components/mobile/useSwipeToClose'
 // id/secret and redirect URIs in the CDP Portal; the app needs only the project
 // id (NEXT_PUBLIC_CDP_PROJECT_ID). X/Twitter is parked for now — re-add
 // { id: 'x', label: 'Continue with X' } once it's configured in the portal.
-const OAUTH_PROVIDERS = [
+//
+// Apple rides the same CDP lane (`signInWithOAuth('apple')`, in the SDK since
+// 0.0.111). It is OFF until NEXT_PUBLIC_CDP_APPLE_ENABLED=1, because the button
+// only works once Apple is switched on for the project in the CDP Portal
+// (Non-custodial Wallet > Authentication). A person who signs in with Apple is
+// a separate CDP identity, so a separate wallet, from the same person's email
+// or Google sign-in unless the methods are linked.
+type OAuthProviderId = 'google' | 'apple'
+const APPLE_ENABLED = process.env.NEXT_PUBLIC_CDP_APPLE_ENABLED === '1'
+const OAUTH_PROVIDERS: ReadonlyArray<{ id: OAuthProviderId; label: string }> = [
   { id: 'google', label: 'Continue with Google' },
-] as const
+  ...(APPLE_ENABLED ? [{ id: 'apple' as const, label: 'Continue with Apple' }] : []),
+]
 
 /**
  * "Create an account" — the dead-simple, no-extension onboarding path.
@@ -141,7 +151,7 @@ export function CreateAccountModal({
   // so CdpOAuthReturn can connect wagmi, sign in (unless this door is
   // connect-only), hand a held action back to its page, and route once the
   // browser comes back. The provider returns to this very page.
-  function startOAuth(provider: 'google') {
+  function startOAuth(provider: OAuthProviderId) {
     // Inside an app's embedded WebView (X, LinkedIn, a bare WKWebView) Google
     // refuses OAuth outright (`disallowed_useragent`); the lane would leave
     // and come back to Google's error page. Say so here, on the door, and
@@ -429,14 +439,14 @@ export function CreateAccountModal({
                   {/* Visible label, not glyph-only: with a single provider the
                       icon-row design read as a wide empty button with a "G"
                       in it (375px stranger drill, squad 2026-08-18). */}
-                  <GoogleGlyph /> {p.label}
+                  {p.id === 'google' && <GoogleGlyph />} {p.label}
                 </button>
               ))}
               {/* The shared refusal line (lib/mobile-wallet oauthRefusedCopy)
                   names the email code without a direction — in this layout the
                   email row LEADS — so the caption states the fact and the full
                   line stays on the button's title. */}
-              {!oauthOk && <p className="ca__lanenote">Google won&rsquo;t sign you in inside {escape.app}&rsquo;s browser.</p>}
+              {!oauthOk && <p className="ca__lanenote">{APPLE_ENABLED ? 'Google and Apple' : 'Google'} won&rsquo;t sign you in inside {escape.app}&rsquo;s browser.</p>}
             </div>
 
             {/* Lane 3 — email OTP, as ONE row (field + accent submit) rather

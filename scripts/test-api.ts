@@ -34035,7 +34035,7 @@ async function main() {
             /androidChromeIntent\(/.test(card) &&
             /\{escape \? \(/.test(card) &&
             /navigator\.clipboard\.writeText\(location\.href\)/.test(card) &&
-            /function startOAuth\(provider: 'google'\) \{\s*const browser = inAppBrowserOf\(navigator\.userAgent\)\s*if \(!oauthAllowedIn\(browser\)\) \{\s*setError\(oauthRefusedCopy\(inAppEscapeCopy\(browser\)\)\)\s*return\s*\}/.test(door)
+            /function startOAuth\(provider: OAuthProviderId\) \{\s*const browser = inAppBrowserOf\(navigator\.userAgent\)\s*if \(!oauthAllowedIn\(browser\)\) \{\s*setError\(oauthRefusedCopy\(inAppEscapeCopy\(browser\)\)\)\s*return\s*\}/.test(door)
           )
         })(),
       )
