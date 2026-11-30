@@ -97,7 +97,7 @@ export const useAskDoor = create<AskDoorState>()((set, get) => ({
 /** Routes the door never renders on: the chat IS the composer, the embed and
  *  the intent-link runtime own their whole viewport. Pure — pinned. */
 export function askDoorHidden(pathname: string): boolean {
-  return pathname === '/chat' || pathname.startsWith('/chat/') || pathname.startsWith('/embed') || pathname.startsWith('/i/')
+  return pathname === '/chat' || pathname.startsWith('/chat/') || pathname.startsWith('/embed') || pathname.startsWith('/i/') || pathname.startsWith('/app/')
 }
 
 /** The docked pill additionally steps aside where a composer already lives
