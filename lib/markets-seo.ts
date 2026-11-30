@@ -51,7 +51,7 @@ function firstThatFits(candidates: readonly string[], max: number): string {
 // Flip the one constant when /stocks and /perps are merged: the visible trail
 // and the BreadcrumbList read it together, so neither can name a page that
 // does not exist.
-export const ASSET_HUBS_LIVE = false
+export const ASSET_HUBS_LIVE = true
 export const ASSET_HUB_PATHS: Readonly<Record<ChartSource, string>> = {
   robinhood: '/stocks',
   hyperliquid: '/perps',
