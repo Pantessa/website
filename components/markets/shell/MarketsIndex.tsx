@@ -15,6 +15,7 @@
 // symbol page; numbers come from the quotes hook and read as dashes until a
 // feed answers. Long boards fold behind "show all".
 
+import { PERPS_HUB_PATH, STOCKS_HUB_PATH } from '@/lib/hub-seo'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -73,6 +74,14 @@ const TAB_LABELS: Readonly<Record<MarketSectionId, string>> = {
   perps: 'Perps',
 }
 
+/** The crawlable door from a board to its public hub page (squad seo, lane
+ *  wire): a plain link, never the sign-in door, so a crawler and a signed-out
+ *  visitor both follow it. */
+const SECTION_HUBS: Record<string, { href: string; label: string } | undefined> = {
+  equities: { href: STOCKS_HUB_PATH, label: 'ALL STOCK TOKENS' },
+  perps: { href: PERPS_HUB_PATH, label: 'ALL PERPS' },
+}
+
 function Board({ section, onAsk }: { section: MarketSection; onAsk?: (ask: string) => void }) {
   const [open, setOpen] = useState(false)
   const rows = open ? section.rows : section.rows.slice(0, FOLD_AT)
@@ -83,6 +92,11 @@ function Board({ section, onAsk }: { section: MarketSection; onAsk?: (ask: strin
         <div>
           <h2 className="mkt-sec__title">{section.title}</h2>
           <p className="mkt-sec__blurb">{section.blurb}</p>
+          {SECTION_HUBS[section.id] && (
+            <a className="mkt-sec__count mono" style={{ display: 'inline-block', gridColumn: '1 / -1', gridRow: 3, marginTop: 6 }} href={SECTION_HUBS[section.id]!.href}>
+              {SECTION_HUBS[section.id]!.label} →
+            </a>
+          )}
         </div>
         <span className="mkt-sec__count mono">{section.rows.length} LISTED</span>
       </header>

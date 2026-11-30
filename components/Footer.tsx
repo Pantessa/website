@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { YeetfulMark } from '@/components/Logo'
 import ThemeToggle from '@/components/ThemeToggle'
 import SpineLink from '@/components/SpineLink'
+import { PERPS_HUB_PATH, STOCKS_HUB_PATH } from '@/lib/hub-seo'
 import { X_PROFILE_URL } from '@/lib/social'
 import { MARKETS_HREF } from '@/lib/markets'
 
@@ -33,6 +34,8 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
     title: 'Company',
     links: [
       { label: 'Markets', href: MARKETS_HREF, app: true },
+      { label: 'Stock tokens', href: STOCKS_HUB_PATH },
+      { label: 'Perps', href: PERPS_HUB_PATH },
       { label: 'Intent Links', href: '/links' },
       { label: 'Mosaic', href: '/mosaic' },
       { label: 'Site Buttons', href: '/links/embed' },
