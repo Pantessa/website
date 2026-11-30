@@ -2194,3 +2194,44 @@ model XScan {
   @@index([startedAt])
   @@map("x_scans")
 }
+
+/// A phone connected to an account (squad ios-connect, 2026-11-30). It holds a
+/// READ-ONLY device token (`yfa_` + 64 hex); only its sha256 is stored. The
+/// token reads identity and link stats and nothing else: lib/app-device.ts.
+model AppDevice {
+  id           String    @id
+  /// Lowercased wallet the phone reads for.
+  ownerAddress String    @map("owner_address")
+  name         String
+  /// sha256 hex of the full plaintext token.
+  tokenHash    String    @unique @map("token_hash")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(6)
+  /// Set when the phone signs out or the owner removes it. A revoked token reads nothing.
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@index([ownerAddress])
+  @@map("app_devices")
+}
+
+/// A one-use code that turns into an AppDevice: kind 'signin' (64 hex, PKCE
+/// S256 bound, 2 minutes) or 'pair' (8 characters, 5 minutes). Only the sha256
+/// of the normalised code is stored. Spent by one UPDATE … WHERE used_at IS NULL.
+model AppCode {
+  id           String    @id
+  kind         String
+  codeHash     String    @unique @map("code_hash")
+  ownerAddress String    @map("owner_address")
+  /// base64url(sha256(verifier)) for a sign-in code; null for a pair code.
+  challenge    String?
+  /// Asked for at authorize, or the name the phone gave when it paired.
+  deviceName   String?   @map("device_name")
+  /// The device this code became, once spent.
+  deviceId     String?   @map("device_id")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([ownerAddress])
+  @@map("app_codes")
+}
