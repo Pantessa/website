@@ -6764,8 +6764,11 @@ async function main() {
       // RE-PINNED 2026-10-06 (front-door): the root card is THE BOARD now (the hero's
       // rehearsal card moved to /story with the brochure); its alt says what
       // the card shows after the claim.
+      // RE-PINNED 2026-11-30 (called-prime qa, after lane cards): the card prints the page's own
+      // headline, HERO_LINE broken in two by heroLines, not a hand-typed copy; the words stay
+      // "The chart that executes." in lib/markets-copy.
       /alt = `Pantessa — \$\{HERO_LINE\} /.test(og) &&
-        /The chart<\/span>/.test(og) && /that executes\./.test(og) && /YOUR WALLET SIGNS/.test(og) &&
+        /heroLines\(HERO_LINE\)/.test(og) && /HERO_LINE = 'The chart that executes\.'/.test(code('lib/markets-copy.ts')) && /YOUR WALLET SIGNS/.test(og) &&
         !/Mega dapps/.test(og) && !/EVERY DAPP/.test(og) && !/You have an intent\.<\/span>/.test(og),
     )
     const ogr = await fetch(`${BASE}/opengraph-image`)
