@@ -113,7 +113,7 @@ export function webDoorPins(check: Check) {
     'web-door (sources): the Apple glyph is one path in currentColor',
     /function AppleGlyph\(\)[\s\S]*?fill="currentColor"[\s\S]*?<\/svg>/.test(door) && (door.match(/function AppleGlyph\(\)[\s\S]*?<\/svg>/)?.[0].match(/<path/g) ?? []).length === 1,
   )
-  const methods = readFileSync('components/sign-in-methods/SignInMethods.tsx', 'utf8')
+  const methods = readFileSync('components/sign-in-methods/SignInMethods.tsx', 'utf8') + readFileSync('components/sign-in-methods/MethodsPanel.tsx', 'utf8')
   check(
     'web-door (sources): the methods block uses CDP\'s linking hooks and shows only for the embedded wallet',
     /useLinkGoogle\(\)/.test(methods) && /useLinkApple\(\)/.test(methods) && /useLinkEmail\(\)/.test(methods) && /verifyEmailOTP\(\{ flowId, otp/.test(methods) &&

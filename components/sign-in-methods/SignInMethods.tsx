@@ -23,35 +23,22 @@ import {
   useLinkGoogle,
   useVerifyEmailOTP,
 } from '@coinbase/cdp-hooks'
-import { Check, Loader2, Mail } from 'lucide-react'
-import { Card } from '@/lib/dashboard-ui'
 import { inAppBrowserOf, inAppEscapeCopy } from '@/lib/inapp-browser'
 import { oauthAllowedIn } from '@/lib/mobile-wallet'
 import { appleSignInEnabled } from '@/components/CreateAccountButton'
-import './sign-in-methods.css'
 import { METHOD_LABEL, linkFailureOf, linkFailureWords, methodRows, methodsOf, type MethodId } from './words'
+import './sign-in-methods.css'
+import { MethodsPanel, type EmailStep, type MethodsNote } from './MethodsPanel'
 
 const LINKING_KEY = 'pantessa.linkingMethod'
 
-type Note = { kind: 'ok' | 'err'; text: string } | null
 
 export default function SignInMethods() {
   const { connector, isConnected } = useAccount()
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   if (!mounted || !isConnected) return null
-  if (connector?.id !== CDP_CONNECTOR_ID) {
-    return (
-      <Card className="mt-6">
-        <div id="sign-in-methods" className="scroll-mt-24" data-signin-methods="external">
-          <p className="text-sm font-semibold text-white">Sign-in methods</p>
-          <p className="text-xs text-[color:var(--muted-2)] mt-1">
-            You sign in with your own wallet. Email, Google and Apple sign-in are for accounts made here.
-          </p>
-        </div>
-      </Card>
-    )
-  }
+  if (connector?.id !== CDP_CONNECTOR_ID) return <MethodsPanel view={{ state: 'external' }} />
   return <EmbeddedMethods />
 }
 
@@ -64,8 +51,8 @@ function EmbeddedMethods() {
   const { verifyEmailOTP } = useVerifyEmailOTP()
 
   const [busy, setBusy] = useState<MethodId | null>(null)
-  const [note, setNote] = useState<Note>(null)
-  const [emailStep, setEmailStep] = useState<'closed' | 'address' | 'code'>('closed')
+  const [note, setNote] = useState<MethodsNote>(null)
+  const [emailStep, setEmailStep] = useState<EmailStep>('closed')
   const [email, setEmail] = useState('')
   const [flowId, setFlowId] = useState('')
   const [otp, setOtp] = useState('')
@@ -169,99 +156,23 @@ function EmbeddedMethods() {
     }
   }
 
-  const loading = !isInitialized || !currentUser
-
+  if (!isInitialized || !currentUser) return <MethodsPanel view={{ state: 'loading' }} />
   return (
-    <Card className="mt-6">
-      <div id="sign-in-methods" className="scroll-mt-24 signin-methods" data-signin-methods={loading ? 'loading' : 'embedded'}>
-        <p className="text-sm font-semibold text-white">Sign-in methods</p>
-        <p className="text-xs text-[color:var(--muted-2)] mt-1">
-          Each one opens this same wallet, here and in the iPhone app. Add the ones you use.
-        </p>
-        {loading ? (
-          <p className="mt-3 text-xs text-[color:var(--muted)] flex items-center gap-2" role="status">
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> Checking your sign-in methods…
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-[var(--line)] border-y border-[var(--line)]">
-            {rows.map((id) => {
-              const m = has[id]
-              return (
-                <li key={id} className="flex items-center justify-between gap-3 py-2.5 min-h-[52px]" data-signin-method={id} data-on={m.on ? '1' : '0'}>
-                  <span className="min-w-0">
-                    <span className="block text-sm text-white">{METHOD_LABEL[id]}</span>
-                    <span className="block text-xs text-[color:var(--muted-2)] truncate">
-                      {m.on ? m.detail ?? 'On' : 'Not added'}
-                    </span>
-                  </span>
-                  {m.on ? (
-                    <span className="flex items-center gap-1 text-xs text-[color:var(--up)]">
-                      <Check className="w-4 h-4" aria-hidden /> On
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="signin-methods__add"
-                      disabled={busy !== null}
-                      aria-busy={busy === id}
-                      onClick={() => (id === 'email' ? (setNote(null), setEmailStep('address')) : void addOAuth(id))}
-                    >
-                      {busy === id ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : null}
-                      Add {METHOD_LABEL[id]}
-                    </button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {emailStep === 'address' && (
-          <form onSubmit={sendEmailCode} className="mt-3 flex gap-2">
-            <label className="sr-only" htmlFor="sim-email">Email</label>
-            <input
-              ref={fieldRef}
-              id="sim-email"
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="signin-methods__input"
-            />
-            <button type="submit" className="signin-methods__add" disabled={busy !== null}>
-              {busy === 'email' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <Mail className="w-4 h-4" aria-hidden />}
-              Send code
-            </button>
-          </form>
-        )}
-        {emailStep === 'code' && (
-          <form onSubmit={verifyEmailCode} className="mt-3 flex gap-2">
-            <label className="sr-only" htmlFor="sim-otp">Code from your email</label>
-            <input
-              ref={fieldRef}
-              id="sim-otp"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6-digit code"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              className="signin-methods__input"
-            />
-            <button type="submit" className="signin-methods__add" disabled={busy !== null}>
-              {busy === 'email' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : null}
-              Add email
-            </button>
-          </form>
-        )}
-        {note && (
-          <p className={note.kind === 'err' ? 'mt-3 text-xs text-[color:var(--danger)]' : 'mt-3 text-xs text-[color:var(--fg)]'} role={note.kind === 'err' ? 'alert' : 'status'}>
-            {note.text}
-          </p>
-        )}
-      </div>
-    </Card>
+    <MethodsPanel
+      view={{ state: 'ready', rows, has, busy, note, emailStep, email, otp }}
+      on={{
+        onAdd: (id) => {
+          if (id === 'email') {
+            setNote(null)
+            setEmailStep('address')
+          } else void addOAuth(id)
+        },
+        onEmail: setEmail,
+        onOtp: setOtp,
+        onSendCode: (e) => void sendEmailCode(e),
+        onVerify: (e) => void verifyEmailCode(e),
+        fieldRef,
+      }}
+    />
   )
 }
