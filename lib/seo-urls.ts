@@ -61,6 +61,10 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     page('/', 'hourly', 1),
     page('/story', 'weekly', 0.8),
     page('/markets', 'hourly', 0.7),
+    // The two list pages (squad seo): every stock token and every perp
+    // Pantessa charts, each row a link to its /t page.
+    page('/stocks', 'daily', 0.8),
+    page('/perps', 'daily', 0.8),
     page('/compare', 'monthly', 0.7),
     page('/links', 'daily', 0.9),
     page('/links/embed', 'monthly', 0.7),
