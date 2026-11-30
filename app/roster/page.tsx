@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import SpineLink from '@/components/SpineLink'
 import { notFound } from 'next/navigation'
@@ -19,11 +20,11 @@ export const dynamic = 'force-dynamic'
 
 export async function generateMetadata(): Promise<Metadata> {
   if (!rosterEnabled()) return { title: 'Not found' }
-  return {
+  return pageMeta({
+    path: '/roster',
     title: 'The Roster — Pantessa',
-    description:
-      'Your wallet gets a staff. You keep the only pen. Hire AI agents into mandate slots — they can only propose; every move is a guarded, signable card in your inbox.',
-  }
+    description: 'Hire AI agents into slots for your wallet. They can only propose: every move arrives as a checked card in your inbox, and only you sign.',
+  })
 }
 
 export default async function RosterPreviewPage() {

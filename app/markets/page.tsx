@@ -7,7 +7,7 @@ import TheRead from '@/components/home/TheRead'
 import AppsRow from '@/components/home/AppsRow'
 import CalledShelf from '@/components/home/CalledShelf'
 import SuggestionsBoard from '@/components/home/SuggestionsBoard'
-import { SITE } from '@/lib/docs'
+import { pageMeta } from '@/lib/page-meta'
 import { readTradability } from '@/lib/tradability-store'
 import { readTrending } from '@/app/markets/trending'
 import { readSnapshotForRender } from '@/lib/read-server'
@@ -33,11 +33,11 @@ import { HL_PERPS_HANDOFF_GLOBAL, liveHlPerpNames } from '@/lib/charts'
 // action. It used to 308 to `/` (2026-10-06 → 11-19); that redirect went out
 // with `max-age=0`, so no browser holds it.
 
-export const metadata: Metadata = {
-  title: 'Markets · Pantessa',
-  description: 'Crypto, stocks 24/7, perps and macro, live. Your watchlist leads; every chart is the order form and your wallet signs.',
-  alternates: { canonical: `${SITE}/markets` },
-}
+export const metadata: Metadata = pageMeta({
+  path: '/markets',
+  title: 'Live markets: crypto, stocks 24/7 and perps · Pantessa',
+  description: 'Crypto, tokenized stocks 24/7, perps and macro, live. Your watchlist leads; every chart is the order form and your own wallet signs.',
+})
 
 // The same ISR rule as `/`: every read is cached per server and fail-soft.
 export const revalidate = 60

@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
+import { SITE_CARD } from '@/lib/og-defaults'
 import { Leaderboard } from '@/components/progress/Leaderboard'
 import { ProgressFrame, ProgressHead } from '@/components/progress/ProgressFrame'
 import { LEADERBOARD_HREF, parseWindow, shareLine } from '@/lib/progress'
@@ -12,15 +14,9 @@ import { readLeaderboard } from '@/lib/progress-read'
 // the side column's doors. Reads are cached two minutes per window.
 
 const TITLE = 'Leaderboard — money moved by links, creators and wallets'
-const DESCRIPTION =
-  'Who is moving money through Pantessa: the intent links that moved the most, the creators behind them, and the wallets that signed. Every dollar is a signed, receipt-verified transaction — our own test traffic is excluded by construction.'
+const DESCRIPTION = 'The intent links that moved the most money through Pantessa, the creators behind them and the wallets that signed. Receipt-checked trades only.'
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'Pantessa', type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+export const metadata: Metadata = pageMeta({ path: '/leaderboard', title: TITLE, description: DESCRIPTION, images: SITE_CARD })
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'

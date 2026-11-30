@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import ThinkingToolsBoard from '@/components/ThinkingToolsBoard'
 import { SITE_CARD } from '@/lib/og-defaults'
@@ -7,17 +8,12 @@ import { SITE_CARD } from '@/lib/og-defaults'
 // a settled call (board card B4). Server shell owns SEO; the board polls
 // /api/tools/stats for live aggregates.
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
+  path: '/tools',
   title: 'The thinking tools — watch the router decide · Pantessa',
-  description:
-    'The reasoning tools inside the Pantessa Reason Router: which MCP answers, which endpoint runs, what gets resolved, what gets stopped — live, named, and learning from settled receipts.',
-  openGraph: { images: SITE_CARD,
-    title: 'Pantessa thinking tools',
-    description:
-      'Which MCP answers, which endpoint runs, what gets stopped — the router’s decisions, live and named.',
-    type: 'website',
-  },
-}
+  description: 'The reasoning tools inside the Pantessa router: which MCP answers, which endpoint runs, what gets stopped. Live, named, learning from settled receipts.',
+  images: SITE_CARD,
+})
 
 export default function ToolsPage() {
   return (

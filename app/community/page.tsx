@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { unstable_cache } from 'next/cache'
 import { Plus } from 'lucide-react'
@@ -9,7 +10,6 @@ import CommunityFeed from '@/components/community/CommunityFeed'
 import CommunityDirectory from '@/components/community/group/CommunityDirectory'
 import { FEED_PAGE, communityPath, type FeedPost, type PublicCommunity } from '@/lib/community/spec'
 import { listCommunities, listFeed } from '@/lib/community/store'
-import { absoluteUrl } from '@/lib/site-url'
 import '@/components/community/community.css'
 
 // /community — the public feed (squad community, 2026-11-09, Nate: "like
@@ -31,16 +31,9 @@ import '@/components/community/community.css'
 // list re-reads quietly in the browser, where the reader's own votes light.
 
 const TITLE = 'Community: chart ideas, videos and trades with proof'
-const DESCRIPTION =
-  'What traders on Pantessa are posting: chart ideas stamped with the time and the price, videos, and trades the chain confirmed. Vote on what holds up, join a room in one tap, act on any card from your own wallet.'
+const DESCRIPTION = 'Chart ideas stamped with the time and price, videos, and trades the chain confirmed. Vote on what holds up, join a room, act from your own wallet.'
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: absoluteUrl('/community') },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: absoluteUrl('/community'), siteName: 'Pantessa', type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+export const metadata: Metadata = pageMeta({ path: '/community', title: TITLE, description: DESCRIPTION })
 
 export const runtime = 'nodejs'
 export const revalidate = 60

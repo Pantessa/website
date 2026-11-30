@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import MosaicStudio from '@/components/MosaicStudio'
 import { SITE_CARD } from '@/lib/og-defaults'
@@ -13,25 +14,12 @@ import { SITE_CARD } from '@/lib/og-defaults'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
+  path: '/mosaic',
   title: 'Mosaic — wear any allocation in one signature · Pantessa',
-  description:
-    'An allocation as a link. Mint "tile my wallet 50% ETH, 30% USDC, 20% wstETH" and every wallet that opens it gets the same sentence compiled into its own batch — sells then buys, built fresh and guard-checked at sign time.',
-  openGraph: {
-    title: 'Mosaic — executable portfolio links',
-    description:
-      'The portfolio pie chart is now a button. Mint a shape, share the link; every wallet that opens it gets its own personalized batch.',
-    type: 'website',
-    images: SITE_CARD,
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Mosaic — executable portfolio links',
-    description:
-      'The portfolio pie chart is now a button. Mint a shape, share the link; every wallet that opens it gets its own personalized batch.',
-    images: SITE_CARD,
-  },
-}
+  description: 'An allocation as a link, like "50% ETH, 30% USDC, 20% wstETH". Each wallet that opens it gets its own batch of sells then buys, checked at sign time.',
+  images: SITE_CARD,
+})
 
 export default async function MosaicPage({
   searchParams,
