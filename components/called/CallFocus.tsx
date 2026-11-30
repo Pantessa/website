@@ -37,10 +37,8 @@ import './called-chart.css'
 const SWIPE_PX = 56
 // A post longer than this is set as text in the desktop's side column, not in the display face (called-chart.css).
 const LONG_POST = 220
-// Where the band's top lands when a phone's page moves for an opened call: under the top bar and the stuck tabs.
-const PHONE_LANDS_AT = 108
-// The chart a phone must show over the card before the page is left where it is.
-const PHONE_CHART_ROOM = 200
+// The plot a phone must show over the card before the page is left where it is.
+const PHONE_CHART_ROOM = 180
 const SHEET_QUERY = '(max-width: 640px)'
 const onSheetChange = (cb: () => void) => {
   const mq = window.matchMedia(SHEET_QUERY)
@@ -64,9 +62,10 @@ export default function CallFocus({ symbol }: { symbol: string }) {
   const open = index >= 0
 
   useEffect(() => setMore(false), [focusId])
-  // A PHONE, once per open: when the card opens and would leave the chart mostly covered (the page at its top, or down at
-  // the list under the chart), the page moves ONCE so the handle's band sits under the tabs and the chart fills the screen
-  // over this card. Walking older / newer never moves it again, and the visitor's own scroll afterwards is theirs.
+  // A PHONE, once per open: when the card opens and would leave the plot mostly covered (down at the list under the
+  // chart, say), the page moves ONCE to its first screen: the symbol's strip whole under the top bar, the handle's band,
+  // and the plot over this card (the page budgets that screen by height, so arriving from a link never moves it).
+  // Walking older / newer never moves it again, and the visitor's own scroll afterwards is theirs.
   const moved = useRef(false)
   useEffect(() => {
     if (!open) {
@@ -78,11 +77,15 @@ export default function CallFocus({ symbol }: { symbol: string }) {
     const raf = requestAnimationFrame(() => {
       const card = ref.current
       const canvas = card?.parentElement
-      const band = document.querySelector('[data-called-head]')
-      if (!card || !canvas || !band) return
+      const strip = document.querySelector('.sym__strip') ?? document.querySelector('[data-called-head]')
+      if (!card || !canvas || !strip) return
+      // The top bar's foot is where the page's tabs stick; under the tabs is what is in sight.
+      const tabs = document.querySelector<HTMLElement>('.sym__tabs')
+      const topLine = (tabs && parseFloat(getComputedStyle(tabs).top)) || 52
+      const inSight = tabs ? Math.max(topLine, tabs.getBoundingClientRect().bottom) : topLine
       const pane = canvas.getBoundingClientRect()
-      const seen = Math.min(card.getBoundingClientRect().top, pane.bottom) - Math.max(pane.top, PHONE_LANDS_AT)
-      const by = band.getBoundingClientRect().top - PHONE_LANDS_AT
+      const seen = Math.min(card.getBoundingClientRect().top, pane.bottom) - Math.max(pane.top, inSight)
+      const by = strip.getBoundingClientRect().top - topLine
       if (seen >= PHONE_CHART_ROOM || Math.abs(by) <= 8) return
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       scrollAppTo(appScrollTop() + by, calm ? 'auto' : 'smooth')

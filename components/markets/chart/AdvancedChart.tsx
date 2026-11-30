@@ -657,7 +657,10 @@ export default function AdvancedChart({
       const plotTop = seat.getBoundingClientRect().top + scrolled
       const dockTop = dock && getComputedStyle(dock).position === 'fixed' ? dock.getBoundingClientRect().top : window.innerHeight - 110
       const tfRow = root.querySelector<HTMLElement>('.tvx-tf')?.offsetHeight ?? 44
-      const h = Math.max(260, Math.min(560, Math.floor(dockTop - plotTop - tfRow - 20)))
+      // A short phone with a handle plotted sets the tool bar under the plot (advanced-chart.css): it is room the plot gives up too.
+      const bar = root.querySelector<HTMLElement>(':scope > .mkt-chart__bar')
+      const barUnder = bar && bar.getBoundingClientRect().top > seat.getBoundingClientRect().top ? bar.offsetHeight + 8 : 0
+      const h = Math.max(260, Math.min(560, Math.floor(dockTop - plotTop - tfRow - barUnder - 20)))
       const next = `${h}px`
       if (next !== last) {
         last = next
