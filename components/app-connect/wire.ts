@@ -33,7 +33,8 @@ export function connectReturnHref(code: string, state: string): string {
 
 /** What the QR on /app/pair holds. */
 export function pairQrValue(code: string): string {
-  return `pantessa://pair?code=${encodeURIComponent(code)}`
+  // The bare 8 characters: the server may hand the code already grouped.
+  return `pantessa://pair?code=${code.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}`
 }
 
 /** `ABCDEFGH` → `ABCD-EFGH`: two groups read across a desk and type easily. */

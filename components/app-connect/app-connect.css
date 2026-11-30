@@ -165,7 +165,7 @@
   border-top: 1px solid var(--line);
   display: grid;
   gap: 6px;
-  font-size: var(--fs-md);
+  font-size: var(--fs-base);
   line-height: 1.45;
   color: var(--muted);
   text-align: left;
