@@ -632,6 +632,8 @@ export default function SymbolPage({
                 <span className="sym__feed mono">No live chart yet</span>
               )}
             </div>
+            {/* The 24h row's seat until its read lands (squad seo, speed): on a phone it is a row of its own above the chart, and arriving late it pushed the chart down (CLS 0.15 on /t/NVDA). */}
+            {pair && !lookOnly && !day && <div className="sym__stats" data-pending="" aria-hidden />}
             {pair && day && (
               <div className="sym__stats" aria-label="Last 24 hours">
                 <span className="sym__sep" aria-hidden />
