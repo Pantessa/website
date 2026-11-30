@@ -43,9 +43,9 @@ function Who({ summary, avatar, size }: { summary: PlotSummary; avatar: string |
           {summary.verified && <span className="xrc-who__verified">Verified</span>}
         </span>
         <span className="xrc-who__handle">
-          {named ? `@${summary.handle}` : null}
+          {named ? <span className="xrc-who__part">@{summary.handle}</span> : null}
           {named && summary.followers ? ' · ' : null}
-          {summary.followers ? `${fmtCount(summary.followers)} followers` : null}
+          {summary.followers ? <span className="xrc-who__part">{fmtCount(summary.followers)} followers</span> : null}
         </span>
       </span>
     </span>
