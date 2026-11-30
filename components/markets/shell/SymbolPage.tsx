@@ -26,7 +26,7 @@
 // Fullscreen API the old full-bleed page had; Compare rides beside it in the
 // chart's own toolbar now (it is a chart control).
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react'
@@ -98,6 +98,8 @@ export const CHART_TABS: readonly MarketTab[] = ['overview']
 export const chartShowsOn = (tab: MarketTab): boolean => CHART_TABS.includes(tab)
 /** The rail docks (and the ticket moves into it) from this viewport width — markets.css's breakpoint. */
 const RAIL_DOCK_MIN_PX = 1024
+/** How long the server's seed price may stand in the header before the chart's own number replaces it. */
+const SEED_FRESH_MS = 60_000
 const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** The width under which an opened call's card docks at the foot of the screen, over the act bar (called-chart.css). */
@@ -120,6 +122,8 @@ export default function SymbolPage({
   initialVs = null,
   initialPlotted = false,
   tradable: seeded,
+  below = null,
+  seed = null,
 }: {
   symbol: string
   initialTab?: MarketTab
@@ -131,6 +135,13 @@ export default function SymbolPage({
   /** The measured venue verdicts from the server render (lib/tradability-store),
    *  so the act strip is right on the first paint. */
   tradable?: TradabilityMap
+  /** Server-rendered text for under the tab's body (components/markets/seo/AssetAbout): the market's facts as plain HTML. */
+  below?: ReactNode
+  /** The server's read of the last price, and when the server rendered: the
+   *  header prints it until the chart's own first number lands, so the first
+   *  HTML holds a price where "loading … candles" stood. Null when the feed
+   *  did not answer the server in time. */
+  seed?: { last: number; at: number } | null
 }) {
   // Idempotent, and deliberately during render — the chips below read the
   // shared store synchronously (lib/tradable-read).
@@ -163,6 +174,15 @@ export default function SymbolPage({
   const [statsFor, setStatsFor] = useState<{ sym: string; stats: ChartStats } | null>(null)
   const stats = statsFor?.sym === sym ? statsFor.stats : null
   const setStats = useCallback((s: ChartStats) => setStatsFor({ sym, stats: s }), [sym])
+  // The server's seed price stands only while it is fresh: a page restored
+  // from the router's history can be minutes old, and an old price with no
+  // date on it is worse than "loading". The first render trusts the server
+  // (so it hydrates as rendered); the check runs before the browser paints.
+  const [seedFresh, setSeedFresh] = useState(true)
+  useLayoutEffect(() => {
+    setSeedFresh(!seed || Date.now() - seed.at < SEED_FRESH_MS)
+  }, [seed])
+  const seedLast = seed && seedFresh && seed.last > 0 ? seed.last : null
   // The header's "loading … candles" never ended when the feed failed (pre-gtm
   // POLISH r3): after 12s with no stats it says the feed didn't answer.
   const [statsLate, setStatsLate] = useState(false)
@@ -514,7 +534,11 @@ export default function SymbolPage({
               <TokenIcon symbol={ticker} size={32} {...markWhere} />
               <div className="sym__idtext min-w-0">
                 <div className="sym__titlerow">
-                  <h1 className="sym__name truncate">{name}</h1>
+                  {/* The heading names the market in full ("Bitcoin (BTC)", "Anthropic (ANT perp)"): the ticker beside it is drawn by the span below, so here it is for a reader that takes the heading alone. */}
+                  <h1 className="sym__name truncate">
+                    {name}
+                    <span className="sr-only">{name === ticker ? (pair?.source === 'hyperliquid' ? ' perp' : '') : ` (${ticker}${pair?.source === 'hyperliquid' ? ' perp' : ''})`}</span>
+                  </h1>
                   <span className="sym__sym mono">{ticker}</span>
                   <SymbolSearchTrigger variant="head" />
                   {/* The folded row of a plotted page has no venue label: a shut market still says so (symbol-sleek.css shows this there only; the label's own words stay for readers). */}
@@ -581,6 +605,12 @@ export default function SymbolPage({
                     <span className="sym__last mono" data-unit={unit}>{fmtIndexValue(pair, stats.last)}</span>
                     <span className="sym__feed mono">delayed</span>
                   </>
+                ) : seedLast != null ? (
+                  // Neither has answered yet: the server's own read of the value, until one does.
+                  <>
+                    <span className="sym__last mono" data-unit={unit} data-seed="">{fmtIndexValue(pair, seedLast)}</span>
+                    <span className="sym__feed mono">delayed</span>
+                  </>
                 ) : (
                   <span className="sym__feed mono">{ixFailed || statsLate ? 'Index data didn’t answer · retrying' : 'loading index data…'}</span>
                 )
@@ -591,6 +621,9 @@ export default function SymbolPage({
                   {/* The venue label under the name already names the feed; this stays for a stand-in feed (the CSS hides the repeat). */}
                   <span className="sym__feed mono" data-feed-same={feed === pair.source ? '' : undefined}>{feedLabel}</span>
                 </>
+              ) : pair && seedLast != null ? (
+                // The chart has no number yet: the server's read of the last price stands until it does (no change beside it: the chart states its own).
+                unit === 'level' ? <span className="sym__last mono" data-unit="level" data-seed="">{fmtLivePrice(seedLast)}</span> : <span className="sym__last mono" data-seed="">${fmtLivePrice(seedLast)}</span>
               ) : pair ? (
                 <span className="sym__feed mono">{statsLate ? `${feedLabel} didn’t answer · retrying` : `loading ${feedLabel} candles…`}</span>
               ) : unknown ? null : (
@@ -837,6 +870,7 @@ export default function SymbolPage({
                 <p className="mkt-card__note">The tabs light up once {sym} has a candle feed. Trading it in chat works today.</p>
               </section>
             )}
+            {below}
           </div>
         </div>
       </main>
