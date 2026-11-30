@@ -552,7 +552,7 @@ export function calledRecordPins(check: Check): void {
     classes.length > 60 && classes.every((c) => c === 'xrc' || c.startsWith('xrc-') || c.startsWith('xrc__') || c.startsWith('is-')) && foreign.length === 0 && !/#[0-9a-fA-F]{3,8}\b/.test(css) && !/\b(?:rgba?|hsla?|oklch)\(/.test(css) && !/font-size:\s*\d+px/.test(css) && !/border-radius:\s*(?:[5-9]|\d{2,})px/.test(css),
     `${classes.filter((c) => !(c === 'xrc' || c.startsWith('xrc-') || c.startsWith('xrc__') || c.startsWith('is-'))).slice(0, 5).join(' ')} ${foreign.join(' ')}`,
   )
-  check('called-it sitemap: /x is listed, and a record\'s own page is not (it reaches a crawler by its link)', /\{ url: `\$\{SITE\}\/x`, changeFrequency: 'hourly'/.test(read('app/sitemap.ts')) && !/\/x\/\$\{/.test(read('app/sitemap.ts')))
+  check('called-it sitemap: /x is listed, and a record\'s own page is not (it reaches a crawler by its link)', /page\('\/x', 'hourly'/.test(read('lib/seo-urls.ts')) && !/\/x\/\$\{/.test(read('lib/seo-urls.ts')))
   void PICK_MAX
   void ADDED_MARK
 

@@ -4134,7 +4134,7 @@ async function main() {
     // The sitemap reads the SAME fenced set (source pin — sitemap.ts is ISR,
     // re-rendered hourly, so an HTTP round-trip can't see a claim land; the
     // shared helper is what keeps a crawler from ever seeing a drill handle).
-    const sitemapSrc = (await import('node:fs')).readFileSync('app/sitemap.ts', 'utf8')
+    const sitemapSrc = (await import('node:fs')).readFileSync('lib/seo-urls.ts', 'utf8') // the sitemap's list (seo/crawl)
     const sitemapXmlNow = await (await fetch(`${BASE}/sitemap.xml`)).text()
     check(
       'sitemap: creator pages come from publicCreatorHandles (the fenced set), never a raw creator_handles read; the harness handle is never listed',
@@ -24233,9 +24233,9 @@ async function main() {
     const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
     const syms = chartableSymbols()
     check(
-      // RE-PINNED 2026-10-06 (front-door): /markets is a 308 now; the index is `/` and the brochure /story.
-      'markets/msg: sitemap lists `/`, /story, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE — and never /markets (a redirect is not a page)',
-      /\/story<\/loc>/.test(smap) && !/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
+      // RE-PINNED 2026-11-30 (seo/crawl): /markets stopped redirecting on 2026-11-19 and is its own self-canonical page, so it is listed.
+      'markets/msg: sitemap lists `/`, /story, /markets, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE',
+      /\/story<\/loc>/.test(smap) && /<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
         /\/t\/AAPL<\/loc>/.test(smap) && /\/t\/ETH<\/loc>/.test(smap) && /\/t\/HYPE<\/loc>/.test(smap),
     )
     check(

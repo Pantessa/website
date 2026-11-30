@@ -34,8 +34,16 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: TITLE,
   description: DESCRIPTION,
-  keywords: ['MCP', 'Model Context Protocol', 'x402', 'agentic payments', 'USDC', 'Base', 'AI agents', 'Pantessa'],
+  // What the site is today (the x402-era words went 2026-11-30). Google reads
+  // no keywords tag; other engines and link tools still do.
+  keywords: ['Pantessa', 'live charts', 'tokenized stocks', 'stocks 24/7', 'crypto', 'perps', 'Hyperliquid', 'Robinhood Chain', 'trade from the chart', 'your wallet signs'],
   authors: [{ name: 'Pantessa' }],
+  // Search-engine ownership tags, from env (read when the page renders, so a
+  // static page needs a rebuild after the value changes). Unset, no tag.
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.BING_SITE_VERIFICATION ? { other: { 'msvalidate.01': process.env.BING_SITE_VERIFICATION } } : {}),
+  },
   // Icons are file-based: app/icon.svg, app/icon.png, app/apple-icon.png —
   // Next App Router auto-generates the <link> tags, so no metadata.icons needed.
   // Card images are file-based too: app/opengraph-image.tsx + app/twitter-image.tsx
@@ -44,7 +52,9 @@ export const metadata: Metadata = {
     title: TITLE,
     description: SOCIAL_DESCRIPTION,
     type: 'website',
-    url: SITE,
+    // No `url` here: a page that sets no card of its own inherited og:url =
+    // the site root (so /markets, /leaderboard… told a scraper they WERE the
+    // home page). Each page names its own; none beats a wrong one.
     siteName: 'Pantessa',
   },
   twitter: {
