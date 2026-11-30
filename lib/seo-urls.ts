@@ -37,6 +37,10 @@ type Freq = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
 const LIST_MIN_SYMBOLS = 3
 /** At most this many public watchlists ride, newest edit first. */
 const LIST_LIMIT = 200
+/** A person's watchlist is theirs to share (the same rule creator links
+ *  follow). It stays out of the sitemap until the owner of the site says
+ *  otherwise; the fences below are ready for that day. */
+export const LISTS_IN_SITEMAP: boolean = false
 
 /**
  * Every URL the site asks a crawler to index, absolute, in sitemap shape.
@@ -126,7 +130,7 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     for (const s of callable) {
       entries.push({ ...page(`/servers/${s.slug}`, 'weekly', 0.6), lastModified: s.updatedAt })
     }
-    for (const l of lists.filter((x) => x._count.items >= LIST_MIN_SYMBOLS).slice(0, LIST_LIMIT)) {
+    for (const l of !LISTS_IN_SITEMAP ? [] : lists.filter((x) => x._count.items >= LIST_MIN_SYMBOLS).slice(0, LIST_LIMIT)) {
       entries.push({ ...page(`/lists/${l.slug}`, 'daily', 0.5), lastModified: l.updatedAt })
     }
   } catch {
