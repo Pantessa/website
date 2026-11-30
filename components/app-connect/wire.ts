@@ -14,7 +14,12 @@ export const DEVICE_NAME_MAX = 40
 
 /** A device name as the server keeps it: trimmed, one line, 40 characters. */
 export function cleanDeviceName(raw: string | null | undefined): string {
-  return (raw ?? '').replace(/\s+/g, ' ').trim().slice(0, DEVICE_NAME_MAX)
+  const s = (raw ?? '')
+    .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return [...s].slice(0, DEVICE_NAME_MAX).join('').trim()
 }
 
 /** Read the ask off the page's query. Null when the page was not opened by
@@ -57,8 +62,9 @@ export function clock(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-/** `gone` is a 404: a pair code or a phone that is not there any more. */
-export type WireFailure = 'signed_out' | 'rate_limited' | 'offline' | 'gone' | 'failed'
+/** `gone` is a 404: a pair code or a phone that is not there any more.
+ *  `too_many_devices`: the account holds the most phones it may (10). */
+export type WireFailure = 'signed_out' | 'rate_limited' | 'offline' | 'gone' | 'too_many_devices' | 'failed'
 
 /** Which failure a response is. 401 means the session went away. */
 export function failureOf(status: number | null): WireFailure {
@@ -73,6 +79,7 @@ export function failureOf(status: number | null): WireFailure {
 export function failureWords(f: WireFailure, doing: string): string {
   if (f === 'signed_out') return 'Your sign-in ran out. Sign in again.'
   if (f === 'rate_limited') return 'Too many tries. Wait a minute, then try again.'
+  if (f === 'too_many_devices') return 'This account already has 10 phones connected, the most it can have. Remove one on the pair page, then try again.'
   if (f === 'offline') return `Could not ${doing}. Check your connection and try again.`
   return `Could not ${doing}. Try again.`
 }
@@ -90,7 +97,13 @@ export async function wire<T>(
       headers: init?.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
     })
-    if (!res.ok) return { ok: false, failure: failureOf(res.status) }
+    if (!res.ok) {
+      if (res.status === 400) {
+        const b = (await res.json().catch(() => null)) as { error?: unknown } | null
+        if (b?.error === 'too_many_devices') return { ok: false, failure: 'too_many_devices' }
+      }
+      return { ok: false, failure: failureOf(res.status) }
+    }
     return { ok: true, data: (await res.json()) as T }
   } catch {
     return { ok: false, failure: failureOf(null) }

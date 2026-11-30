@@ -22,11 +22,12 @@
 // is pinned directly by scripts/ios-connect-server-pins.ts.
 
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { isIPv4, isIPv6 } from 'node:net'
 import type { NextRequest } from 'next/server'
 import prisma from '@/lib/db'
 import { getSessionAddress } from '@/lib/auth'
 import { getBearerAddress } from '@/lib/api-key'
-import { clientIpFrom, hashIp } from '@/lib/turn-limits'
+import { hashIp } from '@/lib/turn-limits'
 
 // ── Pure ───────────────────────────────────────────────────────────────────
 
@@ -47,6 +48,15 @@ export const DEVICE_NAME_DEFAULT = 'iPhone'
 /** POST /api/app/token: tries per IP per window. Pair codes are short. */
 export const TOKEN_TRIES_PER_WINDOW = 10
 export const TOKEN_WINDOW_MS = 10 * 60 * 1000
+/** POST /api/app/token: failed pair-code tries from ALL addresses together per
+ *  window. Far above any real launch; at this rate 30^8 codes are out of reach.
+ *  Sign-in codes (64 hex plus a PKCE verifier) stay outside it. */
+export const PAIR_FAILS_GLOBAL_PER_WINDOW = 300
+/** Live (not revoked) phones one account may hold. */
+export const MAX_DEVICES_PER_ACCOUNT = 10
+/** Codes (sign-in and pair together) one account may mint per window. */
+export const CODE_MINTS_PER_WINDOW = 20
+export const CODE_MINT_WINDOW_MS = 10 * 60 * 1000
 
 export function sha256Hex(s: string): string {
   return createHash('sha256').update(s).digest('hex')
@@ -113,11 +123,16 @@ export function pkceMatches(verifier: unknown, challenge: unknown): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-/** Trimmed, control characters out, at most 40 characters; "iPhone" when empty. */
+/** Trimmed, at most 40 characters; "iPhone" when empty. Control characters
+ *  and line/paragraph separators become spaces; invisible format characters
+ *  (Unicode Cf: bidi controls, zero-width marks) are dropped. */
 export function cleanDeviceName(input: unknown): string {
   if (typeof input !== 'string') return DEVICE_NAME_DEFAULT
-  // eslint-disable-next-line no-control-regex
-  const s = input.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+  const s = input
+    .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
   return s ? [...s].slice(0, DEVICE_NAME_MAX).join('').trim() : DEVICE_NAME_DEFAULT
 }
 
@@ -132,7 +147,67 @@ export function tokenWindowStart(now = new Date()): Date {
   return new Date(Math.floor(now.getTime() / TOKEN_WINDOW_MS) * TOKEN_WINDOW_MS)
 }
 
-export const appError = (error: 'unauthorized' | 'invalid_or_expired' | 'bad_request' | 'rate_limited' | 'not_found') => ({ error })
+/** The 64-bit network prefix of an IPv6 address (one home line or one server
+ *  owns a whole /64), or null when `ip` is not IPv6. An IPv4-mapped address is
+ *  not a prefix: it is returned as its IPv4 form. */
+export function ipv6Prefix64(ip: string): string | null {
+  const bare = ip.replace(/^\[|\]$/g, '').replace(/%.*$/, '').toLowerCase()
+  if (!isIPv6(bare)) return null
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(bare)
+  if (mapped && isIPv4(mapped[1])) return mapped[1]
+  // Expand "::" and any trailing dotted quad into eight hextets.
+  let s = bare
+  const quad = /(\d+\.\d+\.\d+\.\d+)$/.exec(s)
+  if (quad) {
+    const [a, b, c, d] = quad[1].split('.').map(Number)
+    s = s.slice(0, -quad[1].length) + `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  }
+  const [head, tail] = s.includes('::') ? s.split('::') : [s, null]
+  const h = head ? head.split(':') : []
+  const t = tail ? tail.split(':') : []
+  const groups = tail === null ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t]
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64'
+}
+
+const LOOPBACK_IPS = new Set(['::1', '127.0.0.1', '::ffff:127.0.0.1'])
+
+/** The /api/app/token fence key for a request, or null when it is exempt.
+ *  IPv6 is keyed by its /64. Loopback (and no address at all) is exempt only
+ *  off Vercel, i.e. local dev and the harness; on Vercel every request is
+ *  counted, a loopback-looking or missing header included. */
+export function tokenFenceIp(headers: Headers, onVercel = !!process.env.VERCEL): string | null {
+  const real = headers.get('x-real-ip')?.trim()
+  const first = real || headers.get('x-forwarded-for')?.split(',')[0]?.trim() || ''
+  if (!first || LOOPBACK_IPS.has(first)) return onVercel ? first || 'unknown' : null
+  return ipv6Prefix64(first) ?? first
+}
+
+/** A content type that is JSON (any parameters after `;` ignored). */
+export function isJsonContentType(ct: string | null | undefined): boolean {
+  return (ct ?? '').split(';')[0].trim().toLowerCase() === 'application/json'
+}
+
+/** The request's own origin, from the host it was sent to. */
+export function ownOrigin(headers: Headers, fallbackProto: string): string | null {
+  const host = (headers.get('x-forwarded-host') ?? headers.get('host'))?.split(',')[0]?.trim()
+  if (!host) return null
+  const proto = (headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || fallbackProto).replace(/:$/, '')
+  return `${proto}://${host}`.toLowerCase()
+}
+
+/** Session-only POSTs that mint codes take JSON from our own pages: the
+ *  content type must be JSON, and an Origin header, when sent, must be this
+ *  site. True when the request passes. */
+export function sameOriginJson(headers: Headers, fallbackProto: string): boolean {
+  if (!isJsonContentType(headers.get('content-type'))) return false
+  const origin = headers.get('origin')
+  if (origin === null) return true
+  const own = ownOrigin(headers, fallbackProto)
+  return !!own && origin.trim().toLowerCase() === own
+}
+
+export type AppErrorCode = 'unauthorized' | 'invalid_or_expired' | 'bad_request' | 'rate_limited' | 'not_found' | 'too_many_devices'
+export const appError = (error: AppErrorCode) => ({ error })
 
 // ── Database ───────────────────────────────────────────────────────────────
 
@@ -168,10 +243,10 @@ export async function getReadAddress(req: NextRequest): Promise<string | null> {
 
 /** Bump this IP's /api/app/token window; true when it is over the cap.
  *  Shares the unsigned_turn_windows table with lib/turn-limits (its own
- *  `at:` keys, 10-minute window starts). Loopback (no platform IP) is exempt,
- *  like every other per-IP fence here; a store hiccup fails open. */
+ *  `at:` keys, 10-minute window starts). IPv6 counts by /64; loopback is
+ *  exempt off Vercel only (tokenFenceIp); a store hiccup fails open. */
 export async function bumpAndCheckTokenTry(headers: Headers, now = new Date()): Promise<boolean> {
-  const ip = clientIpFrom(headers)
+  const ip = tokenFenceIp(headers)
   if (!ip) return false
   try {
     const rows = await prisma.$queryRaw<{ count: number }[]>`
@@ -187,6 +262,53 @@ export async function bumpAndCheckTokenTry(headers: Headers, now = new Date()): 
   }
 }
 
+const PAIR_FAIL_KEY = 'at:pair-fail'
+
+/** True when failed pair-code tries from all addresses together have reached
+ *  the window's cap: pair redemption then answers 429 until the window ends.
+ *  Fails open on a store hiccup (the redemption needs the same store). */
+export async function pairFenceClosed(now = new Date()): Promise<boolean> {
+  try {
+    const rows = await prisma.$queryRaw<{ count: number }[]>`
+      SELECT count FROM unsigned_turn_windows WHERE key = ${PAIR_FAIL_KEY} AND window_start = ${tokenWindowStart(now)}
+    `
+    return Number(rows[0]?.count ?? 0) >= PAIR_FAILS_GLOBAL_PER_WINDOW
+  } catch {
+    return false
+  }
+}
+
+/** Count one failed pair-code try against the global window. */
+export async function bumpPairFail(now = new Date()): Promise<void> {
+  try {
+    await prisma.$executeRaw`
+      INSERT INTO unsigned_turn_windows (key, window_start, count)
+      VALUES (${PAIR_FAIL_KEY}, ${tokenWindowStart(now)}, 1)
+      ON CONFLICT (key, window_start)
+      DO UPDATE SET count = unsigned_turn_windows.count + 1
+    `
+  } catch {
+    /* fail open */
+  }
+}
+
+/** How many live (not revoked) phones the account holds. */
+export async function liveDeviceCount(ownerAddress: string): Promise<number> {
+  return prisma.appDevice.count({ where: { ownerAddress: ownerAddress.toLowerCase(), revokedAt: null } })
+}
+
+/** Why an account may not mint a code right now, or null when it may:
+ *  it holds MAX_DEVICES_PER_ACCOUNT phones already, or it minted
+ *  CODE_MINTS_PER_WINDOW codes in the last 10 minutes. */
+export async function mintRefusal(ownerAddress: string): Promise<'too_many_devices' | 'rate_limited' | null> {
+  const owner = ownerAddress.toLowerCase()
+  if ((await liveDeviceCount(owner)) >= MAX_DEVICES_PER_ACCOUNT) return 'too_many_devices'
+  const recent = await prisma.appCode.count({
+    where: { ownerAddress: owner, createdAt: { gt: new Date(Date.now() - CODE_MINT_WINDOW_MS) } },
+  })
+  return recent >= CODE_MINTS_PER_WINDOW ? 'rate_limited' : null
+}
+
 /** Store a fresh code. Retries on the (vanishingly rare) hash collision. */
 async function insertCode(
   kind: 'signin' | 'pair',
@@ -194,6 +316,9 @@ async function insertCode(
   extra: { challenge?: string; deviceName?: string | null },
 ): Promise<{ id: string; code: string; expiresAt: Date }> {
   const ttl = kind === 'pair' ? PAIR_CODE_TTL_MS : SIGNIN_CODE_TTL_MS
+  // Housekeeping: spent and expired codes are dead after minutes; drop any
+  // older than a day. Cheap, and never in the way of the mint.
+  await prisma.$executeRaw`DELETE FROM app_codes WHERE created_at < now() - interval '1 day'`.catch(() => {})
   for (let attempt = 0; ; attempt++) {
     const code = kind === 'pair' ? generatePairCode() : generateSigninCode()
     const expiresAt = new Date(Date.now() + ttl)
@@ -229,16 +354,31 @@ export async function createPairCode(ownerAddress: string) {
 /** Spend a code and create its device in ONE statement. The UPDATE only
  *  matches an unused, unexpired code (and, for a sign-in code, the challenge
  *  the verifier hashes to), so a second use, a wrong verifier, an expired or
- *  an unknown code all find no row: null. */
+ *  an unknown code all find no row: null.
+ *  An account at MAX_DEVICES_PER_ACCOUNT gets 'too_many_devices' and the code
+ *  stays unspent. The count and the insert run under a per-account advisory
+ *  lock, so racing redemptions cannot pass the cap together. */
 export async function redeemCode(
   input: { kind: 'signin'; code: string; verifier: string } | { kind: 'pair'; code: string },
   deviceName: string | null,
-): Promise<{ token: string; address: string; deviceId: string } | null> {
+): Promise<{ token: string; address: string; deviceId: string } | 'too_many_devices' | null> {
   const hash = codeHash(input.kind, input.code)
   const challenge = input.kind === 'signin' ? pkceChallengeOf(input.verifier) : null
+  const owner = await prisma.$queryRaw<{ owner_address: string }[]>`
+    SELECT owner_address FROM app_codes
+     WHERE code_hash = ${hash} AND kind = ${input.kind} AND used_at IS NULL AND expires_at > now()
+  `
+  if (!owner[0]) return null
+  const ownerAddress = owner[0].owner_address.toLowerCase()
   const deviceId = randomUUID()
   const { token, hash: tokenHash } = generateDeviceToken()
-  const rows = await prisma.$queryRaw<{ id: string; owner_address: string }[]>`
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`app-devices:${ownerAddress}`}::text))`
+    const live = await tx.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM app_devices WHERE owner_address = ${ownerAddress} AND revoked_at IS NULL
+    `
+    if (Number(live[0]?.n ?? 0) >= MAX_DEVICES_PER_ACCOUNT) return 'too_many_devices' as const
+    const rows = await tx.$queryRaw<{ id: string; owner_address: string }[]>`
     WITH spent AS (
       UPDATE app_codes
          SET used_at = now(), device_id = ${deviceId}, device_name = COALESCE(${deviceName}::text, device_name, ${DEVICE_NAME_DEFAULT})
@@ -253,9 +393,10 @@ export async function redeemCode(
     SELECT ${deviceId}, owner_address, device_name, ${tokenHash}, now() FROM spent
     RETURNING id, owner_address
   `
-  const row = rows[0]
-  if (!row) return null
-  return { token, address: row.owner_address.toLowerCase(), deviceId: row.id }
+    const row = rows[0]
+    if (!row) return null
+    return { token, address: row.owner_address.toLowerCase(), deviceId: row.id }
+  })
 }
 
 /** Status of a pair code its owner minted, or null when it is not theirs. */
