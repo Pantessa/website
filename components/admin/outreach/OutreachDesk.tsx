@@ -15,6 +15,7 @@ import { ArrowLeft, Check, Copy, ExternalLink, MessageCircle, Reply, Send } from
 import { LIST_MIN_FOLLOWERS, fmtDay } from '@/lib/called-it/spec'
 import type { BoardCall } from '@/lib/called-it/gtm'
 import { OUTREACH_DESK_MAX, OUTREACH_STATUSES, OUTREACH_STATUS_KEY, type OutreachResponse, type OutreachRow, type OutreachStatus, type OutreachText } from '@/lib/called-it/outreach'
+import { CALLED_POST_MAX } from '@/lib/share-posts'
 import './outreach.css'
 
 const fmtFollowers = (n: number | null) => (n === null ? 'followers unknown' : `${n.toLocaleString('en-US')} followers`)
@@ -89,7 +90,7 @@ function Draft({ t }: { t: OutreachText }) {
     <div className="xod-text">
       <div className="xod-text__head">
         <span>{t.label}</span>
-        <span className={t.weight > 280 ? 'is-over' : undefined}>{t.weight} / 280</span>
+        <span className={t.weight > CALLED_POST_MAX ? 'is-over' : undefined}>{t.weight} / {CALLED_POST_MAX}</span>
       </div>
       <p>{t.text}</p>
     </div>
