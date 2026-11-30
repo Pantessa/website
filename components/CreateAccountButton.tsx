@@ -25,6 +25,7 @@ import { OAUTH_INTENT_KEY, type OAuthIntent } from '@/components/CdpOAuthReturn'
 import { sameAppHref } from '@/lib/app-entry'
 import { inAppBrowserOf, inAppEscapeCopy, type InAppBrowser } from '@/lib/inapp-browser'
 import { useBackToClose } from '@/components/mobile/useBackToClose'
+import type { DoorStart } from '@/components/app-connect/wire'
 import { useSwipeToClose } from '@/components/mobile/useSwipeToClose'
 
 // Social providers via CDP Embedded Wallets. Enable each + set its OAuth client
@@ -44,6 +45,12 @@ const OAUTH_PROVIDERS: ReadonlyArray<{ id: OAuthProviderId; label: string }> = [
   { id: 'google', label: 'Continue with Google' },
   ...(APPLE_ENABLED ? [{ id: 'apple' as const, label: 'Continue with Apple' }] : []),
 ]
+/** Whether the Apple lane is on in this build (other doors that list the
+ *  lanes themselves, like /app/connect's, read the same switch). */
+export const appleSignInEnabled = APPLE_ENABLED
+/** The app layout (/app/connect) lists Apple first: the person is on an iPhone. */
+const APP_PROVIDERS = [...OAUTH_PROVIDERS].sort((a, b) => (a.id === 'apple' ? -1 : b.id === 'apple' ? 1 : 0))
+const PROVIDER_NAME: Record<OAuthProviderId, string> = { google: 'Google', apple: 'Apple' }
 
 /**
  * "Create an account" — the dead-simple, no-extension onboarding path.
@@ -124,6 +131,8 @@ export function CreateAccountModal({
   redirectTo,
   walletConnectOnly,
   resumeAsk,
+  layout,
+  start,
 }: {
   onClose: () => void
   /** A flow target of the caller's own; see CreateAccountButton. */
@@ -133,6 +142,15 @@ export function CreateAccountModal({
    *  lane leaves the page, so the ask rides the OAuth intent and the page
    *  runs it once the wallet is back. */
   resumeAsk?: string
+  /** `app`: the door inside the iPhone app's sign-in sheet (/app/connect).
+   *  Apple, Google and email lead; the wallet lane follows, quieter, since a
+   *  wallet app is a trip out of the sheet. Every other door leaves it off. */
+  layout?: 'app'
+  /** Open the door already on a lane (/app/connect's three buttons and its
+   *  `start=` query): `apple`/`google` start the provider's redirect as soon
+   *  as the sign-in SDK is ready, `email` focuses the email field, `wallet`
+   *  runs the wallet lane. */
+  start?: DoorStart | 'wallet'
 }) {
   const router = useRouter()
   const { connectAndSignIn, signInOnceConnected } = useSession()
@@ -171,6 +189,13 @@ export function CreateAccountModal({
       /* storage blocked — the return handler falls back to the sign-in landing */
     }
     void signInWithOAuth(provider)
+  }
+
+  function runWalletLane() {
+    analytics.signInDoor('lane', { lane: 'wallet' })
+    if (walletConnectOnly) openConnectModal?.()
+    else connectAndSignIn(landing())
+    onClose()
   }
 
   const [mounted, setMounted] = useState(false)
@@ -235,6 +260,26 @@ export function CreateAccountModal({
     return () => clearTimeout(t)
   }, [isInitialized])
 
+  // A door opened on a lane starts it once. Apple and Google wait for the
+  // sign-in SDK (their redirect needs it) and then leave the page with no
+  // second tap; a page navigation needs no gesture. Until then the lane's
+  // button holds focus and says it is on its way, and one tap still works.
+  const startedRef = useRef(false)
+  const startBtnRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!mounted || startedRef.current || !start || start === 'email') return
+    if (start === 'wallet') {
+      startedRef.current = true
+      runWalletLane()
+      return
+    }
+    startBtnRef.current?.focus()
+    if (!isInitialized) return
+    startedRef.current = true
+    startOAuth(start)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the SDK is ready
+  }, [mounted, start, isInitialized])
+
   // Close on Escape; lock body scroll while open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -250,7 +295,10 @@ export function CreateAccountModal({
 
   // Focus the active input as steps change.
   useEffect(() => {
+    // A door started on Apple or Google keeps focus on that lane's button.
+    if (step === 'email' && (start === 'apple' || start === 'google')) return
     inputRef.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- per step
   }, [step])
 
   async function sendCode(e: React.FormEvent) {
@@ -337,6 +385,9 @@ export function CreateAccountModal({
   // One reading for the Google lane, shared with the connect behaviour that
   // refuses the redirect (lib/mobile-wallet oauthAllowedIn).
   const oauthOk = !browser || oauthAllowedIn(browser)
+  const app = layout === 'app' && !walled
+  const providers = app ? APP_PROVIDERS : OAUTH_PROVIDERS
+  const starting = start === 'apple' || start === 'google' ? start : null
 
   return createPortal(
     <div className="ca" data-sheet="door">
@@ -354,7 +405,7 @@ export function CreateAccountModal({
         </button>
 
         {step === 'email' && (
-          <form onSubmit={sendCode} className={`ca__form${walled ? ' ca__form--walled' : ''}`}>
+          <form onSubmit={sendCode} className={`ca__form${walled ? ' ca__form--walled' : ''}${app ? ' ca__form--app' : ''}`}>
             {/* The stone leads. An emerald cut is nested step facets around an
                 open table — the flat plane where a signature lands — which is
                 what this door is, so the mark carries the header instead of a
@@ -386,13 +437,8 @@ export function CreateAccountModal({
                 signature request. */}
             <button
               type="button"
-              className="ca__wallet ca__wallet--lead"
-              onClick={() => {
-                analytics.signInDoor('lane', { lane: 'wallet' })
-                if (walletConnectOnly) openConnectModal?.()
-                else connectAndSignIn(landing())
-                onClose()
-              }}
+              className={app ? 'ca__wallet ca__wallet--app' : 'ca__wallet ca__wallet--lead'}
+              onClick={runWalletLane}
             >
               <Wallet width={17} height={17} /> Connect a wallet
               <ArrowRight className="ca__walletarrow" width={15} height={15} />
@@ -403,7 +449,7 @@ export function CreateAccountModal({
                 lineup keeps its ONE source: with a WC project id the QR lanes
                 join and their logos appear for free. Decorative to the eye,
                 named to a screen reader. */}
-            <ul className="ca__lanes" aria-label="Wallets you can sign in with">
+            {!app && <ul className="ca__lanes" aria-label="Wallets you can sign in with">
               {walletLaneChips(process.env.NEXT_PUBLIC_WC_PROJECT_ID).map(({ id, name }) => {
                 const Mark = WALLET_MARKS[id]
                 return (
@@ -413,7 +459,7 @@ export function CreateAccountModal({
                   </li>
                 )
               })}
-            </ul>
+            </ul>}
             {walled && (
               <p className="ca__lanenote">Opening a wallet app from here is blocked by {escape.app}.</p>
             )}
@@ -421,13 +467,14 @@ export function CreateAccountModal({
             {/* ONE divider, and it names which half is yours — the wallet lane
                 assumes you have one; everything below MAKES you one. Two bare
                 "OR"s read as three competing choices. */}
-            <div className="ca__or"><span />{walled ? 'have a wallet app?' : 'new here?'}<span /></div>
+            <div className="ca__or"><span />{walled || app ? 'have a wallet app?' : 'new here?'}<span /></div>
 
             {/* Lane 2 — social sign-in (CDP). Redirects to the provider. */}
             <div className="ca__providers">
-              {OAUTH_PROVIDERS.map((p) => (
+              {providers.map((p) => (
                 <button
                   key={p.id}
+                  ref={p.id === starting ? startBtnRef : undefined}
                   type="button"
                   className="ca__oauth"
                   onClick={() => startOAuth(p.id)}
@@ -439,9 +486,15 @@ export function CreateAccountModal({
                   {/* Visible label, not glyph-only: with a single provider the
                       icon-row design read as a wide empty button with a "G"
                       in it (375px stranger drill, squad 2026-08-18). */}
-                  {p.id === 'google' && <GoogleGlyph />} {p.label}
+                  {p.id === 'google' && <GoogleGlyph />}
+                  {p.id === 'apple' && <AppleGlyph />} {p.label}
                 </button>
               ))}
+              {starting && !error && (
+                <p className="ca__fine" role="status" data-ca-starting={starting}>
+                  {isInitialized ? `Opening ${PROVIDER_NAME[starting]}…` : `Getting ${PROVIDER_NAME[starting]} ready…`}
+                </p>
+              )}
               {/* The shared refusal line (lib/mobile-wallet oauthRefusedCopy)
                   names the email code without a direction — in this layout the
                   email row LEADS — so the caption states the fact and the full
@@ -542,6 +595,19 @@ export function CreateAccountModal({
       </div>
     </div>,
     document.body,
+  )
+}
+
+/** Apple's mark, one path in the text colour (Apple's button rules: a plain
+ *  black or white logo beside "Continue with Apple"), sized like the G. */
+function AppleGlyph() {
+  return (
+    <svg width={18} height={18} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="ca__appleglyph">
+      <path
+        fill="currentColor"
+        d="M16.37 12.73c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.2 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.66-2.14.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.34-3.53ZM14.18 6.27c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23Z"
+      />
+    </svg>
   )
 }
 

@@ -132,3 +132,49 @@ export function agoWords(iso: string | null | undefined, now: number): string | 
   if (s < 30 * 86400) return `${Math.round(s / 86400)} days ago`
   return dayWords(iso)
 }
+
+// ── Wire A: the door started on a lane (squad app-transact, 2026-11-30) ──
+//
+// The app's own account screen offers Apple, Google and email, and opens this
+// page with `start=` naming the one the person pressed. The page then starts
+// that lane itself, so the person does not choose twice.
+
+export type DoorStart = 'apple' | 'google' | 'email'
+
+/** `start` off the page's query: exactly `apple`, `google` or `email`, or
+ *  null. Anything else (another case, a stray value, a repeat) is ignored.
+ *  `apple` is null too while the Apple lane is switched off. */
+export function readDoorStart(q: { getAll: (k: string) => string[] }, appleEnabled: boolean): DoorStart | null {
+  const all = q.getAll('start')
+  if (all.length !== 1) return null
+  const v = all[0]
+  if (v === 'google' || v === 'email') return v
+  if (v === 'apple') return appleEnabled ? 'apple' : null
+  return null
+}
+
+/** The page's own address with `start` taken out and every other part kept
+ *  as it was. A sign-in that leaves for Apple or Google comes back to this
+ *  address, so it must not start the lane a second time. */
+export function hrefWithoutStart(pathAndQuery: string): string {
+  const hashAt = pathAndQuery.indexOf('#')
+  const hash = hashAt >= 0 ? pathAndQuery.slice(hashAt) : ''
+  const noHash = hashAt >= 0 ? pathAndQuery.slice(0, hashAt) : pathAndQuery
+  const q = noHash.indexOf('?')
+  if (q < 0) return pathAndQuery
+  const path = noHash.slice(0, q)
+  const kept = noHash
+    .slice(q + 1)
+    .split('&')
+    .filter((part) => part !== '' && keyOf(part) !== 'start')
+  return `${path}${kept.length ? `?${kept.join('&')}` : ''}${hash}`
+}
+
+function keyOf(part: string): string {
+  const raw = part.split('=')[0].replace(/\+/g, ' ')
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
