@@ -243,7 +243,7 @@ export interface AssetLiveText {
   value: string
   /** "up 1.24% in the last 24 hours" · "−1.8 bp since the last close" · '' when the feed states no change. */
   change: string
-  /** Whose number it is: "Coinbase", "Robinhood", "index data, delayed up to 15 minutes". */
+  /** Whose number it is: "Coinbase", "Robinhood", "index data (delayed up to 15 minutes)". */
   source: string
   /** A perp's funding, open interest and the venue's leverage limit as sentences; null for anything else, or when none was read. */
   perp: string | null
@@ -271,7 +271,7 @@ export function assetLiveText(pair: ChartPair, live: AssetLive): AssetLiveText {
   // A stock whose 24/7 tape did not answer is quoted from the fallback feed, and that number is a regular-session price.
   const standIn = family === 'stock' && live.feed !== 'robinhood'
   const lead = index ? `${pair.symbol} last value` : family === 'perp' ? `${ticker} perp mark price` : family === 'stock' ? (standIn ? `${pair.symbol} last regular-session price` : `${pair.symbol} last on the 24/7 tape`) : `${pair.symbol} price`
-  const source = index ? 'index data, delayed up to 15 minutes' : (CHART_FEED_LABELS[live.feed as ChartFeed] ?? live.feed)
+  const source = index ? 'index data (delayed up to 15 minutes)' : (CHART_FEED_LABELS[live.feed as ChartFeed] ?? live.feed)
   const perp: string[] = []
   if (live.perp) {
     if (live.perp.fundingHr !== null) {

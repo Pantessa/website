@@ -18,7 +18,7 @@
 .aseo .aseo__facts > div { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; font-size: 13px; line-height: 1.55; }
 .aseo .aseo__facts dd { margin: 0; color: var(--muted); }
 .aseo__twin { margin: 14px 0 0; max-width: 76ch; font-size: 13px; line-height: 1.55; color: var(--muted); }
-.aseo__twin a, .aseo__faq a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.aseo__twin-link { display: block; width: fit-content; margin-bottom: 2px; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .aseo__faq dl { display: grid; gap: 14px; margin: 0; max-width: 76ch; }
 .aseo__faq dt { font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--fg); }
 .aseo__faq dd { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
@@ -34,6 +34,6 @@
   .aseo__links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
   .aseo__link { min-height: 44px; align-items: center; }
   /* A link inside a sentence is still a thing a thumb presses. */
-  .aseo__trail a, .aseo__twin a { display: inline-flex; align-items: center; min-height: 44px; }
+  .aseo__trail a, .aseo__twin-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .aseo__trail ol { align-items: center; }
 }

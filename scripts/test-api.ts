@@ -25130,12 +25130,15 @@ async function main() {
     )
     const tTech = await fetch(`${BASE}/t/AAPL?tab=technicals`)
     check('/t/AAPL?tab=technicals: 200 (the strip reads ?tab= client-side; the stub card is a calm coming-soon, never a 404)', tTech.status === 200)
-    const tNope = flat(await (await fetch(`${BASE}/t/NOPE`)).text())
+    const tNopeRes = await fetch(`${BASE}/t/NOPE`)
+    const tNope = flat(await tNopeRes.text())
     const tChartless = flat(await (await fetch(`${BASE}/t/USDG`)).text())
     // RE-PINNED 2026-10-13 (polish-qa): #909 (4f2154f2) — an UNLISTED ticker gets 'We don’t list NOPE' + search and never a Buy chip or a trades-in-chat promise; the listed-but-chartless honest page (no chart yet, still tradable, 'Not charted yet.' with the tabs held) is pinned on USDG.
     check(
-      "/t/NOPE: a chartless symbol keeps today's honest page — 200; an unlisted ticker (NOPE) says 'We don’t list NOPE' with search, no Buy chip and no tabs, and a listed chartless one (USDG) keeps 'No live chart for USDG yet', still tradable in chat, tabs held",
-      /data-standing="unknown"/.test(tNope) && tNope.includes('We don’t list NOPE.') && !tNope.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of NOPE')}`) && /role="tablist"[^>]*style="display:none"/.test(tNope) &&
+      // RE-PINNED 2026-11-30 (squad seo, assets): an unlisted ticker is a real 404 (app/t/[symbol]/layout.tsx) whose body is the same card, drawn in the browser (app/t/not-found.tsx; the card's rules are held by gtm-onboard-pins and seo-assets-pins). With the venue's listing not in hand the layout cannot know, and the address keeps the served card at 200.
+      "/t/NOPE: an unlisted ticker (NOPE) answers 404 + noindex (or, with the venue's listing not in hand, the served 'We don’t list NOPE' card with search, no Buy chip and no tabs), and a listed chartless one (USDG) keeps 'No live chart for USDG yet', still tradable in chat, tabs held",
+      !tNope.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of NOPE')}`) &&
+        ((tNopeRes.status === 404 && /noindex/.test(tNope)) || (/data-standing="unknown"/.test(tNope) && tNope.includes('We don’t list NOPE.') && /role="tablist"[^>]*style="display:none"/.test(tNope))) &&
         tChartless.includes('No live chart for USDG yet') && tChartless.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of USDG')}`) && tChartless.includes('Not charted yet.') && !/role="tablist"[^>]*style="display:none"/.test(tChartless),
     )
   }

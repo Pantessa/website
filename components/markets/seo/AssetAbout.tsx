@@ -114,26 +114,16 @@ export default function AssetAbout({
         </dl>
         {facts.twin && (
           <p className="aseo__twin" data-aseo-twin={facts.twin.kind}>
-            Also here:{' '}
-            <Link href={`/t/${facts.twin.symbol}`} prefetch={false}>
-              {facts.twin.label}
+            <Link className="aseo__twin-link" href={`/t/${facts.twin.symbol}`} prefetch={false}>
+              Also here: {facts.twin.label}
             </Link>
-            . {facts.twin.note}
+            <span>{facts.twin.note}</span>
           </p>
         )}
         {facts.near.length > 0 && (
+          // Plain words: each of these is a link in "More markets" right below.
           <p className="aseo__twin" data-aseo-near="">
-            Closest things listed here:{' '}
-            {facts.near.map((n, i) => (
-              <span key={n.symbol}>
-                {i > 0 ? '; ' : ''}
-                <Link href={`/t/${n.symbol}`} prefetch={false}>
-                  {n.symbol}
-                </Link>
-                , {n.as}
-              </span>
-            ))}
-            .
+            Closest things listed here: {facts.near.map((n) => `${n.symbol}, ${n.as}`).join('; ')}.
           </p>
         )}
       </section>
