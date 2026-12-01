@@ -13,7 +13,7 @@
 //  model or a tool: the address is the registry's, the amount is ours.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { formatEther, getAddress, isAddress } from 'viem'
+import { encodeFunctionData, formatEther, getAddress, isAddress } from 'viem'
 import { chainById } from '@/lib/chains'
 
 /**
@@ -137,5 +137,67 @@ export function guardWethWrap(
   if (value === null || value !== expect.wrapWei || value <= BigInt(0)) {
     reasons.push(`The wrap sends ${value === null ? 'an unreadable amount' : `${value} wei`}, not the planned ${expect.wrapWei} wei.`)
   }
+  return reasons.length ? { ok: false, reasons } : { ok: true }
+}
+
+// ── The unwrap: WETH back into native ETH ──────────────────────────────────
+// "unwrap 0.01 WETH on base" (lib/core-actions/wrap). WETH9's
+// `withdraw(uint256 wad)` burns `wad` of the caller's WETH and pays the same
+// wei back as native ETH: value 0, one argument, the registry's contract.
+// The builder encodes through viem; the guard re-reads the calldata by hand
+// (selector, exact length, the one word) so the two paths never share code.
+
+/** `withdraw(uint256)`: WETH9's unwrap. */
+export const WETH_WITHDRAW_SELECTOR = '0x2e1a7d4d'
+
+const WETH_WITHDRAW_ABI = [
+  { type: 'function', name: 'withdraw', stateMutability: 'nonpayable', inputs: [{ name: 'wad', type: 'uint256' }], outputs: [] },
+] as const
+
+/** The one unwrap call, addressed from the registry. Null off-registry, on a
+ *  chain whose native is not ETH, or for a non-positive amount. */
+export function buildWethUnwrapTx(chainId: number, unwrapWei: bigint): WethWrapTx | null {
+  const chain = chainById(chainId)
+  if (!chain || chain.nativeSymbol !== 'ETH' || unwrapWei <= BigInt(0)) return null
+  const data = encodeFunctionData({ abi: WETH_WITHDRAW_ABI, functionName: 'withdraw', args: [unwrapWei] })
+  return { to: chain.wrappedNative, data, value: '0', chainId }
+}
+
+/**
+ * Fail-closed re-read of an unwrap call: the target must be the registry's
+ * wrappedNative, the calldata exactly `withdraw(uint256)` with ONE word equal
+ * to the planned atoms (no trailing bytes), the value exactly zero, and the
+ * chain the planned one.
+ */
+export function guardWethUnwrap(
+  tx: { to?: unknown; data?: unknown; value?: unknown; chainId?: unknown },
+  expect: { chainId: number; unwrapWei: bigint },
+): { ok: true } | { ok: false; reasons: string[] } {
+  const reasons: string[] = []
+  const chain = chainById(expect.chainId)
+  if (!chain || chain.nativeSymbol !== 'ETH') {
+    return { ok: false, reasons: [`Chain ${expect.chainId} has no WETH to unwrap.`] }
+  }
+  if (expect.unwrapWei <= BigInt(0)) reasons.push('The unwrap amount is not above zero.')
+  if (Number(tx.chainId) !== expect.chainId) reasons.push(`The unwrap targets chain ${String(tx.chainId)}, not ${expect.chainId}.`)
+  const to = typeof tx.to === 'string' && isAddress(tx.to) ? getAddress(tx.to) : null
+  if (!to || to !== getAddress(chain.wrappedNative)) {
+    reasons.push(`The unwrap is addressed to ${String(tx.to)}, not ${chain.name}'s WETH (${chain.wrappedNative}).`)
+  }
+  const data = typeof tx.data === 'string' ? tx.data.toLowerCase() : ''
+  // 0x + 4-byte selector + exactly one 32-byte word.
+  if (!/^0x[0-9a-f]{72}$/.test(data) || data.slice(0, 10) !== WETH_WITHDRAW_SELECTOR) {
+    reasons.push(`The unwrap's calldata is not exactly WETH withdraw(uint256) (${WETH_WITHDRAW_SELECTOR} + one word).`)
+  } else {
+    const wad = BigInt(`0x${data.slice(10)}`)
+    if (wad !== expect.unwrapWei) reasons.push(`The unwrap withdraws ${wad} wei, not the planned ${expect.unwrapWei} wei.`)
+  }
+  let value: bigint | null = null
+  try {
+    value = tx.value === undefined ? BigInt(0) : typeof tx.value === 'string' || typeof tx.value === 'bigint' || typeof tx.value === 'number' ? BigInt(tx.value) : null
+  } catch {
+    value = null
+  }
+  if (value !== BigInt(0)) reasons.push(`The unwrap carries ${value === null ? 'an unreadable value' : `${value} wei`} of ETH; it must carry none.`)
   return reasons.length ? { ok: false, reasons } : { ok: true }
 }
