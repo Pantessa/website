@@ -25,7 +25,7 @@ import {
 import type { McpServer } from '@/lib/store'
 import { voteRequestFromToolResult, friendlyVoteError, type VoteRequest } from '@/lib/snapshot-vote'
 import { parseVoteIntent, resolveVoteReference, type VoteIntent } from '@/lib/vote-intent'
-import { crossChainAgentOf, detectCrossChain, parseSwapIntent, parseSwapFollowUp, pickSwapVenue, swapClarify, swapWorkingContext, type SwapIntent } from '@/lib/swap-intent'
+import { CARD_CLAUSE, crossChainAgentOf, detectCrossChain, parseSwapIntent, parseSwapFollowUp, pickSwapVenue, swapClarify, swapWorkingContext, type SwapIntent } from '@/lib/swap-intent'
 import { chainById, chainByKey, primaryStable, publicClientFor, sanitizeChainId, DEFAULT_CHAIN_ID, APP_CHAINS, gasIsStable, STABLE_GAS_RESERVE } from '@/lib/chains'
 import { usdPerToken, usdToTokenAmount } from '@/lib/usd-probe'
 import { parseRobinhoodBridge, buildRobinhoodBridge } from '@/lib/robinhood-bridge'
@@ -5091,7 +5091,11 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
           // A whole-holding sell restates as one ("sell all my APPL" → the
           // paired ticker) — SELL_ALL_RE round-trips it, sized at build.
           if (intent.sellAll) return `sell all my ${sell} for ${buy} on robinhood chain`
-          if (intent.sellAmountUsd && side === 'buyToken') return `buy $${intent.sellAmountUsd} of ${buy} on robinhood chain`
+          // A card ask keeps its card through the ticker pick (prod
+          // 2026-12-01: "buy with card $30 worth of APPL" → the AAPL chip
+          // resumed a plain buy, and the funding plan offered bridges from
+          // the wallet: the money the user had said not to use).
+          if (intent.sellAmountUsd && side === 'buyToken') return `buy $${intent.sellAmountUsd} of ${buy} on robinhood chain${intent.viaCard ? CARD_CLAUSE : ''}`
           if (intent.sellAmountUsd) return `swap $${intent.sellAmountUsd} worth of ${sell} for ${buy} on robinhood chain`
           return `swap ${intent.sellAmountHuman} ${sell} for ${buy} on robinhood chain`
         }
