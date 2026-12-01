@@ -421,10 +421,12 @@ function readLegs(text: string, capsMean: boolean): { legs: RawLeg[]; work: stri
       blank(m.index, m[0].length)
     }
   }
-  // "$2.50 worth of ETH", "$5 of USDC", "$5 in ETH", "$5 USDC", "$5"
-  scan(new RegExp(String.raw`\$\s?(${NUM})${SUF}`, 'g'), (m) => numberSlot('usd', m[0], m[1], m[2]), false)
+  // "$2.50 worth of ETH", "$5 of USDC", "$5 in ETH", "$5 USDC", "$5". Any
+  // word that is not grammar counts as the token ("$5 degen"): reading it as
+  // a bare "$5" would turn five dollars of DEGEN into five dollars of USDC.
+  scan(new RegExp(String.raw`\$\s?(${NUM})${SUF}`, 'g'), (m) => numberSlot('usd', m[0], m[1], m[2]), true)
   // "5$"
-  scan(new RegExp(String.raw`(?<![\w$.,#])(${NUM})\s?\$(?![\w])`, 'g'), (m) => numberSlot('usd', m[0], m[1]), false)
+  scan(new RegExp(String.raw`(?<![\w$.,#])(${NUM})\s?\$(?![\w])`, 'g'), (m) => numberSlot('usd', m[0], m[1]), true)
   // "half my ETH", "a quarter of my USDC"
   scan(/\b(half|a\s+half|one\s+half|a\s+quarter|one\s+quarter|a\s+third|one\s+third|two\s+thirds|three\s+quarters)\b/gi, (m) => ({ kind: 'fraction', raw: m[1], bps: FRACTION_WORDS[m[1].toLowerCase().replace(/\s+/g, ' ')] }), true)
   // "25% of my USDC", "50 percent of my ETH"
@@ -441,8 +443,12 @@ function readLegs(text: string, capsMean: boolean): { legs: RawLeg[]; work: stri
   scan(/\b(?:some|a\s+bit|a\s+little(?:\s+bit)?|a\s+few|a\s+couple|a\s+small\s+amount|a\s+tiny\s+bit)\b/gi, (m) => ({ kind: 'vague', raw: m[0] }), true)
   // A bare number with no token ("send 5 to 0x…"). Never a time or a count.
   scan(new RegExp(String.raw`(?<![\w$.,#])(${NUM})${SUF}(?![\w%]|[.,]\d)`, 'g'), (m) => {
-    const next = work.slice(m.index + m[0].length).match(/^\s+([a-z]+)/i)?.[1]?.toLowerCase()
-    return next && TIME_UNITS.has(next) ? null : numberSlot('token', m[0], m[1], m[2])
+    const after = work.slice(m.index + m[0].length)
+    const next = after.match(/^\s+([a-z]+)/i)?.[1]?.toLowerCase()
+    if (next && TIME_UNITS.has(next)) return null
+    // "send 5 usdc 2 0x…": a lone 2 or 4 right before the recipient is "to" / "for".
+    if (/^[24]$/.test(m[0]) && new RegExp(String.raw`^\s*${R}`).test(after)) return null
+    return numberSlot('token', m[0], m[1], m[2])
   }, false)
   // A token with no amount ("send ETH to 0x…"). Never a word in a chain slot.
   {
@@ -515,12 +521,17 @@ function chainAfter(text: string, end: number): ChainSlot | null {
 // ── Send ─────────────────────────────────────────────────────────────────────
 
 const SEND_CORE = ['send', 'transfer', 'pay', 'tip', 'give', 'wire', 'forward']
-/** Verbs that mean a send only beside an explicit recipient. */
-const SEND_WITH_RECIPIENT = ['move', 'withdraw', 'deposit', 'donate', 'gift', 'remit', 'ship', 'shoot', 'zap', 'beam', 'refund', 'reimburse', 'airdrop', 'drop']
+/** Verbs that mean a send only beside an explicit recipient. "deposit" and
+ *  "zap" are left out on purpose: said to an address they usually mean a
+ *  contract call, and a plain transfer to that contract loses the money. */
+const SEND_WITH_RECIPIENT = ['move', 'withdraw', 'donate', 'gift', 'remit', 'ship', 'shoot', 'beam', 'refund', 'reimburse', 'airdrop', 'drop']
 const SEND_VERBS = [...SEND_CORE, ...SEND_WITH_RECIPIENT].join('|')
 /** "to me", "to my wallet", "to the pool", "to spot": not a third party. */
 const NOT_A_PERSON_RE =
   /^(?:me|myself|us|ourselves|here|it|self|mine|cash|fiat|usd|dollars|work|zero|null|spot|funding|trading|earn|savings|bank|card|my\s+(?:own\s+)?(?:wallet|account|address|balance|portfolio)|(?:my|the|a|an)\s+(?:bank|card|exchange|cex|pool|vault|contract|protocol|market|savings))\b/i
+
+/** Things a "transfer" can move that are not tokens. */
+const SEND_NOT_TOKENS_RE = /\b(?:ownership|owner|admin|role|domain|subdomain|ens|delegation|voting\s+power|liquidity|lp)\b/i
 
 /** Send verbs in a sense that moves nothing. */
 const SEND_IDIOM_RE =
@@ -530,7 +541,7 @@ function detectSend(p: Prepared): SendShape | null {
   if (p.form === 'question' || READ_LEAD_RE.test(p.text)) return null
   const { rest, recipients } = liftRecipients(p.text)
   const verb = imperativeVerb(rest, SEND_VERBS)
-  if (!verb || SEND_IDIOM_RE.test(rest)) return null
+  if (!verb || SEND_IDIOM_RE.test(rest) || SEND_NOT_TOKENS_RE.test(rest)) return null
   if (NEGATION_RE.test(rest) || PAST_RE.test(rest) || SCHEDULED_RE.test(rest)) return null
   if (VENUE_RE.test(rest) || BRIDGE_RE.test(rest) || OTHER_ACTION_RE.test(rest) || JOB_SPLIT_RE.test(rest)) return null
   if (/\b(?:un)?wrap\b|\b(?:revoke|approve|unapprove)\b|\ballowances?\b|\bapprovals?\b|\bpermissions?\b/i.test(rest)) return null

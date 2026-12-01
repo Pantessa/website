@@ -336,6 +336,13 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
     }
   }
   const tokenless = sized.find((l) => l.token === null && l.amount.kind !== 'usd')
+  if (tokenless && sized.length > 1) {
+    return {
+      problem: 'slots-ambiguous',
+      text: `I read a send to ${toFull} with more than one amount (${what}), and I cannot tell which one you mean. One send moves one amount of one token. Say it like "Send 5 USDC on ${exampleChain} to ${shortTo(to)}".`,
+      chips: [],
+    }
+  }
   if (tokenless) {
     return {
       problem: 'token-missing',
