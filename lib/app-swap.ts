@@ -26,6 +26,7 @@ import { ensureTokenList, UnknownTokenError } from '@/lib/token-list'
 import { INTENT_SLUG_RE } from '@/lib/intent-links'
 import { OffTapeError, TapeUnavailableError } from '@/lib/stock-tape'
 import { creatorStamp } from '@/lib/swap-exec'
+import { builtTxsOf, CHAT_EXPECTATION_SLUG, type BuiltTx } from '@/lib/link-receipt-verify'
 
 // ── Pure ───────────────────────────────────────────────────────────────────
 
@@ -163,6 +164,22 @@ export function appSwapFacts(
         }
       : {}),
   }
+}
+
+/** What an answered build puts on record for receipt binding
+ *  (lib/link-receipt-verify): its SWAP steps, under the link it was built for.
+ *  Read off the answer itself, so a blocked, refused or failed build records
+ *  nothing, and the slug is the LIVE one the fee tier was decided by (a
+ *  malformed, unknown or revoked slug is the plain chat slug). Approvals are
+ *  not recorded: an approve moves no money, and its calldata is the same for
+ *  every build of that amount, so it must never stand for a trade. */
+export function appSwapRecordOf(body: Record<string, unknown>): { slug: string; txs: BuiltTx[] } | null {
+  if (body.blocked || !Array.isArray(body.steps)) return null
+  const swaps = (body.steps as AppSwapStep[]).filter((s) => s.kind === 'swap')
+  const txs = builtTxsOf({ txChain: { steps: swaps } })
+  if (txs.length === 0) return null
+  const slug = (body.refresh as { params?: { linkSlug?: string } } | undefined)?.params?.linkSlug
+  return { slug: slug ?? CHAT_EXPECTATION_SLUG, txs }
 }
 
 export async function buildAppSwap(

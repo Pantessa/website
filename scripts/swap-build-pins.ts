@@ -10,7 +10,7 @@
 // TEST database (DATABASE_URL in this process), and is skipped without one.
 import { decodeFunctionData, erc20Abi, parseEther, parseUnits } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { APP_SWAP_VENUE, appSwapFacts, buildAppSwap, parseAppSwapBody, swapAllowlist, type AppSwapInput } from '../lib/app-swap'
+import { APP_SWAP_VENUE, appSwapFacts, appSwapRecordOf, buildAppSwap, parseAppSwapBody, swapAllowlist, type AppSwapInput } from '../lib/app-swap'
 import { buildUniswapSwap } from '../lib/uniswap-venue'
 import { SWAP_DEVICE_HOURLY_CAP, SWAP_IP_HOURLY_CAP, SWAP_SESSION_HOURLY_CAP, SWAP_WALLET_HOURLY_CAP, swapMeterIp, swapMeterKeys, swapMeterOver } from '../lib/swap-meter'
 import { createSiweMessage } from 'viem/siwe'
@@ -20,6 +20,7 @@ import { limitKeysFor, UNSIGNED_IP_HOURLY_CAP, UNSIGNED_WALLET_HOURLY_CAP } from
 import { SWAP_ROUTER_02_ABI } from '../lib/uniswap-venue'
 import { LINK_SWAP_FEE_BPS, SWAP_FEE_BPS } from '../lib/fees'
 import type { BalanceReader } from '../lib/affordability'
+import { calldataHashOf, CHAT_EXPECTATION_SLUG } from '../lib/link-receipt-verify'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -71,6 +72,19 @@ export function swapBuildPins(check: Check) {
   const refreshSrc = readFileSync('app/api/tx/refresh/route.ts', 'utf8')
   check('swap-meter: both routes meter through lib/swap-meter, no session exemption left', /bumpAndCheckSwapMeter\(req, 'sb'/.test(buildSrc) && /bumpAndCheckSwapMeter\(req, 'tr'/.test(refreshSrc) && !/getSessionAddress\(\)\)\)\s*\{\s*const limited/.test(buildSrc + refreshSrc))
   check('tx-refresh: the uniswap-swap answer carries appSwapFacts (quote, fee, expect) beside tx, summary, guardrails, validUntil', /tx: uni\.swapTx,\s*summary: uni\.summary,\s*guardrails: uni\.guardrails,\s*validUntil: uni\.validUntil,\s*\.\.\.appSwapFacts\(uni,/.test(refreshSrc))
+  // Receipt binding: what an answered build puts on record.
+  const apT = { to: BASE_USDC, data: '0x095ea7b3' + '00'.repeat(64), value: '0', chainId: 8453 }
+  const swT = { to: BASE_ROUTER, data: '0x5ae401dcAB', value: '0', chainId: 8453 }
+  const stepsOf = [{ kind: 'approve', label: 'a', title: 'a', tx: apT }, { kind: 'swap', label: 's', title: 's', tx: swT }]
+  const rec = appSwapRecordOf({ steps: stepsOf, refresh: { params: {} } })
+  check('swap-build (receipts): a build records its swap step (lowercased, exact calldata) under the chat slug; the approval is never on record',
+    rec?.slug === CHAT_EXPECTATION_SLUG && rec.txs.length === 1 && rec.txs[0].to === BASE_ROUTER && rec.txs[0].data === swT.data.toLowerCase() && rec.txs[0].chainId === 8453, JSON.stringify(rec))
+  check('swap-build (receipts): a build for a live link records under that link, the slug its own refresh recipe carries', appSwapRecordOf({ steps: stepsOf, refresh: { params: { linkSlug: 'abcd' } } })?.slug === 'abcd')
+  check('swap-build (receipts): a blocked build, an error and an approval alone record nothing',
+    appSwapRecordOf({ blocked: true, steps: stepsOf }) === null && appSwapRecordOf({ error: 'bad_request' }) === null && appSwapRecordOf({ steps: [stepsOf[0]] }) === null)
+  const iHeads = buildSrc.indexOf('await observeChainHeads(')
+  check('swap-build (receipts, source): the route reads the build moment and the head before it answers, and writes after',
+    iHeads > buildSrc.indexOf('const recordedAt = new Date()') && buildSrc.indexOf('const recordedAt = new Date()') > buildSrc.indexOf('await buildAppSwap(') && buildSrc.includes('after(() => recordBuiltExpectations({ ...record, wallet: parsed.input.from.toLowerCase(), recordedAt, heads }))') && buildSrc.indexOf('NextResponse.json(out.body') > iHeads)
   check('swap-build: a policy refusal writes the ledger only for a caller that proved the wallet (note 9)', /provenWallet/.test(buildSrc) && /recordBlocked: seams\.provenWallet === true/.test(readFileSync('lib/app-swap.ts', 'utf8')) && /params\.recordBlocked !== false/.test(readFileSync('lib/uniswap-venue.ts', 'utf8')))
 }
 
@@ -349,6 +363,53 @@ export async function swapMeterServedPins(check: Check, base: string) {
   }
 }
 
+/** The recording site, driven: a real 0.1 USDC → ETH build for the burner
+ *  lands in intent_link_expectations as the exact swap it answered. Needs
+ *  DATABASE_URL (the server's own) and PRIVATE_KEY (its address only); skips
+ *  by name without them or when the build is withheld. Never signed. */
+export async function swapBuildRecordPins(check: Check, base: string) {
+  let env = ''
+  try {
+    env = readFileSync('.env.local', 'utf8')
+  } catch {
+    /* no file */
+  }
+  const read = (k: string) => process.env[k] ?? env.match(new RegExp(`^${k}=(.*)$`, 'm'))?.[1]?.trim().replace(/^"|"$/g, '')
+  const dbUrl = read('DATABASE_URL')
+  const pk = read('PRIVATE_KEY')
+  if (!dbUrl || !pk) return void console.log('  ⚪ swap-build (receipts, served): skipped (no DATABASE_URL or PRIVATE_KEY)')
+  const from = privateKeyToAccount((pk.startsWith('0x') ? pk : `0x${pk}`) as `0x${string}`).address
+  const wallet = from.toLowerCase()
+  const { PrismaClient } = await import('@prisma/client')
+  const db = new PrismaClient({ datasources: { db: { url: dbUrl } } })
+  const since = new Date(Date.now() - 2000)
+  let mine: string[] = []
+  try {
+    const r = await fetch(`${base}/api/swap/build`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sellToken: 'USDC', buyToken: 'ETH', amountHuman: '0.1', chainId: '8453', from }) })
+    const b = (await r.json()) as Built
+    const responded = new Date()
+    if (!b.steps) return void console.log(`  ⚪ swap-build (receipts, served): skipped, the build was withheld (${r.status} ${JSON.stringify(b.reasons ?? b.error).slice(0, 160)})`)
+    const swap = b.steps.find((s) => s.kind === 'swap')!
+    const hash = calldataHashOf(swap.tx.data)
+    const others = b.steps.filter((s) => s.kind !== 'swap').map((s) => calldataHashOf(s.tx.data))
+    mine = [hash]
+    const find = () => db.intentLinkExpectation.findFirst({ where: { slug: CHAT_EXPECTATION_SLUG, wallet, calldataHash: hash, createdAt: { gte: since } } })
+    let row = await find()
+    for (let i = 0; i < 12 && !row; i++) {
+      await new Promise((ok) => setTimeout(ok, 500))
+      row = await find()
+    }
+    check('swap-build (receipts, served): a real build is on record as the keccak256 of the exact swap it answered, at the router, on Base, recorded before the answer arrived, unspent',
+      !!row && row.toAddr === swap.tx.to && row.chainId === 8453 && row.recordedAt >= since && row.recordedAt <= responded && (row.recordedBlock == null || row.recordedBlock > 30_000_000) && row.usedTxHash === null,
+      JSON.stringify(row))
+    const stray = others.length ? await db.intentLinkExpectation.count({ where: { wallet, calldataHash: { in: others }, createdAt: { gte: since } } }) : 0
+    check('swap-build (receipts, served): the approval in front of it is not on record', stray === 0, `${others.length} approvals, ${stray} rows`)
+  } finally {
+    if (mine.length) await db.intentLinkExpectation.deleteMany({ where: { slug: CHAT_EXPECTATION_SLUG, wallet, calldataHash: { in: mine }, createdAt: { gte: since } } }).catch(() => {})
+    await db.$disconnect().catch(() => {})
+  }
+}
+
 if (process.argv[1]?.endsWith('swap-build-pins.ts')) {
   ;(async () => {
     let failed = 0
@@ -363,6 +424,7 @@ if (process.argv[1]?.endsWith('swap-build-pins.ts')) {
     else console.log('  ⚪ swap-build (direct): skipped (no DATABASE_URL in this process)')
     if (process.env.BASE) {
       await swapBuildServedPins(check, process.env.BASE)
+      await swapBuildRecordPins(check, process.env.BASE)
       await swapMeterServedPins(check, process.env.BASE)
     }
     console.log(failed ? `\n${failed} of ${n} swap-build pins failed` : `\nall ${n} swap-build pins green`)
