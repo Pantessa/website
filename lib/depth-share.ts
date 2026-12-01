@@ -40,9 +40,9 @@ export function parseDepthOgQuery(search: string): { symbol: string; settings: D
   return { symbol, settings: { ...parseDepthSettings(search), overlay: false } }
 }
 
-/** The window's words: "±10%", or "the whole book". */
+/** The window's words: "±10%". The whole book is drawn to ±100% (depthWindow). */
 export function depthWindowWords(pct: number | null): string {
-  if (pct == null) return 'the whole book'
+  if (pct == null) return '±100%'
   return `±${DEPTH_WINDOWS.find((w) => w.pct === pct)?.label ?? `${pct}%`}`
 }
 
