@@ -76,38 +76,36 @@
 
 /* The doors of a scan that cannot run (ScanDoors, squad scan-gtm): ONE primary button, the quieter doors in a row under it.
    Flat fills, hard edges; the accent is the action's. The same block sits in the chart's note, the strip and the record page. */
-.xsd { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; text-transform: none; letter-spacing: 0; }
-.xsd__go { min-height: 38px; padding: 0 16px; font-size: var(--fs-md); white-space: normal; text-align: center; }
-.xsd__door { display: inline-flex; max-width: 100%; }
-.xsd__rest { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-width: 0; font-size: var(--fs-sm); line-height: 1.35; }
-.xsd__rest > .xcc-link, .xsd__rest .xva-link, .xsd__rest .xva-away { display: inline-flex; align-items: center; min-height: 32px; font-size: var(--fs-sm); font-weight: 600; text-align: left; }
-.xsd__rest .xva-root { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
-.xsd[data-skin='page'] { gap: 12px; }
-.xsd[data-skin='page'] .xsd__rest { font-size: var(--fs-md); gap: 4px 20px; }
-.xsd[data-skin='page'] .xsd__rest > .xcc-link, .xsd[data-skin='page'] .xsd__rest .xva-link { font-size: var(--fs-md); min-height: 44px; }
-.xcc-note .xsd { margin-top: 10px; }
-.xcc-note .xsd + .xcc-note__acts { margin-top: 6px; }
+.xcc-doors { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; text-transform: none; letter-spacing: 0; }
+.xcc-doors__go { min-height: 38px; padding: 0 16px; font-size: var(--fs-md); white-space: normal; text-align: center; }
+.xcc-doors__door { display: inline-flex; max-width: 100%; }
+.xcc-doors__rest { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-width: 0; font-size: var(--fs-sm); line-height: 1.35; }
+.xcc-doors__rest > .xcc-link { display: inline-flex; align-items: center; min-height: 32px; font-size: var(--fs-sm); font-weight: 600; text-align: left; }
+.xcc-doors[data-skin='page'] { gap: 12px; }
+.xcc-doors[data-skin='page'] .xcc-doors__rest { font-size: var(--fs-md); gap: 4px 20px; }
+.xcc-doors[data-skin='page'] .xcc-doors__rest > .xcc-link { font-size: var(--fs-md); min-height: 44px; }
+.xcc-note .xcc-doors { margin-top: 10px; }
+.xcc-note .xcc-doors + .xcc-note__acts { margin-top: 6px; }
 .xcc-note__when { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 /* The band over the strip: the primary door sits where the Scan button sits. */
-.xch__tools > .xsd__door { display: contents; }
+.xch__tools > .xcc-doors__door { display: contents; }
 /* The record page's seats (its sheet is another lane's): the doors take their own row under the reason, and the control on a record scanned a while ago. */
-.xrc-scan__doors { flex-basis: 100%; display: block; margin-top: 4px; }
-.xrc-refresh { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 62ch; padding-top: 12px; border-top: 1px solid var(--line); }
-.xrc-refresh__line { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
-.xrc-refresh .xrc-btn { min-height: 44px; }
+.xcc-doors-row { flex-basis: 100%; display: block; margin-top: 4px; }
+.xcc-refresh { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 62ch; padding-top: 12px; border-top: 1px solid var(--line); }
+.xcc-refresh__line { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 /* Back from pricing (PaidReturn): one line for what arrived, the scan offered again with its price, never spent without a press. */
-.xpr { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--surf-1); color: var(--fg); text-transform: none; letter-spacing: 0; }
-.xpr__line { margin: 0; font-size: var(--fs-md); line-height: 1.45; }
-.xpr__line b { font-weight: 600; }
-.xpr__fine { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
-.xpr__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.xpr__x { min-height: 32px; }
+.xcc-paid { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--surf-1); color: var(--fg); text-transform: none; letter-spacing: 0; }
+.xcc-paid__line { margin: 0; font-size: var(--fs-md); line-height: 1.45; }
+.xcc-paid__line b { font-weight: 600; }
+.xcc-paid__fine { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
+.xcc-paid__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.xcc-paid__x { min-height: 32px; }
 @media (max-width: 767px) {
-  .xsd { width: 100%; }
-  .xsd__go, .xsd__door, .xsd__door > .xsd__go { width: 100%; min-height: 44px; }
-  .xsd__rest > .xcc-link, .xsd__rest .xva-link { min-height: 44px; }
-  .xpr__acts > .xcc-btn { min-height: 44px; }
-  .xpr__x { min-height: 44px; }
+  .xcc-doors { width: 100%; }
+  .xcc-doors__go, .xcc-doors__door, .xcc-doors__door > .xcc-doors__go { width: 100%; min-height: 44px; }
+  .xcc-doors__rest > .xcc-link { min-height: 44px; }
+  .xcc-paid__acts > .xcc-btn { min-height: 44px; }
+  .xcc-paid__x { min-height: 44px; }
 }
 
 .xcc-pop {

@@ -381,8 +381,8 @@ export default async function RecordPage(props: Props) {
   // the press; a refusal goes through the same doors as a first scan. Inside the day a scan reads nothing new: no control.
   const sinceScan = record.scanned && record.scannedAt ? Date.now() - record.scannedAt : 0
   const refresh = sinceScan > RESCAN_AFTER_MS && (
-    <div className="xrc-refresh" data-refresh>
-      <p className="xrc-refresh__line">
+    <div className="xcc-refresh" data-refresh>
+      <p className="xcc-refresh__line">
         Last scanned {scannedAgoWords(sinceScan)}. A new scan reads what @{record.handle} has posted about {record.symbol} since then and adds it to this record. It counts as a scan: free if today&rsquo;s free one is left, {SCAN_ANSWER_PRICE} answers if not. Nothing is spent until you say so.
       </p>
       <ScanNow handle={record.handle} symbol={record.symbol} label="Check for new posts" variant="refresh" />

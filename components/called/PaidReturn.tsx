@@ -124,34 +124,34 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
   const who = `@${handle}`
   const arrived = paidArrivedWords(paid)
   const close = (
-    <button type="button" className="xcc-link xpr__x" onClick={() => setPaid(null)} data-journey="called_paid_close">
+    <button type="button" className="xcc-link xcc-paid__x" onClick={() => setPaid(null)} data-journey="called_paid_close">
       Close
     </button>
   )
   return (
-    <div className={['xpr', className].filter(Boolean).join(' ')} role="status" data-paid-return={phase.kind} data-paid={paid}>
-      {phase.kind === 'checking' && <p className="xpr__line">{arrived} Checking your answers.</p>}
+    <div className={['xcc-paid', className].filter(Boolean).join(' ')} role="status" data-paid-return={phase.kind} data-paid={paid}>
+      {phase.kind === 'checking' && <p className="xcc-paid__line">{arrived} Checking your answers.</p>}
       {phase.kind === 'offer' && (
         <>
-          <p className="xpr__line">
+          <p className="xcc-paid__line">
             {arrived} You have <b>{phase.have.toLocaleString('en-US')} answers</b>. Scanning {who} on {symbol} costs {phase.answers}.
           </p>
-          <div className="xpr__acts">
-            <button type="button" className="xcc-btn xcc-btn--go xsd__go" onClick={() => onScan(true)} disabled={busy} aria-busy={busy || undefined} data-journey="called_paid_scan">
+          <div className="xcc-paid__acts">
+            <button type="button" className="xcc-btn xcc-btn--go xcc-doors__go" onClick={() => onScan(true)} disabled={busy} aria-busy={busy || undefined} data-journey="called_paid_scan">
               {busy ? 'Scanning…' : `Scan ${who} for ${phase.answers} answers`}
             </button>
             {close}
           </div>
-          <p className="xpr__fine">Nothing is spent until you say so.</p>
+          <p className="xcc-paid__fine">Nothing is spent until you say so.</p>
         </>
       )}
       {phase.kind === 'free' && (
         <>
-          <p className="xpr__line">
+          <p className="xcc-paid__line">
             {arrived} Today&rsquo;s free scan is still here, so scanning {who} on {symbol} costs no answers.
           </p>
-          <div className="xpr__acts">
-            <button type="button" className="xcc-btn xcc-btn--go xsd__go" onClick={() => onScan(false)} disabled={busy} aria-busy={busy || undefined} data-journey="called_paid_scan_free">
+          <div className="xcc-paid__acts">
+            <button type="button" className="xcc-btn xcc-btn--go xcc-doors__go" onClick={() => onScan(false)} disabled={busy} aria-busy={busy || undefined} data-journey="called_paid_scan_free">
               {busy ? 'Scanning…' : `Scan ${who} on ${symbol}`}
             </button>
             {close}
@@ -160,13 +160,13 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
       )}
       {phase.kind === 'waiting' && (
         <>
-          <p className="xpr__line">
+          <p className="xcc-paid__line">
             {arrived} The answers are not on your account yet. That can take a minute after a payment.{phase.auto ? ' This page is checking again.' : ''}
           </p>
-          <div className="xpr__acts">
+          <div className="xcc-paid__acts">
             <button
               type="button"
-              className="xcc-btn xsd__go"
+              className="xcc-btn xcc-doors__go"
               onClick={() => {
                 if (timer.current) clearTimeout(timer.current)
                 tries.current = 0
@@ -182,15 +182,15 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
             </a>
             {close}
           </div>
-          <p className="xpr__fine">Nothing is spent until you say so.</p>
+          <p className="xcc-paid__fine">Nothing is spent until you say so.</p>
         </>
       )}
       {phase.kind === 'record' && (
         <>
-          <p className="xpr__line">
+          <p className="xcc-paid__line">
             {arrived} {who} on {symbol} is already on this page. A new scan costs answers only when you press its button.
           </p>
-          <div className="xpr__acts">{close}</div>
+          <div className="xcc-paid__acts">{close}</div>
         </>
       )}
     </div>

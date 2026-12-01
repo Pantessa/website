@@ -229,7 +229,7 @@ export default function ScanNow({ handle, symbol, label, variant = 'lead', auto 
         </span>
       )}
       {doors && (
-        <span className="xrc-scan__doors">
+        <span className="xcc-doors-row">
           <ScanDoors handle={handle} symbol={symbol} place="record" skin="page" next={next} pay={pay} onPay={() => void start(true)} onIdentity={() => void relook()} />
         </span>
       )}

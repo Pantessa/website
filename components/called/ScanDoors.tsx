@@ -66,7 +66,7 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
   }, [settled, viewer, onIdentity])
 
   const { primary, rest } = scanDoors({ next, pay, viewer, place, handle, symbol, side })
-  const go = goClassName ?? (skin === 'page' ? 'xrc-btn xrc-btn--lead xsd__go' : 'xcc-btn xcc-btn--go xsd__go')
+  const go = goClassName ?? (skin === 'page' ? 'xrc-btn xrc-btn--lead xcc-doors__go' : 'xcc-btn xcc-btn--go xcc-doors__go')
 
   const draw = (d: ScanDoor, lead: boolean) => {
     const cls = lead ? go : 'xcc-link'
@@ -87,7 +87,7 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
     if (d.kind === 'signin') {
       // The unified door (wallet, Google, email), aimed back at this handle and market. Never raw RainbowKit.
       return cdpEnabled ? (
-        <span key="signin" className="xsd__door" data-door="signin" data-journey="called_limit_signin">
+        <span key="signin" className="xcc-doors__door" data-door="signin" data-journey="called_limit_signin">
           <CreateAccountButton className={cls} label={d.label} redirectTo={d.back ?? undefined} />
         </span>
       ) : (
@@ -96,7 +96,7 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
         </button>
       )
     }
-    if (d.kind === 'verify') return <VerifyWithX key="verify" variant="line" next={d.back ?? undefined} symbol={symbol} className="xsd__verify" />
+    if (d.kind === 'verify') return <VerifyWithX key="verify" variant="line" next={d.back ?? undefined} symbol={symbol} className="xva-inrow" />
     return (
       <a key={`${d.href}:${d.label}`} className={cls} href={d.href} data-door="link">
         {d.label}
@@ -109,8 +109,8 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
     const links = rest.filter((d) => d.kind === 'link')
     if (only === 'primary' || links.length === 0) return null
     return (
-      <span className={['xsd', className].filter(Boolean).join(' ')} data-scan-doors="waiting">
-        <span className="xsd__rest">{links.map((d) => draw(d, false))}</span>
+      <span className={['xcc-doors', className].filter(Boolean).join(' ')} data-scan-doors="waiting">
+        <span className="xcc-doors__rest">{links.map((d) => draw(d, false))}</span>
       </span>
     )
   }
@@ -118,9 +118,9 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
   if (only === 'primary') return draw(primary, true)
   return (
     // Spans, not blocks: the record page seats these inside a paragraph.
-    <span className={['xsd', className].filter(Boolean).join(' ')} data-scan-doors={primary.kind} data-skin={skin}>
+    <span className={['xcc-doors', className].filter(Boolean).join(' ')} data-scan-doors={primary.kind} data-skin={skin}>
       {draw(primary, true)}
-      {rest.length > 0 && <span className="xsd__rest">{rest.map((d) => draw(d, false))}</span>}
+      {rest.length > 0 && <span className="xcc-doors__rest">{rest.map((d) => draw(d, false))}</span>}
     </span>
   )
 }
