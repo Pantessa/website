@@ -10,7 +10,15 @@ import { parseMultiSendSegments, parseTransferSegment, sendAmountPhrase, transfe
 import { compileJobAsk } from '../lib/jobs'
 import { clearFiatRates, publishFiatRates } from '../lib/chain-lexicon'
 import { parseWalletSendBody } from '../lib/wallet-send'
-import { formatUnits } from 'viem'
+import { formatUnits, getAddress } from 'viem'
+import { readFileSync } from 'node:fs'
+import { DOLLAR_REFERENCE_SYMBOL, dollarSizePrice, shownName } from '../lib/transfer-exec'
+import { ENS_NAME_RE, NFT_MENTION_RE, sendReaderClaims } from '../lib/transfer-grammar'
+import { outboundToThirdParty } from '../lib/content-origin'
+import { isTransferShaped } from '../lib/intent-links'
+import { mentionsNft } from '../lib/nft-layer'
+import { refusalNextSteps } from '../lib/refusal-next-step'
+import { buildsNatively } from './ask-ladder'
 
 let pass = 0
 let fail = 0
@@ -136,7 +144,7 @@ const problems: [string, string, RegExp][] = [
   ['everything with no token', `send everything on base to ${A}`, /amount and token/],
   ['unsupported chain named', `send 5 USDC to ${A} on polygon`, /can't send on/],
   ['a venue is not a chain', `send 5 USDC to ${A} on hyperliquid`, /can't send on/],
-  ['an unplaced word is never dropped', `send 5 USDC on base to ${A} for lunch`, /couldn't place “lunch”/],
+  ['an unplaced word is never dropped', `send 5 USDC on base to ${A} for lunch`, /couldn't place “for lunch”/],
   ['a second action is never dropped', `send 5 USDC on base to ${A} and swap the rest to ETH`, /also asks to swap/],
   ['a second amount is never dropped', `send 5 USDC and 3 ETH on base to ${A} on base and 2 DAI`, /./],
   ['zero amount', `send 0 USDC on base to ${A}`, /greater than zero/],
@@ -251,5 +259,164 @@ check('sendAmountPhrase reads like a person', sendAmountPhrase({ amountHuman: 'u
 const form = parseWalletSendBody({ from: A, chainId: 8453, token: 'USDC', amount: '5', to: B })
 check('wallet-send form still produces a plain segment', 'segment' in form && form.segment.amountHuman === '5' && form.segment.amountUsd === undefined && form.segment.fractionBps === undefined, form)
 
-console.log(`\ncore-actions send pins: ${pass} passed, ${fail} failed`)
-if (fail) process.exit(1)
+
+// ═══ Round 2: the adversarial review's findings (review.md, 2026-12-01) ═══
+
+// ── M1: a decimal comma never becomes a thousands number ─────────────────
+for (const ask of [`send 0,005 ETH on base to ${A}`, `send 0,500 USDC on base to ${A}`, `send 1,5 ETH on base to ${A}`, `send 1,000,5 USDC on base to ${A}`, `send $0,50 worth of ETH on base to ${A}`]) {
+  const r = S(ask, 8453)
+  check(`M1 comma problem, never a build: ${ask.replace(A, '0xA')}`, isProblem(r) && /decimal comma/.test((r as { problem: string }).problem) && /0\.005/.test((r as { problem: string }).problem), r)
+}
+builds('M1: the strict thousands form still reads', `send 12,345,678.5 USDC on base to ${A}`, { amountHuman: '12345678.5' })
+builds('M1: 007 prints as 7', `send 007 USDC on base to ${A}`, { amountHuman: '7' })
+check('M1: the phrase prints the canonical number', sendAmountPhrase({ amountHuman: '007', token: 'usdc' }) === '7 USDC' && transferResume({ amountHuman: '007', token: 'USDC', to: A, chainId: 8453, chainName: 'Base' }).startsWith('send 7 USDC'))
+builds('M1: $007 worth prints as $7', `send $007 worth of ETH on base to ${A}`, { amountHuman: 'usd', amountUsd: '7' })
+
+// ── M2: a dollar-sized send needs two prices that agree ─────────────────
+type Src = Parameters<typeof dollarSizePrice>[1]
+const src = (pool: number | null, ref: number | null, seen: string[] = []): Src => ({
+  pool: async () => (pool === null ? null : { usd: pool, via: 'pool' }),
+  reference: async (sym) => { seen.push(sym); return ref === null ? null : { usd: ref, via: `ref ${sym}` } },
+})
+const dz = (o: Partial<Parameters<typeof dollarSizePrice>[0]>) => ({ label: 'ETH', native: true, pinnedKey: null, chainName: 'Base', amountUsd: '5', ...o })
+;(async () => {
+  const seen: string[] = []
+  const ok = await dollarSizePrice(dz({}), src(3000, 3010, seen))
+  check('M2: native ETH, pool and reference agree → sized at the HIGHER price', 'usd' in ok && ok.usd === 3010 && seen[0] === 'ETH', ok)
+  const planted = await dollarSizePrice(dz({}), src(0.00025, 3000))
+  check('M2: a planted low pool price → named problem, both prices shown', 'problem' in planted && /disagree/.test(planted.problem) && /token amount/.test(planted.problem), planted)
+  const off6 = await dollarSizePrice(dz({}), src(3000, 3200))
+  check('M2: 6% apart → named problem', 'problem' in off6, off6)
+  const in4 = await dollarSizePrice(dz({}), src(3000, 3120))
+  check('M2: 3.8% apart → sized', 'usd' in in4 && in4.usd === 3120, in4)
+  const noRef = await dollarSizePrice(dz({}), src(3000, null))
+  check('M2: no reference → named problem', 'problem' in noRef && /second source/.test(noRef.problem), noRef)
+  const noPool = await dollarSizePrice(dz({}), src(null, 3000))
+  check('M2: no pool price → named problem', 'problem' in noPool && /live ETH price/.test(noPool.problem), noPool)
+  const seen2: string[] = []
+  const unpinned = await dollarSizePrice(dz({ label: 'WSTETH', native: false, pinnedKey: null }), src(2, 4000, seen2))
+  check('M2: a token the registry does not pin is never dollar-sized (no read at all)', 'problem' in unpinned && /isn't one of them/.test(unpinned.problem) && seen2.length === 0, unpinned)
+  const seen3: string[] = []
+  const wbtc = await dollarSizePrice(dz({ label: 'WBTC', native: false, pinnedKey: 'WBTC', chainName: 'Ethereum' }), src(97000, 97100, seen3))
+  check('M2: a pinned WBTC is checked against BTC', 'usd' in wbtc && seen3[0] === 'BTC', wbtc)
+  const usdc = await dollarSizePrice(dz({ label: 'USDC', native: false, pinnedKey: 'USDC' }), src(1, 1))
+  check('M2: a stable key is not in the table (stables size 1:1 in the builder, never here)', 'problem' in usdc)
+  check('M2: wrappers never borrow the underlying price', !('WSTETH' in DOLLAR_REFERENCE_SYMBOL) && !('STETH' in DOLLAR_REFERENCE_SYMBOL) && !('CBBTC' in DOLLAR_REFERENCE_SYMBOL))
+  for (const [name, res] of [['planted', planted], ['unpinned', unpinned], ['noRef', noRef]] as const) {
+    const chips = 'problem' in res ? refusalNextSteps(`send $5 worth of X on base to ${A}`, `💸 ${res.problem}`, buildsNatively) : []
+    check(`M2/S2: the ${name} problem offers no chip`, chips.length === 0, chips)
+  }
+  const tail = ['M2 async']
+  void tail
+  finish()
+})()
+
+// ── M3: the fences ask the reader ────────────────────────────────────────
+const fenceAsks = [
+  `move all my USDC on base to nate.eth`,
+  `wire 5 USDC on base to ${A}`,
+  `forward 5 USDC to nate.base.eth on base`,
+  `give ${A} 5 USDC on base`,
+  `move 5 USDC on base to ${A} and 2 USDC on arbitrum to ${B}`,
+  `send $2.50 worth of ETH on base to ${A}`,
+  `move half my ETH on base to nate.eth`,
+  `move all my USDC on base to nate-.eth`,
+  `move all my USDC on base to ${'a'.repeat(70)}.eth`,
+  'send 5 USDC to @nate',
+]
+for (const ask of fenceAsks) {
+  check(`M3 outbound on a link/embed: ${ask.slice(0, 60)}`, outboundToThirdParty(ask).outbound && isTransferShaped(ask), { o: outboundToThirdParty(ask), t: isTransferShaped(ask) })
+}
+check('M3: every sentence the reader claims in these pins is outbound', [...fenceAsks, `send 5 USDC on op mainnet to ${A}`, `tip vitalik.eth 1 usdc on base`, `send ${A} 0.001 ETH on base`].filter(sendReaderClaims).every((a) => outboundToThirdParty(a).outbound && isTransferShaped(a)))
+check('M3: a label may not end in a hyphen or run past 63 characters (one definition)', !ENS_NAME_RE.test('nate-.eth') && !ENS_NAME_RE.test(`${'a'.repeat(64)}.eth`) && ENS_NAME_RE.test(`${'a'.repeat(63)}.eth`) && ENS_NAME_RE.test('nate.base.eth'))
+check('M3: the hyphen and long-label names are not built', S(`move all my USDC on base to nate-.eth`) === null && S(`send 1 USDC on base to ${'a'.repeat(70)}.eth`) === null)
+{
+  const src = readFileSync('lib/transfer-grammar.ts', 'utf8')
+  const imports = [...src.matchAll(/^import .* from '([^']+)'/gm)].map((m) => m[1])
+  check('M3: the grammar module is client-safe (imports only viem and the chain lexicon)', imports.every((i) => i === 'viem' || i === '@/lib/chain-lexicon'), imports)
+  for (const f of ['lib/content-origin.ts', 'lib/intent-links.ts']) check(`M3: ${f} imports the grammar, not transfer-exec`, /transfer-grammar'/.test(readFileSync(f, 'utf8')) && !/transfer-exec'/.test(readFileSync(f, 'utf8')))
+}
+check('M3: the NFT gate mirrors lib/nft-layer', ['send my Pudgy #2489 to 0xA', 'send my nft to x.eth', 'list it on opensea', 'send 5 USDC to 0xA', 'my collectible'].every((t) => NFT_MENTION_RE.test(t) === mentionsNft(t)))
+
+// ── M4: an address-shaped name is refused by name ────────────────────────
+const VITALIK = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
+for (const [name, ask] of [
+  ['0x<40>.eth', `send 5 USDC on base to ${VITALIK}.eth`],
+  ['0x<40>abc', `send 5 USDC on base to ${VITALIK}abc`],
+  ['0x<40>-x', `send 5 USDC on base to ${VITALIK}-x`],
+  ['short 0x label', 'send 5 USDC on base to 0xd8da.eth'],
+  ['0x label in a subname', 'send 5 USDC on base to 0xabc.nate.eth'],
+] as const) {
+  const r = S(ask)
+  check(`M4 refused by name: ${name}`, isProblem(r) && /address/i.test((r as { problem: string }).problem) && /built nothing/.test((r as { problem: string }).problem), r)
+}
+builds('M4: the plain address still builds', `send 5 USDC on base to ${VITALIK}`, { to: VITALIK })
+builds('M4: a sentence-final period after an address is punctuation', `send 5 USDC on base to ${VITALIK}.`, { to: VITALIK })
+
+// ── S1: only a polite lead-in may come before the verb ───────────────────
+for (const ask of [`don't send 5 USDC on base to ${A}`, `never send 5 USDC on base to ${A}`, `cancel the send 5 USDC on base to ${A}`, `pretend to send all my USDC on base to ${A}`, `test send all my USDC on base to ${A}`, `do not send 5 USDC on base to ${A}`, `stop sending`, `if I send 5 USDC on base to ${A}`]) {
+  check(`S1 not claimed: ${ask.replace(A, '0xA')}`, S(ask, 8453) === null, S(ask, 8453))
+}
+for (const ask of [`can you send 5 USDC on base to ${A}`, `I want to send 5 USDC on base to ${A}`, `please send 5 USDC on base to ${A}`, `go ahead and send 5 USDC on base to ${A}`, `hey pantessa could you please send 5 USDC on base to ${A}`, `I'd like to send 5 USDC on base to ${A}`, `help me send 5 USDC on base to ${A}`]) {
+  check(`S1 polite lead-in still builds: ${ask.replace(A, '0xA')}`, !!seg(S(ask)), S(ask))
+}
+
+// ── S2: no problem reply becomes a chip the user did not type ────────────
+const s2 = [
+  'send ETH to nate.eth on arbitrum',
+  'send 500 DAI on arbitrum to nate.eth for rent',
+  'send 5 USDC to vita​lik.eth',
+  'send 5 USDC to nate.eth',
+  'send $5 to nate.eth',
+  'send some ETH on base to nate.eth',
+  'send 5 to nate.eth on base',
+  'send 5 USDC on base to @nate',
+  'send all my USDC and 5 USDC on base to nate.eth',
+  `send 5 USDC to nate.eth and ${B} on base`,
+  'send 5 USDC to nate.eth on polygon',
+  'send 0,005 ETH on base to nate.eth',
+  'send 5 USDC on base to vitаlik.eth',
+]
+for (const ask of s2) {
+  const r = S(ask)
+  const reply = r && 'problem' in r ? `💸 ${r.problem}` : ''
+  const chips = reply ? refusalNextSteps(ask, reply, buildsNatively) : []
+  check(`S2 a problem quotes nothing that builds: ${ask}`, !!reply && chips.length === 0, { reply, chips })
+}
+check('S2: a zero-width name is named, never read as its tail', (() => { const r = S('send 5 USDC to vita​lik.eth on base'); return isProblem(r) && /hidden characters/.test((r as { problem: string }).problem) })())
+check('S2: a lookalike name is named', (() => { const r = S('send 5 USDC on base to vitаlik.eth'); return isProblem(r) && /lookalike/.test((r as { problem: string }).problem) })())
+
+// ── S3: a name prints as it resolved ─────────────────────────────────────
+check('S3: shownName normalizes (vitaIik.eth → vitaiik.eth)', shownName('vitaIik.eth') === 'vitaiik.eth' && shownName('Nate.Base.eth') === 'nate.base.eth')
+
+// ── S10: never worth more than asked, however cheap the token ────────────
+for (const [usd, price, dec] of [['5', 0.0000001449, 18], ['5', 0.000000014, 18], ['5', 0.000000014, 6], ['1', 1e-12, 18], ['2.50', 3241.55, 18], ['0.01', 97123.45, 8], ['7.77', 2.345678, 18], ['100', 0.1234567891234, 9]] as [string, number, number][]) {
+  const a = usdToAtoms(usd, price, dec)
+  const worth = a === null ? 0 : Number(formatUnits(a, dec)) * price
+  check(`S10: $${usd} at $${price} (${dec} dec) is worth no more than $${usd}`, a !== null && worth <= Number(usd) * (1 + 1e-12) && worth > Number(usd) - price * 10 ** -Math.min(dec, 8) * 1.000001 - Number(usd) * 1e-9, { a: a && formatUnits(a, dec), worth })
+}
+check('S10: $5 at $3,000/ETH is still 0.00166666', formatUnits(usdToAtoms('5', 3000, 18) ?? BigInt(0), 18) === '0.00166666')
+
+// ── S11: a mixed-case address must carry its checksum ────────────────────
+const good = getAddress('0x49c2a8a2cd1d8e1f0f4b2e5d7c3a9b8e6f1d2c3b')
+const bad = good.slice(0, 41) + (good[41] === good[41].toUpperCase() ? good[41].toLowerCase() : good[41].toUpperCase())
+builds('S11: a correct checksum builds', `send 5 USDC on base to ${good}`, { to: good })
+builds('S11: all-lowercase carries no checksum and builds', `send 5 USDC on base to ${A}`, { to: A })
+{
+  const r = S(`send 5 USDC on base to ${/[a-f]/.test(bad.slice(-1)) || /[A-F]/.test(bad.slice(-1)) ? bad : bad}`)
+  check('S11: a wrong checksum is named', /[a-fA-F]/.test(good[41]) ? isProblem(r) && /checksum/.test((r as { problem: string }).problem) : true, { bad, r })
+}
+
+// ── Notes ────────────────────────────────────────────────────────────────
+builds('note: $5 with the picker on Robinhood Chain is USDG', `send $5 to ${A}`, { token: 'USDG', chainId: 4663, amountHuman: '5' }, 4663)
+check('note: 5kUSDC is named, never a token called KUSDC', isProblem(S(`send 5kUSDC on base to ${A}`)))
+builds('note: 1 ether is ETH', `send 1 ether on base to ${A}`, { token: 'ETH', amountHuman: '1' })
+builds('note: $5 worth of ether is ETH', `send $5 worth of ether on base to ${A}`, { token: 'ETH', amountHuman: 'usd' })
+for (const ask of [`send me 5 USDC on base to ${A}`, `send you 5 USDC on base to ${A}`, `send 5 USDC to ${A} for me on base`]) {
+  check(`note: never a build when a second party is named: ${ask.replace(A, '0xA')}`, !seg(S(ask)), S(ask))
+}
+
+function finish() {
+  console.log(`\ncore-actions send pins: ${pass} passed, ${fail} failed`)
+  if (fail) process.exit(1)
+}
