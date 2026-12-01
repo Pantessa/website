@@ -74,6 +74,9 @@ export interface CorpusRow extends Expect {
   /** The chain picker's selection for this row (else none). */
   selectedChainId?: number
   noWallet?: Expect
+  /** The expectation with the Auto-Router on, when it differs. Only a compound ask
+   *  uses it: a job is not a core action, and the Auto-Router still routes it. */
+  autoRouter?: Expect
   /** Also drive on link and embed origins (the same expectation, unless `thirdParty` says otherwise). */
   origins?: boolean
   thirdParty?: Expect
@@ -221,7 +224,7 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'max-eth', action: 'send', source: 'lane', ask: `send max ETH on base to ${A}`, ...BUILD_OR_SHORT, pin: ethBaseSized('all'), pending: 'send' },
   { id: 'entire-usdc', action: 'send', source: 'lane', ask: `send my entire USDC balance on base to ${A}`, ...BUILD, pin: usdcBaseSized('all'), pending: 'send' },
   { id: 'two-recipients', action: 'send', source: 'baseline-miss', ask: `send 1 USDC on base to ${A} and 1 USDC on base to ${B}`, outcome: ['build', 'problem'], buildPath: [P.job, P.send, P.net], forbidSingleTx: true, pending: 'send', note: 'main builds only the first: a job per recipient or a named problem' },
-  { id: 'job-then-send-usd', action: 'send', source: 'lane', ask: `swap 1 USDC to ETH on base then send $0.50 worth of ETH on base to ${A}`, outcome: 'build', buildPath: P.job, pending: 'send', note: 'the jobs compiler reads the dollar send' },
+  { id: 'job-then-send-usd', action: 'send', source: 'lane', ask: `swap 1 USDC to ETH on base then send $0.50 worth of ETH on base to ${A}`, outcome: 'build', buildPath: P.job, autoRouter: NOT_CORE, pending: 'send', note: 'the jobs compiler reads the dollar send; with the Auto-Router on a compound ask is still routed (not a core action)' },
 
   // Send MUST NOT (other layers own these).
   { id: 'nm-send-bridge', action: 'not-core', source: 'must-not', ask: 'send 5 USDC from base to arbitrum', ...NOT_CORE },
@@ -239,7 +242,7 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'wrap-nochain', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap', note: 'no chain, no picker: Base' },
   { id: 'wrap-picker', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH', selectedChainId: ARBITRUM, outcome: ['build', 'problem'], buildPath: P.wrap, pin: { chainId: ARBITRUM, target: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1', selector: SEL.deposit, atoms: '100000000000000' }, pending: 'wrap', note: 'no chain named: the picker' },
   { id: 'wrap-no-amount', action: 'wrap', source: 'lane', ask: 'wrap ETH on base', outcome: 'problem', buildPath: [P.wrap, P.net], pending: 'wrap', note: 'All / Half chips' },
-  { id: 'wrap-wrong-token', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 WETH on base', outcome: 'problem', buildPath: [P.wrap, P.net], pending: 'wrap', note: 'an Unwrap chip' },
+  { id: 'wrap-wrong-token', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 WETH on base', outcome: 'problem', buildPath: [P.wrap, P.unwrap, P.net], pending: 'wrap', note: 'named (WETH is already wrapped), with the unwrap as the next step' },
   { id: 'wrap-into', action: 'wrap', source: 'baseline-miss', ask: 'wrap 0.0001 ETH into WETH on base', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap' },
   { id: 'wrap-to', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH to WETH', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap' },
   { id: 'wrap-as', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH as WETH on base', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap' },

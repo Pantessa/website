@@ -297,6 +297,11 @@ function pendingLane(c: Cell): Lane | null {
 }
 
 /** null = green, else the reason. */
+/** The answer itself, without the diagnostics footer the route appends
+ *  ("No inference agent selected…" is a fact about the engine, not a
+ *  capability the reply says is missing). */
+const answerOf = (reply: string) => reply.split(/\n\s*(?:ℹ️|⚙️)/)[0]
+
 function judge(c: Cell, g: Got): string | null {
   const { row, expect } = c
   if (g.outcome === 'other') return g.error ?? `${g.layer}`
@@ -304,18 +309,18 @@ function judge(c: Cell, g: Got): string | null {
   const corePath = !!g.buildPath && CORE_BUILD_PATHS.has(g.buildPath)
   if (outs.length === 1 && outs[0] === 'not-core') {
     if (corePath) return `a core layer took a MUST NOT ask (${g.buildPath})`
-    if (row.checkCopy && FORBIDDEN_REPLY.test(g.reply)) return 'reply says a capability is missing'
+    if (row.checkCopy && FORBIDDEN_REPLY.test(answerOf(g.reply))) return 'reply says a capability is missing'
     return null
   }
   if (outs.includes('not-core') && !corePath && g.outcome !== 'build') {
-    if (FORBIDDEN_REPLY.test(g.reply)) return 'reply says a capability is missing'
+    if (FORBIDDEN_REPLY.test(answerOf(g.reply))) return 'reply says a capability is missing'
     return null
   }
   if (g.buildPath && PLANNER_PATHS.has(g.buildPath)) return `core ask reached the planner (${g.buildPath})`
   if (!outs.includes(g.outcome)) return `outcome ${g.outcome} ≠ ${outs.join('|')}`
   const paths = asArr(expect.buildPath)
   if (g.outcome !== 'connect' && paths.length && !(g.buildPath && paths.includes(g.buildPath))) return `buildPath ${g.buildPath ?? '(none)'} ≠ ${paths.join('|')}`
-  if (FORBIDDEN_REPLY.test(g.reply)) return 'reply says a capability is missing'
+  if (FORBIDDEN_REPLY.test(answerOf(g.reply))) return 'reply says a capability is missing'
   if (row.forbidSingleTx && g.tx && g.buildPath === 'native-transfer') return 'built ONE send for a two-recipient ask'
   if (g.outcome === 'build' && g.tx && c.wallet === 'funded') {
     const bad = checkPin(row, g.tx)
@@ -389,7 +394,7 @@ function planCells(rows: readonly CorpusRow[], sets: WorkingSet[], o: { guestAr:
   for (const row of rows) {
     const notCore = asArr(row.outcome).every((x) => x === 'not-core')
     const rowSets = notCore ? sets.filter((s) => NOT_CORE_SETS.includes(s.name)) : sets
-    for (const set of rowSets) cells.push({ row, set, wallet: 'funded', origin: 'first-party', expect: row })
+    for (const set of rowSets) cells.push({ row, set, wallet: 'funded', origin: 'first-party', expect: set.autoRouter && row.autoRouter ? row.autoRouter : row })
     if (row.noWallet) {
       for (const set of sets) {
         if (set.autoRouter && !o.guestAr) continue
