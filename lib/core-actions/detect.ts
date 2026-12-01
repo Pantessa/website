@@ -113,7 +113,11 @@ export interface AllowanceShape {
   all: boolean
 }
 
-export type CoreShape = SendShape | WrapShape | AllowanceShape
+export type CoreShape = (SendShape | WrapShape | AllowanceShape) & {
+  /** The sentence carried characters that do not show on screen. The shape
+   *  was read without them; the reply names them and offers no chip. */
+  hidden?: true
+}
 
 // ── The strict half, injected (see the header) ───────────────────────────────
 
@@ -304,33 +308,46 @@ function imperativeVerb(text: string, verbs: string): string | null {
   return null
 }
 
-// One pass, alternatives in priority order: at any position the longer shape
-// wins (64 hex before 40, a full address before a stub).
-const RECIPIENT_RE = new RegExp(
-  [
-    String.raw`(?<secret>(?<![0-9a-zA-Z])(?:0[xX])?[0-9a-fA-F]{64}(?![0-9a-zA-Z]))`,
-    String.raw`(?<address>(?<![0-9a-zA-Z])0x[0-9a-fA-F]{40}(?![0-9a-zA-Z]))`,
-    String.raw`(?<malformed>(?<![0-9a-zA-Z])0[xX](?:[0-9a-zA-Z]+(?:(?:…|\.{2,3})[0-9a-zA-Z]*)?|(?:…|\.{2,3})[0-9a-zA-Z]*))`,
-    String.raw`(?<ens>(?<![\w.@-])(?:[a-zA-Z0-9-]+\.)+[eE][tT][hH](?![\w-]))`,
-    String.raw`(?<other>(?<![\w.@-])[a-zA-Z0-9-]+\.(?:sol|bnb|arb|lens|crypto|wallet|cb\.id)(?![\w-]))`,
-    String.raw`(?<handle>(?<![\w.@/])@[a-zA-Z0-9_]{2,32}\b(?!\.[a-zA-Z]))`,
-  ].join('|'),
-  'g',
-)
-const RECIPIENT_KINDS: [group: string, kind: RecipientSlot['kind']][] = [
-  ['secret', 'secret'], ['address', 'address'], ['malformed', 'malformed'], ['ens', 'ens'], ['other', 'other-name'], ['handle', 'handle'],
-]
+/** Characters that take no room on screen: zero-width spaces and joiners,
+ *  direction marks, soft hyphens, variation selectors. Inside a name or an
+ *  address they make the sentence read one way and parse another. */
+const HIDDEN_RE = /[­͏؜ᅟᅠ឴឵᠋-᠎​-‏‪-‮⁠-⁤⁦-⁯ㅤ︀-️﻿ﾠ]/g
 
-/** Lift every recipient-shaped string out of the text, in sentence order. */
+/** What one whitespace-delimited token is, if it stands where a recipient
+ *  could. The WHOLE token is judged: a pattern that may match inside a token
+ *  would read "lik.eth" out of a name with a foreign letter in it, or an
+ *  address out of "0x….eth" (an ENS name that only looks like an address). */
+function recipientKind(token: string): RecipientSlot['kind'] | null {
+  if (/^(?:0[xX])?[0-9a-fA-F]{64}$/.test(token)) return 'secret'
+  if (/^0x[0-9a-fA-F]{40}$/.test(token)) return 'address'
+  // Anything else that starts like an address: short, long, 0X, shortened
+  // with an ellipsis, or an address with a name ending glued on. Also a token
+  // with an address buried in it ("x0x…").
+  if (/^0[xX](?:[0-9a-zA-Z]|…|\.\.)/.test(token) || /0[xX][0-9a-fA-F]{8,}/.test(token)) return 'malformed'
+  if (/^(?:[a-zA-Z0-9-]+\.)+eth$/i.test(token)) return 'ens'
+  // A ".eth" name with anything but letters, digits and hyphens in it.
+  if (/.\.eth$/i.test(token)) return 'malformed'
+  if (/^[a-zA-Z0-9-]+\.(?:sol|bnb|arb|lens|crypto|wallet|cb\.id)$/i.test(token)) return 'other-name'
+  if (/^@[a-zA-Z0-9_]{2,32}$/.test(token)) return 'handle'
+  return null
+}
+
+/** Lift every recipient-shaped token out of the text, in sentence order. */
 function liftRecipients(text: string): { rest: string; recipients: RecipientSlot[] } {
   const recipients: RecipientSlot[] = []
-  const rest = text.replace(RECIPIENT_RE, (raw: string, ...args: unknown[]) => {
-    const groups = args[args.length - 1] as Record<string, string | undefined>
-    const kind = RECIPIENT_KINDS.find(([g]) => groups[g] !== undefined)?.[1] ?? 'malformed'
-    recipients.push({ raw, kind })
+  const pieces = text.split(/(\s+|[,;]+)/).map((piece) => {
+    if (!piece || /^(?:\s+|[,;]+)$/.test(piece)) return piece
+    const lead = piece.match(/^[("'“‘[<]+/)?.[0] ?? ''
+    const body = piece.slice(lead.length)
+    // Sentence punctuation and a possessive are not part of the recipient.
+    const tail = body.match(/(?:['’]s)?[)"'”’\]>.!?:]*$/)?.[0] ?? ''
+    const core = body.slice(0, body.length - tail.length)
+    const kind = core ? recipientKind(core) : null
+    if (!kind) return piece
+    recipients.push({ raw: core, kind })
     return ` ${R} `
   })
-  return { rest: rest.replace(/\s+/g, ' ').trim(), recipients }
+  return { rest: pieces.join('').replace(/\s+/g, ' ').trim(), recipients }
 }
 
 // ── Amounts ──────────────────────────────────────────────────────────────────
@@ -343,7 +360,8 @@ const SUF = String.raw`(?:(k|m)(?![a-zA-Z0-9]))?`
 export function canonNumber(rawNum: string, suffix?: string | null): string | null {
   let s = rawNum.trim()
   if (s.includes(',')) {
-    if (!/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s)) return null
+    // "0,005" is someone's 0.005, never five: a thousands number starts 1-9.
+    if (!/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(s)) return null
     s = s.replace(/,/g, '')
   }
   if (s.startsWith('.')) s = `0${s}`
@@ -613,7 +631,10 @@ function detectSend(p: Prepared): SendShape | null {
 const WRAP_IDIOM_RE = /\bwrap\s+(?:my|your|our|his|her|their)\s+(?:head|mind|arms?|brain)\b|\bwrap\s+(?:(?:it|this|that|things)\s+)?up\b|\bwrap\s+around\b|\bgift[\s-]?wrap\b/i
 const WRAP_OTHER_ACTION_RE = /\b(?:swap|convert|buy|sell|stake|supply|borrow|lend|long|short|send|transfer|deposit|withdraw)\b/i
 /** "swap 0.1 ETH to WETH": 1:1, no venue, no fee. A wrap wearing a swap verb. */
-const SWAP_SPELLED_RE = /\b(?:swap|convert|turn|trade|exchange|change|flip)\b[\s\S]{0,60}?(?<![\w$])\$?(w?eth|ether)\b\s+(?:(?:in)?to|for)\s+\$?(w?eth|ether)\b/i
+const SWAP_SPELLED_RE = /\b(?:swap|convert|turn|trade|exchange|change|flip|sell)\b[\s\S]{0,60}?(?<![\w$])\$?(w?eth|ether)\b\s+(?:(?:in)?to|for)\s+\$?(w?eth|ether)\b/i
+/** "buy WETH with 0.1 ETH": the same pair, bought. Group 1 is what is bought. */
+const BUY_SPELLED_RE = /\bbuy\b[\s\S]{0,40}?(?<![\w$])\$?(w?eth|ether)\b\s+(?:with|using|from)\s+[\s\S]{0,30}?(?<![\w$])\$?(w?eth|ether)\b/i
+const SWAP_VERBS = 'swap|convert|turn|trade|exchange|change|flip|sell|buy'
 
 function detectWrap(p: Prepared): WrapShape | null {
   if (p.form === 'question' || READ_LEAD_RE.test(p.text)) return null
@@ -622,9 +643,11 @@ function detectWrap(p: Prepared): WrapShape | null {
   if (NEGATION_RE.test(rest) || SCHEDULED_RE.test(rest) || VENUE_RE.test(rest) || BRIDGE_RE.test(rest) || JOB_SPLIT_RE.test(rest)) return null
   const norm = normalizeWorth(normalizeArrows(rest))
   const verb = norm.match(/\b(un)?wrap\b/i)
-  const swapSpelled = verb ? null : norm.match(SWAP_SPELLED_RE)
+  const bought = verb ? null : norm.match(BUY_SPELLED_RE)
+  // [whole, from, to]: "sell WETH for ETH" reads left to right, "buy WETH with ETH" right to left.
+  const swapSpelled = verb ? null : bought ? [bought[0], bought[2], bought[1]] : norm.match(SWAP_SPELLED_RE)
   if (!verb && !swapSpelled) return null
-  if (!imperativeVerb(norm, verb ? '(?:un)?wrap' : 'swap|convert|turn|trade|exchange|change|flip')) return null
+  if (!imperativeVerb(norm, verb ? '(?:un)?wrap' : SWAP_VERBS)) return null
   if (verb && (WRAP_IDIOM_RE.test(norm) || WRAP_OTHER_ACTION_RE.test(norm))) return null
 
   const { legs, work } = readLegs(norm, /[a-z]/.test(norm))
@@ -718,12 +741,16 @@ const CORE_WORD_RE = new RegExp(
  * anything else runs.
  */
 export function detectCoreShape(message: string): CoreShape | null {
-  if (typeof message !== 'string' || !CORE_WORD_RE.test(message)) return null
-  const p = prepare(message)
+  if (typeof message !== 'string') return null
+  const hidden = message.search(HIDDEN_RE) !== -1
+  const visible = hidden ? message.replace(HIDDEN_RE, '') : message
+  if (!CORE_WORD_RE.test(visible)) return null
+  const p = prepare(visible)
   if (!p || NFT_RE.test(p.text) || HYPOTHETICAL_RE.test(p.text)) return null
   try {
     // Allowance first: "give 0x… permission to move my USDC" carries two send verbs.
-    return detectAllowance(p) ?? detectWrap(p) ?? detectSend(p)
+    const shape: CoreShape | null = detectAllowance(p) ?? detectWrap(p) ?? detectSend(p)
+    return shape && hidden ? { ...shape, hidden: true } : shape
   } catch {
     return null
   }

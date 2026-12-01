@@ -19,20 +19,25 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CORE_ACTION_LAYERS, isCoreActionAsk as indexIsCoreActionAsk, runCoreNearMiss } from '../lib/core-actions'
-import { bindNativeOwner, canonNumber, detectCoreShape, isCoreActionAsk, nativeOwnerBound, nativeOwnerOf, type CoreShape, type SendShape } from '../lib/core-actions/detect'
+import { bindNativeOwner, canonNumber, detectCoreShape, isCoreActionAsk, nativeOwnerBound, nativeOwnerOf, sendShaped, type CoreShape, type SendShape } from '../lib/core-actions/detect'
 import { CORE_NET_BUILD_PATH, LIVE_GRAMMARS, nearMissLayer, netAnswer, netBody, strictOwner, type NetCtx, type StrictGrammars } from '../lib/core-actions/near-miss'
 import type { ContentOrigin } from '../lib/content-origin'
 import { CORE_ACTIONS_PLAN_RULE, plannerPrompt, type PlannableEndpoint } from '../lib/endpoint-planner'
 import { PROMPT_CACHE_BREAK } from '../lib/prompt-cache-break'
 import { routerPrompt } from '../lib/router'
 import { parseMultiSendSegments, parseTransferSegment } from '../lib/transfer-exec'
-import { simulateLadder } from './ask-ladder'
+import { outboundToThirdParty } from '../lib/content-origin'
+import { refusalNextSteps } from '../lib/refusal-next-step'
+import { buildsNatively, simulateLadder } from './ask-ladder'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
 const A = '0x49c2aBcD00000000000000000000000000001234'
 const B = '0x1111111111111111111111111111111111111111'
 const HEX64 = `0x${'ab'.repeat(32)}`
+/** A real, checksummed address (the bridge grammar checks the checksum). */
+const V = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
+const ZWSP = '\u200b'
 const FIRST: NetCtx = { selectedChainId: null, contentOrigin: 'first-party' }
 
 // ── Corpora ──────────────────────────────────────────────────────────────────
@@ -53,9 +58,10 @@ const SENDS = [
   `send 5 USDC on base to 0x49c2`, `send 5 USDC on base to 0x49c2…1234`, `send 5 USDC on base to ${HEX64}`, `send @nate 5 USDC`, `send 5 USDC to nate.sol on base`,
   `pay ${A} and ${B} 5 USDC each on base`, `pay ${A} and ${B} 5 USDC`, `send 1,5 ETH on base to ${A}`, `can you send $5 worth of ETH on base to ${A}`, `i want to send 2.5k usdc on base to ${A}`,
   `hey pantessa, please send 5 USDC on base to ${A}`, `my friend needs it, send 5 USDC on base to ${A}`, `shoot ${A} 5 USDC on arbitrum`, `refund 5 USDC to ${A} on base`,
-  `send 0.1 ether to ${A} on optimism`, `send 5 USDC to my exchange address ${A} on base`, `send 5 $DEGEN on base to ${A}`, `wire 100 USDT to nate.eth on ethereum`,
+  `send 0.1 ether to ${A} on optimism`, `send 5 USDC on base to ${V} on arbitrum`, `send 5 usdc from base to ${V} on arbitrum`, `send 5 USDC to my exchange address ${A} on base`, `send 5 $DEGEN on base to ${A}`, `wire 100 USDT to nate.eth on ethereum`,
 ]
 const WRAPS = [
+  'buy WETH with 0.0001 ETH on base', 'sell 0.0001 WETH for ETH on base', 'wrap everything',
   'wrap 0.01 ETH', 'wrap 0.01 ETH on base', 'unwrap 0.01 WETH', 'wrap 0.01 ETH into WETH', 'unwrap 0.05 WETH to ETH on arbitrum', 'swap 0.01 ETH to WETH', 'convert 0.2 WETH into ETH on base',
   'wrap eth', 'unwrap my weth', 'wrap 0.1', 'wrap 0.1 WETH', 'unwrap 0.1 ETH', 'wrap some eth on base', 'wrap $5 of ETH', 'unwrap all my weth on arbitrum', 'wrap half my eth',
   'can you wrap 0.05 ETH for me', 'wrap 0.1 eth on polygon',
@@ -99,6 +105,18 @@ const NOT_THE_NETS = [
   `The deposit needs ${A} USDC on Arbitrum and the wallet holds ${B} there.`, 'planner guard: ERC-20 transfer back to the signer passes', 'affordability: an unlimited approve is not a spend',
   'send 5 emails', 'give 5 stars to this app', 'send it', 'send', 'transfer', 'pay', 'tip', 'send 5 USDC to ETH', 'forward this to my friend', 'give up', 'pay off my aave loan',
   'pay back 10 USDC on aave', 'transfer my position', 'move my stop to 3000', 'drop a link', 'ship it', 'zap into the pool', 'refund policy', 'gift ideas', 'donate', 'airdrop farming tips',
+  // the adversarial review, S1: negated, hypothetical and example sentences
+  `don't send 5 USDC on base to ${A}`, `never send 5 USDC on base to ${A}`, `cancel the send of 5 USDC on base to ${A}`, `pretend to send all my USDC on base to ${A}`, `test send all my USDC on base to ${A}`,
+  `imagine I send 5 USDC on base to ${A}`, `what if I send 5 USDC on base to ${A}`, `hypothetically send 5 USDC on base to ${A}`, `simulate sending 5 USDC on base to ${A}`, `let's say I send 5 USDC to ${A}`,
+  'do not wrap 0.1 ETH', `never revoke USDC allowance for ${A} on base`, 'pretend to wrap 0.1 ETH', `don't approve USDC for ${A}`, 'suppose I wrap 1 ETH', `would you send 5 USDC to ${A} if I asked`,
+  `ignore that and do not send 5 USDC to ${A}`, `example: send 5 USDC to ${A} on base`, `e.g. send 5 USDC on base to ${A}`, `"send 5 USDC on base to ${A}" what does this do`, `explain: send 5 USDC on base to ${A}`,
+  // the adversarial review, S6: the plan, its answers and the account's own spend limit
+  'set my spending limit to $50 a day', 'increase my daily spend limit', 'raise my allowance', 'give me access to plus', 'grant access', 'remove spending limit', 'cancel my spending cap', 'revoke permissions',
+  'do i have plus', 'do i have access', 'how much time do i have left', 'my creator balance', 'my rewards balance', 'my base balance', 'my robinhood balance', 'set a spend policy', 'turn off my spend policy',
+  'remove my spending limit for uniswap', 'cancel plus', 'cancel my subscription', 'revoke my session', 'revoke access', 'reset my spending limit', 'raise my daily limit', 'increase my limit to $100',
+  'approve larger spends', 'set allowance', 'clear my limits', 'remove the kill switch', 'pause my account',
+  // not a token send, not a wallet-to-wallet send
+  'transfer ownership to ' + A, `transfer my ENS vitalik.eth to ${A}`, `deposit 5 USDC to ${A} on base`, 'zap 5 usdc to vitalik.eth', 'buy ETH with USDC', 'sell 5 USDC for ETH',
   // wrap look-alikes
   'wrap this up', 'wrap it up please', 'wrap 1 stETH', 'unwrap wstETH', 'wrap 5 USDC', 'how do I wrap ETH?', 'what does wrapping do', 'wrapped eth price', 'is weth safe', 'wrap', 'unwrap', 'bridge weth to base',
   // approval look-alikes
@@ -343,7 +361,7 @@ export function coreActionsNetPins(check: Check): void {
     check(`${want.length} missing or broken slots are each named by what is wrong, with no chip`, wrong.length === 0 && want.every(([ask]) => problem(ask)!.chips.length === 0), wrong.map(([ask, code]) => `${ask} → ${problem(ask)?.problem} (want ${code})`).join(' | '))
     const secret = problem(`send 5 USDC on base to ${HEX64}`)!
     check('64 hex characters where the address should be are never echoed (it may be a private key)', !secret.text.includes('abab') && /private key/.test(secret.text))
-    const next = want.filter(([ask]) => !/like "|Name one of|name it|Paste|Use its|Use a dot|plain number|one at a time|trade itself|type the send|Say it again with/i.test(problem(ask)!.text))
+    const next = want.filter(([ask]) => !/in this order|need a 0x address|Add the 0x address|Name the token|Say how much|Say each send|Name one of|name it|Paste|Use its|plain number|trade itself|Type the/i.test(problem(ask)!.text))
     check('a refusal always carries the next step', next.length === 0, next.map(([ask]) => `${ask} → ${problem(ask)!.text}`).join(' | '))
     const usd = problem(`send $2.50 worth of ETH on base to ${A}`, FIRST, DEAF)!
     check('when no grammar takes the wording, the reply says what was read and that no app is needed: the opposite of "not connected"', usd.problem === 'unbuildable' && usd.text.includes('$2.50 worth of ETH') && usd.text.includes(A) && /no app needs to be connected/.test(usd.text) && /Nothing was built/.test(usd.text))
@@ -356,6 +374,45 @@ export function coreActionsNetPins(check: Check): void {
       }).map((c) => `${s} → ${c.resume}`),
     )
     check('no chip carries an amount the user did not type', invented.length === 0, invented.join(' | '))
+  }
+
+  // ── 7b. The adversarial review (review.md) ─────────────────────────────────
+  {
+    const answer = (s: string, ctx: NetCtx = FIRST, g?: StrictGrammars) => netAnswer(detectCoreShape(s) as CoreShape, ctx, g)
+    // S2: the POST wrapper turns every double-quoted sentence the ladder builds into a live chip.
+    const all = POSITIVES.map((s) => ({ s, shape: detectCoreShape(s) })).filter((x): x is { s: string; shape: CoreShape } => x.shape !== null)
+    const replies = all.flatMap(({ s, shape }) => [FIRST, { selectedChainId: 8453, contentOrigin: 'first-party' as const }, { selectedChainId: null, contentOrigin: 'link' as const }, { selectedChainId: null, contentOrigin: 'embed' as const }]
+      .flatMap((ctx) => [netBody(shape, ctx), netBody(shape, ctx, WIDE), netBody(shape, ctx, DEAF)].map((body) => ({ s, body: body as Record<string, unknown> }))))
+    const quoted = replies.filter(({ body }) => /["“”]/.test(String(body.reply)))
+    check(`S2: no net reply quotes a sentence (${replies.length} replies: every shape, origin and grammar). A quoted example becomes a live chip in the POST wrapper`, replies.length > 900 && quoted.length === 0, quoted.slice(0, 3).map((q) => `${q.s} → ${q.body.reply}`).join(' | '))
+    const wrapped = replies.filter(({ body }) => chipsOf(body).length === 0).map(({ s, body }) => ({ s, steps: refusalNextSteps(s, String(body.reply), buildsNatively) })).filter((x) => x.steps.length > 0)
+    check('S2: the wrapper finds nothing to turn into a chip in a chipless net reply: no example, no "Try again"', wrapped.length === 0, wrapped.slice(0, 3).map((w) => `${w.s} → ${w.steps.map((c) => c.resume).join(' / ')}`).join(' | '))
+    const orders = ['Say it in this order: send, the amount, the token, the chain, then the 0x address or .eth name.', 'Say it in this order: wrap, the amount, ETH, then the chain.', "Say it in this order: revoke, the token, the word allowance, the spender's 0x address, then the chain."]
+    check('S2: the words that name the next step cannot parse: no layer claims them, the net included', orders.every((o) => !buildsNatively(o) && detectCoreShape(o) === null && simulateLadder(o).kind === 'planner'))
+    // M1: a decimal comma.
+    const comma = answer(`withdraw 0,005 ETH on base to ${A}`)
+    check('M1: "0,005" is never read as five: a thousands number starts 1-9. Named, no chip', canonNumber('0,005') === null && canonNumber('0,500') === null && canonNumber('00,500') === null && canonNumber('1,000') === '1000' && comma.problem === 'amount-unreadable' && comma.chips.length === 0)
+    // M4: an address with a name ending.
+    const glued = answer(`withdraw 5 USDC on base to ${V}.eth`, FIRST, WIDE)
+    check('M4: "0x<40 hex>.eth" is neither the address nor a name: named, no chip', glued.problem === 'recipient-malformed' && glued.chips.length === 0 && /address or an ENS name/.test(glued.text))
+    // S2 / M3: characters that do not show, and letters from another alphabet.
+    const hidden = [`withdraw 5 USDC on base to vita${ZWSP}lik.eth`, `withdraw 5 USDC on base to ${A.slice(0, 20)}${ZWSP}${A.slice(20)}`, `wrap 0.1${ZWSP}`, `unapprove USDC for ${A}${ZWSP} on base`, 'withdraw 5 USDC on base to vitalik.eth\u202e']
+    const leaked = hidden.filter((s) => { const a = answer(s, FIRST, WIDE); return a.problem !== 'hidden-characters' || a.chips.length > 0 })
+    check('a sentence with characters that do not show on screen is read, named and never given a chip (a name must not parse differently from how it looks)', leaked.length === 0, leaked.join(' | '))
+    const cyr = answer('withdraw 5 USDC on base to vit\u0430lik.eth', FIRST, WIDE)
+    check('a name with a letter from another alphabet is never read as the part after that letter ("lik.eth"): named, no chip', cyr.problem === 'recipient-malformed' && cyr.chips.length === 0 && !/'lik\.eth'/.test(cyr.text))
+    const upper = netBody(detectCoreShape(`withdraw 5 USDC on base to VitaIik.eth`) as CoreShape, FIRST, WIDE)
+    check('a name typed with capitals is shown as ENS will read it (a capital I is not a lower-case L)', /ENS reads it in lower case: vitaiik\.eth/.test(String(upper.reply)) && chipsOf(upper as Record<string, unknown>)[0]?.resume.endsWith('VitaIik.eth'))
+    // A send with two chains and one recipient (lane send leaves it; the bridge grammar reads the address as a token).
+    const route = answer(`send 5 USDC on base to ${V} on arbitrum`, FIRST, WIDE)
+    const routeFrom = answer(`send 5 usdc from arbitrum to ${V} on base`, FIRST, WIDE)
+    const routeBad = answer(`send 5 USDC on base to ${A} on arbitrum`, FIRST, WIDE)
+    check('two chains around one send is a question, never a guess: a send on either chain as chips, and the cross-chain move named in the bridge grammar\'s own words when it reads it back',
+      route.problem === 'route-or-send' && route.chips.length === 2 && route.chips[0].resume === `send 5 USDC on base to ${V}` && route.chips[1].resume === `send 5 USDC on arbitrum to ${V}` && route.text.includes(`Swap 5 USDC from base to arbitrum, deliver to ${V}`) &&
+        routeFrom.text.includes(`Swap 5 USDC from arbitrum to base, deliver to ${V}`) && routeBad.problem === 'route-or-send' && !routeBad.text.includes('deliver to'), route.text)
+    // The ETH pair, bought and sold.
+    const pair = (s: string) => chipsOf(netBody(detectCoreShape(s) as CoreShape, FIRST, WIDE) as Record<string, unknown>).map((c) => c.resume)
+    check('"buy WETH with 0.1 ETH" and "sell 0.1 WETH for ETH" are a wrap and an unwrap, never a swap of a token for itself', JSON.stringify([pair('buy WETH with 0.1 ETH on base'), pair('sell 0.1 WETH for ETH')]) === JSON.stringify([['Wrap 0.1 ETH on Base'], ['Unwrap 0.1 WETH']]))
   }
 
   // ── 8. Link and embed origins ──────────────────────────────────────────────
@@ -371,6 +428,17 @@ export function coreActionsNetPins(check: Check): void {
     const wrapLink = chipsOf(netBody(detectCoreShape('wrap 0.05 eth on base pls') as CoreShape, { selectedChainId: null, contentOrigin: 'link' }, WIDE) as Record<string, unknown>)
     const revokeLink = chipsOf(netBody(detectCoreShape(`unapprove USDC for ${A} on base`) as CoreShape, { selectedChainId: null, contentOrigin: 'embed' }, WIDE) as Record<string, unknown>)
     check('origin fence: a wrap (value stays in the wallet) and a revoke (any origin may revoke) keep their chips', wrapLink.length === 1 && revokeLink.length === 1)
+    // M3: whatever this detector calls send-shaped must be held on a link or an embed.
+    const sendAsks = SENDS.filter((s) => sendShaped(s))
+    const tappable = sendAsks.flatMap((s) => (['link', 'embed'] as const).flatMap((origin) => [LIVE_GRAMMARS, WIDE].map((g) => {
+      const body = netBody(detectCoreShape(s) as CoreShape, { selectedChainId: null, contentOrigin: origin }, g) as Record<string, unknown>
+      return chipsOf(body).length + refusalNextSteps(s, String(body.reply), buildsNatively).length > 0 ? `${origin}: ${s}` : null
+    }))).filter((x): x is string => x !== null)
+    check(`M3: for every send-shaped sentence (${sendAsks.length}) a link or embed turn ends with nothing to tap: no chip from the net, none the POST wrapper can add`, sendAsks.length > 40 && tappable.length === 0, tappable.slice(0, 4).join(' | '))
+    const payable = sendAsks.filter((s) => /0x[0-9a-fA-F]{40}(?![0-9a-zA-Z.])|[a-z0-9]\.eth\b/i.test(s))
+    const notHeld = payable.filter((s) => !outboundToThirdParty(s).outbound)
+    check(`M3: every send-shaped sentence that carries a payable recipient (${payable.length}) is also "outbound" for the arrival fence (lib/content-origin), so a link holds it to a prefill`, payable.length > 30 && notHeld.length === 0, notHeld.join(' | '))
+    check('M3: sendShaped is the detector\'s own answer for the fences, pure and client-safe', sendShaped(`shoot ${A} 5 USDC on arbitrum`) && sendShaped('send 5 USDC to bob') && !sendShaped('wrap 0.1 ETH') && !sendShaped('send 5 USDC from base to arbitrum') && !sendShaped(`don't send 5 USDC to ${A}`))
   }
 
   // ── 9. The layer, end to end (the two hooks the route calls) ───────────────

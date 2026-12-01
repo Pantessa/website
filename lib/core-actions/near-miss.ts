@@ -261,18 +261,27 @@ function badRecipient(r: RecipientSlot): NetAnswer | null {
     }
   }
   if (r.kind === 'malformed') {
-    const shortened = /…|\.{2,3}/.test(r.raw)
+    const shown = `'${r.raw.slice(0, 12)}${r.raw.length > 12 ? '…' : ''}'`
+    if (!/^0[xX]/.test(r.raw)) {
+      return {
+        problem: 'recipient-malformed',
+        text: `I read a send, but ${shown} is not a name I can read safely: an ENS name here is letters, digits and hyphens, then .eth. A letter from another alphabet can look the same and point somewhere else. Type the name again by hand, or paste the 0x address. Nothing was built.`,
+        chips: [],
+      }
+    }
     const body = r.raw.slice(2)
-    const why = shortened
-      ? 'it is a shortened address'
-      : /^0X/.test(r.raw) && /^[0-9a-fA-F]{40}$/.test(body)
-        ? 'it starts with 0X, and an address starts with a lower-case 0x'
-        : /^[0-9a-fA-F]+$/.test(body)
-          ? `it has ${body.length} characters after 0x, and an address has 40`
-          : 'it has characters that are not hex'
+    const why = /^[0-9a-fA-F]{40}\./.test(body)
+      ? 'it is an address with a name ending after it, and I cannot tell whether you mean the address or an ENS name'
+      : /…|\.{2,3}/.test(r.raw)
+        ? 'it is a shortened address'
+        : /^0X/.test(r.raw) && /^[0-9a-fA-F]{40}$/.test(body)
+          ? 'it starts with 0X, and an address starts with a lower-case 0x'
+          : /^[0-9a-fA-F]+$/.test(body)
+            ? `it has ${body.length} characters after 0x, and an address has 40`
+            : 'it has characters that are not hex'
     return {
       problem: 'recipient-malformed',
-      text: `I read a send, but '${r.raw.slice(0, 12)}${r.raw.length > 12 ? '…' : ''}' is not a full address: ${why}. Paste the whole address (0x and 40 characters) or an ENS name, and I build the send. Nothing was built.`,
+      text: `I read a send, but ${shown} is not a full address: ${why}. Paste the whole address (0x and 40 characters) or an ENS name, and I build the send. Nothing was built.`,
       chips: [],
     }
   }
@@ -338,7 +347,9 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
   }
 
   const to = payable[0]
-  const toFull = to.raw
+  // A name is shown as typed AND as ENS will read it: "vitaIik.eth" with a
+  // capital I resolves as vitaiik.eth, which is somebody else.
+  const toFull = to.kind === 'ens' && to.raw !== to.raw.toLowerCase() ? `${to.raw} (ENS reads it in lower case: ${to.raw.toLowerCase()})` : to.raw
   if (sized.length === 0) {
     const token = bareTokens.length === 1 ? bareTokens[0] : null
     return {
@@ -574,6 +585,15 @@ export function allowanceAnswer(shape: AllowanceShape, ctx: NetCtx, g: StrictGra
 // ── The layer ────────────────────────────────────────────────────────────────
 
 export function netAnswer(shape: CoreShape, ctx: NetCtx, g: StrictGrammars = LIVE_GRAMMARS): NetAnswer {
+  if (shape.hidden) {
+    // Read without them, never acted on: a hidden character inside a name or
+    // an address makes the sentence show one recipient and parse another.
+    return {
+      problem: 'hidden-characters',
+      text: `I read ${shape.kind === 'send' ? 'a send' : shape.kind === 'wrap' ? `${shape.direction === 'wrap' ? 'a wrap' : 'an unwrap'}` : 'an allowance request'}, but the sentence has characters in it that do not show on screen. They can make a name or an address read differently from what you see, so I built nothing and offer no button. Type the sentence again by hand.`,
+      chips: [],
+    }
+  }
   if (shape.kind === 'send') return sendAnswer(shape, ctx, g)
   if (shape.kind === 'wrap') return wrapAnswer(shape, ctx, g)
   return allowanceAnswer(shape, ctx, g)
