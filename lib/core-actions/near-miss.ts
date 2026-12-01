@@ -231,6 +231,17 @@ function sendChip(leg: SendLeg, chain: ChainSlot, to: RecipientSlot, g: StrictGr
   return null
 }
 
+/** The strict grammar's own named problem with this send's canonical
+ *  sentence, if it has one. A problem that quotes a sentence is not relayed:
+ *  the POST wrapper would turn the quote into a chip (see SEND_ORDER). */
+function strictSendProblem(leg: SendLeg, chain: ChainSlot, to: RecipientSlot, g: StrictGrammars): string | null {
+  for (const resume of sendSentences(leg.amount, leg.token, chain.key, to.raw)) {
+    const read = quiet(() => g.parseSend(resume, { fallbackChainId: null }), null)
+    if (read && 'problem' in read && typeof read.problem === 'string' && read.problem.trim() && !/["“”]/.test(read.problem)) return read.problem.trim()
+  }
+  return null
+}
+
 /** One sentence, several (amount, token, chain) parts, one recipient. */
 function multiSendChip(legs: SendLeg[], chains: ChainSlot[], to: RecipientSlot, g: StrictGrammars): NetChip | null {
   const parts: { leg: SendLeg; chain: ChainSlot }[] = []
@@ -427,6 +438,11 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
 
   if (chips.length === 0) {
     const where = shape.chains.length === 1 ? ` on ${shape.chains[0].name}` : ''
+    // No chip because the strict grammar REFUSED the canonical sentence by
+    // name (a checksum that does not match, a name it will not read): say
+    // what it said. The reason is the grammar's own, asked for, not copied.
+    const said = choices.map((c) => strictSendProblem(leg, c, to, g)).find((x): x is string => x !== null)
+    if (said) return { problem: 'strict-problem', text: `I read a send of ${reading}${where}. ${said}`, chips: [] }
     const hint =
       leg.amount.kind === 'usd' && leg.token && !STABLES.test(leg.token)
         ? `I cannot size a send in dollars from this wording. Say the amount in ${leg.token} instead and I build it.`
