@@ -32,6 +32,8 @@ import { marketReadAsk } from '../lib/market-read'
 import { lookOnlyDoor } from '../lib/look-only-door'
 import { mentionsNft, parseNftAsk, parseNftListAsk, parseNftMarketAsk } from '../lib/nft-layer'
 import { parseTransferSegment } from '../lib/transfer-exec'
+import { CORE_ACTION_LAYERS } from '@/lib/core-actions'
+import { nearMissLayer } from '@/lib/core-actions/near-miss'
 import { parseSwapIntent, detectCrossChain } from '../lib/swap-intent'
 import { parseCrossChainSwap } from '../lib/cross-chain-swap'
 import { parseStockListAsk } from '../lib/stock-list'
@@ -222,6 +224,13 @@ function simulateLadderInner(message: string): Outcome {
   const tr = parseTransferSegment(message, { fallbackChainId: null })
   if (tr) return 'problem' in tr ? { gate: 'transfer', kind: 'clarify', note: tr.problem } : { gate: 'transfer', kind: 'action' }
 
+  // The other core chain actions (lib/core-actions): wrap/unwrap, allowances,
+  // wallet reads. The route runs them right after the send layer. A layer
+  // that claims a sentence always answers it, so the ladder reads a claim as
+  // an action.
+  const core = CORE_ACTION_LAYERS.find((l) => l.claims(message, { selectedChainId: null }))
+  if (core) return { gate: `core-${core.id}`, kind: 'action' }
+
   // "what stocks can I buy on robinhood" — the stock-list READ sits right
   // before the swap gate in the route (a live list + buy chips; never the
   // planner's brokerage prose).
@@ -248,6 +257,10 @@ function simulateLadderInner(message: string): Outcome {
     if (sw.mode !== 'limit' && home) return { gate: 'swap', kind: 'clarify', chips: true, note: `${(tokenHome(sw.buyToken) ? sw.buyToken : sw.sellToken)!.toUpperCase()} lives on ${home} — HL door` }
     return { gate: 'swap', kind: 'action', note: `${sw.sellAll ? 'all (sized live)' : (sw.sellAmountHuman ?? '$' + sw.sellAmountUsd)} ${sw.sellToken ?? '(stable)'}→${sw.buyToken ?? '(stable)'}` }
   }
+
+  // The core-action net: the route's last native stop before the planner. It
+  // answers with a named problem and (when it can) chips the ladder builds.
+  if (nearMissLayer.claims(message, { selectedChainId: null })) return { gate: 'core-near-miss', kind: 'clarify', chips: true }
 
   return { gate: 'planner', kind: 'planner' }
 }
