@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConnectButton } from '@rainbow-me/rainbowkit'
 import {
@@ -16,7 +16,6 @@ import WalletPanel from '@/components/WalletPanel'
 import Sheet from '@/components/mobile/Sheet'
 import { cn } from '@/lib/utils'
 import { signInLandingHere, useSession } from '@/lib/session'
-import { isPublicAppPath } from '@/lib/app-entry'
 import { isPhoneViewport } from '@/lib/phone-shell'
 
 /**
@@ -35,7 +34,6 @@ import { isPhoneViewport } from '@/lib/phone-shell'
  * "Sign in" action surfaced at the top of the menu.
  */
 export default function NavAccount() {
-  const router = useRouter()
   const pathname = usePathname()
   const { address: sessionAddress, connectAndSignIn, signOut, signingIn } = useSession()
   const [open, setOpen] = useState(false)
@@ -92,7 +90,7 @@ export default function NavAccount() {
               onClick={openChainModal}
               type="button"
               className={cn(
-                'flex items-center gap-2 px-3 py-1.5 rounded-full',
+                'flex items-center gap-2 px-3 py-1.5 rounded-[var(--r-pill)]',
                 'bg-red-500/10 text-red-400 border border-red-500/30',
                 'text-xs font-medium hover:bg-red-500/20 transition-colors',
               )}
@@ -160,30 +158,35 @@ export default function NavAccount() {
               </button>
             )}
 
-            {authed && (
-              <>
-                <span className="navacct__sep" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="navacct__item navacct__item--danger"
-                  onClick={() => {
-                    closeNow()
-                    // Signing out on a public page (the markets surface,
-                    // 2026-09-14) stays on it: looking needs no wallet.
-                    // Everywhere else it lands on the home page, since the
-                    // signed-in app would send a signed-out visitor there
-                    // anyway (AppSpine).
-                    signOut().then(() => {
-                      if (!isPublicAppPath(pathname)) router.push('/')
-                    })
-                  }}
-                >
-                  <LogOut width={15} height={15} strokeWidth={2.25} />
-                  Sign out
-                </button>
-              </>
-            )}
+            {/* Always offered, signed in or not (2026-11-19). A wallet that
+                is connected but never signed (the gray dot) used to get only
+                "Sign in" here: a visitor who did not want to sign, or whose
+                wallet never answered the signature, had no way out. Both
+                states take the same full teardown: the session cookie, the
+                CDP account, every wagmi connection, then a document load of
+                the home page, so they start over exactly as a new visitor. */}
+            <span className="navacct__sep" />
+            <button
+              type="button"
+              role="menuitem"
+              className="navacct__item navacct__item--danger"
+              data-account-exit={authed ? 'sign-out' : 'disconnect'}
+              onClick={() => {
+                closeNow()
+                // Lands on the stranger's home page with a full load, from
+                // every page (Nate, 2026-11-19: "redirect them to the home
+                // page where it starts fresh"). A soft push kept the
+                // signed-in shell's watchlist rail and client stores on
+                // screen; a document load drops them, and any signature
+                // request still pending with it.
+                signOut().then(() => {
+                  window.location.assign('/')
+                })
+              }}
+            >
+              <LogOut width={15} height={15} strokeWidth={2.25} />
+              {authed ? 'Sign out' : 'Disconnect'}
+            </button>
           </>
         )
 
@@ -196,6 +199,7 @@ export default function NavAccount() {
               aria-expanded={open}
               onClick={toggle}
               data-sheet-open="account"
+              title={label}
             >
               <span className={`navacct__dot ${authed ? 'is-authed' : ''}`} aria-hidden />
               <span className="navacct__addr mono">{label}</span>

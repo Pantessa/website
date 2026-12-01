@@ -49,7 +49,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { BookOpen, Boxes, CandlestickChart, ChartColumn, Ellipsis, Flame, Link2, ListChecks, MessageSquare, Settings, Trophy, Users, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { COMMUNITY_HREF, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'
+import { COMMUNITY_HREF, homeHrefFor, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'
 import { cdpEnabled } from '@/lib/cdp-embedded'
 import { DEFAULT_TAB, parseTabParam, syncTabParam, tabUrl } from '@/lib/app-tab-url'
 import { PHONE_MQ } from '@/lib/phone-shell'
@@ -62,6 +62,7 @@ import { useRunningWork } from '@/lib/use-running-work'
 import { rosterEnabledClient } from '@/lib/roster-client'
 import { WALLET_PAGE_HREF } from '@/lib/wallet-page'
 import { ANALYTICS_HREF, LEADERBOARD_HREF } from '@/lib/progress'
+import { isAdminAddress } from '@/lib/admin'
 import { YeetfulMark } from '@/components/Logo'
 import SpineLink from '@/components/SpineLink'
 import SpineGuideDot from '@/components/guide/SpineGuideDot'
@@ -90,7 +91,24 @@ const TABS = [...TABS_ABOVE_WALLET, ...TABS_BELOW_WALLET]
 
 // Drawer tabs the PHONE bar folds behind MORE (see the capacity note in the
 // component). The desktop column has room for every seat.
-const PHONE_MORE_TABS: ReadonlySet<RailTab> = new Set<RailTab>(['team'])
+// FIVE SEATS ON A PHONE (squad mobile-sleek, 2026-11-24): MARKETS · JOBS ·
+// WALLET · CHATS · MORE. APPS (the chat's app drawer) rides in MORE below sm
+// with the two admin-only seats, LINKS and TEAM; each leads where it always did.
+const PHONE_MORE_TABS: ReadonlySet<RailTab> = new Set<RailTab>(['mcps', 'links', 'team'])
+// What a folded seat is called in the MORE sheet.
+const PHONE_MORE_COPY: Partial<Record<RailTab, { name: string; line: string }>> = {
+  mcps: { name: 'Apps', line: 'The apps this chat can use' },
+  links: { name: 'Links', line: 'Your intent links: mint and share' },
+  team: { name: 'Team', line: 'Your wallet\u2019s staff' },
+}
+
+// ADMIN-ONLY SEATS (2026-11-19, Nate: "hide Links and analytics for non admin
+// until we can get our numbers up, also team as no one needs that right now,
+// but keep the pages"). Only the SEATS go: /links, /analytics, ?tab=links and
+// ?tab=team still open for anyone with the address. To turn a seat back on,
+// take it out of this set (ANALYTICS: set SHOW_ANALYTICS_SEAT_TO_ALL).
+export const ADMIN_ONLY_TABS: ReadonlySet<RailTab> = new Set<RailTab>(['links', 'team'])
+const SHOW_ANALYTICS_SEAT_TO_ALL = false
 
 const WALLET_TITLE = 'Wallet — balances on every chain, gas, send and receive'
 // THE PUBLIC PROGRESS PAGES (2026-10-15, Nate: "a leaderboard, and analytics
@@ -122,7 +140,13 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   // The live connected wallet (NOT the SIWE session — under connect-to-act a
   // visitor runs on connect alone), so the reset below fires at the moment the
   // user actually names themselves.
-  const { walletAddress, signedOut, connectAndSignIn } = useSession()
+  const { walletAddress, signedOut, connectAndSignIn, status: sessionStatus } = useSession()
+  // The admin-only seats (ADMIN_ONLY_TABS above) show for an admin wallet.
+  const admin = isAdminAddress(walletAddress)
+  const seatShown = (t: SpineTab) => admin || !ADMIN_ONLY_TABS.has(t.tab)
+  const tabsAboveWallet = TABS_ABOVE_WALLET.filter(seatShown)
+  const tabsBelowWallet = TABS_BELOW_WALLET.filter(seatShown)
+  const showAnalytics = admin || SHOW_ANALYTICS_SEAT_TO_ALL
 
   // SIGNED OUT → HOME (2026-09-11, Nate: "if the user is inside markets, or
   // App or anytime the left side bar is there and they are not logged in,
@@ -154,6 +178,10 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   // two seats is lit (never both).
   const onCommunity = isCommunityPath(pathname)
   const onMarkets = surface === 'markets' && !onCommunity
+  // THE SIGNED-IN HOME (2026-11-19): the logo and MARKETS go to /markets, the
+  // index without the hero and the brochure, once there is a session or a
+  // wallet; a stranger's home is still `/` (lib/app-entry homeHrefFor).
+  const homeHref = homeHrefFor({ authed: sessionStatus === 'authed', walletAddress })
   useEffect(() => {
     if (!signedOut || publicPage) return
     if (!signedOutJustNow()) rememberSignInReturn(pathname + window.location.search)
@@ -399,7 +427,15 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   }
 
   const jobsBadge = badgeCount > 0 && (
-    <span className="absolute -top-0.5 right-0 mono text-[9px] leading-4 px-1 rounded-full bg-amber-500/15 text-amber-400 ring-1 ring-[var(--surf-1)]">
+    <span className="absolute -top-0.5 right-0 mono text-[9px] leading-4 px-1 rounded-sm bg-amber-500/15 text-amber-400 ring-1 ring-[var(--surf-1)]">
+      {badgeCount > 99 ? '99+' : badgeCount}
+    </span>
+  )
+
+  // On the phone bar the count hangs off the icon's top-right corner on the
+  // bar's own ground, so it never sits on the icon (it did at two digits).
+  const jobsBadgePhone = badgeCount > 0 && (
+    <span className="absolute -top-1.5 left-[calc(100%-5px)] mono text-[9px] leading-[14px] px-1 rounded-sm bg-[var(--bg)] text-amber-400 ring-1 ring-amber-500/40">
       {badgeCount > 99 ? '99+' : badgeCount}
     </span>
   )
@@ -425,7 +461,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
       >
         {/* The notch: the accent tick that says "you are here". */}
         {selected && (
-          <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+          <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
         )}
         <span className="relative"><Icon className="w-[18px] h-[18px]" />{(tab === 'jobs' || tab === 'links') && <SpineGuideDot tab={tab} />}</span>
         <span className="mono text-[9px] font-medium tracking-wide">{label}</span>
@@ -457,11 +493,11 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
         )}
       >
         {selected && (
-          <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+          <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
         )}
         <span className="relative">
           <Icon className="w-[18px] h-[18px]" />
-          {tab === 'jobs' && jobsBadge}
+          {tab === 'jobs' && jobsBadgePhone}
           {(tab === 'jobs' || tab === 'links') && <SpineGuideDot tab={tab} />}
         </span>
         <span className="mono text-[10px] font-medium tracking-wide">{label}</span>
@@ -471,8 +507,11 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
 
   // What MORE holds on a phone, and whether it wears the "you are here" tick
   // (the settings page, or the TEAM screen showing over the chat).
-  const moreTab = TABS.find((t) => PHONE_MORE_TABS.has(t.tab))
-  const moreLit = moreLitFor(surface, phoneScreen) || onCommunity
+  const moreTabs = TABS.filter((t) => PHONE_MORE_TABS.has(t.tab) && seatShown(t))
+  // MORE is only drawn below sm, where the folded seats are hidden: it wears
+  // the tick for them there (a folded screen showing over the chat).
+  const foldedLit = !offChat && PHONE_MORE_TABS.has(seatForScreen(phoneScreen) as RailTab)
+  const moreLit = moreLitFor(surface, phoneScreen) || onCommunity || foldedLit
   // The one sheet-row class (components/mobile/Sheet SHEET_ROW, polish R1):
   // every lane's sheet list wears it, so MORE is the reference.
   const moreItem = SHEET_ROW
@@ -496,7 +535,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             not the apps page"; it used to open /chat, which lands on APPS).
             `/` is public, so a logo is never a sign-in wall (2026-10-06). */}
         <Link
-          href="/"
+          href={homeHref}
           title="Pantessa — home"
           aria-label="Pantessa home"
           className="grid place-items-center w-full h-14 flex-shrink-0 border-b border-[var(--line)] text-white hover:bg-[var(--surf-2)] transition-colors"
@@ -509,7 +548,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               drawer tab — it sits first among the seats because the chart
               that executes is the front door (2026-09-11). */}
           <Link
-            href="/"
+            href={homeHref}
             title="Markets — stocks 24/7, spot, perps; the chart that executes"
             aria-label="MARKETS"
             aria-current={onMarkets ? 'page' : undefined}
@@ -521,13 +560,13 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             )}
           >
             {onMarkets && (
-              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
             )}
             <CandlestickChart className="w-[18px] h-[18px]" />
             <span className="mono text-[9px] font-medium tracking-wide">MARKETS</span>
           </Link>
 
-          {TABS_ABOVE_WALLET.map(desktopTab)}
+          {tabsAboveWallet.map(desktopTab)}
 
           {/* WALLET is a destination PAGE (/wallet: the "Wallet details"
               window given the whole screen). It came in above DOCS
@@ -547,13 +586,13 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             )}
           >
             {onWallet && (
-              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
             )}
             <span className="relative"><Wallet className="w-[18px] h-[18px]" /><SpineGuideDot tab="wallet" /></span>
             <span className="mono text-[9px] font-medium tracking-wide">WALLET</span>
           </SpineLink>
 
-          {TABS_BELOW_WALLET.map(desktopTab)}
+          {tabsBelowWallet.map(desktopTab)}
 
           {/* LEADERS + ANALYTICS are public destination PAGES (2026-10-15):
               the system's progress in the open, seated under the personal
@@ -574,7 +613,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             )}
           >
             {onCommunity && (
-              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
             )}
             <Flame className="w-[18px] h-[18px]" />
             <span className="mono text-[8px] font-medium tracking-normal">COMMUNITY</span>
@@ -592,11 +631,12 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             )}
           >
             {onLeaderboard && (
-              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
             )}
             <Trophy className="w-[18px] h-[18px]" />
             <span className="mono text-[9px] font-medium tracking-wide">LEADERS</span>
           </Link>
+          {showAnalytics && (
           <Link
             href={ANALYTICS_HREF}
             title={ANALYTICS_TITLE}
@@ -610,11 +650,12 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             )}
           >
             {onAnalytics && (
-              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
             )}
             <ChartColumn className="w-[18px] h-[18px]" />
             <span className="mono text-[9px] font-medium tracking-wide">ANALYTICS</span>
           </Link>
+          )}
 
           {/* DOCS is a destination PAGE, seated under CHATS (2026-09-11,
               Nate) — the docs left the brochure nav's reach once the nav
@@ -647,7 +688,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           )}
         >
           {onDashboard && (
-            <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
           )}
           <Settings className="w-[18px] h-[18px]" />
           <span className="mono text-[9px] font-medium tracking-wide">SETTINGS</span>
@@ -659,11 +700,11 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           surface shells reserve its height (the frame, lib/phone-shell). ── */}
       <nav
         data-spine-bar=""
-        className="lg:hidden fixed inset-x-0 bottom-0 z-50 flex items-stretch border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-50 flex items-stretch border-t border-[var(--line)] bg-[var(--bg)] pb-[env(safe-area-inset-bottom)]"
         aria-label="Workspace"
       >
         <Link
-          href="/"
+          href={homeHref}
           title="Markets — stocks 24/7, spot, perps; the chart that executes"
           aria-label="MARKETS"
           aria-current={onMarkets ? 'page' : undefined}
@@ -671,12 +712,12 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           className={cn(PHONE_SEAT, onMarkets ? 'text-white' : 'text-[color:var(--muted)]')}
         >
           {onMarkets && (
-            <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <CandlestickChart className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">MARKETS</span>
         </Link>
-        {TABS_ABOVE_WALLET.map(mobileTab)}
+        {tabsAboveWallet.map(mobileTab)}
         <SpineLink
           href={WALLET_PAGE_HREF}
           title={WALLET_TITLE}
@@ -686,12 +727,12 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           className={cn(PHONE_SEAT, onWallet ? 'text-white' : 'text-[color:var(--muted)]')}
         >
           {onWallet && (
-            <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <span className="relative"><Wallet className="w-[18px] h-[18px]" /><SpineGuideDot tab="wallet" /></span>
           <span className="mono text-[10px] font-medium tracking-wide">WALLET</span>
         </SpineLink>
-        {TABS_BELOW_WALLET.map(mobileTab)}
+        {tabsBelowWallet.map(mobileTab)}
         <Link
           href={COMMUNITY_HREF}
           title={COMMUNITY_TITLE}
@@ -700,7 +741,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           className={cn(PHONE_SEAT, 'max-sm:hidden', onCommunity ? 'text-white' : 'text-[color:var(--muted)]')}
         >
           {onCommunity && (
-            <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <Flame className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">COMMUNITY</span>
@@ -714,11 +755,12 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           className={cn(PHONE_SEAT, 'max-sm:hidden', onLeaderboard ? 'text-white' : 'text-[color:var(--muted)]')}
         >
           {onLeaderboard && (
-            <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <Trophy className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">LEADERS</span>
         </Link>
+        {showAnalytics && (
         <Link
           href={ANALYTICS_HREF}
           title={ANALYTICS_TITLE}
@@ -728,11 +770,12 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           className={cn(PHONE_SEAT, 'max-sm:hidden', onAnalytics ? 'text-white' : 'text-[color:var(--muted)]')}
         >
           {onAnalytics && (
-            <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <ChartColumn className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">ANALYTICS</span>
         </Link>
+        )}
         <Link
           href="/docs"
           title="Docs — how Pantessa builds, guards and signs"
@@ -750,7 +793,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           className={cn(PHONE_SEAT, 'max-sm:hidden', onDashboard ? 'text-white' : 'text-[color:var(--muted)]')}
         >
           {onDashboard && (
-            <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <Settings className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">SETTINGS</span>
@@ -771,7 +814,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             className={cn(PHONE_SEAT, moreLit || moreOpen ? 'text-white' : 'text-[color:var(--muted)]')}
           >
             {moreLit && (
-              <span aria-hidden className="absolute top-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[var(--accent)]" />
+              <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
             )}
             <Ellipsis className="w-[18px] h-[18px]" />
             <span className="mono text-[10px] font-medium tracking-wide">MORE</span>
@@ -780,24 +823,25 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
       </nav>
       <Sheet id="more" open={moreOpen} onClose={() => setMoreOpen(false)} title="More" size="auto">
         <div role="menu" aria-label="More destinations" className="p-2 pb-3">
-          {moreTab && (
+          {moreTabs.map((t) => (
             <button
+              key={t.tab}
               type="button"
               role="menuitem"
-              aria-current={!offChat && phoneScreen === 'team' ? 'page' : undefined}
+              aria-current={!offChat && seatForScreen(phoneScreen) === t.tab ? 'page' : undefined}
               onClick={() => {
                 setMoreOpen(false)
-                pickPhone(moreTab.tab)
+                pickPhone(t.tab)
               }}
               className={moreItem}
             >
-              <moreTab.Icon className="w-[18px] h-[18px] flex-shrink-0" />
+              <t.Icon className="w-[18px] h-[18px] flex-shrink-0" />
               <span className="min-w-0">
-                <span className="block text-[15px] font-medium text-[color:var(--fg)]">Team</span>
-                <span className="block text-[12px] truncate">Your wallet&rsquo;s staff</span>
+                <span className="block text-[15px] font-medium text-[color:var(--fg)]">{PHONE_MORE_COPY[t.tab]?.name ?? t.label}</span>
+                <span className="block text-[12px] truncate">{PHONE_MORE_COPY[t.tab]?.line ?? t.title}</span>
               </span>
             </button>
-          )}
+          ))}
           <Link href={COMMUNITY_HREF} role="menuitem" aria-current={onCommunity ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
             <Flame className="w-[18px] h-[18px] flex-shrink-0" />
             <span className="min-w-0">
@@ -812,6 +856,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               <span className="block text-[12px] truncate">Who moved the money</span>
             </span>
           </Link>
+          {showAnalytics && (
           <Link href={ANALYTICS_HREF} role="menuitem" aria-current={onAnalytics ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
             <ChartColumn className="w-[18px] h-[18px] flex-shrink-0" />
             <span className="min-w-0">
@@ -819,6 +864,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               <span className="block text-[12px] truncate">The whole system, in the open</span>
             </span>
           </Link>
+          )}
           <Link href="/docs" role="menuitem" onClick={() => setMoreOpen(false)} className={moreItem}>
             <BookOpen className="w-[18px] h-[18px] flex-shrink-0" />
             <span className="min-w-0">

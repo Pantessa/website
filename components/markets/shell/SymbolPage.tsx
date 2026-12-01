@@ -26,7 +26,7 @@
 // Fullscreen API the old full-bleed page had; Compare rides beside it in the
 // chart's own toolbar now (it is a chart control).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react'
@@ -34,7 +34,7 @@ import TokenIcon from '@/components/TokenIcon'
 import { SymbolSearchTrigger } from '@/components/markets/search/SymbolSearch'
 import ChartMount, { type ChartStats } from '@/components/markets/chart/ChartMount'
 import type { ChartState } from '@/lib/chart-state'
-import { CHART_FEED_LABELS, chartPairFor, chartUnitOf, isChartOnlyPair, isLookOnlyPair, type ChartFeed, type ChartTf } from '@/lib/charts'
+import { CHART_FEED_LABELS, chartPairFor, chartUnitOf, isChartOnlyPair, isLookOnlyPair, pairTicker, perpTwinOf, stockTwinOf, type ChartFeed, type ChartTf } from '@/lib/charts'
 import { fmtIndexStat, fmtIndexValue, lookOnlyBasis, lookOnlySessionLine, macroChangeOf } from '@/lib/macro'
 import { fmtReadChange } from '@/lib/read'
 import {
@@ -58,6 +58,7 @@ import { useDayStats } from '@/components/markets/shell/useDayStats'
 import HeldPill from '@/components/markets/shell/HeldPill'
 import CompareControl from '@/components/markets/shell/CompareControl'
 import CallsPanel, { CalledHead } from '@/components/called/CallsPanel'
+import { useCalled } from '@/lib/called-it/use-record'
 import { PlotHandleButton } from '@/components/called/HandleDoor'
 import ExecStrip from '@/components/markets/slots/ExecStrip'
 import AskChart from '@/components/markets/slots/AskChart'
@@ -67,6 +68,8 @@ import RailTicket from '@/components/markets/trade/RailTicket'
 import OverviewTab from '@/components/markets/tabs/OverviewTab'
 import NewsTab from '@/components/markets/tabs/NewsTab'
 import CommunityTab from '@/components/markets/tabs/CommunityTab'
+import DrawForBar from '@/components/markets/community/DrawForBar'
+import { visibleLines } from '@/components/markets/community/ChartSketch'
 import TechnicalsTab from '@/components/markets/tabs/TechnicalsTab'
 import TradeTab from '@/components/markets/tabs/TradeTab'
 import { composeAsk, sideOf, type TradeAsk } from '@/lib/trade-asks'
@@ -77,7 +80,6 @@ import { useSymbolFills } from '@/lib/chart-fills'
 import { askDoorNav, useAskDoor } from '@/lib/ask-door'
 import { symbolAskApps, symbolAskNeedsWallet, symbolAskText } from '@/lib/symbol-ask'
 import { useOrderAim } from '@/lib/order-size'
-import GuideSeat from '@/components/guide/GuideSeat'
 import { appScrollTop, scrollAppTo } from '@/lib/app-scroller'
 import { canSellAsk } from '@/lib/sell-gate'
 import { useHeld } from '@/lib/use-held'
@@ -86,6 +88,7 @@ import { seedTradable } from '@/lib/tradable-read'
 import type { TradabilityMap } from '@/lib/tradability'
 import { useTradable } from '@/lib/use-tradable'
 import type { TicketSide } from '@/lib/order-ticket'
+import './symbol-sleek.css'
 
 /** Where an unknown /t/<symbol> points: one of each family. */
 const UNKNOWN_SYMBOL_PICKS = ['AAPL', 'ETH', 'HYPE'] as const
@@ -95,7 +98,19 @@ export const CHART_TABS: readonly MarketTab[] = ['overview']
 export const chartShowsOn = (tab: MarketTab): boolean => CHART_TABS.includes(tab)
 /** The rail docks (and the ticket moves into it) from this viewport width — markets.css's breakpoint. */
 const RAIL_DOCK_MIN_PX = 1024
+/** How long the server's seed price may stand in the header before the chart's own number replaces it. */
+const SEED_FRESH_MS = 60_000
 const compactNumber = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+
+/** The width under which an opened call's card docks at the foot of the screen, over the act bar (called-chart.css). */
+const CALL_CARD_DOCKS_QUERY = '(max-width: 640px)'
+const subscribeCallDock = (cb: () => void) => {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
+  const mq = window.matchMedia(CALL_CARD_DOCKS_QUERY)
+  mq.addEventListener('change', cb)
+  return () => mq.removeEventListener('change', cb)
+}
+const readCallDock = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(CALL_CARD_DOCKS_QUERY).matches
 
 type FsDoc = Document & { webkitExitFullscreen?: () => Promise<void>; webkitFullscreenElement?: Element | null }
 type FsEl = HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> }
@@ -105,15 +120,28 @@ export default function SymbolPage({
   initialTab,
   initialTf,
   initialVs = null,
+  initialPlotted = false,
   tradable: seeded,
+  below = null,
+  seed = null,
 }: {
   symbol: string
   initialTab?: MarketTab
   initialTf?: ChartTf
   initialVs?: string | null
+  /** The address plots an X handle (`?x=`): the server's read, so the first
+   *  paint already wears the compact header a plotted page gets on a phone. */
+  initialPlotted?: boolean
   /** The measured venue verdicts from the server render (lib/tradability-store),
    *  so the act strip is right on the first paint. */
   tradable?: TradabilityMap
+  /** Server-rendered text for under the tab's body (components/markets/seo/AssetAbout): the market's facts as plain HTML. */
+  below?: ReactNode
+  /** The server's read of the last price, and when the server rendered: the
+   *  header prints it until the chart's own first number lands, so the first
+   *  HTML holds a price where "loading … candles" stood. Null when the feed
+   *  did not answer the server in time. */
+  seed?: { last: number; at: number } | null
 }) {
   // Idempotent, and deliberately during render — the chips below read the
   // shared store synchronously (lib/tradable-read).
@@ -121,6 +149,14 @@ export default function SymbolPage({
   const pair = useMemo(() => chartPairFor(symbol), [symbol])
   const sym = pair?.symbol ?? symbol
   const name = symbolName(sym)
+  // A share with two instruments here (lib/charts, "The perp twin"): the
+  // stock token on Robinhood Chain and the perp on Hyperliquid, each its own
+  // page. The header calls both by the share's ticker and carries a switch
+  // between them; everything keyed by `sym` (quotes, alerts, the watchlist,
+  // the order sentences) stays on THIS page's instrument.
+  const ticker = pair ? pairTicker(pair) : sym
+  const twinStock = stockTwinOf(pair)
+  const twinPerp = pair?.source === 'robinhood' ? perpTwinOf(sym) : null
   // A LOOK-ONLY index (lib/charts isLookOnlyPair — US10Y, VIX, DXY, NDX, DJI,
   // RUT; 2026-11-09): the full chart, its frames, tools and alerts, and NO
   // order anywhere — no strip, no ticket, no Trade tab, no suggested order.
@@ -138,6 +174,15 @@ export default function SymbolPage({
   const [statsFor, setStatsFor] = useState<{ sym: string; stats: ChartStats } | null>(null)
   const stats = statsFor?.sym === sym ? statsFor.stats : null
   const setStats = useCallback((s: ChartStats) => setStatsFor({ sym, stats: s }), [sym])
+  // The server's seed price stands only while it is fresh: a page restored
+  // from the router's history can be minutes old, and an old price with no
+  // date on it is worse than "loading". The first render trusts the server
+  // (so it hydrates as rendered); the check runs before the browser paints.
+  const [seedFresh, setSeedFresh] = useState(true)
+  useLayoutEffect(() => {
+    setSeedFresh(!seed || Date.now() - seed.at < SEED_FRESH_MS)
+  }, [seed])
+  const seedLast = seed && seedFresh && seed.last > 0 ? seed.last : null
   // The header's "loading … candles" never ended when the feed failed (pre-gtm
   // POLISH r3): after 12s with no stats it says the feed didn't answer.
   const [statsLate, setStatsLate] = useState(false)
@@ -162,7 +207,8 @@ export default function SymbolPage({
   // title only when the route's metadata changes — no loop).
   const baseTitleRef = useRef<string | null>(null)
   useEffect(() => {
-    const title = unit === 'usd' ? liveTabTitle(sym, liveLast) : liveTabTitleOf(sym, unitTitle)
+    // A perp twin's tab reads "ANT perp", never the stock's bare ticker (a twin is always a dollar price).
+    const title = twinStock ? liveTabTitle(`${ticker} perp`, liveLast) : unit === 'usd' ? liveTabTitle(sym, liveLast) : liveTabTitleOf(sym, unitTitle)
     if (!title) return
     const assert = () => {
       if (!isLiveTabTitle(document.title)) baseTitleRef.current = document.title
@@ -172,10 +218,24 @@ export default function SymbolPage({
     const mo = new MutationObserver(assert)
     mo.observe(document.head, { childList: true, characterData: true, subtree: true })
     return () => mo.disconnect()
-  }, [sym, liveLast, unit, unitTitle])
+  }, [sym, ticker, twinStock, liveLast, unit, unitTitle])
   useEffect(() => () => {
     if (isLiveTabTitle(document.title) && baseTitleRef.current) document.title = baseTitleRef.current
   }, [])
+  // A PLOTTED HANDLE (Called it, `?x=`): the handle's band and the chart are
+  // what that visitor came for, so a phone's strip folds to one compact row
+  // (symbol-sleek.css reads `data-plotted`). The store knows once the page has
+  // read its address (it also follows a handle plotted or closed on the page);
+  // until then the server's read of the same address stands, so the first
+  // paint and the hydrated one agree.
+  const plottedNow = useCalled((s) => (s.symbol === sym && s.opened ? s.plot !== null : null))
+  const plotted = plottedNow ?? initialPlotted
+  // An OPENED CALL's card docks over the act bar on a phone (its own button is
+  // that call's trade). The bar under it steps out of the tab order and out of
+  // a screen reader's way until the card closes; the store says a call is open,
+  // the width says the card is docked. (Never true on the server render.)
+  const callOpen = useCalled((s) => s.symbol === sym && s.focusId !== null)
+  const callCardDocks = useSyncExternalStore(subscribeCallDock, readCallDock, () => false)
   const [expanded, setExpanded] = useState(false)
   const shellRef = useRef<HTMLDivElement | null>(null)
 
@@ -464,19 +524,30 @@ export default function SymbolPage({
   // from the nav down.
   return (
     <>
-      <main className="sym sym--cockpit" data-symbol={sym} data-vs={vs ?? undefined} data-tab={tab} data-chart={showChart ? 'shown' : 'parked'}>
+      <main className="sym sym--cockpit" data-symbol={sym} data-vs={vs ?? undefined} data-tab={tab} data-chart={showChart ? 'shown' : 'parked'} data-plotted={plotted && showChart ? '' : undefined}>
         {/* ── The strip ── (its seat is the size container the folds read,
             markets.css: an element can't query itself, and .sym must stay a
             plain block for the full-screen chart) */}
         <div className="sym__headseat sym__stripseat">
           <header className="sym__head sym__strip" data-seat="strip">
             <div className="sym__id">
-              <TokenIcon symbol={sym} size={32} {...markWhere} />
+              <TokenIcon symbol={ticker} size={32} {...markWhere} />
               <div className="sym__idtext min-w-0">
                 <div className="sym__titlerow">
-                  <h1 className="sym__name truncate">{name}</h1>
-                  <span className="sym__sym mono">{sym}</span>
+                  {/* The heading names the market in full ("Bitcoin (BTC)", "Anthropic (ANT perp)"): the ticker beside it is drawn by the span below, so here it is for a reader that takes the heading alone. */}
+                  <h1 className="sym__name truncate">
+                    {name}
+                    <span className="sr-only">{name === ticker ? (pair?.source === 'hyperliquid' ? ' perp' : '') : ` (${ticker}${pair?.source === 'hyperliquid' ? ' perp' : ''})`}</span>
+                  </h1>
+                  <span className="sym__sym mono">{ticker}</span>
                   <SymbolSearchTrigger variant="head" />
+                  {/* The folded row of a plotted page has no venue label: a shut market still says so (symbol-sleek.css shows this there only; the label's own words stay for readers). */}
+                  {tapeState === 'closed' && (
+                    <span className="sym__closed sk-label" aria-hidden>
+                      <span className="mk-dot mk-dot--closed" />
+                      Closed
+                    </span>
+                  )}
                 </div>
                 <div className="sym__meta">
                   {lookOnly ? (
@@ -492,6 +563,21 @@ export default function SymbolPage({
                     {unknown ? 'Not listed' : venueLabel(pair)}
                     {pair && !unknown && <span className="sym__venue-tail">{session.tape ? (session.tape.open ? ' · open' : ' · closed') : ' · 24/7'}</span>}
                   </span>
+                  )}
+                  {(twinStock || twinPerp) && (
+                    // Two ways to act on one share: the page you are on is marked, the other is a link.
+                    <nav className="sym__twin mono" aria-label={`${ticker}: stock token or perp`} data-twin={twinStock ? 'perp' : 'stock'}>
+                      {twinStock ? (
+                        <Link className="sym__twin-opt" href={`/t/${twinStock}`} title={`${twinStock} stock token on Robinhood Chain: you hold it, no leverage`}>Stock</Link>
+                      ) : (
+                        <span className="sym__twin-opt" aria-current="page" title="The stock token on Robinhood Chain: you hold it, no leverage">Stock</span>
+                      )}
+                      {twinPerp ? (
+                        <Link className="sym__twin-opt" href={`/t/${twinPerp}`} title={`${ticker} perp on Hyperliquid: long or short, margin in USDC`}>Perp</Link>
+                      ) : (
+                        <span className="sym__twin-opt" aria-current="page" title="The perp on Hyperliquid: long or short, margin in USDC">Perp</span>
+                      )}
+                    </nav>
                   )}
                   {/* The session line in full — the words a reader and the harness get; the strip shows the dot + venue. */}
                   <p className="sym__session mono sr-only" data-tape={tapeState}>
@@ -519,6 +605,12 @@ export default function SymbolPage({
                     <span className="sym__last mono" data-unit={unit}>{fmtIndexValue(pair, stats.last)}</span>
                     <span className="sym__feed mono">delayed</span>
                   </>
+                ) : seedLast != null ? (
+                  // Neither has answered yet: the server's own read of the value, until one does.
+                  <>
+                    <span className="sym__last mono" data-unit={unit} data-seed="">{fmtIndexValue(pair, seedLast)}</span>
+                    <span className="sym__feed mono">delayed</span>
+                  </>
                 ) : (
                   <span className="sym__feed mono">{ixFailed || statsLate ? 'Index data didn’t answer · retrying' : 'loading index data…'}</span>
                 )
@@ -526,8 +618,12 @@ export default function SymbolPage({
                 <>
                   {unit === 'level' ? <span className="sym__last mono" data-unit="level">{fmtLivePrice(stats.last)}</span> : <span className="sym__last mono">${fmtLivePrice(stats.last)}</span>}
                   <span className={`sym__chg mono mkt-chg ${chgClass}`}>{chgLabel}</span>
-                  <span className="sym__feed mono">{feedLabel}</span>
+                  {/* The venue label under the name already names the feed; this stays for a stand-in feed (the CSS hides the repeat). */}
+                  <span className="sym__feed mono" data-feed-same={feed === pair.source ? '' : undefined}>{feedLabel}</span>
                 </>
+              ) : pair && seedLast != null ? (
+                // The chart has no number yet: the server's read of the last price stands until it does (no change beside it: the chart states its own).
+                unit === 'level' ? <span className="sym__last mono" data-unit="level" data-seed="">{fmtLivePrice(seedLast)}</span> : <span className="sym__last mono" data-seed="">${fmtLivePrice(seedLast)}</span>
               ) : pair ? (
                 <span className="sym__feed mono">{statsLate ? `${feedLabel} didn’t answer · retrying` : `loading ${feedLabel} candles…`}</span>
               ) : unknown ? null : (
@@ -536,6 +632,8 @@ export default function SymbolPage({
                 <span className="sym__feed mono">No live chart yet</span>
               )}
             </div>
+            {/* The 24h row's seat until its read lands (squad seo, speed): on a phone it is a row of its own above the chart, and arriving late it pushed the chart down (CLS 0.15 on /t/NVDA). */}
+            {pair && !lookOnly && !day && <div className="sym__stats" data-pending="" aria-hidden />}
             {pair && day && (
               <div className="sym__stats" aria-label="Last 24 hours">
                 <span className="sym__sep" aria-hidden />
@@ -658,16 +756,17 @@ export default function SymbolPage({
             + ticket: hidden by markets.css from the rail-docking width, where
             the right column's ticket takes over. */}
         {pair && (
-          <div className="sym__exec" data-seat="ExecStrip">
+          <div className="sym__exec" data-seat="ExecStrip" inert={callOpen && callCardDocks && showChart ? true : undefined}>
             <ExecStrip symbol={sym} pair={pair} onAsk={act} onBuild={orderToApp} last={stats?.last ?? null} autoOpen={false} />
           </div>
         )}
-        {/* The guide's one hint card: under the chips on a phone, right under
-            the tabs on a desktop (where the chips hide). */}
-        {pair && <GuideSeat surface="symbol" symbol={sym} ask={isChartOnlyPair(pair) || lookOnly ? null : composeAsk(pair, 'buy', { usd: 25 })} chartOnly={isChartOnlyPair(pair)} lookOnly={lookOnly} />}
+        {/* No guide card here (Nate, 2026-11-19: "a bit annoying" above the chart). */}
 
         {/* ── CALLED IT: who is plotted and their tally, as a band joined to the top of the chart card (nothing until a handle is plotted); parks with it ── */}
         {pair && <CalledHead symbol={sym} parked={!showChart} />}
+
+        {/* ── the way back after a composer's "Draw it on the chart" (only while one is pending) ── */}
+        {pair && showChart && <DrawForBar symbol={sym} lines={visibleLines(chartState?.lines ?? []).length} onPost={() => setTab('community')} />}
 
         {/* ── Chart: always mounted; shown on Overview + Chart, parked elsewhere ── */}
         <div ref={shellRef} className={`tchart sym__chart${expanded ? ' tchart--expanded' : ''}${showChart ? '' : ' is-parked'}`} data-chart-tab={tab} aria-hidden={showChart ? undefined : true}>
@@ -773,6 +872,7 @@ export default function SymbolPage({
                 <p className="mkt-card__note">The tabs light up once {sym} has a candle feed. Trading it in chat works today.</p>
               </section>
             )}
+            {below}
           </div>
         </div>
       </main>

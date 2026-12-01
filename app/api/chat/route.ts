@@ -4,6 +4,7 @@ import { fenceToolOutput, toolOutputNonce, toolOutputRule } from '@/lib/tool-out
 import { contentOriginOf, hardenReportForOrigin, isThirdPartyOrigin, outboundToThirdParty, rawAddressTokenRefusal, type ContentOrigin } from '@/lib/content-origin'
 import { attachFundsSnapshot, classifyTurn, moneyShaped, recordAskFailure } from '@/lib/ask-failure'
 import { builtTxsOf, observeChainHeads, recordTurnExpectations } from '@/lib/link-receipt-verify'
+import { PLAN_TICKET_REFUSAL, signPlanTicket, verifyPlanTicket } from '@/lib/plan-ticket'
 import { erc20Abi, formatEther, formatUnits, getAddress, isAddress, parseEther, parseUnits } from 'viem'
 import { openseaEnabled, openseaSlugOf } from '@/lib/opensea'
 import { getPaidFetch, hasAgentWallet } from '@/lib/agent-wallet'
@@ -90,7 +91,8 @@ import { parseMosaicAsk } from '@/lib/mosaic'
 import { mosaicTurnFor } from '@/lib/mosaic-exec'
 import { isInternalRun } from '@/lib/internal-run'
 import { recordTurn } from '@/lib/journey-server'
-import { gateSignablePayload } from '@/lib/affordability'
+import { AFFORDABILITY_SHORT_PATH, gateSignablePayload } from '@/lib/affordability'
+import { preflightAffordabilityNote, preflightJob, recheckClarify } from '@/lib/job-preflight'
 import { runSpotGuardTurn } from '@/lib/spot-guard-exec'
 import {
   aaveAgentOf,
@@ -191,7 +193,7 @@ import { marketReadAsk, marketReadChips, marketReadWords } from '@/lib/market-re
 import { symbolName } from '@/lib/markets'
 import { NEXT_STEP_QUESTION, refusalNextSteps } from '@/lib/refusal-next-step'
 import { readTape, techSummary } from '@/lib/markets-ai-context'
-import { getNews, ageLabel } from '@/lib/news'
+import { FEEDS_NOT_FOR_REPLIES, getNews, ageLabel } from '@/lib/news'
 import { ensureTokenList } from '@/lib/token-list'
 import { pairStockToken, stockChipLabel } from '@/lib/stock-pairing'
 import { resolveProposal } from '@/lib/snapshot-read'
@@ -323,7 +325,11 @@ async function hlAutoFundedJobTurn(
       refusal: offer,
     })
     traceLayerShortfall(nativeTrace, 'hl auto-fund', offer, turn)
-    return NextResponse.json(turn)
+    // Never words only (squad lane1): with no card door to offer, the ask
+    // itself rides as the chip to press once money is there. The same turn
+    // re-reads the wallet and compiles the funded job.
+    const recheck = turn.clarify ? null : recheckClarify(message)
+    return NextResponse.json(recheck ? { ...turn, clarify: recheck } : turn)
   }
   let resume = fundedAsk
   if (offer) {
@@ -660,9 +666,20 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
 
     // ── Phase 2 (wallet): execute with client-provided signatures ────────────
     if (body.phase === 'execute') {
+      // Phase 2 runs ONLY a plan phase 1 wrote (lib/plan-ticket). It used to
+      // trust the echoed plan: the URLs it fetched and the house answer it
+      // produced were the body's word, ahead of the turn fence and the gate.
+      const execPlan = Array.isArray(body.plan) ? (body.plan as PlannedCall[]) : []
+      const vouched = verifyPlanTicket(body.ticket, {
+        message: String(body.message ?? ''),
+        history: sanitizeHistory(body.history),
+        capabilities: typeof body.capabilities === 'string' ? body.capabilities.slice(0, 4000) : '',
+        plan: execPlan,
+      })
+      if (!vouched) return NextResponse.json({ reply: PLAN_TICKET_REFUSAL, planTicket: 'refused' })
       return await executeWithSignatures(
         String(body.message ?? ''),
-        Array.isArray(body.plan) ? (body.plan as PlannedCall[]) : [],
+        execPlan,
         (body.signatures ?? {}) as Record<string, string>,
         Array.isArray(body.listedOnly) ? (body.listedOnly as McpServer[]) : [],
         Array.isArray(body.notes) ? (body.notes as string[]).filter((n) => typeof n === 'string').slice(0, 8) : [],
@@ -1091,7 +1108,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         const [tape, hourly, news] = await Promise.all([
           readTape(pair.symbol, '1d').catch(() => null),
           readTape(pair.symbol, '1h').catch(() => null),
-          marketRead.kind === 'trend' ? Promise.resolve(null) : getNews(pair.symbol, 8).catch(() => null),
+          marketRead.kind === 'trend' ? Promise.resolve(null) : getNews(pair.symbol, 8, { skipFeeds: FEEDS_NOT_FOR_REPLIES }).catch(() => null),
         ])
         nativeTrace({ type: 'select', service: `${pair.source} (native read)`, endpoint: `tape · ${pair.label}`, priceUsd: 0, reason: 'native market read — our own tape + the news ladder, never the planner narrating a price' })
         const reply = marketReadWords({
@@ -1401,9 +1418,11 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
       // ok-step; the signature is the consent). Only the leading-open shape:
       // a job with earlier steps is already hand-plumbed.
       const leadStep = jobAsk.steps[0]
+      let hlOpenFoundShort = false
       if (leadStep?.builder === 'native-hl-exec' && (leadStep.params as { kind?: string }).kind === 'open') {
         const short = await hlOpenCollateralShortfall(leadStep.params as unknown as HlOrderIntent, walletAddress)
         if (short) {
+          hlOpenFoundShort = true
           const autoTurn = await hlAutoFundedJobTurn(short, leadStep.params as unknown as HlOrderIntent, message, walletAddress, nativeTrace, swapFeeBps, internalRun, jobBirth)
           if (autoTurn) return autoTurn
           // No plan available (scan/price down) — fall through to the job;
@@ -1421,6 +1440,23 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         nativeTrace({ type: 'note', level: 'warn', label: `jobs layer: venue pre-flight refuses the funding job — ${jobUnfillable.slice(0, 160)}` })
         return NextResponse.json({ reply: `🛑 ${jobUnfillable}`, buildPath: 'native-job' })
       }
+      // THE JOB PRE-FLIGHT (lib/job-preflight, squad lane1 2026-11-17): a job
+      // whose FIRST step this wallet provably cannot fund is refused before a
+      // row exists, with chips that work for this wallet (the same job from
+      // where its money is, or the card door). On prod a new wallet's "Fund
+      // Robinhood Chain with $12 from Base including gas, then buy $10 of
+      // AAPL" created a job that failed in red at step 1. One balance read;
+      // an unreadable balance creates the job exactly as before.
+      const jobPre = await preflightJob({ wallet: walletAddress, compiled: jobAsk, ask: message, hlOpenChecked: hlOpenFoundShort, trace: nativeTrace })
+      if (jobPre.kind === 'short') {
+        return NextResponse.json({
+          reply: jobPre.reply,
+          ...(jobPre.clarify ? { clarify: jobPre.clarify } : {}),
+          buildPath: AFFORDABILITY_SHORT_PATH,
+          affordability: preflightAffordabilityNote(jobPre.short),
+        })
+      }
+      if (jobPre.kind === 'unknown') nativeTrace({ type: 'note', level: 'warn', label: `jobs pre-flight: unverified (${jobPre.reason}) — creating the job as before` })
       nativeTrace({ type: 'status', label: `jobs layer claimed the turn: ${jobAsk.steps.length}-step job — ${jobAsk.title} — planner bypassed` })
       // C2b closes over jobs: a link-priced turn's compiled swaps carry the
       // same tier its one-shot would (stamped into step params; the runner
@@ -6652,6 +6688,9 @@ async function planWalletPayments(
       signing: c.prepared!.signing as SigningRequest,
     }))
 
+  // Grounds "what can I do?" in the connected set when synthesis runs in
+  // phase 2 (executeWithSignatures). Echoed back by the client, like `notes`.
+  const capabilities = capabilitiesBlock([inference, ...dataServers, ...mcpDataServers, ...listedOnly], smart)
   return NextResponse.json({
     phase: 'awaiting-signatures',
     message,
@@ -6659,9 +6698,10 @@ async function planWalletPayments(
     payments,
     listedOnly: stillListedOnly,
     notes,
-    // Grounds "what can I do?" in the connected set when synthesis runs in
-    // phase 2 (executeWithSignatures). Echoed back by the client, like `notes`.
-    capabilities: capabilitiesBlock([inference, ...dataServers, ...mcpDataServers, ...listedOnly], smart),
+    capabilities,
+    // Phase 2 runs only what this vouches for (lib/plan-ticket): this
+    // message, this history, these capabilities, this plan.
+    ticket: signPlanTicket({ message, history, capabilities: capabilities.slice(0, 4000), plan }),
   })
 }
 
@@ -7648,7 +7688,9 @@ export function streamAutoRouter(
           // Carry the turnId so the wallet's execute phase persists its
           // settlements under THIS turn → they show in the live feed, grouped
           // with the plan trace.
-          send({ type: 'plan', plan: wPlan, payments, listedOnly: [], notes: [...decision.notes, ...wNotes], turnId })
+          // The ticket vouches for exactly this plan (lib/plan-ticket); the
+          // wallet's execute phase is refused without it.
+          send({ type: 'plan', plan: wPlan, payments, listedOnly: [], notes: [...decision.notes, ...wNotes], turnId, message, ticket: signPlanTicket({ message, history, capabilities: '', plan: wPlan }) })
           recordTurn({ payer: 'your wallet', shortlisted: shortlistedOf(decision), picks: picksOf(decision), intent: intentOf(decision) })
           return finish()
         }

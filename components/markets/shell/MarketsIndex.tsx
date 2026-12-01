@@ -15,6 +15,7 @@
 // symbol page; numbers come from the quotes hook and read as dashes until a
 // feed answers. Long boards fold behind "show all".
 
+import { PERPS_HUB_PATH, STOCKS_HUB_PATH } from '@/lib/hub-seo'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -35,12 +36,12 @@ import { chgClass, fmtPct, fmtQuotePrice, useQuotes, type QuoteMap } from '@/lib
 import { MACRO_ROWS, MACRO_SECTION, MACRO_SYMBOLS, macroBoardRows, macroRow, macroRowTag } from '@/lib/macro'
 import MarketTable, { type TableRow } from '@/components/markets/shell/MarketTable'
 import './macro.css'
-import TickerSearch from '@/components/markets/shell/TickerSearch'
+import './sleek-markets.css' // the sleek re-dress of the tool strip and the boards (squad mobile-sleek)
+import { SymbolSearchTrigger } from '@/components/markets/search/SymbolSearch'
 import WatchlistSlot from '@/components/markets/shell/WatchlistSlot'
 import MarketsSide from '@/components/markets/shell/MarketsSide'
 import MarketMap from '@/components/markets/slots/MarketMap'
 import EarnBoard from '@/components/markets/earn/EarnBoard'
-import MorningTape from '@/components/markets/ai/MorningTape'
 import { useConnectToAct } from '@/lib/use-connect-to-act'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import type { TrendingRow } from '@/app/markets/trending'
@@ -73,6 +74,14 @@ const TAB_LABELS: Readonly<Record<MarketSectionId, string>> = {
   perps: 'Perps',
 }
 
+/** The crawlable door from a board to its public hub page (squad seo, lane
+ *  wire): a plain link, never the sign-in door, so a crawler and a signed-out
+ *  visitor both follow it. */
+const SECTION_HUBS: Record<string, { href: string; label: string } | undefined> = {
+  equities: { href: STOCKS_HUB_PATH, label: 'ALL STOCK TOKENS' },
+  perps: { href: PERPS_HUB_PATH, label: 'ALL PERPS' },
+}
+
 function Board({ section, onAsk }: { section: MarketSection; onAsk?: (ask: string) => void }) {
   const [open, setOpen] = useState(false)
   const rows = open ? section.rows : section.rows.slice(0, FOLD_AT)
@@ -83,6 +92,11 @@ function Board({ section, onAsk }: { section: MarketSection; onAsk?: (ask: strin
         <div>
           <h2 className="mkt-sec__title">{section.title}</h2>
           <p className="mkt-sec__blurb">{section.blurb}</p>
+          {SECTION_HUBS[section.id] && (
+            <a className="mkt-sec__count mono" style={{ display: 'inline-block', gridColumn: '1 / -1', gridRow: 3, marginTop: 6 }} href={SECTION_HUBS[section.id]!.href}>
+              {SECTION_HUBS[section.id]!.label} →
+            </a>
+          )}
         </div>
         <span className="mkt-sec__count mono">{section.rows.length} LISTED</span>
       </header>
@@ -177,6 +191,43 @@ function Trending({ rows }: { rows: TrendingRow[] }) {
 /** The board under the tool strip — its tab lights as the data scrolls. */
 /** A board the tab strip can light: the three market sections, the Macro board and the Earn board. */
 type BoardId = MarketSectionId | 'macro' | 'earn'
+
+/** The board tabs stick under the top strip on a phone. They used to stay
+ *  stuck to the end of the page (their sticky range is the whole column), so
+ *  they sat over "how it works" and the footer with no board under them
+ *  (squad mobile-sleek, round 3). This says when every board that is drawn
+ *  has scrolled above the strip; the strip's nav wears `data-past` then and a
+ *  phone hides it (sleek-markets.css). One passive scroll listener (capture:
+ *  the phone frame scrolls inside an element), read once a frame; an
+ *  observer would miss a jump that carries a board past the strip unseen. */
+const TABS_LINE = 104 // the top strip (52px) + the stuck tabs (≈52px)
+function useBoardsPast(): boolean {
+  const [past, setPast] = useState(false)
+  useEffect(() => {
+    let frame = 0
+    const read = () => {
+      frame = 0
+      let bottom = -Infinity
+      for (const el of Array.from(document.querySelectorAll('section.mkt-sec'))) {
+        const r = el.getBoundingClientRect()
+        if (r.height > 0) bottom = Math.max(bottom, r.bottom) // a board the tabs switched away has no box
+      }
+      setPast(bottom !== -Infinity && bottom <= TABS_LINE)
+    }
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(read)
+    }
+    read()
+    document.addEventListener('scroll', queue, { capture: true, passive: true })
+    window.addEventListener('resize', queue)
+    return () => {
+      document.removeEventListener('scroll', queue, { capture: true })
+      window.removeEventListener('resize', queue)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [])
+  return past
+}
 
 function useActiveBoard(ids: readonly BoardId[]) {
   const [active, setActive] = useState<BoardId | null>(ids[0] ?? null)
@@ -273,6 +324,7 @@ export default function MarketsIndex({
   lead,
   guide,
   claim,
+  stripLead,
   tour,
   how,
   close,
@@ -293,6 +345,9 @@ export default function MarketsIndex({
    *  carries the page's visible h1 — so when it is given, the index's own
    *  sr-only "Markets" h1 steps aside (one h1 per page). */
   claim?: ReactNode
+  /** The left end of the ask + account strip (MarketsTopStrip `lead`): the
+   *  home's eyebrow, so it shares the controls' row on a stranger's page. */
+  stripLead?: ReactNode
   /** THE LANDING's seats (squad landing, 2026-11-10): `tour` renders under
    *  the lead and above the market data (components/home/tour/Tour — the
    *  eight sides of the product); `how` REPLACES the small "How a chart
@@ -317,11 +372,9 @@ export default function MarketsIndex({
   const pathname = usePathname()
   const sections = useMemo(() => marketSections(), [])
   const ids = useMemo(() => sections.map((s) => s.id), [sections])
-  // The search box finds the macro rows too (by symbol, name or a word a
-  // desk uses: "treasury", "dow", "crude"); the boards' own rows stay first.
-  const allRows = useMemo(() => [...sections.flatMap((s) => s.rows), ...MACRO_ROWS], [sections])
   const boardIds = useMemo<readonly BoardId[]>(() => [...ids, 'macro', 'earn'], [ids])
   const [active, setActive] = useActiveBoard(boardIds)
+  const boardsPast = useBoardsPast()
   const [view, setView] = useMarketsView()
   const phone = usePhone()
   const showMap = view === 'map'
@@ -363,8 +416,8 @@ export default function MarketsIndex({
     }
   }, [boardsAreMapped, ids, setActive])
   const open = useCallback((symbol: string) => router.push(`/t/${symbol}`), [router])
-  // ONE act door for the index: the rail's Morning tape (AI) and every row's
-  // QuickAct chips (EXEC) run in the app the way the rail's own chips do —
+  // ONE act door for the index: every board's and every row's QuickAct
+  // chips (EXEC) run in the app the way the rail's own chips do —
   // a visitor with no wallet connects first (lib/use-connect-to-act, the
   // WatchlistRail pattern), and the tap itself is the SEND: the ask travels
   // out of band (lib/arrival-intent — same tab, 60s, one shot) and /chat
@@ -391,9 +444,9 @@ export default function MarketsIndex({
       <main className="mkt-frame__main" data-view={view} data-map-fallback={view === 'map' && phone ? 'list' : undefined}>
         {claim ?? <h1 className="sr-only">Markets</h1>}
 
-        {/* ── Tool strip: search + view toggle + board tabs, sticky at the top ── */}
+        {/* ── Tool strip: the search door (it opens the one pop-up panel, components/markets/search) + view toggle + board tabs, sticky at the top ── */}
         <div className="mkt-frame__bar">
-          <TickerSearch rows={allRows} />
+          <SymbolSearchTrigger variant="bar" />
           <div className="mk-view" role="group" aria-label="Board view">
             <button type="button" className={`mk-view__btn${view === 'map' ? ' is-on' : ''}`} aria-pressed={view === 'map'} onClick={() => setView('map')} title="Heat map">
               <LayoutGrid className="mk-view__icon" aria-hidden />
@@ -404,7 +457,7 @@ export default function MarketsIndex({
               <span>List</span>
             </button>
           </div>
-          <nav className="mkt-frame__tabs" aria-label="Boards">
+          <nav className="mkt-frame__tabs" aria-label="Boards" data-past={boardsPast || undefined}>
             {sections.map((s) => (
               <a
                 key={s.id}
@@ -536,10 +589,7 @@ export default function MarketsIndex({
 
       {/* ── The side column: ask + account on top, the watchlist docked
           under it at full height ── */}
-      <MarketsSide label="Your watchlist">
-        <div className="mk-rail-seat" data-seat="MorningTape">
-          <MorningTape onAsk={indexAct} />
-        </div>
+      <MarketsSide label="Your watchlist" lead={stripLead}>
         <WatchlistSlot />
       </MarketsSide>
       {indexDoor}

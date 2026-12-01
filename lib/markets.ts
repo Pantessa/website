@@ -8,7 +8,7 @@
 // the harness — a dead ticker must fail a gate, not render a dash forever).
 
 import { chartPairFor, parseChartAsk, type Candle, type ChartPair, type ChartSource } from '@/lib/charts'
-import { ROBINHOOD_TICKERS, ROBINHOOD_TICKER_NAMES } from '@/lib/robinhood-tickers'
+import { ROBINHOOD_TICKERS, ROBINHOOD_TICKER_NAMES, perpTwinCompany } from '@/lib/robinhood-tickers'
 import { APP_CHAINS } from '@/lib/chains'
 import { writeDepthParams, type DepthSettings } from '@/lib/depth'
 import { LOOK_ONLY_VENUE, lookOnlySessionLine, macroName } from '@/lib/macro'
@@ -54,6 +54,7 @@ export const COIN_NAMES: Readonly<Record<string, string>> = {
   SUI: 'Sui',
   APT: 'Aptos',
   LDO: 'Lido',
+  SPX: 'SPX6900',
   MKR: 'Maker',
   CRV: 'Curve',
   COMP: 'Compound',
@@ -74,6 +75,22 @@ export const COIN_NAMES: Readonly<Record<string, string>> = {
   HYPE: 'Hyperliquid',
   SYRUP: 'Maple',
   FARTCOIN: 'Fartcoin',
+  XMR: 'Monero',
+  VVV: 'Venice',
+  LIT: 'Lighter',
+  MON: 'Monad',
+  PUMP: 'Pump.fun',
+  XPL: 'Plasma',
+  TRUMP: 'Official Trump',
+  PAXG: 'PAX Gold',
+  TAO: 'Bittensor',
+  TRX: 'TRON',
+  ETHFI: 'ether.fi',
+  PURR: 'Purr',
+  LTC: 'Litecoin',
+  WLFI: 'World Liberty Financial',
+  XLM: 'Stellar',
+  ASTER: 'Aster',
 }
 
 /** The crypto board's order — majors first, then the DeFi names the wallet
@@ -86,7 +103,15 @@ const CRYPTO_ORDER = [
 
 /** HL-only perp listings (majors chart on Coinbase spot and are not
  *  repeated here — the row's venue chip says where the candles come from). */
-const PERP_ORDER = ['HYPE', 'SYRUP', 'FARTCOIN']
+const PERP_ORDER = [
+  'HYPE', 'SYRUP', 'FARTCOIN',
+  // 2026-11-25 (Nate: "can we show more options on the landing?"): the
+  // venue's most traded listings with no spot book here, by its 24h volume
+  // that day. Each is in lib/charts HYPERLIQUID_BOARD_PERPS, so it clears
+  // the resolver cold.
+  'XMR', 'VVV', 'LIT', 'MON', 'PUMP', 'XPL', 'TRUMP', 'PAXG', 'TAO',
+  'TRX', 'ETHFI', 'PURR', 'LTC', 'WLFI', 'XLM', 'ASTER',
+]
 
 /** The rows a section shows, each already cleared by the resolver. A listed
  *  ticker the resolver refuses (feedless, delisted) is DROPPED, never dashed. */
@@ -146,7 +171,7 @@ export function marketSections(): MarketSection[] {
 export function symbolName(symbol: string): string {
   const pair = chartPairFor(symbol)
   const sym = pair?.symbol ?? symbol.toUpperCase()
-  return ROBINHOOD_TICKER_NAMES[sym] ?? COIN_NAMES[sym] ?? macroName(sym) ?? sym
+  return ROBINHOOD_TICKER_NAMES[sym] ?? COIN_NAMES[sym] ?? macroName(sym) ?? perpTwinCompany(sym) ?? sym
 }
 
 /** What /t/<symbol> can honestly say about a symbol with no chart.
@@ -433,14 +458,17 @@ export function parseMarketsNavAsk(message: string): { symbol: string; href: str
  * view and remove the header nav"). On these paths the app spine is the
  * navigation, the brochure nav is gone, and the Ask door + account control
  * dock in the watchlist column. Pure — pinned; shared by Navigation (hide),
- * NavAccount (stay here after sign-in / sign-out) and the shell.
+ * NavAccount (stay here after sign-in) and the shell.
  */
 export function isMarketsPath(pathname: string): boolean {
   // THE FRONT DOOR (squad front-door, 2026-10-06, Nate: "skip the brochure
   // side and put the user directly on the app"): `/` IS the markets splash
   // — the index with the live pulse on top, in the app shell. /markets
   // redirects there (next.config). The brochure moved to /story.
-  return pathname === '/' || pathname === '/markets' || pathname.startsWith('/markets/') || pathname.startsWith('/t/') || pathname === '/live'
+  // The hubs (squad seo, 2026-11-30; lib/hub-seo STOCKS_HUB_PATH,
+  // PERPS_HUB_PATH, literal here because lib/hub-seo imports this module):
+  // the list pages ride the same frame, public like the index.
+  return pathname === '/' || pathname === '/markets' || pathname.startsWith('/markets/') || pathname.startsWith('/t/') || pathname === '/live' || pathname === '/stocks' || pathname === '/perps'
 }
 
 /** Where "Markets" lives: the splash at `/` (squad front-door, 2026-10-06).

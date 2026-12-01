@@ -36,8 +36,11 @@ export const HOME_DESCRIPTION =
 // and the door to the story. The words live here so the harness, the
 // social card and the page can never disagree.
 export const SPLASH = {
-  /** The claim — the page's h1, visible (the roster pin reads it on `/`). */
-  h1: HERO_LINE,
+  /** The claim — the page's h1, visible (the roster pin reads it on `/`).
+   *  Its own line since 2026-11-19 (the mosaic hero, Nate: "something
+   *  powerful like, trading for the AI age"); HERO_LINE stays the <title>,
+   *  the social card and /story's hero. */
+  h1: 'Trading for the AI age.',
   /** One sentence, from HERO_SUB + HOME_DESCRIPTION. A stranger reads it at
    *  every width (2026-11-10, the hero); the returning visitor's one-line
    *  claim folds it away. Always in the server HTML for a crawler. */
@@ -50,7 +53,7 @@ export const SPLASH = {
   // are the stranger's and say nothing the product does not do today.
   /** Whose page this is, then what kind of thing it is (the spine wears the
    *  mark, never the name). Mono, over the h1; a phone has no room for it. */
-  eyebrow: ['Pantessa', 'Markets you can act on'],
+  eyebrow: ['Pantessa', 'An intent is all you need'],
   /** Three short proofs: a bold lead and the rest of its sentence. Looking
    *  needs no wallet and no account (lib/app-entry isPublicAppPath); an
    *  action asks for the wallet (lib/use-connect-to-act); nothing is held
@@ -90,7 +93,7 @@ export const TAPE_FOOTNOTE = 'Computed from our own tape · not advice'
 
 /** Where the candles come from, said honestly on every chart. */
 export const FEED_NOTE =
-  'Stocks: Robinhood’s 24/7 market-data tape (the print the on-chain token tracks; Yahoo Finance when it’s down, and the chart says so). Crypto: Coinbase spot. Perps: Hyperliquid. Indexes (the 10-year yield, the VIX, the dollar index, the Nasdaq 100, the Dow, the Russell 2000): index data from that same fallback feed, delayed up to 15 minutes — charts to read, with no order on them.'
+  'Stocks: Robinhood’s 24/7 market-data tape (the print the on-chain token tracks; Yahoo Finance when it’s down, and the chart says so). Crypto: Coinbase spot. Perps: Hyperliquid. Indexes (the 10-year yield, the VIX, the dollar index, the Nasdaq 100, the Dow, the Russell 2000): index data from that same fallback feed, delayed up to 15 minutes. These are charts to read, with no order on them.'
 
 // ── Session lines ─────────────────────────────────────────────────────────
 // Robinhood-Chain stocks trade 24/7 on-chain while the underlying tape
@@ -140,11 +143,15 @@ export const EMPTY = {
 } as const
 
 // ── Alerts ────────────────────────────────────────────────────────────────
-/** The two things an alert can do — the second is the one a charting
- *  subscription cannot sell. */
+/** The alert form's three choices, in the words the form itself shows
+ *  (components/markets/watchlist/AlertForm.tsx): a ping; a ping that also
+ *  hands you a chip to send (your wallet signs); or, instead of an alert,
+ *  arm a Guardian or a CoW limit order that runs by itself. The alert itself
+ *  never trades. Read by /docs/markets; keep in step with the form. */
 export const ALERT_MODES = {
   notify: 'Notify me',
-  act: 'Act on it',
+  chip: '…and hand me',
+  auto: 'Or let it run by itself',
 } as const
 
 // ── TradingView import ────────────────────────────────────────────────────
@@ -158,13 +165,17 @@ export const TV_IMPORT = {
 } as const
 
 // ── Attribution ───────────────────────────────────────────────────────────
-/** The chart engine's license requires a visible notice with a link
- *  (lightweight-charts, Apache-2.0 + attribution). Text + link only — never
- *  a logo lockup (rule 7). CHART renders it under the canvas; docs cite it. */
+/** What each chart engine's own foot says (text + link only, never a logo
+ *  lockup, rule 7). The main chart on /t is TradingView's Advanced Charts
+ *  when the build ships the library (lib/tv/config engineFor); its foot reads
+ *  `text` (components/markets/chart/AdvancedChart.tsx). The built-in chart
+ *  ("Classic chart", and the Depth / Tape / Heatmap / Wall views) is
+ *  Lightweight Charts; its foot reads `classic`
+ *  (components/markets/chart/MarketChart.tsx). Docs cite both. */
 export const CHART_ATTRIBUTION = {
-  text: 'Charting by TradingView Lightweight Charts™',
+  text: 'Charts by TradingView',
+  classic: 'Charts by TradingView Lightweight Charts™',
   href: 'https://www.tradingview.com/',
-  license: 'Apache-2.0',
 } as const
 
 // ── /compare: their meters, verbatim, dated ───────────────────────────────
@@ -206,8 +217,8 @@ export const PANTESSA_PRICING_ROW: PricingRow = {
  *  (BUSINESS-MODEL-chart-first §1). Title + one sentence each. */
 export const SIX_LINES: { title: string; body: string }[] = [
   {
-    title: 'The alert executes.',
-    body: 'Their alert pings your phone. Ours closes the position, buys the dip, takes the profit — signed once, runs while you sleep, non-custodial.',
+    title: 'The alert comes with the trade.',
+    body: 'Their alert pings your phone. Ours hands you the trade to sign when it fires. Or arm a Guardian stop or a limit order now, and it watches the price for you.',
   },
   {
     title: 'The idea executes.',
@@ -219,7 +230,7 @@ export const SIX_LINES: { title: string; body: string }[] = [
   },
   {
     title: 'The line is the order.',
-    body: 'Draw a level and it becomes a limit order or a stop. Draw a ladder and it becomes a schedule.',
+    body: 'Draw a level and it becomes a limit order or a stop.',
   },
   {
     title: 'Say it.',
@@ -227,7 +238,7 @@ export const SIX_LINES: { title: string; body: string }[] = [
   },
   {
     title: 'You keep the pen.',
-    body: 'No custody, no broker account, no sign-up to look. Only your wallet can sign.',
+    body: 'No custody, no broker account, no sign-up to look. Pantessa builds the trade and your wallet signs. It never holds your money.',
   },
 ]
 
@@ -390,7 +401,12 @@ export const VENUE_BAND = {
   eyebrow: 'EVERY DAPP, ONE CHART',
   h2: 'One symbol. Every way your wallet can act on it.',
   sub: 'Spot, limit, perp, lend, stake, fund, 24/7 stock, stop — each venue live around the chart, one chip each, and a compound ask compiles into one signed job. A charting subscription shows you the window. This is the door.',
-  compound: 'Buy $50 of ETH, then stake 0.05 ETH with Lido',
+  // 2026-11-17 (squad lane1, the jobs audit): was "Buy $50 of ETH, then stake
+  // 0.05 ETH with Lido", which never compiled as a job for anyone (a chainless
+  // dollar buy has no job segment; the chat answered the stake alone and
+  // dropped the buy). This one compiles (two steps: the order, then the
+  // Guardian stop) and has completed on prod in its HYPE form.
+  compound: '2x Long $12 of ETH on Hyperliquid, then protect my ETH long with a 5% stop',
 } as const
 
 export const MAP_TEASER = {

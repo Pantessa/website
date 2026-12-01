@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import SpineLink from '@/components/SpineLink'
 import { isAddress } from 'viem'
 import Footer from '@/components/Footer'
@@ -25,19 +26,14 @@ const fmtUsd = (n: number) =>
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { address } = await params
-  if (!isAddress(address)) return { title: 'Wallet briefing — Pantessa' }
+  if (!isAddress(address)) return { title: 'Wallet briefing — Pantessa', robots: { index: false, follow: true } }
   const snap = await walletSnapshotFor(address).catch(() => null)
   const title = `What Pantessa noticed in ${short(address)} — wallet briefing`
   const description =
     snap && snap.needs > 0
-      ? `${snap.needs} thing${snap.needs === 1 ? '' : 's'} need attention in this wallet — unprotected positions, stuck funds, idle stables. Pantessa builds the fix; only the owner's wallet can sign it.`
+      ? `${snap.needs} thing${snap.needs === 1 ? ' needs' : 's need'} attention in this wallet — unprotected positions, stuck funds, idle stables. Pantessa builds the fix; only the owner's wallet can sign it.`
       : 'A live read of this wallet — positions, protection, idle funds. Run Pantessa on your own wallet: it notices, you sign.'
-  return {
-    title,
-    description,
-    openGraph: { title, description, siteName: 'Pantessa', type: 'website', images: SITE_CARD },
-    twitter: { card: 'summary_large_image', title, description, images: SITE_CARD },
-  }
+  return pageMeta({ path: `/w/${address}`, title, description, images: SITE_CARD, index: false })
 }
 
 function chipHref(prompt: string): string {
@@ -70,7 +66,7 @@ function BriefingRows({ snap }: { snap: WalletSnapshot }) {
               </span>
               {r.value && (
                 <span
-                  className={`mono text-[11.5px] ${r.tone === 'neg' ? 'text-[color:var(--sell,#e5484d)]' : r.tone === 'pos' ? 'text-[color:var(--accent)]' : 'text-[color:var(--muted)]'}`}
+                  className={`mono text-[11.5px] ${r.tone === 'neg' ? 'text-[color:var(--sell,#e5484d)]' : r.tone === 'pos' ? 'text-[color:var(--up)]' : 'text-[color:var(--muted)]'}`}
                 >
                   {r.value}
                 </span>

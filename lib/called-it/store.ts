@@ -222,6 +222,8 @@ export async function savePosts(posts: readonly (XPost & { xUserId?: string | nu
         x_user_id = COALESCE(NULLIF(EXCLUDED.x_user_id, ''), x_posts.x_user_id),
         -- oEmbed's words are a rebuild from X's HTML: never over a scanned post's own text
         text = CASE WHEN EXCLUDED.source = 'syndication' AND x_posts.source <> 'syndication' THEN x_posts.text ELSE EXCLUDED.text END,
+        -- a pasted post (syndication) a scan later reads for itself becomes a scanned post; never the other way
+        source = CASE WHEN x_posts.source = 'syndication' AND EXCLUDED.source <> 'syndication' THEN EXCLUDED.source ELSE x_posts.source END,
         likes = COALESCE(EXCLUDED.likes, x_posts.likes),
         replies = COALESCE(EXCLUDED.replies, x_posts.replies),
         reposts = COALESCE(EXCLUDED.reposts, x_posts.reposts),
@@ -348,7 +350,7 @@ export async function reserveAdd<T extends { ok: boolean }>(r: { postId: string;
     if (!allowance.ok) return { kind: 'over' as const, allowance }
     await tx.xCall.create({ data: { postId: r.postId, symbol, stance: 'none', conviction: 0, quote: null, model: ADD_PENDING_MODEL, origin: 'added', addedBy: r.requester, labeledAt: new Date(nowMs) } })
     return { kind: 'reserved' as const }
-  })
+  }, { maxWait: 15_000, timeout: 20_000 }) // 2026-11-17 (harness-zero): like the other lock-holding transactions here — a burst from one requester queues on the lock, and Prisma's 5s default expired the tail (P2028 → a 500)
 }
 
 // ── Scans ─────────────────────────────────────────────────────────────────
@@ -393,7 +395,7 @@ export async function startScan(row: { handle: string; symbol: string; provider:
       data: { id: scanId(), handle, symbol, status: 'running', provider: row.provider, requestedBy: row.requestedBy, isInternal: row.isInternal, windowFrom: new Date(row.windowFrom), windowTo: new Date(row.windowTo), note: 'Starting', startedAt: now },
     })
     return { scan: scanRow(created), joined: false }
-  })
+  }, { maxWait: 15_000, timeout: 20_000 }) // 2026-11-17 (harness-zero): like the other lock-holding transactions here — a burst from one requester queues on the lock, and Prisma's 5s default expired the tail (P2028 → a 500)
 }
 
 /** What one finished scan of a handle on a symbol read (reviews R7, R8). */

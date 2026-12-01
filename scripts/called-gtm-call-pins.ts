@@ -44,7 +44,7 @@ import {
   sentenceCase,
   textUnits,
 } from '../lib/called-it/card-layout'
-import { CALLED_FULL_AT_LINK, CALLED_NO_TALLY, SHARE_ASCII_RE, X_POST_MAX, calledCallPost, myCalledCallPost, xPostWeight } from '../lib/share-posts'
+import { CALLED_FULL_AT_LINK, CALLED_NO_TALLY, CALLED_POST_MAX, SHARE_ASCII_RE, X_POST_MAX, calledCallPost, myCalledCallPost, xPostWeight } from '../lib/share-posts'
 import { X_MENTION } from '../lib/social'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
@@ -156,7 +156,8 @@ export function calledGtmCallPins(check: Check): void {
 
   // ── The share posts ──
   const tally = headlineTally(fx.words.headline)
-  const okPost = (text: string) => SHARE_ASCII_RE.test(text) && xPostWeight(text) <= X_POST_MAX && !text.startsWith('@') && !text.includes('#') && !/https?:/.test(text)
+  // RE-PINNED 2026-11-30 (squad called-prime): the house limit, 270 (under X's 280).
+  const okPost = (text: string) => SHARE_ASCII_RE.test(text) && xPostWeight(text) <= CALLED_POST_MAX && CALLED_POST_MAX < X_POST_MAX && !text.startsWith('@') && !text.includes('#') && !/https?:/.test(text)
   const theirs = fx.calls.map((c) => ({ c, p: calledCallPost(fx, c) }))
   const mine = mineRec.calls.map((c) => ({ c, p: myCalledCallPost(mineRec, c) }))
   const lean = (c: CalledCall) => (c.stance === 'bull' ? 'Bullish' : 'Bearish')
@@ -192,6 +193,20 @@ export function calledGtmCallPins(check: Check): void {
       calledCallPost(huge, targetCall).text.endsWith(CALLED_FULL_AT_LINK) && myCalledCallPost(huge, targetCall).text.endsWith(CALLED_FULL_AT_LINK) && !/\d/.test(CALLED_FULL_AT_LINK) && /hits and misses/.test(CALLED_FULL_AT_LINK),
     `${xPostWeight(bigPost.text)} ${bigPost.text}`,
   )
+  // The contract's longest (squad called-prime, 2026-11-30): a 15-character handle, a 6-letter cashtag, four digits in every count, every verdict, with and without a target.
+  {
+    const tally4 = '9999 calls, 9999 called it, 9999 missed, 9999 no real move, 9999 too early to say.'
+    const rec4 = (verified: boolean) => ({ handle: h15, symbol: 'ABCDEF', side: 'all' as const, words: { headline: `@${h15} on ABCDEF: ${tally4}`, standing: verified ? standingVerified(h15) : STANDING_NOT_VERIFIED } })
+    const posts4 = (['right', 'wrong', 'flat', 'open'] as const).flatMap((verdict) => [false, true].flatMap((withTarget) => {
+      const c = { ...targetCall, verdict, judgedPct: -12.34, now: -10.12, ...(withTarget ? {} : { target: undefined }) }
+      return [calledCallPost(rec4(false), c), myCalledCallPost(rec4(true), c)]
+    }))
+    check(
+      'called-gtm call (share post, the house limit): on a 15-character handle, a 6-letter cashtag and a four-digit tally in every count, every verdict\'s post fits 270 as X counts it, states the whole tally and keeps the standing line ("Not verified." / "Verified."); a tally too long to fit is replaced by the full-record words AFTER the standing line, never instead of it',
+      posts4.every((p) => okPost(p.text) && p.text.includes(tally4) && /(^|\. )(Not verified|Verified)\./.test(p.text)) && /Not verified\. Full record, hits and misses, at the link:$/.test(calledCallPost(huge, targetCall).text),
+      `${Math.max(...posts4.map((p) => xPostWeight(p.text)))} ${posts4.find((p) => !okPost(p.text))?.text ?? ''}`,
+    )
+  }
   // A post a viewer pasted has an address too: it says what it is, and that it is not counted.
   const pasted = { ...hit, origin: 'added' as const }
   const pastedPost = calledCallPost(fx, pasted)
@@ -379,12 +394,13 @@ export async function calledGtmCallPinsServed(check: Check, base: string): Promi
     const plain = await page(`/x/${H}/BTC`)
     const ph = plain.html.replace(/<!--[\s\S]*?-->/g, '')
     const bestLink = `href="${callHref(H, 'BTC', best.postId)}"`
+    // RE-PINNED 2026-11-24 (squad mobile-sleek, lane XPAGES): the highlight now sits UNDER the chart and above the calls (it sat above the chart). A phone's first screen is who, the tally and the chart; the hit leads the list.
     check(
       'called-gtm call (served, the edges): a side on a call\'s address changes nothing (the call still leads and the tally is the WHOLE record\'s, both sides); an id the record does not hold, and a string that is not an id, answer the plain record page with no error; the plain page shows the record\'s hit as one highlight that links to its call address, and its own card stays the record\'s',
       s.status === 200 && s.html.includes(`data-xcl="lead" data-call="${best.postId}"`) && textOf(s.html).includes(rec.words.headline) && s.html.includes('data-side="all"') &&
         unknown.status === 200 && unknown.html.includes('data-lead="record"') && !unknown.html.includes('data-xcl="lead"') && textOf(unknown.html).includes(rec.words.headline) && !(metaOf(unknown.html, 'og:image') ?? '').includes('call=') &&
         junk.status === 200 && junk.html.includes('data-lead="record"') && !junk.html.includes('data-xcl="lead"') && !/<script>alert\(1\)<\/script>/.test(junk.html) &&
-        plain.status === 200 && (ph.match(/data-xcl="best"/g) ?? []).length === 1 && ph.includes(`data-xcl="best" data-call="${best.postId}"`) && ph.includes(bestLink) && ph.indexOf('data-xcl="best"') < ph.indexOf('id="chart"') && !(metaOf(plain.html, 'og:image') ?? '').includes('call=') && ph.includes('data-share-kind="record"'),
+        plain.status === 200 && (ph.match(/data-xcl="best"/g) ?? []).length === 1 && ph.includes(`data-xcl="best" data-call="${best.postId}"`) && ph.includes(bestLink) && ph.indexOf('id="chart"') < ph.indexOf('data-xcl="best"') && ph.indexOf('data-xcl="best"') < ph.indexOf('<li class="xrc-call ') && !(metaOf(plain.html, 'og:image') ?? '').includes('call=') && ph.includes('data-share-kind="record"'),
       `${s.status} ${unknown.status} ${junk.status} ${plain.status} best ${(ph.match(/data-xcl="best"/g) ?? []).length}`,
     )
 

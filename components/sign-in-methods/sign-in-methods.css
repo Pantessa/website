@@ -1,0 +1,31 @@
+/* Sign-in methods block (wire D). Tokens only, both themes. */
+.signin-methods__add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  flex: none;
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md, 10px);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.signin-methods__add:hover:not(:disabled) { border-color: var(--fg); }
+.signin-methods__add:disabled { opacity: .55; cursor: not-allowed; }
+.signin-methods__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md, 10px);
+  font-size: 16px;
+}
+.signin-methods__input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }

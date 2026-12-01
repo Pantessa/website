@@ -13,6 +13,7 @@ import { absoluteUrl } from '@/lib/site-url'
 import { avatarDataUri } from '../_lib/avatar'
 import { agoWords, readPlotted } from '../_lib/plotted'
 import { Avatar, DoorBlock, Eyebrow, MethodBlock } from '../_lib/parts'
+import DockShare from '../_lib/DockShare'
 import { OwnerBlock, PlotDoor, ProfileCalls, ProfileMarkets, ProfileShare, ProfileSum } from '../_lib/profile'
 import { bestCallsOf, missCallsOf, profileIndexable, profileLine, profilePost } from '../_lib/profile-rules'
 import '@/components/called/called-record.css'
@@ -49,6 +50,8 @@ type Props = { params: Promise<{ handle: string }> }
 
 /** Markets offered when an account has nothing listed yet: the three most-argued-about charts. */
 const STARTERS = ['BTC', 'ETH', 'SOL'] as const
+/** A display line longer than this many characters sets as a long one (called-record.css: smaller, the row's whole width on a phone). */
+const ID_SHORT = 12
 const LIST_ROWS = 24
 
 function decode(raw: string): string {
@@ -182,19 +185,25 @@ export default async function HandlePage({ params }: Props) {
   const standing = verified ? standingVerified(handle) : STANDING_NOT_VERIFIED
   const lead = entries[0] ?? null
 
+  // The display line's length: a long one (a long display name, a 15-character handle) sets smaller and takes the row's whole width on a phone, so it never breaks mid-word.
+  const idText = named ? cleanLine(top?.name ?? '', 60) : `@${handle}`
+  // The share words, the same for the share row and the docked Share (a phone's share sheet).
+  const sharePost = profilePost({ handle, line, markets: entries.length, standing, mine })
   return (
     <>
       <main className="xrc xpf" data-xrc="handle" data-status={plots ? 'ready' : 'empty'} data-plots={plots} data-verified={verified ? 'yes' : 'no'}>
         <div className="xrc__wrap">
           <div className="xrc__main xpf-main">
             <header className="xpf-head">
-              <Eyebrow jump share={entries.length > 0} />
+              <Eyebrow jump />
               <div className="xpf-id">
                 <span className="xpf-id__face">
                   <Avatar uri={avatar} name={top?.name} handle={handle} size="lg" />
                 </span>
                 <div className="xpf-id__text">
-                  <h1 className="xpf-id__name">{named ? <bdi>{cleanLine(top?.name ?? '', 60)}</bdi> : `@${handle}`}</h1>
+                  <h1 className="xpf-id__name" data-long={idText.length > ID_SHORT ? 'yes' : undefined}>
+                    {named ? <bdi>{cleanLine(top?.name ?? '', 60)}</bdi> : `@${handle}`}
+                  </h1>
                   {(named || followers) && (
                     <p className="xpf-id__meta">
                       {named && <span>@{handle}</span>}
@@ -230,8 +239,14 @@ export default async function HandlePage({ params }: Props) {
               {lead && (
                 <p className="xpf-acts">
                   <Link href={chartHref(handle, lead.symbol)} className="xpf-btn xpf-btn--lead xpf-btn--wide" prefetch={false} data-journey="called_profile_chart_top">
-                    Open the {lead.symbol} chart with these calls
+                    <span>
+                      Open the {lead.symbol} chart<span className="xpf-btn__tail"> with these calls</span>
+                    </span>
                   </Link>
+                  {/* The quiet press beside the one primary: the share row further down. */}
+                  <DockShare post={sharePost} className="xpf-acts__alt" journey="called_jump_share">
+                    Share
+                  </DockShare>
                 </p>
               )}
             </header>
@@ -273,7 +288,7 @@ export default async function HandlePage({ params }: Props) {
           </div>
 
           <aside className="xrc__side xpf-side">
-            {entries.length > 0 && <ProfileShare handle={handle} post={profilePost({ handle, line, markets: entries.length, standing, mine })} mine={mine} />}
+            {entries.length > 0 && <ProfileShare handle={handle} post={sharePost} mine={mine} />}
             <PlotDoor heading={plots ? 'Plot anyone' : `Plot @${handle}`} initialHandle={plots ? undefined : handle} initialMarket={top?.symbol} />
             <div className="xpf-aside">
               <MethodBlock />
@@ -282,6 +297,8 @@ export default async function HandlePage({ params }: Props) {
         </div>
       </main>
       <Footer />
+      {/* Room for the docked press under the page's last line on a phone. */}
+      {lead && <div className="xpf-dockpad" aria-hidden />}
     </>
   )
 }

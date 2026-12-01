@@ -44,7 +44,7 @@ export default function LinksBoardView({
           Intent links · in the open
         </span>
       </div>
-      <h1 className="text-3xl font-semibold text-[color:var(--fg)] mb-3">
+      <h1 className="sk-display text-[2.1rem] sm:text-[2.6rem] text-[color:var(--fg)] mb-4">
         A link that moves money.
       </h1>
       <p className="text-[15px] leading-relaxed text-[color:var(--muted)] max-w-xl mb-8">
@@ -84,14 +84,14 @@ export default function LinksBoardView({
         {/* Mint yours — the composer itself, not a button to a form behind
             sign-in. A stranger writes the sentence right here and watches
             the card their link will wear assemble; the mint press is the
-            sign-in door (guestDoor), carrying the ask through to the
+            sign-in door, carrying the ask through to the
             studio. */}
         <div className={inApp ? 'linkstudio__mint' : undefined}>
           <h2 className="mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)] mb-3">
             Mint yours
           </h2>
-          <MintLinkForm guestDoor onMinted={onMinted} className="mb-6" />
-          <div className="flex items-center gap-3 flex-wrap">
+          <MintLinkForm onMinted={onMinted} className="mb-6" />
+          <div className="flex items-center gap-3 flex-wrap max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
             <Link href="/links/embed" className="btn btn--ghost text-[13px]">
               Put a button on your site
             </Link>
@@ -118,7 +118,7 @@ export default function LinksBoardView({
               <Link
                 key={p.handle}
                 href={`/l/${p.handle}`}
-                className="group rounded-full border border-[var(--line)] bg-[var(--surf-1)] px-4 py-2 hover:border-[var(--accent)] transition-colors"
+                className="group rounded-[var(--r-pill)] border border-[var(--line)] bg-[var(--surf-1)] px-4 py-2 hover:border-[var(--accent)] transition-colors"
               >
                 <span className="text-[13px] text-[color:var(--fg)] group-hover:text-[color:var(--accent)] transition-colors">
                   @{p.handle}

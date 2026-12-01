@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
-import { SITE } from '@/lib/docs'
 import { ANSWER_PACK, EARN_CENTS_PER_ANSWER, LISTED_PLANS, PLAN_BY_ID, TASTE, answersEarnedByFee } from '@/lib/plans'
 import PricingPlans from '@/components/PricingPlans'
 import StayUpToDate from '@/components/StayUpToDate'
 import Footer from '@/components/Footer'
 import { CREATOR_FEE_SPLIT, LINK_FEE_PCT, LINK_SWAP_FEE_BPS, SWAP_FEE_BPS, SWAP_FEE_PCT } from '@/lib/fees'
+import './pricing-sleek.css'
 
 /** /pricing (pricing v2) — the take rate is the business; a plan prices house
  * answers and nothing else. Server component for SEO; cards + checkout are the
@@ -13,15 +14,9 @@ import { CREATOR_FEE_SPLIT, LINK_FEE_PCT, LINK_SWAP_FEE_BPS, SWAP_FEE_BPS, SWAP_
  * so the page, the checkout and the gate can never drift. */
 
 const TITLE = 'Pricing — Pantessa'
-const DESCRIPTION = `Looking is free, forever. Trading costs ${SWAP_FEE_PCT}, taken inside the trade you sign. Every trade refills your chat — or get Plus for $${PLAN_BY_ID.plus.priceUsd} a month, or bring your own API key for free.`
+const DESCRIPTION = `Looking is free. Trading costs ${SWAP_FEE_PCT}, taken inside the trade you sign. Plus is $${PLAN_BY_ID.plus.priceUsd} a month for more AI answers, or bring your own API key for free.`
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: `${SITE}/pricing` },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: `${SITE}/pricing`, type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+export const metadata: Metadata = pageMeta({ path: '/pricing', title: TITLE, description: DESCRIPTION })
 
 const JSON_LD = JSON.stringify({
   '@context': 'https://schema.org',

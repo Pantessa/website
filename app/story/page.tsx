@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import { unstable_cache } from 'next/cache'
 import Link from 'next/link'
 import { SITE } from '@/lib/docs'
@@ -58,8 +59,9 @@ import { readSnapshotForRender } from '@/lib/read-server'
  *  links-first story (2026-07-22) stays on the page as the distribution
  *  channel; the chart is the front door — and the front door is `/`. */
 const TITLE = SPLASH.storyTitle
-const DESCRIPTION = SPLASH.storyDescription
-const CANONICAL = `${SITE}/story`
+/** The search snippet (≤ 155, lib/page-meta); SPLASH.storyDescription is the longer line. */
+const META_DESCRIPTION =
+  'Why a chart should execute: every app around one symbol, numbers you can check, and links that pay their creators. The long story behind Pantessa.'
 
 /** The Roster homepage tripwire (ROSTER-MEMO: flip when a stranger signs
  *  twice OR one real non-house hire lands) — one env change + redeploy.
@@ -84,13 +86,7 @@ export const metadata: Metadata = ROSTER_HOME
       openGraph: { title: ROSTER_TITLE, description: ROSTER_DESCRIPTION, url: SITE, type: 'website' },
       twitter: { card: 'summary_large_image', title: ROSTER_TITLE, description: ROSTER_DESCRIPTION },
     }
-  : {
-      title: TITLE,
-      description: DESCRIPTION,
-      alternates: { canonical: CANONICAL },
-      openGraph: { title: TITLE, description: DESCRIPTION, url: CANONICAL, type: 'website' },
-      twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-    }
+  : pageMeta({ path: '/story', title: TITLE, description: META_DESCRIPTION })
 
 const JSON_LD = JSON.stringify([
   // The explainer under the spread — the same record the facade renders

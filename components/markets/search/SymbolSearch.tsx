@@ -19,6 +19,7 @@ import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowUpRight, Clock, CornerDownLeft, Search, Sparkles, TrendingUp, Wallet, X } from 'lucide-react'
 import TokenIcon from '@/components/TokenIcon'
+import { HyperliquidMark, RobinhoodMark } from '@/components/protocol-marks'
 import { useAskDoor } from '@/lib/ask-door'
 import { hlPerpsWarm, warmHlPerps } from '@/lib/charts'
 import { fmtIndexValue } from '@/lib/macro'
@@ -44,15 +45,37 @@ import './search.css'
 
 // ── Triggers ─────────────────────────────────────────────────────────────────
 
-/** `strip`: the round lens beside Ask (a phone's top bar). `head`: the small
- *  pill beside a symbol's name. Both open the same panel. */
-export function SymbolSearchTrigger({ variant }: { variant: 'strip' | 'head' }) {
+/** `strip`: the round lens beside Ask (a phone's top bar); on the stranger's
+ *  landing, where the strip is the bar across the top of the hero, it opens
+ *  out into a field with its word and key (search.css). `head`: the small
+ *  pill beside a symbol's name. `bar`: the field at the left of the markets
+ *  tool strip (2026-11-19, Nate: "same functionality as when on an asset
+ *  page … only show the style where it pops up"): it looks like a box and is
+ *  a button. All three open the same panel; nothing searches in place. */
+export function SymbolSearchTrigger({ variant }: { variant: 'strip' | 'head' | 'bar' }) {
   const openSearch = useSymbolSearch((s) => s.openSearch)
   if (variant === 'strip') {
     return (
       <button type="button" className="ssx-lens" onClick={() => openSearch()} aria-label="Search markets" title="Search any stock, coin, perp or index ( / )" data-symbol-search="strip">
         <Search aria-hidden />
+        <span className="ssx-lens__word">Search markets</span>
+        <kbd className="ssx-lens__kbd mono" aria-hidden>
+          /
+        </kbd>
       </button>
+    )
+  }
+  if (variant === 'bar') {
+    return (
+      <div className="mkt-search" role="search">
+        <button type="button" className="ssx-field" onClick={() => openSearch()} aria-label="Search markets" aria-haspopup="dialog" title="Search any stock, coin, perp or index ( / )" data-symbol-search="bar">
+          <Search aria-hidden />
+          <span className="ssx-field__word">Search a ticker or a company</span>
+          <kbd className="ssx-field__kbd mono" aria-hidden>
+            /
+          </kbd>
+        </button>
+      </div>
     )
   }
   return (
@@ -118,6 +141,30 @@ function useTapes(symbols: readonly string[], on: boolean): Record<string, Tape 
   const out: Record<string, Tape | undefined> = {}
   for (const s of symbols) out[s] = tapes.get(s)
   return out
+}
+
+// The venue a row's trade runs on, as its mark: Robinhood Chain for stocks,
+// Hyperliquid for perps (and the builder macro markets). A row with no single
+// venue mark (spot crypto routes across DEXs; a look-only index) keeps its word.
+const VENUE_MARK = {
+  robinhood: { Mark: RobinhoodMark, name: 'Robinhood Chain' },
+  hyperliquid: { Mark: HyperliquidMark, name: 'Hyperliquid' },
+} as const
+
+function KindTag({ hit }: { hit: SearchHit }) {
+  const venue = VENUE_MARK[hit.pair.source as keyof typeof VENUE_MARK]
+  if (venue) {
+    return (
+      <span className="ssx__venue" data-kind={hit.kind} data-venue={hit.pair.source} title={`Trades on ${venue.name}`} aria-label={`${SEARCH_KIND_LABEL[hit.kind]} on ${venue.name}`} role="img">
+        <venue.Mark size={14} />
+      </span>
+    )
+  }
+  return (
+    <span className="ssx__kind mono" data-kind={hit.kind}>
+      {SEARCH_KIND_LABEL[hit.kind]}
+    </span>
+  )
 }
 
 function priceOf(hit: SearchHit, q: Quote | undefined): string {
@@ -356,13 +403,11 @@ function SearchPanel() {
                         open(h)
                       }}
                     >
-                      <TokenIcon symbol={h.symbol} size={30} {...(h.kind === 'stock' ? { chain: 'Robinhood Chain' } : {})} />
+                      <TokenIcon symbol={h.ticker} size={30} {...(h.kind === 'stock' ? { chain: 'Robinhood Chain' } : {})} />
                       <span className="ssx__id">
                         <span className="ssx__sym mono">
-                          <Hi text={h.symbol} q={typed} />
-                          <span className="ssx__kind mono" data-kind={h.kind}>
-                            {SEARCH_KIND_LABEL[h.kind]}
-                          </span>
+                          <Hi text={h.ticker} q={typed} />
+                          <KindTag hit={h} />
                           {h.symbol === viewing && <span className="ssx__here mono">viewing</span>}
                         </span>
                         <span className="ssx__name">
@@ -401,11 +446,11 @@ function SearchPanel() {
           {current && (
             <aside className="ssx__preview" aria-hidden>
               <div className="ssx__pvHead">
-                <TokenIcon symbol={current.symbol} size={44} {...(current.kind === 'stock' ? { chain: 'Robinhood Chain' } : {})} />
+                <TokenIcon symbol={current.ticker} size={44} {...(current.kind === 'stock' ? { chain: 'Robinhood Chain' } : {})} />
                 <div className="ssx__pvId">
                   <span className="ssx__pvName">{current.name}</span>
                   <span className="ssx__pvSym mono">
-                    {current.symbol} · {venueLabel(current.pair)}
+                    {current.ticker} · {venueLabel(current.pair)}
                   </span>
                 </div>
               </div>
@@ -419,7 +464,7 @@ function SearchPanel() {
               </div>
               <div className="ssx__pvActs">
                 <button type="button" className="ssx__go" tabIndex={-1} onClick={() => open(current)}>
-                  {current.symbol === viewing ? 'Back to the chart' : `Open ${current.symbol}`}
+                  {current.symbol === viewing ? 'Back to the chart' : `Open ${current.ticker}${current.ticker !== current.symbol ? ' perp' : ''}`}
                   <CornerDownLeft aria-hidden />
                 </button>
                 <button type="button" className="ssx__alt" tabIndex={-1} onClick={() => open(current, true)}>

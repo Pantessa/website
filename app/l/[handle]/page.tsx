@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { LINKS_STUDIO_HREF } from '@/lib/links-href'
 import { notFound } from 'next/navigation'
@@ -77,12 +78,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!store) return { title: 'Creator page · Pantessa', robots: { index: false, follow: false } }
   const title = `@${store.handle} — links that move money · Pantessa`
   const description = `${store.links.length} intent link${store.links.length === 1 ? '' : 's'} by @${store.handle}. Tap one, connect your own wallet, and the path builds itself — guarded, signed only by you, receipted.`
-  return {
-    title,
-    description,
-    openGraph: { title, description, siteName: 'Pantessa', type: 'profile' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
+  return pageMeta({ path: `/l/${encodeURIComponent(store.handle)}`, title: clip(title, TITLE_MAX), description: clip(description, DESCRIPTION_MAX), type: 'profile' })
 }
 
 export default async function StorefrontPage({ params }: Params) {

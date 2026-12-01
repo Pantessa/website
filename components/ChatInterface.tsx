@@ -64,7 +64,7 @@ import { useHydrated } from '@/lib/use-hydrated'
 import { SLOW_TURN_CAPTION, SLOW_TURN_MS } from '@/lib/turn-status'
 import { SplashDashboard } from '@/components/SplashDashboard'
 import ChatLoader from '@/components/ChatLoader'
-import { splashCapable } from '@/lib/splash/types'
+import { earnsChatCard, midChatCardServers } from '@/lib/splash/types'
 import ShareButton from '@/components/ShareButton'
 import ShareReceiptButton from '@/components/ShareReceiptButton'
 import PostProofDoor from '@/components/community/PostProofDoor'
@@ -100,6 +100,7 @@ import { useSoftKeyboard } from '@/components/mobile/useSoftKeyboard'
 import { keyboardLift, threadOwnsAppScroll } from '@/lib/chat-phone'
 import { screenForTab } from '@/lib/phone-nav'
 import { SCROLL_ATTR } from '@/lib/phone-shell'
+import { useAppsUi } from '@/lib/apps-page-ui'
 
 // Typed-data signing request shipped from the server for the wallet to sign.
 interface SigningRequest {
@@ -565,7 +566,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
   const [pendingPayment, setPendingPayment] = useState<{
     userMsg: string
     chatId: string
-    data: { plan: unknown; payments: PaymentToSign[]; listedOnly: unknown; notes?: unknown; turnId?: unknown; capabilities?: unknown }
+    data: { plan: unknown; payments: PaymentToSign[]; listedOnly: unknown; notes?: unknown; turnId?: unknown; capabilities?: unknown; message?: unknown; ticket?: unknown }
     history: { role: string; content: string }[]
     workingContext?: WorkingContext
   } | null>(null)
@@ -609,12 +610,22 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
   // paint a dashboard tile (Uniswap portfolio / Snapshot proposals / CoW
   // orders / Hyperliquid positions / …) — or one the user hand-picked, which
   // always gets a card (preview when there's no activity).
+  // An app an ASK turned on earns no card (lib/splash/types earnsChatCard):
+  // the ids are noted where the ask adds them and dropped when the app goes
+  // off again, so a later pick by hand is a pick like any other.
+  const askAppsRef = useRef<Set<string>>(new Set())
+  const noteAskApps = (ids: readonly string[]) => {
+    for (const id of ids) askAppsRef.current.add(id)
+  }
+  useEffect(() => {
+    for (const id of [...askAppsRef.current]) if (!activeServerIds.includes(id)) askAppsRef.current.delete(id)
+  }, [activeServerIds])
   const splashEligible =
     !simple &&
     !besideApps &&
     !!effectiveAddress &&
     !autoRouter &&
-    activeServers.some((s) => splashCapable(s) || manualSlugs.includes(s.slug))
+    activeServers.some((s) => earnsChatCard(s, manualSlugs, askAppsRef.current))
 
   // ── Splash cards live IN the chat flow ────────────────────────────────────
   // Each batch is a snapshot of MCP cards anchored at the message index where
@@ -636,12 +647,21 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
   // its set is context, not news, so it never earns retroactive cards.
   const splashSeedRef = useRef<Set<string>>(new Set())
   const splashSeqRef = useRef(0)
+  // The hand picks that were already on when the conversation began. Past the
+  // first message only a pick made by hand SINCE earns a card (lib/splash/types
+  // midChatCardServers): the boot's own late arrivals are not news.
+  const manualAtStartRef = useRef<Set<string>>(new Set())
+  // An ask pressed on another page that runs here (the arrival effects below
+  // own it). Declared up here because the splash reads it: a conversation
+  // that opens on an ask is the ask's, not a dashboard's.
+  const [arrival, setArrival] = useState<ArrivalIntent | null>(null)
+  const [arrivalPhase, setArrivalPhase] = useState<ArrivalPhase>('holding')
 
   // Simple mode has no splash surface at all — batches never mint, so the
   // link runtime stays a single focused thread (cards were "too much info").
   const splashableServers = simple || besideApps
     ? []
-    : activeServers.filter((s) => splashCapable(s) || manualSlugs.includes(s.slug))
+    : activeServers.filter((s) => earnsChatCard(s, manualSlugs, askAppsRef.current))
   const splashableKey = splashableServers.map((s) => s.id).sort().join(',')
   useEffect(() => {
     const surface = `${currentChatId ?? ''}|${effectiveAddress ?? ''}`
@@ -663,8 +683,13 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
           ? [...(currentChat?.activeServerIds ?? []), ...splashableServers.map((s) => s.id)]
           : [],
       )
+      manualAtStartRef.current = new Set(manualSlugs)
     }
     const emptyChat = (currentChat?.messages.length ?? 0) === 0
+    // Until the first message every hand pick is part of the opening set; a
+    // pick switched off later is forgotten, so switching it on again is news.
+    if (emptyChat) manualAtStartRef.current = new Set(manualSlugs)
+    else for (const slug of [...manualAtStartRef.current]) if (!manualSlugs.includes(slug)) manualAtStartRef.current.delete(slug)
     if (autoRouter) {
       // Engine mode has no splash surface. An untouched (empty) chat drops its
       // cards like before; mid-conversation cards stay — they're history.
@@ -673,6 +698,12 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     }
     if (!effectiveAddress) return
     setSplashBatches((prev) => {
+      // An ask pressed on another page is about to run here (or was called
+      // off and parked, which clears `arrival` and brings the dashboard back).
+      // No dashboard under it: the wallet card used to paint for a beat above
+      // the ask, or, when the wallet's saved apps landed after the send, as a
+      // "new app" card UNDER the job (Nate, 2026-11-25).
+      if (emptyChat && arrival) return prev.length ? [] : prev
       if (emptyChat) {
         // Pre-send the splash is ONE unified dashboard mirroring the working
         // set — NOT an accumulation of per-MCP batches. The boot sequence adds
@@ -699,10 +730,12 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
         return [{ id, serverIds: ids, manualSlugs: mSlugs, anchor: 0 }]
       }
       // Mid-conversation the cards are append-only history: an MCP toggled on
-      // after the chat has messages earns its OWN batch at the current point;
-      // existing cards never re-fetch and a mid-convo removal keeps its card.
+      // BY HAND after the chat has messages earns its OWN batch at the current
+      // point; existing cards never re-fetch and a mid-convo removal keeps its
+      // card. Apps the boot brings in late (the default fleet, the wallet's
+      // saved set landing after a first send) earn nothing.
       const covered = new Set([...splashSeedRef.current, ...prev.flatMap((b) => b.serverIds)])
-      const fresh = splashableServers.filter((s) => !covered.has(s.id))
+      const fresh = midChatCardServers(splashableServers, covered, manualSlugs, manualAtStartRef.current)
       if (fresh.length === 0) return prev
       return [
         ...prev,
@@ -715,7 +748,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
       ]
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [splashableKey, effectiveAddress, currentChatId, currentChat?.messagesLoaded, autoRouter, sessionStatus])
+  }, [splashableKey, effectiveAddress, currentChatId, currentChat?.messagesLoaded, autoRouter, sessionStatus, !!arrival])
 
   // All batches settled with zero tiles → the caller's normal empty state.
   const splashSettledEmpty =
@@ -801,6 +834,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     const next = [...live.activeServerIds, ...fresh.map((r) => r.id)]
     if (live.linkSetActive) setLinkServerIds(next)
     else setActiveServerIds(next)
+    noteAskApps(fresh.map((r) => r.id))
     noteChipApps(fresh.map((r) => r.id))
     if (currentChatId) updateChatServers(currentChatId, next)
     return fresh
@@ -844,6 +878,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
       // An /i link's set stays marked as the link's (store.linkSetActive).
       if (linkSetActive) setLinkServerIds(next)
       else setActiveServerIds(next)
+      noteAskApps(missing)
       noteChipApps(missing)
       if (currentChatId) updateChatServers(currentChatId, next)
       setChipSend({ ...chipSend, rounds: chipSend.rounds + 1, added: [...new Set([...chipSend.added, ...missing])] })
@@ -902,8 +937,6 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
   // surface receives: /i (simple) and the embed run their own asks and must
   // never inherit one from another page in the tab.
   const pathname = usePathname()
-  const [arrival, setArrival] = useState<ArrivalIntent | null>(null)
-  const [arrivalPhase, setArrivalPhase] = useState<ArrivalPhase>('holding')
   const arrivalTakenRef = useRef(false)
   useEffect(() => {
     if (arrivalTakenRef.current) return
@@ -911,7 +944,12 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     if (!pathname?.startsWith('/chat')) return
     arrivalTakenRef.current = true
     const taken = takeArrivalIntent()
-    if (taken) setArrival(taken)
+    if (!taken) return
+    setArrival(taken)
+    // A press on another page (a hero logo, a row chip) runs HERE. Beside the
+    // apps page the dock may be closed (its state persists), and the turn
+    // then ran unseen: the visitor saw the apps page and nothing of the ask.
+    useAppsUi.getState().setChatOpen(true)
   }, [embedded, simple, pathname])
 
   // Hold the fire until the surface can actually run it: a wallet is HERE
@@ -1748,7 +1786,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     workingContext?: WorkingContext,
   ): Promise<
     | { kind: 'reply'; content: string; receipts?: unknown; payer?: string; voteRequest?: unknown; voteProposal?: unknown; routeReport?: unknown; routerTrace?: unknown; orderRequest?: unknown; txRequest?: unknown; txChain?: unknown; clarify?: unknown; workingContext?: unknown; portfolio?: unknown; buildPath?: unknown; jobId?: unknown; jobToken?: unknown; guardianPolicyId?: unknown; dcaArm?: unknown; spotGuardArm?: unknown; guardWarnings?: unknown; builtBy?: unknown }
-    | { kind: 'plan'; data: { plan: unknown; payments: PaymentToSign[]; listedOnly: unknown; notes?: unknown; turnId?: unknown; capabilities?: unknown } }
+    | { kind: 'plan'; data: { plan: unknown; payments: PaymentToSign[]; listedOnly: unknown; notes?: unknown; turnId?: unknown; capabilities?: unknown; message?: unknown; ticket?: unknown } }
   > => {
     clearRouterTrace()
     setEngineWindowOpen(true) // show the engine working as soon as a turn starts
@@ -1804,6 +1842,8 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
               listedOnly: event.listedOnly ?? [],
               notes: event.notes,
               turnId: event.turnId, // group the execute-phase receipts with this plan in the live feed
+              message: event.message, // the message the plan was written for
+              ticket: event.ticket, // the server runs only a plan it vouches for (lib/plan-ticket)
             },
           }
         } else if (event.type === 'reply') {
@@ -1846,7 +1886,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
   /** Sign each x402 payment with the connected wallet, then run the calls. */
   const payWithWalletThenAnswer = async (
     userMsg: string,
-    data: { plan: unknown; payments: PaymentToSign[]; listedOnly: unknown; notes?: unknown; turnId?: unknown; capabilities?: unknown },
+    data: { plan: unknown; payments: PaymentToSign[]; listedOnly: unknown; notes?: unknown; turnId?: unknown; capabilities?: unknown; message?: unknown; ticket?: unknown },
     history: { role: string; content: string }[] = [],
     workingContext?: WorkingContext,
   ): Promise<{ reply: string; receipts?: unknown[]; payer?: string; portfolio?: unknown }> => {
@@ -1881,7 +1921,10 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         phase: 'execute',
-        message: userMsg,
+        // The message phase 1 planned for, and its ticket: the server runs
+        // only the plan it wrote (lib/plan-ticket).
+        message: typeof data.message === 'string' ? data.message : userMsg,
+        ticket: data.ticket,
         plan: data.plan,
         signatures,
         listedOnly: data.listedOnly,

@@ -8,8 +8,9 @@
 //   • a STRANGER (`<html data-home="new">`, and the server's own HTML) reads
 //     a real hero: whose page this is, HERO_LINE as the page's visible h1 at
 //     display size, one sentence, three short proofs, and the doors — down
-//     to the tour on this page (`#tour`), into a real chart, the share, and
-//     the long-form story;
+//     to the tour on this page (`#tour`) and into a real chart (the Share
+//     pill and the "What is this?" door to /story left the hero 2026-11-19;
+//     /story stays reachable from the footer);
 //   • someone who USES the app (`data-home="return"`) keeps the one line it
 //     has always been, plus one small door back to the tour.
 //
@@ -20,20 +21,16 @@
 // drawn. Words: lib/markets-copy SPLASH. Look: ./hero.css.
 //
 // Doors (standing rule 6): the chart is a SpineLink (a public page: a plain
-// link); the tour is an anchor on this page; /story is a brochure page, not
-// the app, so it stays a plain un-prefetched link (a SpineLink would hold a
-// stranger at the sign-in door for a page that needs none).
+// link); the tour is an anchor on this page.
 
-import Link from 'next/link'
 import type { MouseEvent } from 'react'
 import SpineLink from '@/components/SpineLink'
-import ShareActions from '@/components/ShareActions'
+import HeroMosaic, { HeroComposer } from '@/components/home/HeroMosaic'
 import { setTourPref } from '@/components/home/HomeModeSync'
 import { TOUR_ANCHOR } from '@/lib/home-tour'
-import { STORY_HREF } from '@/lib/markets'
 import { SPLASH } from '@/lib/markets-copy'
-import { marketsPost } from '@/lib/share-posts'
 import './hero.css'
+import './sleek-home.css' // after hero.css and the mosaic's sheet: the sleek re-dress (squad mobile-sleek)
 
 const TOUR_HREF = `#${TOUR_ANCHOR}`
 
@@ -48,6 +45,18 @@ function glides(e: MouseEvent<HTMLAnchorElement>): boolean {
 function glideToTour() {
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   document.getElementById(TOUR_ANCHOR)?.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' })
+}
+
+/** Whose page this is. Drawn in the claim on a phone and a narrow column; on
+ *  a stranger's desktop home the ask + account strip carries it instead
+ *  (HomeSurface `stripLead`), so it sits on the controls' row. CSS shows one. */
+export function ClaimEyebrow() {
+  return (
+    <p className="mk-claim__eyebrow mono">
+      <b>{SPLASH.eyebrow[0]}</b>{' '}
+      <span>{SPLASH.eyebrow[1]}</span>
+    </p>
+  )
 }
 
 export default function SplashClaim() {
@@ -68,14 +77,16 @@ export default function SplashClaim() {
   }
   return (
     <header className="mk-claim" data-splash-claim>
+      {/* THE MOSAIC (2026-11-19, components/home/HeroMosaic): the tiles stand
+          around this block and own every bit of state; the block itself still
+          holds none. The sentence sits between the claim and its doors. */}
+      <HeroMosaic>
       <div className="mk-claim__in">
         <div className="mk-claim__main">
-          <p className="mk-claim__eyebrow mono">
-            <b>{SPLASH.eyebrow[0]}</b>{' '}
-            <span>{SPLASH.eyebrow[1]}</span>
-          </p>
+          <ClaimEyebrow />
           <h1 className="mk-claim__h1">{SPLASH.h1}</h1>
           <p className="mk-claim__sub">{SPLASH.sub}</p>
+          <HeroComposer />
           <div className="mk-claim__doors">
             <a href={TOUR_HREF} className="mk-claim__go" onClick={toTour} data-hero-door="tour" data-journey={`Hero: ${SPLASH.tourDoor}`}>
               {SPLASH.tourDoor} <span aria-hidden>↓</span>
@@ -89,13 +100,6 @@ export default function SplashClaim() {
           <a href={TOUR_HREF} className="mk-claim__tour mono" onClick={reopenTour} data-hero-door="reopen" data-journey={`Hero: ${SPLASH.returnTour}`}>
             {SPLASH.returnTour} <span aria-hidden>↓</span>
           </a>
-          {/* The board's own share. A phone's line has no room for it and hides it. */}
-          <ShareActions post={marketsPost()} variant="pill" label="Share" surface="splash" className="mk-claim__share" />
-          {/* A brochure page, not the shell: a plain link is right here. No
-              prefetch — every visitor would otherwise pull the story's payload. */}
-          <Link href={STORY_HREF} className="mk-claim__door mono" prefetch={false} data-splash-door>
-            {SPLASH.door} <span aria-hidden>→</span>
-          </Link>
         </div>
         <ul className="mk-claim__proofs" aria-label="Why it is safe to look">
           {SPLASH.proofs.map((p) => (
@@ -106,6 +110,7 @@ export default function SplashClaim() {
           ))}
         </ul>
       </div>
+      </HeroMosaic>
     </header>
   )
 }

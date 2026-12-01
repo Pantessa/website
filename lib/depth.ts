@@ -57,9 +57,34 @@ export const DEPTH_WINDOWS: readonly { pct: number | null; label: string }[] = [
   { pct: 2, label: '2%' },
   { pct: 5, label: '5%' },
   { pct: 10, label: '10%' },
+  { pct: 25, label: '25%' },
+  { pct: 50, label: '50%' },
   { pct: null, label: 'All' },
 ]
 export const DEFAULT_DEPTH_WINDOW_PCT = 2
+
+/** The zoom's reach. ±100% is zero to twice the mid: every bid there can be,
+ *  and the widest span that keeps the mid in the center with no negative price. */
+export const DEPTH_ZOOM_MIN_PCT = 0.1
+export const DEPTH_ZOOM_MAX_PCT = 100
+
+/** A window percent as the URL and the legend spell it: in reach, two
+ *  decimals under 1% and one above. Null for a number that is not one. */
+export function depthPct(n: number): number | null {
+  if (!finitePos(n)) return null
+  const c = Math.min(DEPTH_ZOOM_MAX_PCT, Math.max(DEPTH_ZOOM_MIN_PCT, n))
+  return Number(c.toFixed(c < 1 ? 2 : 1))
+}
+
+/** The wheel over the plot: down zooms out, up zooms in, about the mid. A
+ *  trackpad pinch (ctrl + wheel) sends small deltas, so it counts for more.
+ *  Unrounded, so many small deltas add up. */
+export function depthWheelPct(pct: number, deltaY: number, deltaMode = 0, pinch = false): number {
+  const px = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1)
+  if (!Number.isFinite(px) || !finitePos(pct)) return pct
+  const d = Math.min(120, Math.max(-120, px))
+  return Math.min(DEPTH_ZOOM_MAX_PCT, Math.max(DEPTH_ZOOM_MIN_PCT, pct * Math.exp(d * (pinch ? 0.01 : 0.0025))))
+}
 
 /** The size axis: the venue's base units (Coinbase's choice) or dollars (the
  *  page's choice — every other number on /t is a dollar). Dollars lead. */
@@ -228,7 +253,9 @@ export interface DepthWindow {
  * OUTWARD — so the window's edge reads the window's own dollars (Coinbase
  * cumulates over the whole book, so its edge reads a number you cannot see
  * the rest of). `null` pct = the whole book, on a span symmetric about the
- * mid so both sides keep one price scale. A book with no mid has no window.
+ * mid so both sides keep one price scale, never past ±100%: one ask resting
+ * at $1,500 on a $5 coin drew an axis down to minus $1,490 and squeezed the
+ * book into a line (UNI, 2026-12-01). What it leaves out: `asksBeyond`. A book with no mid has no window.
  */
 export function depthWindow(book: DepthBook, pct: number | null): DepthWindow | null {
   const mid = book.mid
@@ -237,7 +264,7 @@ export function depthWindow(book: DepthBook, pct: number | null): DepthWindow | 
   if (pct == null) {
     const lowest = book.bids.length ? book.bids[book.bids.length - 1].px : mid
     const highest = book.asks.length ? book.asks[book.asks.length - 1].px : mid
-    half = Math.max(mid - lowest, highest - mid)
+    half = Math.min(mid, Math.max(mid - lowest, highest - mid))
     if (!(half > 0)) half = mid * 0.01
   } else {
     if (!finitePos(pct)) return null
@@ -263,6 +290,14 @@ export function depthWindow(book: DepthBook, pct: number | null): DepthWindow | 
   }
 }
 
+/** The asks resting past the window's top, in dollars. A list price can be
+ *  anything, so the far asks can outweigh the whole drawn book. */
+export function asksBeyond(book: DepthBook, w: Pick<DepthWindow, 'hi'>): number {
+  let usd = 0
+  for (const l of book.asks) if (l.px > w.hi) usd += l.size * l.px
+  return usd
+}
+
 /** The curve's value at a price: the cumulative of the last level at or
  *  nearer the mid than `price` on its side (a step function, flat between
  *  levels). Null outside the book or at the mid itself. */
@@ -276,6 +311,20 @@ export function levelAt(w: DepthWindow, price: number): { side: DepthSide; level
     else break
   }
   return hit < 0 ? null : { side, level: rows[hit], index: hit }
+}
+
+/** The same distance from the mid on the OTHER side (Coinbase's double
+ *  readout): hover a bid 8% under the mid, read the asks 8% over it. Null at
+ *  the mid or when the mirror falls outside the window. */
+export function mirrorPrice(w: DepthWindow, price: number): number | null {
+  if (!finitePos(price) || price === w.mid) return null
+  const m = 2 * w.mid - price
+  return m > 0 && m >= w.lo && m <= w.hi ? m : null
+}
+
+/** A price's distance from the mid, in percent (signed: under the mid is negative). */
+export function pctFromMid(w: DepthWindow, price: number): number {
+  return ((price - w.mid) / w.mid) * 100
 }
 
 /** Dollars of resting orders between the mid and `price`: what a taker
@@ -549,7 +598,7 @@ export const DEPTH_VIEW_PARAM = 'depth'
 // opens on the exact picture.
 
 export interface DepthSettings {
-  /** The window chip: ± percent of the mid; null = the whole book. */
+  /** The window, a chip or a zoom: ± percent of the mid; null = the whole book. */
   pct: number | null
   unit: DepthUnit
   /** The other venue's book drawn as an outline. */
@@ -568,8 +617,9 @@ export function parseDepthSettings(search: string): DepthSettings {
   const w = p.get('win')
   if (w === 'all') out.pct = null
   else if (w != null) {
+    // Any window in reach, not only the chips: a zoomed view shares as drawn.
     const n = Number(w)
-    if (DEPTH_WINDOWS.some((x) => x.pct === n)) out.pct = n
+    if (n >= DEPTH_ZOOM_MIN_PCT && n <= DEPTH_ZOOM_MAX_PCT) out.pct = depthPct(n)
   }
   const u = p.get('unit')
   if (u === 'base' || u === 'usd') out.unit = u

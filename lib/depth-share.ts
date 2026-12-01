@@ -40,9 +40,9 @@ export function parseDepthOgQuery(search: string): { symbol: string; settings: D
   return { symbol, settings: { ...parseDepthSettings(search), overlay: false } }
 }
 
-/** The window's words: "±10%", or "the whole book". */
+/** The window's words: "±10%". The whole book is drawn to ±100% (depthWindow). */
 export function depthWindowWords(pct: number | null): string {
-  if (pct == null) return 'the whole book'
+  if (pct == null) return '±100%'
   return `±${DEPTH_WINDOWS.find((w) => w.pct === pct)?.label ?? `${pct}%`}`
 }
 
@@ -145,8 +145,8 @@ export function depthCurveSvg(w: DepthWindow, o: DepthCurveOptions): DepthCurve 
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
     grid +
-    (bidD ? `<path d="${bidD}" fill="${o.bidFill}"/><path d="${line(bidD)}" fill="none" stroke="${o.bid}" stroke-width="2.5" stroke-linejoin="round"/>` : '') +
-    (askD ? `<path d="${askD}" fill="${o.askFill}"/><path d="${line(askD)}" fill="none" stroke="${o.ask}" stroke-width="2.5" stroke-linejoin="round"/>` : '') +
+    (bidD ? `<path d="${bidD}" fill="${o.bidFill}"/><path d="${line(bidD)}" fill="none" stroke="${o.bid}" stroke-width="2.5" stroke-linejoin="miter"/>` : '') +
+    (askD ? `<path d="${askD}" fill="${o.askFill}"/><path d="${line(askD)}" fill="none" stroke="${o.ask}" stroke-width="2.5" stroke-linejoin="miter"/>` : '') +
     `<line x1="${midX}" x2="${midX}" y1="0" y2="${H}" stroke="${o.mid}" stroke-width="1.5" stroke-dasharray="5 6"/>` +
     `</svg>`
 

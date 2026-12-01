@@ -12,17 +12,17 @@
    Overview / Trade layouts. */
 
 /* ── Slot cards (the stubs; the real components replace them) ──────────── */
-.mk-slot { border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--surf-1) 70%, transparent); padding: 12px 14px; }
+.mk-slot { border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: var(--r-md); background: color-mix(in srgb, var(--surf-1) 70%, transparent); padding: 12px 14px; }
 .mk-slot__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mk-slot__title { font-size: 13.5px; font-weight: 600; color: var(--fg); }
 .mk-slot__eyebrow { font-size: 9px; letter-spacing: 0.14em; color: var(--accent); white-space: nowrap; }
 .mk-slot__body { margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 
 /* ── The terminal table (index boards) ─────────────────────────────────── */
-.mk-board { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surf-1); }
+.mk-board { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surf-1); }
 .mk-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .mk-table__sortbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, transparent); }
-.mk-table__sort { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 6px; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); background: transparent; border: 0; cursor: pointer; transition: color .12s ease, background .12s ease; }
+.mk-table__sort { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: var(--r-sm); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); background: transparent; border: 0; cursor: pointer; transition: color .12s ease, background .12s ease; }
 .mk-table__sort:hover, .mk-table__sort.is-on { color: var(--fg); }
 .mk-table__sort.is-on { background: var(--surf-1); box-shadow: inset 0 0 0 1px var(--line); }
 .mk-table__arrow { width: 11px; height: 11px; }
@@ -45,7 +45,7 @@
 .mk-table__spark { padding: 0 6px; width: 64px; line-height: 0; vertical-align: middle; }
 .mk-table__spark svg { display: block; }
 .mk-table__dash { color: var(--muted-2); font-weight: 400; }
-.mkt-chg--up { color: var(--mk-up, var(--accent)); }
+.mkt-chg--up { color: var(--mk-up, var(--up)); }
 .mkt-chg--down { color: var(--mk-down, var(--sell)); }
 /* Wide data column: the ledger splits into two columns (the terminal look);
    the sort bar above it stays one row, so sorting is always reachable. */
@@ -56,8 +56,8 @@
 }
 
 /* ── Tool strip additions: Map · List ──────────────────────────────────── */
-.mk-view { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surf-1); }
-.mk-view__btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; transition: color .12s ease, background .12s ease; }
+.mk-view { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surf-1); }
+.mk-view__btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; transition: color .12s ease, background .12s ease; }
 .mk-view__btn:hover { color: var(--fg); }
 .mk-view__btn.is-on { color: var(--ink); background: var(--accent); }
 .mk-view__icon { width: 13px; height: 13px; }
@@ -67,19 +67,19 @@
 .mk-tape-seat:empty { display: none; }
 
 /* ── The session strip: three clocks under the tool strip ──────────────── */
-.mk-session { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surf-1) 70%, transparent); }
+.mk-session { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: color-mix(in srgb, var(--surf-1) 70%, transparent); }
 .mk-session__item { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
 .mk-session__k { font-size: 9.5px; letter-spacing: 0.14em; color: var(--fg); white-space: nowrap; }
 .mk-session__v { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mk-session__sep { width: 1px; height: 14px; background: var(--line); }
 .mk-dot--tick { background: var(--mk-series-3, var(--accent)); }
-.mk-session[data-nyse="open"] .mk-session__k:first-of-type { color: var(--mk-up, var(--accent)); }
+.mk-session[data-nyse="open"] .mk-session__k:first-of-type { color: var(--mk-up, var(--up)); }
 
 /* ── Trending on Pantessa ──────────────────────────────────────────────── */
 .mk-trend__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .mk-trend__title { font-family: var(--font-chat-display); font-weight: 600; font-size: 20px; letter-spacing: -0.01em; color: var(--fg); }
 .mk-trend__eyebrow { font-size: 9.5px; letter-spacing: 0.14em; color: var(--muted-2); }
-.mk-trend__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--accent) 5%, var(--surf-1)); }
+.mk-trend__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: var(--r-md); overflow: hidden; background: color-mix(in srgb, var(--accent) 5%, var(--surf-1)); }
 .mk-trend__row { display: grid; grid-template-columns: 22px 22px minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 9px 14px; box-shadow: 0 1px 0 var(--line); color: var(--fg); text-decoration: none; outline: none; transition: background .12s ease; }
 .mk-trend__row:hover, .mk-trend__row:focus-visible { background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .mk-trend__rank { font-size: 10px; letter-spacing: 0.1em; color: var(--accent); }
@@ -96,7 +96,7 @@
 .mk-map-seat__hint { margin-top: 8px; font-size: 9.5px; letter-spacing: 0.12em; color: var(--muted-2); }
 .mk-map-seat__flip { border: 0; background: transparent; color: var(--accent); font: inherit; letter-spacing: inherit; cursor: pointer; padding: 0; text-transform: uppercase; }
 .mk-keys { margin-top: 12px; display: flex; align-items: center; gap: 6px; font-size: 9.5px; letter-spacing: 0.12em; color: var(--muted-2); text-transform: uppercase; }
-.mk-keys kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; font: inherit; color: var(--muted); text-transform: none; }
+.mk-keys kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-sm); font: inherit; color: var(--muted); text-transform: none; }
 
 /* ── Symbol header (MK2) ───────────────────────────────────────────────── */
 /* The act seat takes its own full row under identity + quote (the stub's
@@ -106,40 +106,40 @@
 .sym__exec > .sym__act .sym__act-chips { justify-content: flex-start; }
 .sym__meta { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-top: 8px; min-width: 0; }
 .mk-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted-2); flex: 0 0 auto; }
-.mk-dot--open { background: var(--mk-up, var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-up, var(--accent)) 22%, transparent); }
+.mk-dot--open { background: var(--mk-up, var(--up)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-up, var(--up)) 22%, transparent); }
 .mk-dot--closed { background: var(--muted-2); }
 .mk-dot--always { background: var(--accent); }
 .mk-range { display: grid; grid-template-columns: auto minmax(120px, 220px) auto; grid-template-areas: "lo bar hi" "k k k"; align-items: center; gap: 2px 8px; margin-top: 6px; }
 .mk-range__lo { grid-area: lo; font-size: 10.5px; color: var(--muted); }
 .mk-range__hi { grid-area: hi; font-size: 10.5px; color: var(--muted); }
-.mk-range__bar { grid-area: bar; position: relative; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: visible; }
-.mk-range__fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--mk-down, var(--sell)) 70%, transparent), var(--mk-up, var(--accent))); }
+.mk-range__bar { grid-area: bar; position: relative; height: 4px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: visible; }
+.mk-range__fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-sm); background: linear-gradient(90deg, color-mix(in srgb, var(--mk-down, var(--sell)) 70%, transparent), var(--mk-up, var(--up))); }
 .mk-range__tick { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--bg); }
 .mk-range__k { grid-area: k; justify-self: center; font-size: 8.5px; letter-spacing: 0.16em; color: var(--muted-2); }
 /* What you hold — one pill. */
-.mk-held { display: inline-flex; align-items: baseline; gap: 7px; height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--fg); font: inherit; cursor: default; }
+.mk-held { display: inline-flex; align-items: baseline; gap: 7px; height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--fg); font: inherit; cursor: default; }
 button.mk-held { cursor: pointer; }
 button.mk-held:hover { border-color: var(--accent); }
 .mk-held__k { font-size: 8.5px; letter-spacing: 0.14em; color: var(--accent); }
 .mk-held__v { font-size: 12px; font-weight: 600; }
 .mk-held__amt { font-size: 10.5px; color: var(--muted); }
 /* Compare pill. */
-.mk-vs { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 10px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surf-1); }
+.mk-vs { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: var(--surf-1); }
 .mk-vs__k { font-size: 8.5px; letter-spacing: 0.14em; color: var(--muted-2); }
 .mk-vs__sym { font-size: 12px; font-weight: 600; color: var(--fg); }
 .mk-vs__delta { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11px; font-weight: 600; }
 .mk-vs__sep { color: var(--muted-2); }
 .mk-vs__note { font-size: 8.5px; letter-spacing: 0.1em; color: var(--muted-2); font-weight: 400; }
-.mk-vs__x, .mk-vs__open { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 4px; height: 24px; border-radius: 999px; }
+.mk-vs__x, .mk-vs__open { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 4px; height: 24px; border-radius: var(--r-pill); }
 .mk-vs__open { height: 26px; padding: 0 10px; border: 1px dashed var(--line-2); font-size: 9.5px; letter-spacing: 0.14em; }
 .mk-vs__open:hover, .mk-vs__x:hover { color: var(--fg); border-color: var(--fg); }
 .mk-vs__icon { width: 13px; height: 13px; }
 .mk-vs__input { width: 150px; height: 22px; border: 0; background: transparent; color: var(--fg); font-size: 12px; outline: none; }
-.mk-vs__go { height: 22px; padding: 0 9px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 9px; letter-spacing: 0.12em; cursor: pointer; }
+.mk-vs__go { height: 22px; padding: 0 9px; border: 1px solid var(--accent); border-radius: var(--r-pill); background: var(--accent); color: var(--ink); font-size: 9px; letter-spacing: 0.12em; cursor: pointer; }
 .mk-vs__go:disabled { opacity: .45; cursor: default; }
 
 /* ── Ask the chart — docked under the chart, collapsible ──────────────── */
-.mk-askdock { margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surf-1); overflow: hidden; }
+.mk-askdock { margin-top: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surf-1); overflow: hidden; }
 .mk-askdock__bar { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border: 0; background: transparent; color: var(--fg); text-align: left; cursor: pointer; }
 .mk-askdock__bar:hover { background: color-mix(in srgb, var(--fg) 3%, transparent); }
 .mk-askdock__k { font-size: 9.5px; letter-spacing: 0.14em; color: var(--accent); white-space: nowrap; }
@@ -165,11 +165,6 @@ button.mk-held:hover { border-color: var(--accent); }
   .mk-trade__compound { grid-area: compound; }
   .mk-trade__position { grid-area: position; }
 }
-
-/* ── The rail's Morning tape seat (AI fills it; empty on an empty list) ──── */
-.mk-rail-seat { flex: 0 0 auto; min-width: 0; }
-.mk-rail-seat:empty { display: none; }
-.mk-rail-seat > * { margin: 10px 12px 0; }
 
 /* ── Watchlist rail density (MK2) — compact hides the company name and
    tightens the row; the position column and the price keep their seats. */
@@ -211,10 +206,10 @@ button.mk-held:hover { border-color: var(--accent); }
    right on any page). The floating pill steps aside on this surface, so the
    door never covers a row. */
 @media (max-width: 1023px) {
-  .mkt-frame__top .mkt-frame__ask { flex: 1 1 auto; min-width: 0; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 16px 0 10px; }
+  .mkt-frame__top .mkt-frame__ask { flex: 1 1 0; min-width: 0; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 16px 0 10px; }
   .mkt-frame__top .mkt-frame__askword { display: none; }
   .mkt-frame__top .mkt-frame__askhint { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 14px; font-weight: 400; color: var(--muted); }
-  .mkt-frame__top .mkt-frame__acct { flex: 0 0 auto; }
+  .mkt-frame__top .mkt-frame__acct { flex: 0 1 auto; } /* shrinks: the name ellipsizes inside the seat (x402-design.css, the strip fits) */
   /* The bell beside the ask field (RailAlerts): a 40px target in the 52px bar;
      its popover spans the screen under the bar instead of hanging off a
      button that sits a thumb from the right edge. */
@@ -235,7 +230,6 @@ button.mk-held:hover { border-color: var(--accent); }
    honour it). The rail's ⋯ is fully visible: there is no hover to reveal it. */
 @media (hover: none) {
   .mk-table__link, .mk-trend__row { min-height: 48px; }
-  .mkt-search__box { height: 44px; }
   .mk-table__sortbar { padding-block: 0; }
   .mk-table__sort { min-height: 44px; padding-inline: 10px; }
   .mkt-sec__more { min-height: 44px; padding-inline: 18px; }
@@ -275,8 +269,11 @@ button.mk-held:hover { border-color: var(--accent); }
   .mkt-compound__leg, .mkp__sortbtn, .mkc__ghost, .mkc__cta, .mkn__pin, .mk-fund__chip { min-height: 44px; }
   .mkp__sortbtn { padding-inline: 14px; }
   .mk-fund__ranges button { min-height: 44px; min-width: 44px; } /* pre-gtm: 40 → 44 (the ranges have their own row on a phone) */
-  .mkt-route__toggle, .mkt-routes__why, .wl__link, .mk-ai__ghost { position: relative; }
-  .mkt-route__toggle::after, .mkt-routes__why::after, .wl__link::after { content: ''; position: absolute; inset: -15px -6px; }
+  .mkt-route__toggle, .mkt-routes__why, .mk-ai__ghost { position: relative; }
+  .mkt-route__toggle::after, .mkt-routes__why::after { content: ''; position: absolute; inset: -15px -6px; }
+  /* The watchlist foot's "sign in to keep it everywhere": the button itself is 44px tall (15px more padding above
+     and below, taken back by a -15px margin: an inline-block's margin box keeps the line, so the foot does not move). */
+  .wl__foot .wl__link { display: inline-block; padding-block: 15px; margin-block: -15px; }
   .mk-ai__ghost::after { content: ''; position: absolute; inset: -8px; }
   .mk-table__row:active, .mk-trend__row:active, .wl__row:active { background: color-mix(in srgb, var(--fg) 9%, transparent); }
   .mkt-frame__tab:active, .mk-table__sort:active, .mkt-sec__more:active, .mk-view__btn:active, .mk-earn__chip:active,
@@ -345,16 +342,10 @@ button.mk-held:hover { border-color: var(--accent); }
 @media (max-width: 640px), (max-width: 1023px) and (max-height: 500px) {
   .mkt-frame__main { --mk-view-w: 148px; }
   .mkt-frame__bar > .mkt-search { display: inline-block; vertical-align: top; width: calc(100% - var(--mk-view-w) - 8px); }
-  .mkt-frame__bar > .mkt-search .mkt-search__menu { right: calc(-1 * (var(--mk-view-w) + 8px)); }
   .mkt-frame__bar > .mk-view { display: inline-flex; vertical-align: top; width: var(--mk-view-w); height: 44px; margin: 14px 0 0 8px; padding: 2px; }
   .mkt-frame__bar > .mk-view > .mk-view__btn { position: relative; flex: 1 1 0; min-width: 0; justify-content: center; height: 38px; padding-inline: 0; }
   /* 38px pills in a 44px control: each pill hit-tests to the control's edge. */
   .mkt-frame__bar > .mk-view > .mk-view__btn::after { content: ''; position: absolute; inset: -3px; }
-}
-/* An Enter-key hint means nothing under a thumb (the phone keyboard has its
-   own Go key): on a touch phone the field keeps those 38px for its words. */
-@media (hover: none) and (max-width: 640px), (hover: none) and (max-width: 1023px) and (max-height: 500px) {
-  .mkt-frame__bar > .mkt-search .mkt-search__kbd { display: none; }
 }
 @media (max-width: 374px) {
   .mkt-frame__main { --mk-view-w: 92px; }
@@ -395,6 +386,12 @@ button.mk-held:hover { border-color: var(--accent); }
      leverage slider's track 17px tall (a range input hit-tests its own box). */
   .mkt-routes__filter { min-width: 44px; }
   .mkt-routes__slider input[type='range'] { height: 44px; }
+}
+@media (max-width: 359px) {
+  /* The Trade tab's perp row at 320: "LEVERAGE", its track and the "1x" value
+     ran 27px past the screen, clipped by the frame. The row wraps instead
+     (from 360 up it fits on one line, unchanged). */
+  .mkt-routes__kind { flex-wrap: wrap; }
 }
 @media (max-width: 640px) {
   /* Performance: six tiles wrapped 5 + 1 with the note squeezed beside the
@@ -534,8 +531,23 @@ button.mk-held:hover { border-color: var(--accent); }
 .mk-how-seat:not(:empty) { margin-top: 12px; }
 .mk-close-seat:not(:empty) { margin-top: 12px; }
 .mk-suggest-seat:not(:empty) { margin-top: 12px; }
-/* The Called it shelf (2026-11-16): margins only, like the seats above. */
-.mk-called-seat:not(:empty) { margin-top: 16px; }
+/* The Called it shelf (2026-11-16): margins only, like the seats above. It
+   sits 40px under the read (28px on a phone) — the air the boards keep
+   between each other (.mkt-frame__data's 30px gap + a head), so the read
+   and the shelf read as two sections, not one block (2026-11-19, Nate:
+   "more spacing between divs to let them breathe"). The how / suggest /
+   close seats ride INSIDE the data column, whose gap already spaces them. */
+.mk-called-seat:not(:empty) { margin-top: 40px; }
+/* A returning visitor's tour is one strip of doors (tour.css drops its own
+   padding): it takes the same 40px above, and the boards the same 40px
+   below it, so read · called · strip · map step down evenly. A stranger's
+   full tour keeps its own padding (24px over, 12px under) and the 12px seat. */
+:root[data-home='return'] .mk-tour-seat:has(> .tour:not([data-tour-forced])) { margin-top: 40px; }
+:root[data-home='return'] .mk-tour-seat:has(> .tour:not([data-tour-forced])) + .mkt-frame__data { padding-top: 40px; }
+@media (max-width: 640px) {
+  .mk-called-seat:not(:empty), :root[data-home='return'] .mk-tour-seat:has(> .tour:not([data-tour-forced])) { margin-top: 28px; }
+  :root[data-home='return'] .mk-tour-seat:has(> .tour:not([data-tour-forced])) + .mkt-frame__data { padding-top: 28px; }
+}
 /* ONE gap above the band, every width: THE SEAT OWNS IT, the band none while
    seated. The band's own `margin: 12px 0 0` (pulse.css) is for a band standing
    alone; here it sat inside `.pulse-seat`, a size container (container-type:
@@ -601,6 +613,13 @@ button.mk-held:hover { border-color: var(--accent); }
 .sym--cockpit .sym__strip .sym__meta { margin-top: 3px; gap: 8px; flex-wrap: nowrap; }
 .sym--cockpit .sym__strip .sym__venue { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .sym--cockpit .sym__strip .sym__venue-tail { text-transform: none; letter-spacing: 0.08em; color: var(--muted); }
+/* The stock / perp switch (2026-11-19): a share with two instruments here, each its own page
+   (lib/charts, "The perp twin"). The page you are on is filled; the other is a link. */
+.sym__twin { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--r-pill); overflow: hidden; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; }
+.sym__twin-opt { padding: 3px 9px; color: var(--muted); text-decoration: none; }
+.sym__twin-opt[aria-current='page'] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--fg); }
+a.sym__twin-opt:hover, a.sym__twin-opt:focus-visible { color: var(--fg); background: color-mix(in srgb, var(--fg) 9%, transparent); }
+@media (pointer: coarse) { .sym__twin-opt { padding: 8px 12px; } }
 .sym--cockpit .sym__sep { width: 1px; height: 28px; background: var(--line); flex: 0 0 auto; }
 .sym--cockpit .sym__strip > .sym__quote { flex: 0 0 auto; align-items: baseline; gap: 8px; flex-wrap: nowrap; }
 .sym--cockpit .sym__strip .sym__last { font-size: clamp(20px, 1.9vw, 26px); line-height: 1.1; }
@@ -636,20 +655,20 @@ button.mk-held:hover { border-color: var(--accent); }
    rules above are more specific and still win when they apply.) */
 
 /* The right column's ticket. */
-.mkt-railticket { flex: 0 0 auto; max-height: 70%; overflow: auto; scrollbar-width: thin; margin: 10px 12px 0; padding: 12px 12px 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 14px; background: var(--surf-1); min-width: 0; }
+.mkt-railticket { flex: 0 0 auto; max-height: 70%; overflow: auto; scrollbar-width: thin; margin: 10px 12px 0; padding: 12px 12px 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: var(--r-lg); background: var(--surf-1); min-width: 0; }
 .mkt-railticket__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mkt-railticket__k { font-size: 10px; letter-spacing: 0.14em; color: var(--fg); white-space: nowrap; }
 .mkt-railticket__sub { font-size: 9px; letter-spacing: 0.14em; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mkt-railticket__fold { margin-left: auto; width: 28px; height: 28px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; flex: 0 0 auto; }
+.mkt-railticket__fold { margin-left: auto; width: 28px; height: 28px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; flex: 0 0 auto; }
 .mkt-railticket__fold:hover { color: var(--fg); border-color: var(--fg); }
 .mkt-railticket > .mkt-ticket { margin-top: 10px; }
 .mkt-railticket .mkt-ticket__sides { max-width: 100%; }
 .mkt-railticket__shut { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .mkt-railticket__say { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.mkt-railticket__in { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); font-size: 12.5px; outline: 0; }
+.mkt-railticket__in { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg); color: var(--fg); font-size: 12.5px; outline: 0; }
 .mkt-railticket__in::placeholder { color: var(--muted-2); }
 .mkt-railticket__in:focus { border-color: var(--accent); }
-.mkt-railticket__go { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; flex: 0 0 auto; }
+.mkt-railticket__go { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; flex: 0 0 auto; }
 .mkt-railticket__go:hover:not(:disabled) { color: var(--fg); border-color: var(--fg); }
 .mkt-railticket__go:disabled { opacity: .45; cursor: default; }
 
@@ -763,4 +782,23 @@ button.mk-held:hover { border-color: var(--accent); }
 @media (hover: none) {
   .mkt-frame .mkt-link { position: relative; }
   .mkt-frame .mkt-link::after { content: ''; position: absolute; inset: -14px -4px; }
+}
+
+/* ── THE PHONE'S HEADER, NATIVE (2026-11-24). Two rows: who, then the price
+   with the day's high and low at its right. The feed's name after the change
+   repeated the venue pill above it and pushed high / low onto a third row at
+   390 (142px of header); the change wears its tone as a tag, the way a
+   phone's own stocks app prints it. ── */
+@media (max-width: 640px) {
+  .sym--cockpit .sym__strip { gap: 6px 12px; padding: 12px 0 8px; align-items: flex-end; }
+  .sym--cockpit .sym__strip > .sym__id { align-items: center; flex-basis: 100%; }
+  .sym--cockpit .sym__strip > .mk-held { order: 5; }
+  .sym--cockpit .sym__strip > .sym__quote { flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
+  .sym--cockpit .sym__strip .sym__last { font-size: 28px; letter-spacing: -0.02em; }
+  .sym--cockpit .sym__strip .sym__chg { padding: 3px 7px; border-radius: var(--r-sm); background: color-mix(in srgb, currentColor 15%, transparent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .sym--cockpit .sym__strip .sym__chg + .sym__feed { display: none; }
+  .sym--cockpit .sym__stats { margin-left: auto; padding-bottom: 2px; text-align: right; }
+  .sym--cockpit .sym__stats .sym__st { align-items: flex-end; }
+  /* A share with two instruments: the Stock / Perp switch takes its own line instead of cutting the venue short. */
+  .sym--cockpit .sym__strip .sym__meta { flex-wrap: wrap; gap: 6px 8px; }
 }

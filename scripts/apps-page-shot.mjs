@@ -17,9 +17,16 @@
 //     --wait=9000                    (ms to let the scan settle)
 //     --scroll=bottom                (scroll the page's scroller before the shot)
 //     --chat=closed                  (close the dock first; default leaves it)
-//     --click='[data-apps-browse]'   (click a selector before the shot)
+//     --click='[data-apps-add]'      (press a selector's centre with a real mouse before the shot; a comma
+//                                     list presses each in turn; --assert fails a press nothing handles)
+//     --burst=6                      (with --click and --out: 6 frames right after the last click,
+//                                     saved as <out>-f0.png …, each with the animations then running)
+//     --type='[data-picker-search]=aave'    (type into an input after the clicks: selector=text)
 //     --ask='What is my biggest position?'  (type into the composer, no send)
 //     --path=/chat?tab=mcps          (override the whole path)
+//     --ls='key=value'               (write a localStorage entry before the page's scripts run; repeatable;
+//                                     ADDR in key or value becomes the watched address, lowercased)
+//     --settle=8000                  (ms to wait after the clicks, for a press that navigates)
 //     --assert                       (exit 1 unless the page's promises hold)
 // WALLET=0x… watches another address with NO session (connect-only).
 import { spawn } from 'node:child_process'
@@ -133,6 +140,11 @@ try {
   await send('Network.setExtraHTTPHeaders', { headers: HDR }, sessionId)
   if (session) await send('Network.setCookie', { name: 'yf_session', value: session, url: BASE }, sessionId)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: mockWallet(address) }, sessionId)
+  // --ls may repeat: each one writes its own key.
+  for (const ls of process.argv.filter((a) => a.startsWith('--ls=')).map((a) => a.slice(5))) {
+    const [k, v] = [ls.slice(0, ls.indexOf('=')), ls.slice(ls.indexOf('=') + 1)].map((x) => x.replaceAll('ADDR', address.toLowerCase()))
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)})}catch{}` }, sessionId)
+  }
   const phone = W < 1024
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: phone ? 2 : 1, mobile: phone }, sessionId)
   await send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId)
@@ -148,9 +160,48 @@ try {
     await sleep(400)
   }
   const click = arg('click')
+  const clickMisses = []
   if (click && click !== true) {
-    await ev(`(() => { const b = document.querySelector(${JSON.stringify(click)}); if (b) b.click() })()`)
-    await sleep(700)
+    const sels = click.split(',')
+    const burst = Number(arg('burst', 0))
+    for (const [i, sel] of sels.entries()) {
+      // A REAL press at the element's centre (CDP mouse events), never
+      // element.click(): .click() skips hit-testing, so a control covered by
+      // a sibling still "works" in the drive and does nothing for a person
+      // (2026-11-19: every switch in the app picker). The element the press
+      // actually landed on is printed.
+      const at = JSON.parse(
+        (await ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return 'null'; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; const h = document.elementFromPoint(x, y); const d = (e) => e ? e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/)[0] : '') : 'nothing'; const act = h && h.closest('button, a, input, [role="switch"], [role="tab"]'); return JSON.stringify({ x, y, hit: d(h), actionable: act ? d(act) : null }) })()`)) ?? 'null',
+      )
+      if (!at) {
+        clickMisses.push(`no element for ${sel}`)
+        console.error(`click ${sel}: no such element`)
+      } else {
+        console.error(`click ${sel}: landed on ${at.hit}${at.actionable ? ` (inside ${at.actionable})` : ' (NOTHING CLICKABLE)'}`)
+        if (!at.actionable) clickMisses.push(`${sel} landed on ${at.hit}, which nothing handles`)
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+          await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1 }, sessionId)
+      }
+      // --burst=N: N frames right after the LAST click, to look at motion.
+      if (burst && i === sels.length - 1 && OUT && OUT !== true) {
+        const t0 = Date.now()
+        for (let f = 0; f < burst; f++) {
+          const names = await ev(`JSON.stringify(document.getAnimations().map((a) => a.animationName || a.transitionProperty).filter(Boolean))`)
+          const frame = await send('Page.captureScreenshot', { format: 'png' }, sessionId)
+          const file = OUT.replace(/\.png$/, `-f${f}.png`)
+          fs.writeFileSync(file, Buffer.from(frame.result.data, 'base64'))
+          console.error(`frame ${f} +${Date.now() - t0}ms ${names} → ${file}`)
+        }
+      }
+      await sleep(700)
+    }
+  }
+  await sleep(Number(arg('settle', 0)) || 0)
+  const type = arg('type')
+  if (type && type !== true) {
+    const at = type.lastIndexOf('=')
+    await ev(`(() => { const t = document.querySelector(${JSON.stringify(type.slice(0, at))}); if (!t) return; t.focus(); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(t, ${JSON.stringify(type.slice(at + 1))}); t.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+    await sleep(400)
   }
   const ask = arg('ask')
   if (ask && ask !== true) {
@@ -175,7 +226,11 @@ try {
       appsPage: !!page,
       density: page ? page.getAttribute('data-density') : null,
       chat: page ? page.getAttribute('data-chat') : null,
-      chips: [...document.querySelectorAll('[data-apps-chip][aria-pressed="true"]')].map((e) => e.getAttribute('data-apps-chip')),
+      chips: [...document.querySelectorAll('[data-apps-mark]')].map((e) => e.getAttribute('data-apps-mark')),
+      picker: document.querySelector('[data-apps-chips]')?.getAttribute('data-picker') ?? null,
+      pickerRows: [...document.querySelectorAll('[data-picker-app]')].map((e) => (e.hasAttribute('data-on') ? '+' : '-') + e.getAttribute('data-picker-app')),
+      pop: r('[data-apps-pop]'),
+      add: r('[data-apps-add]'),
       sections: [...document.querySelectorAll('[data-apps-section]')].map((e) => e.getAttribute('data-apps-section')),
       lines: [...document.querySelectorAll('[data-apps-line]')].map((e) => e.getAttribute('data-apps-line')),
       needs: document.querySelector('[data-apps-needs]') ? Number(document.querySelector('[data-apps-needs]').getAttribute('data-apps-needs')) : 0,
@@ -202,6 +257,7 @@ try {
   if (arg('assert')) {
     const bad = []
     if (errors.length) bad.push(`page errors: ${errors.join(' | ')}`)
+    for (const miss of clickMisses) bad.push(`a click did not reach a control: ${miss}`)
     if (m.docOverflowX > 0) bad.push(`the document overflows sideways by ${m.docOverflowX}px`)
     if (!phone && !m.appsPage) bad.push('the apps page is not showing')
     if (!phone && !m.chatInReach) bad.push('neither the dock\'s composer nor the pinned ask bar is fully on screen')

@@ -32,12 +32,18 @@ import { readFile } from 'node:fs/promises'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join as pathJoin } from 'node:path'
 import { tokenMark } from '../lib/token-icons'
+import { scanMayLabel } from '../lib/called-it/scan'
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts'
 import { createPublicClient, custom, http, HttpRequestError, InvalidAddressError, RpcRequestError, TimeoutError } from 'viem'
 import { base } from 'viem/chains'
+import { ARM_NEEDS_OWNER, armProof } from '../lib/spend-permission-proof'
 import { dryRunTx, isAllowanceLag, rpcHostOf, transientRpcWords } from '../lib/dry-run'
+import { bumpAndCheckSubscribe, subscribeOver, SUBSCRIBE_EMAIL_HOURLY_CAP, SUBSCRIBE_IP_HOURLY_CAP } from '../lib/turn-limits'
 import { createSiweMessage, parseSiweMessage } from 'viem/siwe'
+import { planTicketPins, planTicketServedPins } from './plan-ticket-pins'
 import { grantTypedData } from '../lib/grant-typed-data'
+import { keyActsAsOwner } from '../lib/api-key'
+import { keyLoosens } from '../lib/spend-grant'
 import { LINK_FEE_PCT, SWAP_FEE_PCT } from '../lib/fees'
 import {
   claimJobStepReport,
@@ -132,7 +138,8 @@ import {
  *  never print the latter where the former belongs. */
 const isRawBuildPath = (venue: string) => venue.startsWith('native-') || venue.startsWith('app-mode-')
 import { hexLuminance, normalizeAccent, normalizeBg, parseBrandHtml, validateBrandUrl } from '../lib/brand-scan'
-import { brandBloomTint, brandCtaStyle, brandThemeStyle } from '../lib/brand-theme'
+import { brandBloomTint, brandCtaStyle, brandOgPalette, brandThemeStyle } from '../lib/brand-theme'
+import { OG as OG_BRAND } from '../lib/og-brand'
 import {
   assertAgentIdentity,
   assertUnderDeskCap,
@@ -167,6 +174,7 @@ import { walletLineup, walletLaneHint, walletLaneChips, wcConfigured, WC_APP_MET
 import { phantomProvider, phantomTarget } from '../lib/phantom-lane'
 import { announcedNameFor, laneIsGeneric, walletDisplayName } from '../lib/wallet-identity'
 import { walletAppFor, handoffCopy, handoffShownOn, WALLET_APP_SETTLE_MS, requestWalletAppOpen, walletAppOpenSnapshot, clearWalletAppOpen } from '../lib/wallet-handoff'
+import { signOutHoldStep, forgetWalletKeys, hasSignOutHold, setSignOutHold, clearSignOutHold, SIGN_OUT_HOLD_KEY } from '../lib/sign-out-hold'
 import { hasStoredWalletConnection, shouldRerunConnectAsk, connectAskReleased, bootHoldingFor, initialHoldElapsed, CONNECT_ASK_RELEASE_GRACE_MS, CONNECT_ASK_RERUN_WINDOW_MS, WAGMI_STORE_KEY, WAGMI_RECENT_CONNECTOR_KEY } from '../lib/wallet-reconnect'
 import { buildDelivery, mintCallbackSecret, notifyEligible, signWebhook, validateCallbackUrl } from '../lib/broker-webhook'
 import { agentHandleFor } from '../lib/agent-record'
@@ -178,7 +186,8 @@ import {
   showOrdinals,
   ORDINALS_MIN_QUALIFIED,
 } from '../lib/league'
-import { DOCS_PAGES } from '../lib/docs'
+import { DOCS_GROUPS, DOCS_PAGES, groupPages, readyPages } from '../lib/docs'
+import { VERDICT_WORDS } from '../lib/called-it/spec'
 import prisma from '../lib/db'
 import { identiconCells } from '../components/ManagerMark'
 import { addrsUnion, arcQuery } from '../lib/gtm-arc'
@@ -250,7 +259,7 @@ import { sanitizeWorkingContext } from '../lib/working-context'
 import { parseRobinhoodEthMove, parseRobinhoodFunding, parseSameChainSwapSegment, JOB_SEGMENT_PARSERS } from '../lib/jobs'
 import { parseMultiSendSegments, parseTransferSegment } from '../lib/transfer-exec'
 import { buildFundsDetail, classifyTurn, FAILURE_PROBE_TOKENS, moneyShaped } from '../lib/ask-failure'
-import { guardSyncDrift } from './guard-sync-check'
+import { guardForkDrift, guardSyncDrift } from './guard-sync-check'
 import { canonicalChainWord, canonicalFiatWords, clearFiatRates, fiatClause, fiatInAsk, normalizeChainWords, normalizeDollarWords, normalizeWorth, publishFiatRates } from '../lib/chain-lexicon'
 import {
   clampFundUsd,
@@ -392,7 +401,11 @@ import { battlePins } from './battle-pins'
 import { flyoverPins } from './flyover-pins'
 import { orderTicketPins } from './order-ticket-pins'
 import { symbolAskPins } from './symbol-ask-pins'
+import { jobsOffersPins } from './jobs-offers-pins'
+import { jobsPreflightPins } from './jobs-preflight-pins'
+import { jobsAuditPins } from './jobs-audit-pins'
 import { appsPagePins } from './apps-page-pins'
+import { appsStartPins } from './apps-start-pins'
 import { appsPortfolioPins } from './apps-portfolio-pins'
 import { appsTradePins } from './apps-trade-pins'
 import { appsEarnPins } from './apps-earn-pins'
@@ -400,11 +413,21 @@ import { appsDockPins } from './apps-dock-pins'
 import { appsPhonePins } from './apps-phone-pins'
 import { symbolSearchPins } from './symbol-search-pins'
 import { cowRefusalLivePins, signStagePins } from './sign-stage-pins'
+import { txInflightPins } from './tx-inflight-pins'
 import { depthPins } from './depth-pins'
 import { chartTapePins } from './chart-tape-pins'
 import { deckPins } from './deck-pins'
 import { readPins, readRedirectPins, readServedPins } from './read-pins'
 import { newsFrontPins, newsFrontServedPins } from './news-front-pins'
+import { newsSourcesPins, newsSourcesServedPins } from './news-sources-pins'
+// squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). The cold-load drive of seo-fix-pins is NOT run here: `npm run drive:seo-cold`.
+import { seoAssetsPins, seoAssetsServedPins } from './seo-assets-pins'
+import { seoCrawlSourcePins, seoCrawlServedPins } from './seo-crawl-pins'
+import { seoMetaPins, seoMetaServedPins } from './seo-meta-pins'
+import { seoHubsPins } from './seo-hubs-pins'
+import { seoSpeedPins, seoSpeedServedPins } from './seo-speed-pins'
+import { seoFixPins, seoFixServedPins } from './seo-fix-pins'
+import { guidePins } from './guide-pins'
 import { macroLivePins, macroPins, macroServedPins } from './macro-pins'
 import { homeAppsPins } from './home-apps-pins'
 import { receiptBindingLivePins, receiptBindingPins } from './receipt-binding-pins'
@@ -415,6 +438,9 @@ import { calledTargetPins } from './called-target-pins'
 import { calledSourcePins, calledSourcePinsServed } from './called-source-pins'
 import { calledJudgePins, calledJudgePinsServed } from './called-judge-pins'
 import { calledAuthPins, calledAuthPinsServed } from './called-auth-pins'
+import { iosConnectServerPins, iosConnectServerPinsServed } from './ios-connect-server-pins'
+import { swapBuildDirectPins, swapBuildPins, swapBuildServedPins, swapMeterServedPins } from './swap-build-pins'
+import { webDoorPins } from './web-door-pins'
 import { calledChartPins, calledChartPinsServed } from './called-chart-pins'
 import { calledRecordPins, calledRecordPinsServed } from './called-record-pins'
 import { calledHomePins, calledHomePinsServed } from './called-home-pins'
@@ -432,6 +458,7 @@ import { communityTelegramPins, communityTelegramPinsServed } from './community-
 import { communityDiscordPins, communityDiscordPinsServed } from './community-discord-pins'
 import { landingCoordPins, landingCoordPinsServed } from './landing-coord-pins'
 import { landingHeroPins, landingHeroPinsServed } from './landing-hero-pins'
+import { heroMosaicPins, heroMosaicPinsServed } from './hero-mosaic-pins'
 import { landingStagePins, landingStagePinsServed } from './landing-stage-pins'
 import { landingSidesAPins, landingSidesAPinsServed } from './landing-sides-a-pins'
 import { landingSidesBPins, landingSidesBPinsServed } from './landing-sides-b-pins'
@@ -608,7 +635,7 @@ import { SITE_URL } from '../lib/site-url'
 import { PLAN_BY_ID, planCreditsFor, ALLOWANCE_CUTOFF, LISTED_PLANS, PAID_PLANS, TASTE, ANSWER_PACK, answersEarnedByFee, planChargeUsd } from '../lib/plans'
 import { HOUSE_DAILY_TURN_CAP, TASTE_HOUSE_DAILY_CAP, tasteCovers, tasteKeysFor, chooseLane } from '../lib/billing'
 import { FUSE_CAPS, fuseBlown, fuseKey } from '../lib/inference-fuse'
-import { answersForReceipt, feeRoutersFor, MAX_ANSWERS_PER_RECEIPT } from '../lib/earned-answers'
+import { answersForReceipt, feeRoutersFor, MAX_ANSWERS_PER_RECEIPT, movedByWallet, TRANSFER_TOPIC as EARNED_TRANSFER_TOPIC } from '../lib/earned-answers'
 import { houseRequestBody, splitForCache } from '../lib/house-model'
 import { PROMPT_CACHE_BREAK } from '../lib/prompt-cache-break'
 import { costUsd, rateFor } from '../lib/inference-meter'
@@ -792,7 +819,10 @@ async function main() {
   // pure guard modules; this is the drift tripwire — the open-core package
   // must stay the same code that guards production, or the extraction is a
   // marketing lie. Its own unit suite runs via `npm run guard:test`.
+  // RE-PINNED 2026-11-17 (harness-zero): spend-grant + tx-guardrails are a declared fork since the app retired its
+  // spend policy (2026-10-30, f43a85b2); hl-guardian stays byte-parity, the fork is pinned to still enforce the policy.
   check('guard-sdk: package copies in sync with lib/ (no drift)', guardSyncDrift().length === 0, guardSyncDrift().join(' | '))
+  check('guard-sdk: the declared forks (spend-grant, tx-guardrails) carry their @forked header and still enforce the policy the app retired (every cap violation + VALUE_UNKNOWN)', guardForkDrift().length === 0, guardForkDrift().join(' | '))
   const badCaps = await fetch(`${BASE}/api/grants`, {
     method: 'POST',
     headers: CJ,
@@ -1297,6 +1327,55 @@ async function main() {
       answersForReceipt({ claimedUsd: 100, onChainUsd: 99, viaFeeRouter: true, linkTier: false }) === 10 &&
       answersForReceipt({ claimedUsd: 10_000_000, onChainUsd: 10_000_000, viaFeeRouter: true, linkTier: false }) === MAX_ANSWERS_PER_RECEIPT,
   )
+  // 2026-11-17: the Transfer topic was a typed literal two hex characters
+  // short, so no log ever matched and a stable-paid swap earned nothing. It is
+  // computed now; these pins recompute it and read a real-shaped receipt log.
+  {
+    const realTopic = keccak256(stringToBytes('Transfer(address,address,uint256)'))
+    const libDir = pathJoin(process.cwd(), 'lib')
+    const typed: string[] = []
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const f = pathJoin(dir, e.name)
+        if (e.isDirectory()) walk(f)
+        else if (/\.tsx?$/.test(e.name)) for (const m of readFileSync(f, 'utf8').matchAll(/0xddf252ad[0-9a-f]*/gi)) if (m[0].toLowerCase() !== realTopic) typed.push(`${f.slice(libDir.length + 1)}: ${m[0]}`)
+      }
+    }
+    walk(libDir)
+    check(
+      'earned: the Transfer topic is the real keccak (66 chars), and no file under lib/ types a wrong copy of it',
+      EARNED_TRANSFER_TOPIC === realTopic && realTopic.length === 66 && typed.length === 0,
+      typed.join(' | ') || EARNED_TRANSFER_TOPIC,
+    )
+    const baseChain = chainById(8453)!
+    const [usdc, usdcDecimals] = Object.entries(baseChain.stables).find(([, d]) => d === 6)!
+    const me = '0x1111111111111111111111111111111111111111'
+    const pool = '0x2222222222222222222222222222222222222222'
+    const pad = (a: string) => `0x${a.slice(2).toLowerCase().padStart(64, '0')}`
+    const word = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}`
+    const xfer = (token: string, from: string, to: string, atoms: bigint, extraTopic = false) => ({
+      address: token,
+      topics: [realTopic, pad(from), pad(to), ...(extraTopic ? [word(atoms)] : [])],
+      data: extraTopic ? '0x' : word(atoms),
+    })
+    const hundred = BigInt(100) * BigInt(10) ** BigInt(usdcDecimals)
+    const paid = movedByWallet(baseChain, [xfer(usdc, me, pool, hundred)], me)
+    const got = movedByWallet(baseChain, [xfer(usdc, pool, me.toUpperCase().replace('0X', '0x'), hundred)], me)
+    const others = movedByWallet(baseChain, [xfer(usdc, pool, '0x3333333333333333333333333333333333333333', hundred)], me)
+    const notStable = movedByWallet(baseChain, [xfer('0x4444444444444444444444444444444444444444', me, pool, hundred)], me)
+    const nft = movedByWallet(baseChain, [xfer(usdc, me, pool, hundred, true)], me)
+    const weth = movedByWallet(baseChain, [xfer(baseChain.wrappedNative, pool, me, BigInt(5)), xfer(baseChain.wrappedNative, me, pool, BigInt(7))], me)
+    check(
+      'earned: a 100 USDC transfer out of (or into) the signer reads as $100; a stranger\u2019s transfer, an unlisted token and a 4-topic log read as nothing; the wrapped leg is the largest',
+      paid.stableUsd === 100 && got.stableUsd === 100 && others.stableUsd === 0 && notStable.stableUsd === 0 && nft.stableUsd === 0 &&
+        weth.wrappedAtoms === BigInt(7) && weth.stableUsd === 0,
+      JSON.stringify({ paid: paid.stableUsd, got: got.stableUsd, others: others.stableUsd, notStable: notStable.stableUsd, nft: nft.stableUsd, weth: String(weth.wrappedAtoms) }),
+    )
+    check(
+      'earned: a stable-paid $100 swap through our router now earns (10 organic), end to end over the log reader',
+      answersForReceipt({ claimedUsd: 100, onChainUsd: paid.stableUsd, viaFeeRouter: true, linkTier: false }) === 10,
+    )
+  }
   check(
     'earned: the fee routers are OUR venue routers, per chain (v3 everywhere, the v4 Universal Router on 4663)',
     feeRoutersFor(8453).has('0x2626664c2603336e57b271c5c0b26f421741e481') &&
@@ -1437,7 +1516,7 @@ async function main() {
   // stranger (loopback is exempt, like every fence). Start the server with
   // TASTE_GUEST_DAILY=1 to keep this to ONE model call; it holds either way.
   {
-    const ip = `198.51.100.${1 + Math.floor(Math.random() * 250)}`
+    const ip = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:${Math.floor(Math.random() * 0xffff).toString(16)}::${Date.now().toString(16).slice(-4)}` // RE-PINNED 2026-11-17 (harness-zero): unique per run — a shared TEST DB's hourly buckets outlive one run
     const askHouse = async (extra: Record<string, unknown> = {}) => {
       const r = await fetch(`${BASE}/api/chat`, {
         method: 'POST',
@@ -2022,6 +2101,23 @@ async function main() {
   })
   check('owner pauses the agent (SIWE)', pauseRes.status === 200 && (await pauseRes.json()).paused === true)
 
+  // 2026-11-17 (key control plane): a PAUSED key acts as nobody on a
+  // wallet-scoped route. Before, only /api/route honoured the pause.
+  {
+    const pausedList = await fetch(`${BASE}/api/grants`, { headers: B })
+    const pausedLinks = await fetch(`${BASE}/api/intent-links`, { headers: B })
+    check('paused key: wallet-scoped routes answer 401 (grants, intent-links), the policy read still answers', pausedList.status === 401 && pausedLinks.status === 401, `${pausedList.status} ${pausedLinks.status}`)
+    check(
+      'key control plane (pure): a paused key and an org key act as nobody; a live personal key acts as its owner; only thaw / reactivate count as loosening',
+      keyActsAsOwner({ ownerAddress: '0xabc', orgId: null, paused: true }) === null &&
+        keyActsAsOwner({ ownerAddress: '0xabc', orgId: 'org_1', paused: false }) === null &&
+        keyActsAsOwner(null) === null &&
+        keyActsAsOwner({ ownerAddress: '0xabc', orgId: null, paused: false }) === '0xabc' &&
+        keyLoosens({ paused: false }) && keyLoosens({ status: 'active' }) &&
+        !keyLoosens({ paused: true }) && !keyLoosens({ status: 'revoked' }) && !keyLoosens({ label: 'x' }) && !keyLoosens(null),
+    )
+  }
+
   const pausedPolicy = await (await fetch(`${BASE}/api/agent/policy`, { headers: B })).json()
   check(
     'paused agent: policy halted=AGENT_PAUSED',
@@ -2185,6 +2281,14 @@ async function main() {
     embedDocsHtml.includes(`href="${ROBINHOOD_DESK.url}"`) && embedDocsHtml.includes(`href="${ROBINHOOD_DESK.source}"`),
   )
   check('mosaic: reachable from the footer on every page', footerHomeHtml.includes('href="/mosaic"'))
+  // The public brand kit (2026-11-24): the footer offers it and the zip is really served.
+  check('brand kit: offered in the footer on every page', footerHomeHtml.includes('href="/brand/kit/pantessa-brand-kit.zip"'))
+  const brandKitRes = await fetch(`${BASE}/brand/kit/pantessa-brand-kit.zip`)
+  const brandKitBytes = new Uint8Array(await brandKitRes.arrayBuffer())
+  check(
+    'brand kit: the zip is served whole (200, a real zip, over 500 KB)',
+    brandKitRes.status === 200 && brandKitBytes[0] === 0x50 && brandKitBytes[1] === 0x4b && brandKitBytes.length > 500_000,
+  )
   const linksPageHtml = await (await fetch(`${BASE}/links`)).text()
   check('mosaic: the /links board cross-links the wall', linksPageHtml.includes('href="/mosaic"'))
 
@@ -2219,8 +2323,10 @@ async function main() {
       '/docs', '/docs/desk', '/docs/embed', '/docs/links', '/docs/jobs', '/docs/trust',
       '/docs/venues',
       '/docs/first-five-minutes', '/docs/host-buttons', '/docs/embedded-wallet',
-      '/docs/creator-earnings', '/docs/spend-policy', '/docs/transactions',
-      '/docs/privacy', '/docs/terms', '/docs/dca', '/docs/guardian', '/docs/snapshot',
+      '/docs/creator-earnings',
+      '/docs/privacy', '/docs/terms', '/docs/guardian', '/docs/snapshot',
+      // DOCS-CLEAN (RE-PINNED 2026-11-24): spend-policy, transactions and dca are redirects now (pinned below); called-it and community are pages
+      '/docs/called-it', '/docs/community',
       // MARKETS/MSG (2026-09-11)
       '/compare', '/docs/markets',
       // FRONT DOOR (RE-PINNED 2026-10-06 (front-door)): the brochure's prose moved to /story; `/` (the splash) stays in the list
@@ -2231,6 +2337,76 @@ async function main() {
       const hits = body.match(ENTITY_SPACE_RE) ?? []
       check(`entity-space fence: ${path} has no glued inline-element text`, hits.length === 0, hits.slice(0, 3).join(' '))
     }
+  }
+
+  // DOCS-CLEAN (squad docs-clean, 2026-11-24). The docs were rewritten to the
+  // product as it is: groups led by the trader, three pages retired, a Called
+  // it page, and the claims the code no longer backs taken out. These pins keep
+  // the fixes from coming back.
+  {
+    const docsText = (html: string) =>
+      html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+        .replace(/&rsquo;|&#x27;|&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ')
+    // Recurring buys are never offered (company rule), in any docs page or registry text.
+    const RECURRING_OFFER = /recurring buy|every week|\bDCA\b|becomes a schedule/i
+    check(
+      'docs-clean: no registry title, seoTitle or description offers a recurring buy',
+      DOCS_PAGES.every((p) => !RECURRING_OFFER.test(`${p.title} ${p.seoTitle} ${p.description}`)),
+      DOCS_PAGES.filter((p) => RECURRING_OFFER.test(`${p.title} ${p.seoTitle} ${p.description}`)).map((p) => p.slug).join(', '),
+    )
+    const recurringHits: string[] = []
+    // LEGAL is out of this fence: /docs/terms names recurring buys in its
+    // automated-execution clause, and the legal text is Nate's, not the docs'.
+    for (const p of readyPages().filter((d) => d.group !== 'legal')) {
+      const t = docsText(await (await fetch(`${BASE}/docs${p.slug ? `/${p.slug}` : ''}`)).text())
+      const m = t.match(RECURRING_OFFER)
+      if (m) recurringHits.push(`/docs/${p.slug}: …${t.slice(Math.max(0, (m.index ?? 0) - 40), (m.index ?? 0) + 40)}…`)
+    }
+    check('docs-clean (served): no guide docs page offers a recurring buy ("recurring buy", "every week", "DCA", "becomes a schedule")', recurringHits.length === 0, recurringHits.slice(0, 3).join(' | '))
+
+    // The three retired pages redirect permanently to their new homes.
+    const RETIRED: Array<[string, string]> = [['/docs/dca', '/docs/markets'], ['/docs/spend-policy', '/docs/trust'], ['/docs/transactions', '/docs/venues']]
+    for (const [from, to] of RETIRED) {
+      const r = await fetch(`${BASE}${from}`, { redirect: 'manual' })
+      const loc = r.headers.get('location') ?? ''
+      check(`docs-clean: ${from} redirects permanently to ${to}`, (r.status === 308 || r.status === 301) && new URL(loc, BASE).pathname === to, `${r.status} → ${loc}`)
+    }
+
+    // Perp trades do not pay creators (swaps pay; the perp fee is not switched on).
+    const ce = docsText(await (await fetch(`${BASE}/docs/creator-earnings`)).text())
+    check(
+      'docs-clean: /docs/creator-earnings says perp trades do not pay creators, and no registry text says a perp pays one',
+      /Perp trades do not pay creators/i.test(ce) && !DOCS_PAGES.some((p) => /perps? (trades? )?(pay|earn)s? (the )?creator/i.test(p.description)),
+    )
+
+    // Safety wording: never "the only thing that can sign" (the Hyperliquid agent key signs orders too).
+    const trust = docsText(await (await fetch(`${BASE}/docs/trust`)).text())
+    check(
+      'docs-clean: /docs/trust never says the wallet is the only thing that can sign, and names the Hyperliquid exception',
+      !/only thing that can sign/i.test(trust) && /agent key/i.test(trust) && /withdraw/i.test(trust),
+    )
+
+    // Called it has a page, and it renders the four verdict words from the spec.
+    const ciRes = await fetch(`${BASE}/docs/called-it`)
+    const ci = docsText(await ciRes.text())
+    check(
+      'docs-clean: /docs/called-it renders, in the registry (START HERE), with the four verdict words from lib/called-it/spec',
+      ciRes.status === 200 && Object.values(VERDICT_WORDS).every((w) => ci.toLowerCase().includes(w.toLowerCase())) &&
+        DOCS_PAGES.some((p) => p.slug === 'called-it' && p.ready && p.group === 'start'),
+      `status=${ciRes.status} missing=${Object.values(VERDICT_WORDS).filter((w) => !ci.toLowerCase().includes(w.toLowerCase())).join(',')}`,
+    )
+
+    // The trader leads: the sidebar's first group is START HERE and its first page is first-five-minutes.
+    const sideHtml = await (await fetch(`${BASE}/docs`)).text()
+    const side = sideHtml.slice(sideHtml.indexOf('class="docs__side"'))
+    const firstGroup = side.match(/class="docs__sidegroup[^"]*">([^<]+)</)?.[1] ?? ''
+    const afterGroup = side.slice(side.indexOf(firstGroup))
+    const firstPage = afterGroup.match(/href="(\/docs\/[^"]+)"/)?.[1] ?? ''
+    check(
+      'docs-clean: the docs sidebar opens with START HERE, and its first page is first-five-minutes (registry and served rail)',
+      DOCS_GROUPS[0]?.label === 'START HERE' && groupPages('start')[0]?.slug === 'first-five-minutes' && firstGroup === 'START HERE' && firstPage === '/docs/first-five-minutes',
+      `group=${firstGroup} page=${firstPage}`,
+    )
   }
 
   // Token-tint fence (2026-09-16). Tailwind 3 can't opacity-modify a
@@ -2827,7 +3003,7 @@ async function main() {
   const storyHeroHtml = flat(await (await fetch(`${BASE}/story`)).text())
   check(
     "home: the brochure's hero (/story) claims the Markets line and types the reel (first beat's ask SSR'd under the lede); the splash carries the line as its claim",
-    storyHeroHtml.includes(HERO_REEL[0].ask) && /The chart that executes\./.test(storyHeroHtml) && /<h1 class="mk-claim__h1">The chart that executes\.<\/h1>/.test(homeHtml),
+    storyHeroHtml.includes(HERO_REEL[0].ask) && /The chart that executes\./.test(storyHeroHtml) && /<h1 class="mk-claim__h1">Trading for the AI age\.<\/h1>/.test(homeHtml), // RE-PINNED 2026-11-19 (the mosaic hero): the home's h1 is its own line, SPLASH.h1 ("Trading for the AI age."); HERO_LINE stays the <title>, the social card and /story's hero.
   )
   const sitemapXml = await (await fetch(`${BASE}/sitemap.xml`)).text()
   check('sitemap: site root is listed', /<loc>https?:\/\/[^</]+\/?<\/loc>/.test(sitemapXml))
@@ -3758,6 +3934,18 @@ async function main() {
     // like live ones and kept offering "tweet"; the rail's bottom seat kept
     // "Name your page →" after a claim. Source-level pins — the browser
     // drives are in links.md.
+    // 2026-11-19 (Nate: "it says sign in to mint, we should offer the user
+    // to sign in here vs dead end them"): the rail's mint modal printed the
+    // API's 401 line under the button. Every surface now offers the unified
+    // door to a guest, and a 401 from the mint itself turns the button into
+    // that door instead of an error line.
+    check(
+      'mint form: a guest gets the sign-in door on EVERY surface (no guestDoor gate) and a mint 401 opens the door, never a dead-end line',
+      !/guestDoor/.test(linksChangedSrc.form) &&
+        /const showDoor = \(status === 'guest' \|\| needsSignIn\) && askReady/.test(linksChangedSrc.form) &&
+        /\{showDoor \? \(/.test(linksChangedSrc.form) &&
+        /if \(res\.status === 401\) \{\s*setNeedsSignIn\(true\)\s*return/.test(linksChangedSrc.form),
+    )
     const runtimeSrc = linksFs.readFileSync('components/IntentRuntime.tsx', 'utf8')
     check(
       'decline verb: rendered in the started view too (header chip), not only on the splash',
@@ -4018,7 +4206,7 @@ async function main() {
     // The sitemap reads the SAME fenced set (source pin — sitemap.ts is ISR,
     // re-rendered hourly, so an HTTP round-trip can't see a claim land; the
     // shared helper is what keeps a crawler from ever seeing a drill handle).
-    const sitemapSrc = (await import('node:fs')).readFileSync('app/sitemap.ts', 'utf8')
+    const sitemapSrc = (await import('node:fs')).readFileSync('lib/seo-urls.ts', 'utf8') // the sitemap's list (seo/crawl)
     const sitemapXmlNow = await (await fetch(`${BASE}/sitemap.xml`)).text()
     check(
       'sitemap: creator pages come from publicCreatorHandles (the fenced set), never a raw creator_handles read; the harness handle is never listed',
@@ -4498,7 +4686,7 @@ async function main() {
       // ellipsized at 390+. Two lines beat an ellipsis over the amount.
       const jobsTab = await readFile(new URL('../components/JobsRailTab.tsx', import.meta.url), 'utf8')
       const funnel = await readFile(new URL('../components/LinkFunnelTable.tsx', import.meta.url), 'utf8')
-      check('mobile: jobs rail titles wrap (line-clamp-2), never truncate', /flex-1 min-w-0 text-xs line-clamp-2" title=\{j\.title\}/.test(jobsTab) && !/flex-1 min-w-0 text-xs truncate" title=\{j\.title\}/.test(jobsTab))
+      check('mobile: jobs rail titles wrap (line-clamp-2), never truncate', /flex-1 min-w-0 text-xs line-clamp-2', expired && [^}]*\} title=\{j\.title\}/.test(jobsTab) /* RE-PINNED 2026-11-17 (lane1): an expired row is muted */ && !/flex-1 min-w-0 text-xs truncate" title=\{j\.title\}/.test(jobsTab))
       check('mobile: links rail + funnel table asks wrap, never truncate', /block text-\[11px\] line-clamp-2 mt-0\.5">\{l\.ask\}/.test(linksTab) && /line-clamp-2 min-w-0" title=\{l\.ask\}/.test(funnel))
     }
 
@@ -4618,7 +4806,8 @@ async function main() {
       // clipped it on both sides). The held card's eyebrow was 10px; at a
       // keyboard-height viewport the 309px card pushed the composer off-screen
       // — it scrolls inside itself on phones instead.
-      check('mobile: /i runtime chips (header + held card) are 40px on touch', /min-h-\[32px\] \[@media\(hover:none\)\]:min-h-10 rounded-lg border bg-\[var\(--surf-1\)\]/.test(runtime))
+      // RE-PINNED 2026-11-24 (squad mobile-sleek): the chips' corner is the radius token (rounded-lg → rounded-[var(--r-sm)]); the 40px touch floor is unchanged.
+      check('mobile: /i runtime chips (header + held card) are 40px on touch', /min-h-\[32px\] \[@media\(hover:none\)\]:min-h-10 rounded-\[var\(--r-sm\)\] border bg-\[var\(--surf-1\)\]/.test(runtime))
       check('mobile: the /i splash headline wraps an address-bearing ask instead of clipping it', /\[text-wrap:balance\] \[overflow-wrap:anywhere\]"[\s\S]{0,120}&ldquo;\{ask\}&rdquo;/.test(runtime))
       check(
         'mobile: the /i held card keeps the composer on a keyboard-height phone (internal scroll) and its eyebrow is ≥11px',
@@ -5338,6 +5527,24 @@ async function main() {
     'frozen account: allowed host HARD-refused server-side (ACCOUNT_FROZEN)',
     frozen.status === 200 && frozenBody.blocked === true && /ACCOUNT_FROZEN/.test(frozenBody.reply ?? ''),
   )
+  // 2026-11-17 (key control plane): the freeze is the OWNER's. The account's
+  // own API key cannot thaw it, reactivate it, delete the frozen grant, or
+  // shadow it with a fresh grant (a grant created during a freeze is born frozen).
+  {
+    const keyThaw = await fetch(`${BASE}/api/grants/${grant.id}`, { method: 'PATCH', headers: BJ, body: JSON.stringify({ paused: false }) })
+    const keyReactivate = await fetch(`${BASE}/api/grants/${grant.id}`, { method: 'PATCH', headers: BJ, body: JSON.stringify({ status: 'active' }) })
+    const keyDelete = await fetch(`${BASE}/api/grants/${grant.id}`, { method: 'DELETE', headers: B })
+    const still = await (await fetch(`${BASE}/api/grants/${grant.id}`, { headers: C })).json()
+    check(
+      'frozen account: the account\u2019s own key cannot thaw (403), reactivate (403) or delete (401) the grant; it stays frozen',
+      keyThaw.status === 403 && keyReactivate.status === 403 && keyDelete.status === 401 && still.paused === true,
+      `${keyThaw.status} ${keyReactivate.status} ${keyDelete.status} paused=${still.paused}`,
+    )
+    const shadowRes = await fetch(`${BASE}/api/grants`, { method: 'POST', headers: BJ, body: JSON.stringify({ allow: ['a.example.test'], perCallUsd: 0.05, perDayUsd: 2 }) })
+    const shadow = await shadowRes.json()
+    check('frozen account: a grant created during the freeze is born frozen (it cannot shadow the kill switch)', shadowRes.status === 201 && shadow.paused === true, `${shadowRes.status} paused=${shadow.paused}`)
+    if (shadow.id) await fetch(`${BASE}/api/grants/${shadow.id}`, { method: 'DELETE', headers: C })
+  }
   const unfreeze = await fetch(`${BASE}/api/grants/${grant.id}`, { method: 'PATCH', headers: CJ, body: JSON.stringify({ paused: false }) })
   const thawed = await (await fetch(`${BASE}/api/agent/policy`, { headers: B })).json()
   check(
@@ -5350,6 +5557,22 @@ async function main() {
   //    engine refuses before paying (the retired allowlist used to be a second
   //    net here — it isn't any more; a funded harness WOULD pay).
   console.log('— auto-router stream')
+  // RE-PINNED 2026-11-17 (harness-zero): since the spend policy's retirement (2026-10-30, f43a85b2) nothing refuses a
+  // house-paid call but the kill switch, so a funded harness PAYS (this Mac's burner does: ~$0.001 a turn on blockrun.ai).
+  // The old pins read "blocked or no engine". The pin now: either no live engine, or EVERY receipt settled on-chain
+  // (ok + a 32-byte tx hash; a free $0 call carries none), each at or under the $0.05 auto-call ceiling, and the route
+  // report's spend equals their sum.
+  type ArReply = { type: string; blocked?: boolean; content?: string; receipts?: Array<{ ok?: boolean; txHash?: string; priceUsd?: string }>; routeReport?: { spentUsd?: number }; payer?: string }
+  const housePaidReplyOk = (r: ArReply | undefined): boolean => {
+    if (!r || typeof r.content !== 'string' || !r.content.trim()) return false
+    if (/No live inference/.test(r.content)) return true
+    const rs = Array.isArray(r.receipts) ? r.receipts : []
+    if (rs.length === 0) return r.blocked === true
+    const sum = rs.reduce((a, x) => a + Number(x.priceUsd), 0)
+    // A free MCP call leaves a $0 receipt with no transaction; every PAID one carries its 32-byte tx hash.
+    return rs.every((x) => x.ok === true && Number(x.priceUsd) >= 0 && Number(x.priceUsd) <= 0.05 && (Number(x.priceUsd) === 0 ? !x.txHash : /^0x[0-9a-f]{64}$/i.test(String(x.txHash)))) &&
+      Math.abs(Number(r.routeReport?.spentUsd) - sum) < 1e-9 && r.payer === 'the house wallet'
+  }
   const arRes = await fetch(`${BASE}/api/chat`, {
     method: 'POST',
     headers: CJ,
@@ -5360,17 +5583,19 @@ async function main() {
     .split('\n\n')
     .map((b) => b.trim())
     .filter((b) => b.startsWith('data:'))
-    .map((b) => JSON.parse(b.slice(5).trim()) as { type: string; blocked?: boolean; content?: string })
+    .map((b) => JSON.parse(b.slice(5).trim()) as ArReply)
   check('auto-router: emits ≥1 reasoning step', arEvents.some((e) => e.type === 'status'))
   const arReply = arEvents.find((e) => e.type === 'reply')
   check(
-    'auto-router: ends with a reply (no spend — policy-blocked or no engine)',
-    !!arReply && (arReply.blocked === true || /No live inference/.test(String(arReply.content))),
+    'auto-router: ends with an answer whose every house payment is receipted on-chain, ≤ $0.05 each, summed in the route report (or no engine)',
+    housePaidReplyOk(arReply),
+    JSON.stringify({ content: arReply?.content?.slice(0, 80), receipts: arReply?.receipts, spent: arReply?.routeReport?.spentUsd }),
   )
   check('auto-router: stream terminates with a done event', arEvents.some((e) => e.type === 'done'))
 
-  // B5 — wallet-mode auto-router is gated the same way: a forbidden engine is
-  // refused with NO plan + NO signature requests (nothing to sign, no spend).
+  // B5 — wallet-mode auto-router. RE-PINNED 2026-11-17 (harness-zero): no engine is
+  // "forbidden" any more (2026-10-30); in wallet mode the paid steps become a PLAN
+  // the user's wallet signs, and the HOUSE pays nothing (no receipt event at all).
   const arwRes = await fetch(`${BASE}/api/chat`, {
     method: 'POST',
     headers: CJ,
@@ -5380,13 +5605,16 @@ async function main() {
     .split('\n\n')
     .map((b) => b.trim())
     .filter((b) => b.startsWith('data:'))
-    .map((b) => JSON.parse(b.slice(5).trim()) as { type: string; blocked?: boolean; content?: string })
+    .map((b) => JSON.parse(b.slice(5).trim()) as { type: string; content?: string; plan?: Array<{ host?: string; priceUsd?: string }> })
   const arwReply = arwEvents.find((e) => e.type === 'reply')
+  const arwPlan = arwEvents.find((e) => e.type === 'plan')?.plan
   check(
-    'auto-router (wallet): policy-forbidden engine → reply blocked, no plan emitted',
-    !!arwReply &&
-      (arwReply.blocked === true || /No live inference/.test(String(arwReply.content))) &&
-      !arwEvents.some((e) => e.type === 'plan'),
+    'auto-router (wallet): the house pays nothing — no receipt event; the paid steps arrive as ONE plan for the wallet to sign (every step a host + an exact price ≤ $0.05), or no engine answers',
+    !arwEvents.some((e) => e.type === 'receipt') && arwEvents.filter((e) => e.type === 'plan').length <= 1 &&
+      (Array.isArray(arwPlan) && arwPlan.length > 0
+        ? arwPlan.every((st) => typeof st.host === 'string' && st.host.length > 0 && Number(st.priceUsd) > 0 && Number(st.priceUsd) <= 0.05)
+        : !!arwReply && /No live inference/.test(String(arwReply.content))),
+    JSON.stringify({ types: arwEvents.map((e) => e.type), plan: arwPlan?.map((st) => [st.host, st.priceUsd]) }),
   )
 
   // ── Guest trial lane: /api/chat must stay open to anonymous turns ────────
@@ -5960,7 +6188,8 @@ async function main() {
       return (
         JSON.stringify(dark) === JSON.stringify(['injected', 'metaMask', 'coinbase', 'phantom']) &&
         JSON.stringify(placeholder) === JSON.stringify(dark) &&
-        JSON.stringify(lit) === JSON.stringify(['injected', 'metaMask', 'coinbase', 'phantom', 'rainbow', 'walletConnect']) &&
+        // Ledger joins the WC lanes (2026-11-24): it pairs through Ledger Live.
+        JSON.stringify(lit) === JSON.stringify(['injected', 'metaMask', 'coinbase', 'phantom', 'rainbow', 'ledger', 'walletConnect']) &&
         wcConfigured(undefined) === false &&
         wcConfigured('abc123realprojectid') === true &&
         // the modal lane's one env-sensitive line: absent = today's copy,
@@ -5996,6 +6225,33 @@ async function main() {
         // the catch-all rule is unchanged by the new lane: last without WC, gone with it
         chipDark[chipDark.length - 1].id === 'injected' &&
         !chipLit.some((c) => c.id === 'injected')
+      )
+    })(),
+  )
+  // Ledger (2026-11-24): a WalletConnect lane (Ledger Live), so it shows ONLY
+  // with a real WC id, sits before the WalletConnect catch-all, wears its own
+  // mark, and is RainbowKit's ledgerWallet — never Ledger Connect Kit (the
+  // library hijacked in the December 2023 supply-chain attack).
+  check(
+    'wallet lineup: Ledger is a WC lane (absent without a project id), named in the lit hint, a chip with its mark, wired to RainbowKit ledgerWallet and never Connect Kit',
+    (() => {
+      const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+      const wagmi = strip(readFileSync(pathJoin(process.cwd(), 'lib/wagmi.ts'), 'utf8'))
+      const marks = strip(readFileSync(pathJoin(process.cwd(), 'components/wallet-marks.tsx'), 'utf8'))
+      const pkg = readFileSync(pathJoin(process.cwd(), 'package.json'), 'utf8')
+      const lit = walletLineup('abc123realprojectid')
+      return (
+        !walletLineup(null).includes('ledger') &&
+        !walletLaneChips(null).some((c) => c.id === 'ledger') &&
+        lit.indexOf('ledger') > lit.indexOf('rainbow') &&
+        lit.indexOf('ledger') < lit.indexOf('walletConnect') &&
+        WALLET_LANE_NAMES.ledger === 'Ledger' &&
+        /Ledger/.test(walletLaneHint('abc123realprojectid')) &&
+        !/Ledger/.test(walletLaneHint(null)) &&
+        walletLaneChips('abc123realprojectid').some((c) => c.id === 'ledger' && c.name === 'Ledger') &&
+        /ledgerWallet,/.test(wagmi) && /\bledger:\s*ledgerWallet\b/.test(wagmi) &&
+        /export function LedgerWalletMark/.test(marks) &&
+        !/connect-kit/i.test(pkg) && !/connect-kit/i.test(wagmi)
       )
     })(),
   )
@@ -6351,6 +6607,53 @@ async function main() {
     })(),
   )
 
+  // ── Sign out means gone, across reloads (lib/sign-out-hold, 2026-11-24) ──
+  console.log('— sign-out hold: a wallet that comes back on its own is dropped until the visitor connects')
+  check(
+    'sign-out hold: held, any wallet that lands connected on its own is dropped (a page-load reconnect passes through connecting too); the host and CDP wallets never are; no hold changes nothing',
+    (() => {
+      const ex = ['yeetfulHost', 'cdp-embedded-wallet']
+      const step = (held: boolean, next: string, id: string | null) =>
+        signOutHoldStep({ held, next: next as never, connectorId: id, exemptConnectorIds: ex })
+      return (
+        step(true, 'connected', 'io.metamask') === 'drop' &&
+        step(true, 'connected', 'test.fakewallet') === 'drop' &&
+        step(true, 'connecting', null) === 'none' &&
+        step(true, 'reconnecting', null) === 'none' &&
+        step(true, 'disconnected', null) === 'none' &&
+        step(true, 'connected', 'yeetfulHost') === 'none' &&
+        step(true, 'connected', 'cdp-embedded-wallet') === 'none' &&
+        step(false, 'connected', 'io.metamask') === 'none'
+      )
+    })(),
+  )
+  check(
+    'sign-out hold: storage round-trip; forgetting the wallet clears the recent connector and shims every id; blocked storage never throws',
+    (() => {
+      const rows: Record<string, string> = { 'wagmi.recentConnectorId': '"io.metamask"', 'wagmi.injected.connected': 'true' }
+      const mem = {
+        getItem: (k: string) => (k in rows ? rows[k] : null),
+        setItem: (k: string, v: string) => { rows[k] = v },
+        removeItem: (k: string) => { delete rows[k] },
+      }
+      const blocked = {
+        getItem: () => { throw new Error('blocked') },
+        setItem: () => { throw new Error('blocked') },
+        removeItem: () => { throw new Error('blocked') },
+      }
+      const before = hasSignOutHold(mem)
+      setSignOutHold(mem, 1)
+      const during = hasSignOutHold(mem) && rows[SIGN_OUT_HOLD_KEY] === '1'
+      forgetWalletKeys(mem, ['io.metamask', 'coinbaseWalletSDK'])
+      const forgot =
+        !('wagmi.recentConnectorId' in rows) && !('wagmi.injected.connected' in rows) &&
+        rows['wagmi.io.metamask.disconnected'] === 'true' && rows['wagmi.coinbaseWalletSDK.disconnected'] === 'true'
+      clearSignOutHold(mem)
+      setSignOutHold(blocked, 1); clearSignOutHold(blocked); forgetWalletKeys(blocked, ['x'])
+      return before === false && during && forgot && hasSignOutHold(mem) === false && hasSignOutHold(blocked) === false && hasSignOutHold(null) === false
+    })(),
+  )
+
   // ── The stranger's first five seconds (lib/wallet-reconnect, squad gtm 2026-09-08) ──
   console.log('— onboarding: first-visit door paints at once; connect-wallet re-run; door lanes time out honestly')
   check(
@@ -6466,7 +6769,7 @@ async function main() {
         /if \(chatId \|\| servers\.length === 0 \|\| !linkSetActive\) return/.test(workspace),
     )
     check(
-      'onboarding: the guest banner promises a connect and its button connects (walletConnectOnly door, "Connect wallet" — not "Sign in"); signing out lands on the home page, except on a public markets page, which keeps you there',
+      'onboarding: the guest banner promises a connect and its button connects (walletConnectOnly door, "Connect wallet" — not "Sign in"); signing out lands on the home page from every page, markets included, with a full load',
       /Connect a wallet when you want to sign what it builds\./.test(gate) &&
         (gate.match(/<span>Connect wallet<\/span>/g) ?? []).length === 1 &&
         /'Connect wallet'\}<\/span>/.test(gate) &&
@@ -6479,7 +6782,10 @@ async function main() {
         // instead of landing on /chat or a markets page first and bouncing.
         // Re-pinned 2026-09-14 (public markets): a markets page is public, so
         // signing out there stays; everywhere else still lands home.
-        /signOut\(\)\.then\(\(\) => \{\s*if \(!isPublicAppPath\(pathname\)\) router\.push\('\/'\)\s*\}\)/.test(nav) && !/const dest = /.test(nav),
+        // Re-pinned 2026-11-19 (Nate: sign-out "starts fresh"): every page,
+        // markets included, lands on '/' with a full document load, so the
+        // signed-in shell's watchlist rail and stores do not survive it.
+        /signOut\(\)\.then\(\(\) => \{\s*window\.location\.assign\('\/'\)\s*\}\)/.test(nav) && !/isPublicAppPath\(pathname\)\) router\.push/.test(nav) && !/const dest = /.test(nav),
     )
     check(
       'onboarding: after the on-ramp chip the chat says a Stripe tab opened and that it is watching the chain (the handoff moment is named, not implied)',
@@ -6533,8 +6839,11 @@ async function main() {
       // RE-PINNED 2026-10-06 (front-door): the root card is THE BOARD now (the hero's
       // rehearsal card moved to /story with the brochure); its alt says what
       // the card shows after the claim.
+      // RE-PINNED 2026-11-30 (called-prime qa, after lane cards): the card prints the page's own
+      // headline, HERO_LINE broken in two by heroLines, not a hand-typed copy; the words stay
+      // "The chart that executes." in lib/markets-copy.
       /alt = `Pantessa — \$\{HERO_LINE\} /.test(og) &&
-        /The chart<\/span>/.test(og) && /that executes\./.test(og) && /YOUR WALLET SIGNS/.test(og) &&
+        /heroLines\(HERO_LINE\)/.test(og) && /HERO_LINE = 'The chart that executes\.'/.test(code('lib/markets-copy.ts')) && /YOUR WALLET SIGNS/.test(og) &&
         !/Mega dapps/.test(og) && !/EVERY DAPP/.test(og) && !/You have an intent\.<\/span>/.test(og),
     )
     const ogr = await fetch(`${BASE}/opengraph-image`)
@@ -7272,6 +7581,10 @@ async function main() {
   })
   check('engine: /api/route without Bearer → 401', routeNoAuth.status === 401)
 
+  // 2026-11-17: the wallet's execute phase runs only a plan the server wrote.
+  planTicketPins(check)
+  await planTicketServedPins(check, BASE)
+
   // `minted` sits at its per-key daily budget (0.05/0.05 from the agent tests) →
   // the per-key pre-gate refuses before any spend.
   const routeOverBudget = await fetch(`${BASE}/api/route`, {
@@ -7281,9 +7594,10 @@ async function main() {
   })
   check('engine: /api/route over the per-key budget → 402', routeOverBudget.status === 402 && (await routeOverBudget.json()).overBudget === true)
 
-  // A fresh, no-budget key for the same owner streams the engine — but the
-  // owner's grant allowlist excludes the inference host, so it's refused with
-  // NO spend (same gate as the chat), proving Bearer→engine end to end.
+  // A fresh, no-budget key for the same owner streams the engine, proving
+  // Bearer→engine end to end. RE-PINNED 2026-11-17 (harness-zero): the allowlist
+  // that used to refuse it is retired (2026-10-30); the same streamer as the chat
+  // answers, so the same house-paid pin applies (housePaidReplyOk, auto-router block).
   const routeKey = await (
     await fetch(`${BASE}/api/keys`, { method: 'POST', headers: CJ, body: JSON.stringify({ label: 'route harness' }) })
   ).json()
@@ -7297,11 +7611,12 @@ async function main() {
     .split('\n\n')
     .map((b) => b.trim())
     .filter((b) => b.startsWith('data:'))
-    .map((b) => JSON.parse(b.slice(5).trim()) as { type: string; blocked?: boolean; content?: string })
+    .map((b) => JSON.parse(b.slice(5).trim()) as ArReply)
   const routeReply = routeEvents.find((e) => e.type === 'reply')
   check(
-    'engine: /api/route ends with a reply (policy-blocked, no spend)',
-    !!routeReply && (routeReply.blocked === true || /No live inference/.test(String(routeReply.content))),
+    'engine: /api/route ends with an answer whose every house payment is receipted on-chain, ≤ $0.05 each, summed in the route report (or no engine)',
+    housePaidReplyOk(routeReply),
+    JSON.stringify({ content: routeReply?.content?.slice(0, 80), receipts: routeReply?.receipts, spent: routeReply?.routeReport?.spentUsd }),
   )
   await fetch(`${BASE}/api/keys/${routeKey.id}`, { method: 'DELETE', headers: C })
 
@@ -7311,7 +7626,45 @@ async function main() {
   const afterRevoke = await fetch(`${BASE}/api/grants`, { headers: B })
   check('revoked key → immediate 401', del.status === 200 && afterRevoke.status === 401)
 
+  // 2026-11-17 (arm proof): an autopilot whose permission is already approved
+  // on-chain has no signature to check, so only its proven owner may arm it.
+  {
+    const src = (f: string) => readFileSync(pathJoin(process.cwd(), f), 'utf8')
+    const ordered = (f: string) => {
+      const t = src(f)
+      const approved = t.indexOf('const approved = await managerIsApproved(permission)')
+      const gate = t.indexOf("if (armProof(approved, provenOwner) === 'refused')", approved)
+      const store = t.indexOf("mode: 'auto'", gate) >= 0 ? t.indexOf("mode: 'auto'", gate) : t.indexOf('permissionJson: serializePermission(permission)', gate)
+      return approved > 0 && gate > approved && store > gate
+    }
+    check(
+      'arm proof (pure): a new permission is proven by its signature; an already-approved one needs the proven owner, and a body-named wallet is refused',
+      armProof(false, false) === 'signature' && armProof(false, true) === 'signature' && armProof(true, true) === 'owner' && armProof(true, false) === 'refused' &&
+        /^[\x20-\x7e]+$/.test(ARM_NEEDS_OWNER),
+    )
+    check(
+      'arm proof (source): both arm paths gate on armProof before anything is stored, and both routes pass whether the caller is authenticated',
+      ordered('lib/dca-auto-exec.ts') && ordered('lib/spot-guard-exec.ts') &&
+        /armDcaSchedule\(id, wallet, body\.permission, body\.signature \?\? '', !!authed\)/.test(src('app/api/dca/[id]/arm/route.ts')) &&
+        /armSpotGuardPolicy\(id, wallet, body\.permission, body\.signature \?\? '', !!authed\)/.test(src('app/api/spot-guard/[id]/arm/route.ts')),
+    )
+  }
+
   // ── Chat receipts: meta round-trip + share render ─────────────────────────
+  // 2026-11-17 (Called it): a post a viewer pasted is never labeled by a scan
+  // from the cache, so it can never enter a tally; a scan that reads the post
+  // for itself promotes it.
+  {
+    const scanSrc = readFileSync(pathJoin(process.cwd(), 'lib/called-it/scan.ts'), 'utf8')
+    const storeSrc = readFileSync(pathJoin(process.cwd(), 'lib/called-it/store.ts'), 'utf8')
+    check(
+      'called it (paste): a scan labels only posts a scan read - a pasted (syndication) post is skipped, an x-api or fixture post is not; the cache promotes a pasted post a scan reads, never demotes',
+      !scanMayLabel({ source: 'syndication' }) && scanMayLabel({ source: 'x-api' }) && scanMayLabel({ source: 'fixture' }) &&
+        /todo: posts\.filter\(\(p\) => scanMayLabel\(p\) && !labeled\.has\(p\.id\)\)/.test(scanSrc) &&
+        /source = CASE WHEN x_posts\.source = 'syndication' AND EXCLUDED\.source <> 'syndication' THEN EXCLUDED\.source ELSE x_posts\.source END/.test(storeSrc),
+    )
+  }
+
   console.log('— chat receipts')
   const chat = await (
     await fetch(`${BASE}/api/chats`, {
@@ -7386,9 +7739,11 @@ async function main() {
     'share page renders footnote (total · payer · denial)',
     html.includes('💸') && html.includes('$0.01 over 1 x402 call') && html.includes('· your wallet') && html.includes('blocked: NOT_ALLOWED'),
   )
+  // RE-PINNED 2026-11-17 (harness-zero): the "not approved — approve →" receipt link left with the spend policy
+  // (2026-10-30, f43a85b2: ChatReceipt lost `slug`). A legacy row that still carries one renders its note and NO approve door.
   check(
-    'blocked-for-approval receipt links to /servers/<slug>#approve',
-    html.includes('/servers/gamma-svc#approve'),
+    'legacy blocked receipt (old row with a slug) renders its note and no /servers/<slug>#approve door — approvals are retired',
+    html.includes('blocked: NOT_ALLOWED') && !html.includes('#approve') && !html.includes('/servers/gamma-svc'),
   )
   // B23 — the stored routing trace (meta.routerTrace) renders read-only on the share page.
   check(
@@ -8258,17 +8613,21 @@ async function main() {
       // sign-in, because nobody signs up with MetaMask.
       type GPerson = { key: string; email: string | null; method: string; wallet: string | null; lastSignInAt: string | null; lastAsk: string | null; lastAskWalled: boolean; stage: string }
       const gRows = g.accounts.rows as GPerson[]
+      // RE-PINNED 2026-11-17 (harness-zero): the CDP end-user list (live, shared with every app on the CDP project) gained two
+      // accounts authenticated by CDP's own `siwe` lane — no email, no embedded wallet on the account. Pantessa's code never
+      // calls CDP's SIWE, so the rule is now: every method is a NAMED lane, and only the email/google lanes promise an email.
       check(
-        'growth people: one row per person, keyed and de-duplicated, every method a known lane',
+        'growth people: one row per person, keyed and de-duplicated, every method a known lane (email · google · CDP siwe · native wallet)',
         new Set(gRows.map((a) => a.key)).size === gRows.length &&
-          gRows.every((a) => ['email', 'google', 'wallet'].includes(a.method)) &&
+          gRows.every((a) => ['email', 'google', 'siwe', 'wallet'].includes(a.method)) &&
           new Set(gRows.filter((a) => a.wallet).map((a) => a.wallet)).size === gRows.filter((a) => a.wallet).length,
         JSON.stringify(gRows.slice(0, 3).map((a) => ({ m: a.method, e: !!a.email }))),
       )
       check(
-        'growth people: the wallet lane carries no email and never claims a sign-in; an account row always has both a method and an email',
+        'growth people: the wallet lane carries no email and never claims a sign-in; an email/google account always carries its email; a CDP siwe account carries none and still records its sign-in',
         gRows.filter((a) => a.method === 'wallet').every((a) => a.email === null && a.lastSignInAt === null && !!a.wallet) &&
-          gRows.filter((a) => a.method !== 'wallet').every((a) => a.email !== null),
+          gRows.filter((a) => a.method === 'email' || a.method === 'google').every((a) => a.email !== null) &&
+          gRows.filter((a) => a.method === 'siwe').every((a) => a.email === null && a.lastSignInAt !== null),
       )
       check(
         'growth people: the counts add up — the signups tile stays on ACCOUNTS while the table lists everyone',
@@ -8724,6 +9083,31 @@ async function main() {
   check('subscribe: valid email → 201 pending', subRes.status === 201 && subBody.status === 'pending' && subBody.emailSent === false)
   const subDup = await fetch(`${BASE}/api/subscribe`, { method: 'POST', headers: SJ, body: JSON.stringify({ email: subEmail }) })
   check('subscribe: idempotent on email (re-issues token, no 409)', subDup.status === 201)
+  // 2026-11-17: the signup is open to anyone and sends mail, so it is capped
+  // per address and per IP before any row or mail. The fixture address above
+  // is never mailed, so it is fenced by IP alone and re-runs stay green.
+  {
+    const route = readFileSync(pathJoin(process.cwd(), 'app/api/subscribe/route.ts'), 'utf8')
+    const fenceAt = route.indexOf('bumpAndCheckSubscribe(clientIpFrom(req.headers), email')
+    check(
+      'subscribe cap (pure + source): over the per-address or per-IP hourly cap refuses; at the cap passes; the route fences before it reads, writes or mails',
+      !subscribeOver({ email: SUBSCRIBE_EMAIL_HOURLY_CAP, ip: SUBSCRIBE_IP_HOURLY_CAP }) && subscribeOver({ email: SUBSCRIBE_EMAIL_HOURLY_CAP + 1, ip: 1 }) &&
+        subscribeOver({ email: 1, ip: SUBSCRIBE_IP_HOURLY_CAP + 1 }) && !subscribeOver({ email: null, ip: null }) &&
+        fenceAt > 0 && fenceAt < route.indexOf('prisma.subscriber.findUnique') && fenceAt < route.indexOf('sendEmail(') && /status: 429/.test(route.slice(fenceAt, fenceAt + 400)),
+    )
+    if (process.env.DATABASE_URL) {
+      // The store half, against the window table only: nothing is mailed and no subscriber row is written.
+      const addr = `pin-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}@subscribe-cap.pantessa.com`
+      const laps: boolean[] = []
+      for (let i = 0; i < SUBSCRIBE_EMAIL_HOURLY_CAP + 1; i++) laps.push(await bumpAndCheckSubscribe(null, addr))
+      const neverMailed = await bumpAndCheckSubscribe(null, 'harness-subscribe@yeetful-test.invalid', { neverMailed: true })
+      check(
+        `subscribe cap (store): one address passes ${SUBSCRIBE_EMAIL_HOURLY_CAP} times an hour and is refused on the next; a never-mailed fixture address is not counted`,
+        laps.slice(0, SUBSCRIBE_EMAIL_HOURLY_CAP).every((x) => x === false) && laps[SUBSCRIBE_EMAIL_HOURLY_CAP] === true && neverMailed === false,
+        laps.join(','),
+      )
+    } else console.log('  ⚪ subscribe cap (store): no DATABASE_URL in the harness process, skipped')
+  }
   const verBad = await fetch(`${BASE}/api/subscribe/verify?token=bogus-token`, { redirect: 'manual' })
   check(
     'verify: bad token → redirect ?subscribed=invalid',
@@ -9274,32 +9658,17 @@ async function main() {
         !signable(xc) && xc.buildPath === AFFORDABILITY_SHORT_PATH && /spend 5 USDC on Base and the wallet holds 0 USDC/.test(String(xc.reply)) && (xc.affordability as { withheldBuildPath?: string })?.withheldBuildPath === 'native-cross-chain',
         JSON.stringify(xc).slice(0, 300),
       )
-      // Jobs: the runner's offer is gated — a $0 wallet's first swap step
-      // fails WITH the shortfall named instead of "Sign & send approve".
-      const jobTurn = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: linkHeaders, body: JSON.stringify({ message: 'swap 1 USDC for ETH on base, then send 0.0001 ETH to 0x1848a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a03c59 on base', walletAddress: W, activeServers: [{ slug: 'uniswap-free' }], history: [] }) }).then((r) => r.json() as Promise<{ jobId?: string; jobToken?: string; buildPath?: string }>)
-      if (jobTurn.jobId) {
-        const t = encodeURIComponent(jobTurn.jobToken ?? '')
-        let jobRead: { job?: { status?: string; failReason?: string | null; steps?: { status: string; result?: { error?: string; withheld?: boolean } | null }[] } } = {}
-        for (let i = 0; i < 10; i++) {
-          jobRead = (await (await fetch(`${BASE}/api/jobs/${jobTurn.jobId}?t=${t}`)).json()) as typeof jobRead
-          const s0 = jobRead.job?.steps?.[0]
-          if (s0?.status === 'failed' || s0?.status === 'offered' || (s0?.status === 'pending' && s0.result?.withheld)) break
-          await new Promise((r) => setTimeout(r, 500))
-        }
-        const s0 = jobRead.job?.steps?.[0]
-        check(
-          'affordability gate (jobs): a $0 wallet’s first swap step is never OFFERED — it is WITHHELD (pending, reason on the card: "would spend 1 USDC on Base and the wallet holds 0 USDC"), the job stays live for the top-up',
-          jobTurn.buildPath === 'native-job' && jobRead.job?.status === 'running' && s0?.status === 'pending' && s0.result?.withheld === true && /spend 1 USDC on Base and the wallet holds 0 USDC/.test(String(s0.result?.error ?? '')),
-          JSON.stringify(jobRead).slice(0, 300),
-        )
-        // The hold-down: a second poll right away does NOT re-quote (the step
-        // row is untouched — same updatedAt), and the job is still live.
-        const again = (await (await fetch(`${BASE}/api/jobs/${jobTurn.jobId}?t=${t}`)).json()) as typeof jobRead
-        check('affordability gate (jobs): a withheld step is not re-quoted on every poll (hold-down), and the job is still cancelable', again.job?.status === 'running' && again.job?.steps?.[0]?.status === 'pending' && again.job?.steps?.[0]?.result?.withheld === true)
-        await fetch(`${BASE}/api/jobs/${jobTurn.jobId}?t=${t}`, { method: 'DELETE' }).catch(() => {})
-      } else {
-        check('affordability gate (jobs): the compound ask compiled as a job', false, JSON.stringify(jobTurn).slice(0, 200))
-      }
+      // Jobs: RE-PINNED 2026-11-17 (squad lane1, the jobs audit). A $0 wallet's
+      // compound ask used to CREATE a job whose first step was withheld; the
+      // pre-flight (lib/job-preflight) now refuses before a job row exists and
+      // answers the shortfall with a next-step chip.
+      const jobTurn = await fetch(`${BASE}/api/chat`, { method: 'POST', headers: linkHeaders, body: JSON.stringify({ message: 'swap 1 USDC for ETH on base, then send 0.0001 ETH to 0x1848a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a03c59 on base', walletAddress: W, activeServers: [{ slug: 'uniswap-free' }], history: [] }) }).then((r) => r.json() as Promise<{ jobId?: string; jobToken?: string; buildPath?: string; reply?: string; affordability?: { withheldBuildPath?: string }; clarify?: { options?: { label?: string }[] } }>)
+      check(
+        'affordability gate (jobs): a $0 wallet\u2019s compound ask creates NO job \u2014 the pre-flight names the shortfall ("its first step spends 1 USDC on Base, and this wallet holds 0 USDC there") and carries a next-step chip',
+        !jobTurn.jobId && jobTurn.buildPath === AFFORDABILITY_SHORT_PATH && jobTurn.affordability?.withheldBuildPath === 'native-job' && /No job was created: its first step spends 1 USDC on Base, and this wallet holds 0 USDC there/.test(String(jobTurn.reply)) && (jobTurn.clarify?.options?.length ?? 0) >= 1,
+        JSON.stringify(jobTurn).slice(0, 300),
+      )
+      if (jobTurn.jobId) await fetch(`${BASE}/api/jobs/${jobTurn.jobId}?t=${encodeURIComponent(jobTurn.jobToken ?? '')}`, { method: 'DELETE' }).catch(() => {})
     }
 
     // ── NFT-buy funding resume (the 2026-07-23 unfunded "buy this NFT") ───
@@ -10538,7 +10907,7 @@ async function main() {
         !long ||
           (noSignable(long) && long.buildPath === 'native-hl-exec' &&
             /^📈 To go long \$12 of HYPE at 2x on Hyperliquid, this wallet needs money in it first/.test(String(long.reply)) && /The position needs about \$6 of USDC on Hyperliquid as collateral\./.test(String(long.reply)) &&
-            (doorOpen ? !!longChip?.fund && longChip.fund.completes === undefined && longChip.resume === '2x long $12 of HYPE on hyperliquid' && simulateLadder(longChip.resume).kind === 'action' : !long.clarify)),
+            (doorOpen ? !!longChip?.fund && longChip.fund.completes === undefined && longChip.resume === '2x long $12 of HYPE on hyperliquid' && simulateLadder(longChip.resume).kind === 'action' : (!long.clarify || longChip?.resume === '2x long $12 of HYPE on hyperliquid') /* RE-PINNED 2026-11-17 (lane1): with the card door closed the refusal still carries a check-again chip */)),
         long ? `door=${doorOpen}${liveNote(long)} ${JSON.stringify(long).slice(0, 400)}` : 'no hyperliquid-free row in this directory',
       )
 
@@ -11580,6 +11949,20 @@ async function main() {
       'wallet panel: both account menus open WalletPanel from "Wallet details" and keep RainbowKit one step inside as wallet settings',
       [navSrc, dashSrc].every((src) => src.includes('<WalletPanel') && src.includes('onWalletSettings={openAccountModal}') && /Wallet details/.test(src) && !/onClick=\{\(\) => \{\s*closeNow\(\)\s*openAccountModal\(\)\s*\}\}/.test(src)),
     )
+    {
+      // A wallet connected but never signed (the gray dot) had only "Sign in"
+      // in its menu: no way out (2026-11-19). The exit row is unconditional,
+      // reads "Disconnect" until signed, and both states take signOut's full
+      // teardown + a document load of the home page.
+      const navCode = navSrc.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+      check(
+        'account menu: a connected-but-unsigned wallet gets "Disconnect" (the exit row is not gated on authed) and it runs signOut then a full load of /',
+        !/\{authed && \(\s*<>\s*<span className="navacct__sep"/.test(navCode) &&
+          /\{authed \? 'Sign out' : 'Disconnect'\}/.test(navCode) &&
+          /data-account-exit=\{authed \? 'sign-out' : 'disconnect'\}/.test(navCode) &&
+          /signOut\(\)\.then\(\(\) => \{\s*window\.location\.assign\('\/'\)/.test(navCode),
+      )
+    }
     check('fund chip: persists a FundWait when the on-ramp opens, watches it, and continues by itself', chipSrc.includes('saveFundWait(') && chipSrc.includes('useFundingArrival(') && chipSrc.includes('clearFundWait(') && chipSrc.includes("watch.status !== 'arrived'"))
 
     // THE WALLET PAGE (2026-09-11, Nate: "I love our wallet model, can we
@@ -14731,8 +15114,14 @@ async function main() {
   const gpt = { slug: 'chatgpt', name: 'ChatGPT', kind: 'inference', callable: true, endpoint: 'https://g.test', protocol: 'http', priceUsd: '0.001' } as unknown as RouterSrv
   const pricey = { slug: 'pricey', name: 'Pricey', kind: 'inference', callable: true, endpoint: 'https://p.test', protocol: 'http', priceUsd: '0.02' } as unknown as RouterSrv
   const dataOnly = { slug: 'd', name: 'D', kind: 'data', callable: true, endpoint: 'https://d.test', protocol: 'http', priceUsd: '0.01' } as unknown as RouterSrv
-  check('router select: prefers Yeetful · Claude as the answer engine', selectInferenceProvider([gpt, claude])?.slug === 'yeetful-claude')
-  check('router select: falls back to cheapest inference (no Claude)', selectInferenceProvider([pricey, gpt])?.slug === 'chatgpt')
+  // RE-PINNED 2026-11-17 (harness-zero): the "known red" since 2026-06-26 — 1d4fbb3f made ChatGPT the DEFAULT on purpose
+  // (lib/router DEFAULT_INFERENCE_SLUG): the house burner IS the payTo of our own Claude MCP, so paying it is a from==to x402
+  // self-transfer the token rejects. The rule now: the env's default wins (chatgpt unless DEFAULT_INFERENCE_SLUG is set),
+  // an explicit preferSlug pins Claude, and with the default absent the cheapest callable inference answers.
+  const routerDefault = process.env.DEFAULT_INFERENCE_SLUG || 'chatgpt'
+  check(`router select: prefers the default answer engine (${routerDefault}) over our own Claude row, which the house wallet cannot pay`, selectInferenceProvider([claude, gpt])?.slug === routerDefault && selectInferenceProvider([gpt, claude])?.slug === routerDefault)
+  check('router select: an explicit preferSlug pins Yeetful · Claude; an unknown pin falls through to the default', selectInferenceProvider([gpt, claude], 'yeetful-claude')?.slug === 'yeetful-claude' && selectInferenceProvider([gpt, claude], 'nope')?.slug === routerDefault)
+  check('router select: falls back to cheapest inference when the default is absent', selectInferenceProvider([pricey, claude])?.slug === 'yeetful-claude' && selectInferenceProvider([pricey, gpt])?.slug === 'chatgpt')
   check('router select: no callable inference → null', selectInferenceProvider([dataOnly]) === null)
 
   // B6 — schema-less query params: a planner-supplied param the endpoint doesn't
@@ -16218,7 +16607,7 @@ async function main() {
     'og mark: morpho mirrors the vendored mark (4 wing paths, aspect kept)',
     !!ogMorpho && (ogMorpho.match(/<path/g) ?? []).length === 4 && ogMorpho.includes('viewBox="0 0 22 20"') && ogMorpho.includes('height="40"'),
   )
-  // The Emerald Cut is the house mark on EVERY share card. It used to be
+  // The Cut P is the house mark on EVERY share card. It used to be
   // copied inline per card, which is how five cards kept shipping the retired
   // hub glyph after the rebrand — these pin the one source and the re-inking.
   const gemHouse = gemMarkSvg()
@@ -16232,13 +16621,14 @@ async function main() {
       !/https?:\/\/(?!www\.w3\.org)/.test(gemHouse),
   )
   check(
-    'gem mark: an accent re-inks the WHOLE facet ramp via fill-opacity steps; the house form keeps the emerald tones',
-    gemHouse.includes('#159B68') &&
-      gemHouse.includes('#3ECF8E') &&
+    'gem mark: an accent re-inks BOTH pieces via fill-opacity steps; the house form keeps its two neons (magenta lit, violet shade)',
+    gemHouse.includes('#7B4DFF') &&
+      gemHouse.includes('#FF48C4') &&
+      !gemHouse.includes('#3ECF8E') &&
       !gemHouse.includes('fill-opacity') &&
       (gemBrand.match(/<path[^>]*fill="#ff4198"/g) ?? []).length === 2 &&
       gemBrand.includes('fill-opacity="0.72"') &&
-      !gemBrand.includes('#3ECF8E') &&
+      !gemBrand.includes('#FF48C4') &&
       gemStrip(gemHouse) === gemStrip(gemBrand),
   )
   // Drift guard: a card that re-inlines its own mark silently stops tracking
@@ -16261,6 +16651,38 @@ async function main() {
     ogCards.every((c) => c.src.includes('gemMarkSvg')) &&
       ogCards.every((c) => !c.src.includes('mask id="hub"')),
   )
+  // PINNED 2026-11-25 (the link cards in the Split look): the house palette of a
+  // made image is the brand's own (ground #07080D, white, quiet #7C8499, the
+  // brand violet as the accent). It was the green house palette (#050708 /
+  // #34e3a0) until this date; green is the market's now. lib/og-brand `OG` is
+  // the same inks, and a creator's own colours still come back untouched.
+  {
+    const house = brandOgPalette(null)
+    const navy = brandOgPalette({ domain: 'a.example', name: 'A', logo: null, accent: '#ff6b35', bg: '#0b1f3a' })
+    check(
+      'og palette: the house card is the Split palette (#07080D ground, #FFFFFF ink, #7C8499 quiet, #9F7AFF accent), equal to lib/og-brand OG; a creator\'s background and accent stay theirs',
+      house.bg === '#07080D' && house.ink === '#FFFFFF' && house.inkRgb === '255,255,255' && house.muted === '#7C8499' && house.accent === '#9F7AFF' && house.branded === false &&
+        OG_BRAND.bg === house.bg && OG_BRAND.ink === house.ink && OG_BRAND.muted === house.muted && OG_BRAND.violet === house.accent && OG_BRAND.up === '#2AF598' && OG_BRAND.down === '#FF3B47' &&
+        navy.branded === true && navy.bg === '#0b1f3a' && navy.accent === '#ff6b35',
+      JSON.stringify(house),
+    )
+    // Every link card, by file: the two route families plus the shared pieces.
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    const walkCards = (dir: string): string[] =>
+      ogFs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkCards(`${dir}/${e.name}`) : /^opengraph-image\.tsx$/.test(e.name) || (dir.startsWith('app/api/og') && /\.tsx$/.test(e.name)) ? [`${dir}/${e.name}`] : []))
+    const cardFiles = [...walkCards('app'), 'lib/og-claim-card.tsx', 'lib/og-brand.tsx']
+    const cardSrc = new Map(cardFiles.map((f) => [f, strip(ogFs.readFileSync(f, 'utf8'))]))
+    // (An avatar on the Called it card is a true circle: its radius is the one exception.)
+    const OLD_LOOK = /radial-gradient|linear-gradient|radialGradient|linearGradient|boxShadow|backgroundClip|fontStyle: 'italic'|Newsreader|#34e3a0|52,227,160|#050708|#ff5d5d|#ffd25e/i
+    const offenders = cardFiles.filter((f) => OLD_LOOK.test(cardSrc.get(f) ?? '') || (f !== 'app/api/og/called/card.tsx' && /borderRadius|\brx="/.test(cardSrc.get(f) ?? '')))
+    check(
+      'og cards: no link card draws a gradient, a glow, a shadow, a rounded corner, an italic or the green house palette (flat on #07080D; green and red are the market\'s)',
+      cardFiles.length >= 20 && offenders.length === 0,
+      `${cardFiles.length} files · ${offenders.join(' ')}`,
+    )
+    const ownFaces = cardFiles.filter((f) => /readFile\(/.test(cardSrc.get(f) ?? '') || (/new ImageResponse\(/.test(cardSrc.get(f) ?? '') && !/brandOgFonts\(\)/.test(cardSrc.get(f) ?? '')))
+    check('og cards: every card asks for its faces by role through lib/og-brand-fonts (no card reads a font file itself)', ownFaces.length === 0, ownFaces.join(' '))
+  }
   // The /i unfurl is the first thing a DM'd stranger sees (the H1 drill).
   // GTM's stranger-eye read: say WHOSE ("FROM @HANDLE", never a "CALL BY"
   // trade-tip), never hint auto-run ("TAP TO RUN" → "YOUR WALLET SIGNS"),
@@ -18040,7 +18462,8 @@ async function main() {
       dry.status === 200 && dryBody.dryRun === true && Array.isArray(dryBody.steps) && dryBody.steps.length === 4 &&
         dryBody.steps[0].builder === 'native-hl-exec' && dryBody.steps[3].kind === 'auto' &&
         dryBody.firstSignPreview?.step === 0 && ('artifact' in dryBody.firstSignPreview || 'refused' in dryBody.firstSignPreview) &&
-        /nothing was created/i.test(dryBody.note ?? ''),
+        // RE-PINNED 2026-11-17 (lane1): a wallet short on step 1 gets the pre-flight's verdict in the note.
+        /nothing was created|no job is created/i.test(dryBody.note ?? ''),
       JSON.stringify({ status: dry.status, title: dryBody.title, preview: Object.keys(dryBody.firstSignPreview ?? {}) }),
     )
     const jobsAfter = await (await fetch(`${BASE}/api/jobs`, { headers: C })).json()
@@ -19222,14 +19645,14 @@ async function main() {
     const disarmAnon = await fetch(`${BASE}/api/dca/nonexistent/arm`, { method: 'DELETE' })
     check('dca autopilot: disarm without a session → 401', disarmAnon.status === 401)
 
-    // The docs page: the two-tier story must stay routed and keep its spine —
-    // confirm-mode for every wallet, autopilot for smart wallets, and the
-    // honest EOA custody explanation (never a silent capability claim).
-    const docsRes = await fetch(`${BASE}/docs/dca`)
-    const docsHtml = await docsRes.text()
+    // RE-PINNED 2026-11-24 (docs-clean qa): /docs/dca is retired. The company
+    // does not offer recurring buys in copy, so the page that taught them is
+    // gone; its address redirects to /docs/markets. The API checks above stay.
+    const docsRes = await fetch(`${BASE}/docs/dca`, { redirect: 'manual' })
     check(
-      'dca autopilot: /docs/dca routes and keeps the two-tier + EOA-honesty spine',
-      docsRes.status === 200 && docsHtml.includes('confirm-mode') && docsHtml.includes('autopilot') && /EOA/.test(docsHtml) && docsHtml.includes('Spend Permission'),
+      'dca autopilot: /docs/dca no longer serves a page; it redirects permanently to /docs/markets',
+      (docsRes.status === 308 || docsRes.status === 301) && new URL(docsRes.headers.get('location') ?? '', BASE).pathname === '/docs/markets',
+      `${docsRes.status} → ${docsRes.headers.get('location')}`,
     )
 
     // The chat turn: connect-first (the toggle layer answers, not the planner).
@@ -20183,10 +20606,13 @@ async function main() {
       signSrcs.every((src) => /Confirm in your wallet…/.test(src) && !/Sign in wallet…/.test(src)) &&
         /\{\(signed \|\| flowNudge\) && \(/.test(runtimeSrc) && /MAKE A LINK/.test(runtimeSrc),
     )
+    // RE-PINNED 2026-11-24 (squad mobile-sleek): the CTA's wrapper gained a class
+    // and phone spacing (`isplash__go … max-sm:mt-5 max-sm:w-full`); it still
+    // leads (order-1) the contract cards (order-3) on a phone.
     check(
       '/i door + splash + mint stage: walletConnectOnly title "Connect a wallet", no "Starting…" stall, CTA leads the cards ≤sm, eyebrow says YOUR WALLET SIGNS',
       /walletConnectOnly \? 'Connect a wallet' : 'Sign in to Pantessa'/.test(doorSrc) && !/'Starting…'/.test(doorSrc) &&
-        /className="mt-10 max-sm:order-1"/.test(runtimeSrc) && /max-sm:order-3/.test(runtimeSrc) &&
+        /className="isplash__go mt-10 max-sm:order-1[ "]/.test(runtimeSrc) && /max-sm:order-3/.test(runtimeSrc) &&
         /INTENT LINK · YOUR WALLET SIGNS/.test(mintSrc) && !/TAP TO RUN/.test(mintSrc),
     )
     check(
@@ -21429,7 +21855,12 @@ async function main() {
         ROBINHOOD_TICKER_SET.has('SATS') && chartPairFor('SATS') === null &&
         ROBINHOOD_TICKER_SET.has('PONS') && chartPairFor('PONS') === null &&
         chartPairFor('HOOD') === null &&
-        ROBINHOOD_TICKER_SET.size === 202,
+        // RE-PINNED 2026-11-19 (the Anthropic listing): 202 → 212. The live list
+        // reads Robinhood's own registry behind the Uniswap list, and ten
+        // equities only the registry carried joined the snapshot (ANT, BMNR,
+        // DIS, GDX, JPM, MCD, PYPL, SKHY, UBER, V).
+        ['ANT', 'BMNR', 'DIS', 'GDX', 'JPM', 'MCD', 'PYPL', 'SKHY', 'UBER', 'V'].every((t) => chartPairFor(t)?.source === 'robinhood') &&
+        ROBINHOOD_TICKER_SET.size === 212,
       `size=${ROBINHOOD_TICKER_SET.size}`,
     )
     // Coins resolve FIRST: a stock ticker that collides with a Coinbase
@@ -23826,7 +24257,8 @@ async function main() {
       'markets/msg: /compare — our column is ∞ at every meter and €0, and the six lines + the killer line are on the page',
       (cmp.match(/>∞</g) ?? []).length >= 5 &&
         /€0</.test(cmp) &&
-        /The alert executes\./.test(cmp) && /The line is the order\./.test(cmp) && /You keep the pen\./.test(cmp) &&
+        /The alert comes with the trade\./.test(cmp) && /The line is the order\./.test(cmp) && /You keep the pen\./.test(cmp) &&
+        !/The alert executes|Only your wallet can sign/.test(cmp) &&
         cmp.includes('data-killer-line') && cmp.includes(KILLER_LINE.sentence),
     )
     check(
@@ -23876,9 +24308,9 @@ async function main() {
     const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
     const syms = chartableSymbols()
     check(
-      // RE-PINNED 2026-10-06 (front-door): /markets is a 308 now; the index is `/` and the brochure /story.
-      'markets/msg: sitemap lists `/`, /story, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE — and never /markets (a redirect is not a page)',
-      /\/story<\/loc>/.test(smap) && !/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
+      // RE-PINNED 2026-11-30 (seo/crawl): /markets stopped redirecting on 2026-11-19 and is its own self-canonical page, so it is listed.
+      'markets/msg: sitemap lists `/`, /story, /markets, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE',
+      /\/story<\/loc>/.test(smap) && /<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
         /\/t\/AAPL<\/loc>/.test(smap) && /\/t\/ETH<\/loc>/.test(smap) && /\/t\/HYPE<\/loc>/.test(smap),
     )
     check(
@@ -23893,8 +24325,10 @@ async function main() {
     // /t/<sym> — honest title, canonical (aliases collapse), Dataset JSON-LD.
     const aapl = await (await fetch(`${BASE}/t/AAPL`)).text()
     check(
-      'markets/msg: /t/AAPL — <title> says 24/7 + Robinhood Chain + Pantessa Markets, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
-      /<title>AAPL 24\/7 — trade Apple on Robinhood Chain \| Pantessa Markets<\/title>/.test(aapl) &&
+      'markets/msg: /t/AAPL — <title> says stock token + 24/7 + Pantessa, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
+      // RE-PINNED 2026-11-30 (squad seo, assets): the name and ticker lead, "stock token" says what trades, and the brand is the short one.
+      // RE-PINNED 2026-12-01 (seo/qa): seo/fix S1 put "24/7" on the token, not the chart (the feed prints weekdays only).
+      /<title>Apple \(AAPL\) 24\/7 stock token: price chart \| Pantessa<\/title>/.test(aapl) &&
         /rel="canonical" href="[^"]+\/t\/AAPL"/.test(aapl) &&
         /"@type":"Dataset"/.test(aapl) && /"@type":"BreadcrumbList"/.test(aapl) && !/FinancialProduct/.test(aapl),
     )
@@ -23906,8 +24340,9 @@ async function main() {
     )
     check(
       'markets/msg: symbolPageSeo — perps + coins get their own honest titles; the list pattern splits chartable vs not-yet',
-      /HYPE perps live chart/.test(symbolPageSeo('HYPE').title) &&
-        /ETH live chart — trade Ether/.test(symbolPageSeo('eth').title) &&
+      // RE-PINNED 2026-11-30 (squad seo, assets): one title rule per family (scripts/seo-assets-pins holds the full set).
+      /^HYPE perp: live price chart on Hyperliquid/.test(symbolPageSeo('HYPE').title) &&
+        /^Ethereum \(ETH\) price and live chart/.test(symbolPageSeo('eth').title) &&
         (() => {
           const l = listPageSeo({ slug: 'nates-247', name: 'Nate’s 24/7 stocks', symbols: ['AAPL', 'TSLA', 'CASHCAT', 'USDC'] })
           return l.chartable.join(',') === 'AAPL,TSLA' && l.notYet.join(',') === 'CASHCAT,USDC' && /2 tradable 24\/7/.test(l.description) && /"ItemList"/.test(l.jsonLd)
@@ -23933,8 +24368,10 @@ async function main() {
     // /docs/markets — registered, ready, in the sidebar + sitemap.
     const docs = await (await fetch(`${BASE}/docs/markets`)).text()
     check(
-      'markets/msg: /docs/markets renders — the chip contract, watchlists, alerts that act, the TradingView import, the attribution note',
-      /A chip sends\. A link prefills\./.test(docs) && /Alerts that act/.test(docs) && /Import your TradingView watchlist/.test(docs) &&
+      // RE-PINNED 2026-11-24 (docs-clean qa): "Alerts that act" is gone (an alert never trades by itself); the
+      // alert section names the form's own third choice, which arms a Guardian or a limit order instead.
+      'markets/msg: /docs/markets renders — the chip contract, watchlists, alerts (and the form\'s arm-now choice), the TradingView import, the attribution note',
+      /A chip sends\. A link prefills\./.test(docs) && />Alerts</.test(docs) && /Or let it run by itself/.test(docs) && !/Alerts that act/.test(docs) && /Import your TradingView watchlist/.test(docs) &&
         /Lightweight Charts/.test(docs) && /Computed from our own tape/.test(docs),
     )
   }
@@ -23990,7 +24427,8 @@ async function main() {
         eq.rows.length >= 190 && !eq.rows.some((r) => r.symbol === 'SATS' || r.symbol === 'CASHCAT') &&
         eq.rows[0].symbol === 'AAPL' && eq.rows[0].name === 'Apple' &&
         cr.rows.length >= 30 && cr.rows[0].symbol === 'BTC' && cr.rows[0].name === 'Bitcoin' &&
-        pp.rows.length === 3,
+        // RE-PINNED 2026-11-25: the Perps board lists 19 (3 + the 16 in lib/charts HYPERLIQUID_BOARD_PERPS), was 3.
+        pp.rows.length === 19 && pp.rows[0].symbol === 'HYPE',
       `eq=${eq.rows.length} cr=${cr.rows.length} pp=${pp.rows.length}`,
     )
     // Search + the chat/voice door.
@@ -24070,9 +24508,12 @@ async function main() {
       // RE-PINNED 2026-10-06 (front-door): /markets 308s to `/`, the splash, which opens on
       // the claim block — HERO_LINE as the visible h1 above the tool strip — so
       // the index's sr-only "Markets" h1 steps aside. Still no brochure hero.
-      '/markets → `/`: 200 full-screen frame — the claim (h1 = HERO_LINE) above the tool strip, no brochure hero, search + board tabs, the three boards, the watchlist slot docked in the rail, the footer under the data',
+      // RE-PINNED 2026-11-19 (signed-in home): /markets is a page again — the
+      // index with NO claim block (no hero, no tour), so the index's sr-only
+      // "Markets" h1 is the page's one h1 and the rail is drawn.
+      '/markets: 200 full-screen frame — the signed-in home: no claim block and no tour, the sr-only "Markets" h1, no brochure hero, search + board tabs, the three boards, the watchlist slot docked in the rail, the footer under the data',
       !/class="mkt__hero"/.test(mkHtml) && !mkHtml.includes('MARKETS · STOCKS 24/7 · SPOT · PERPS') &&
-        /<h1 class="mk-claim__h1">The chart that executes\.<\/h1>/.test(mkHtml) && !/<h1 class="sr-only">Markets<\/h1>/.test(mkHtml) &&
+        !/class="mk-claim/.test(mkHtml) && !/class="hm[ _"]/.test(mkHtml) && /<h1 class="sr-only">Markets<\/h1>/.test(mkHtml) &&
         /class="mkt-frame__rail"[^>]*>[\s\S]*?data-slot="watchlist"/.test(mkHtml) &&
         /class="mkt-frame__foot"><footer class="footer"/.test(mkHtml) &&
         /aria-label="Search markets"/.test(mkHtml) &&
@@ -24237,7 +24678,7 @@ async function main() {
       ) => ae.isSignedOut({ sessionStatus, sessionAddress, walletStatus, walletAddress, walletRemembered: remembered })
       const store = (m: Record<string, string>) => (k: string) => m[k] ?? null
       check(
-        "app entry: signed out = the session answered with no one, no wallet on hand, and no wallet coming back — a stranger is decided without waiting out wagmi's connector probe, a browser that connected a wallet before waits for it, a connected wallet is in (connect to act); a fresh login lands on the splash (`/`)",
+        "app entry: signed out = the session answered with no one, no wallet on hand, and no wallet coming back — a stranger is decided without waiting out wagmi's connector probe, a browser that connected a wallet before waits for it, a connected wallet is in (connect to act); a fresh login lands on the signed-in home (/markets)",
         so('guest', 'disconnected') && so('guest', 'connecting') && so('guest', 'reconnecting') &&
           // the first beat: wagmi reads 'disconnected' before its mount effect runs
           !so('loading', 'disconnected') && !so('loading', 'connecting') &&
@@ -24254,15 +24695,15 @@ async function main() {
           ae.walletRemembered(store({ 'wagmi.recentConnectorId': '"cdp-embedded-wallet"' })) &&
           !ae.walletRemembered(store({ 'wagmi.recentConnectorId': '"io.metamask"', 'wagmi.io.metamask.disconnected': 'true' })) &&
           !ae.walletRemembered(store({})) && !ae.walletRemembered(store({ 'wagmi.recentConnectorId': 'not json' })) &&
-          // RE-PINNED 2026-10-06 (front-door): the splash IS the markets page,
-          // so a fresh login lands on `/`.
-          ae.SIGN_IN_LANDING === '/',
+          // RE-PINNED 2026-11-19 (signed-in home): a fresh login lands on
+          // /markets, the index without the hero and the brochure.
+          ae.SIGN_IN_LANDING === '/markets',
       )
       const src = (p: string) => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
       const [doorS, authS, oauthS, acctS, navS, sessS, mctaS, spineLinkS, dashLayoutS] = await Promise.all(
         [
           'components/CreateAccountButton.tsx', 'components/AuthButton.tsx', 'components/CdpOAuthReturn.tsx', 'components/NavAccount.tsx',
-          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/layout.tsx',
+          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/dashboard-shell.tsx',
         ].map(src),
       )
       // SIGN-IN KEEPS YOU ON TASK (2026-09-16, Nate: "If the user is in a chat
@@ -24279,15 +24720,17 @@ async function main() {
         // a sign-in there stays there (the rule "every other page stays put"
         // now covers the landing too); /markets redirects to `/` and is no
         // longer a page anyone stands on.
-        'sign-in lands: the splash and every other page keep their page and query (a chat, an intent link, a symbol page, the docs, a link board, a checkout)',
-        landingFor('/') === '/' && landingFor('/?utm_source=x') === '/' &&
+        // RE-PINNED 2026-11-19 (signed-in home): a sign-in on `/` (the
+        // stranger's landing) lands on /markets; /markets is a page again.
+        'sign-in lands: the landing goes to the signed-in home /markets; every other page keeps its page and query (a chat, an intent link, a symbol page, the docs, a link board, a checkout)',
+        landingFor('/') === '/markets' && landingFor('/?utm_source=x') === '/markets' &&
           landingFor('/chat') === '/chat' &&
           landingFor('/chat/cm123?mcps=uniswap-free&prompt=Buy%20%2410') === '/chat/cm123?mcps=uniswap-free&prompt=Buy%20%2410' &&
           landingFor('/i/buy-aapl') === '/i/buy-aapl' &&
           landingFor('/t/AAPL?tab=trade') === '/t/AAPL?tab=trade' && landingFor('/markets') === '/markets' &&
           landingFor('/docs/desk#install') === '/docs/desk' && landingFor('/links') === '/links' &&
           landingFor('/l/nate') === '/l/nate' && landingFor('/pricing?checkout=growth') === '/pricing?checkout=growth' &&
-          ae.SIGN_IN_LANDING === '/',
+          ae.SIGN_IN_LANDING === '/markets',
       )
       // The way back rides a sessionStorage record, not ?next= on the landing
       // URL: Next 16.2's router caches a route under its pathname with the URL
@@ -24311,11 +24754,11 @@ async function main() {
           rec('/markets') === null && rec('/t/AAPL') === null && rec('/docs') === null && rec('/chatty') === null &&
           rec(`/chat?prompt=${'x'.repeat(3000)}`) === null &&
           // a way back never leaves the signed-in app pages, or the site
-          // (RE-PINNED 2026-10-06 (front-door): a refused way back falls to SIGN_IN_LANDING, the splash `/`)
-          landingFor('/', 'https://evil.example/chat') === '/' && landingFor('/', '//evil.example/chat') === '/' &&
-          landingFor('/', '/\\evil.example/chat') === '/' && landingFor('/', 'javascript:alert(1)') === '/' &&
-          landingFor('/', '/api/auth/logout') === '/' && landingFor('/', '/chat/../api/auth/logout') === '/' &&
-          landingFor('/', '/markets') === '/' &&
+          // (RE-PINNED 2026-11-19 (signed-in home): a refused way back falls to SIGN_IN_LANDING, /markets)
+          landingFor('/', 'https://evil.example/chat') === '/markets' && landingFor('/', '//evil.example/chat') === '/markets' &&
+          landingFor('/', '/\\evil.example/chat') === '/markets' && landingFor('/', 'javascript:alert(1)') === '/markets' &&
+          landingFor('/', '/api/auth/logout') === '/markets' && landingFor('/', '/chat/../api/auth/logout') === '/markets' &&
+          landingFor('/', '/markets') === '/markets' &&
           ae.homeReturnHref('/dashboard?tab=keys') === '/dashboard?tab=keys' && ae.homeReturnHref(null) === null,
       )
       check(
@@ -24382,7 +24825,7 @@ async function main() {
         "signed out → home keeps the way back: the spine and the dashboard's layout remember the page a signed-out arrival opened and replace to a plain '/'; a deliberate sign-out (signedOutJustNow) remembers nothing, forgets any way back, and a landed sign-in forgets it too",
         /if \(!signedOut \|\| publicPage\) return\s*if \(!signedOutJustNow\(\)\) rememberSignInReturn\(pathname \+ window\.location\.search\)\s*router\.replace\('\/'\)/.test(spineSrc) &&
           /if \(!signedOut\) return\s*if \(!signedOutJustNow\(\)\) rememberSignInReturn\(pathname \+ window\.location\.search\)\s*router\.replace\('\/'\)/.test(dashLayoutS) &&
-          /const signOut = useCallback\(async \(\) => \{\s*signedOutAt = Date\.now\(\)\s*forgetSignInReturn\(\)\s*await endSession\(\)\s*signedOutAt = Date\.now\(\)\s*\}, \[endSession\]\)/.test(sessS) &&
+          /const signOut = useCallback\(async \(\) => \{\s*signedOutAt = Date\.now\(\)\s*forgetSignInReturn\(\)\s*try \{\s*setSignOutHold\(window\.localStorage, Date\.now\(\)\)\s*\} catch \{[^}]*\}\s*await endSession\(\)\s*signedOutAt = Date\.now\(\)\s*\}, \[endSession\]\)/.test(sessS) &&
           /if \(status === 'authed' && walletStatus === 'disconnected'\) \{\s*void endSession\(\)\s*\}/.test(sessS) &&
           /\(redirectTo\?: string\) => \{\s*forgetSignInReturn\(\)\s*if \(!redirectTo\) return/.test(sessS) &&
           !/homeFor|\?next=/.test(spineSrc + dashLayoutS),
@@ -24423,7 +24866,7 @@ async function main() {
         'spine: no NEW seat in either posture (CHATS leads with New Chat), and the spine sends a settled signed-out visitor home with replace, except on a public app page',
         !/>NEW</.test(spineSrc) && !/Start a new chat/.test(spineSrc) &&
           !chatHtml.includes('Start a new chat') && !mkHtml.includes('Start a new chat') &&
-          /const \{ walletAddress, signedOut, connectAndSignIn \} = useSession\(\)/.test(spineSrc) &&
+          /const \{ walletAddress, signedOut, connectAndSignIn, status: sessionStatus \} = useSession\(\)/.test(spineSrc) /* RE-PINNED 2026-11-19 (signed-in home): the status feeds homeHrefFor */ &&
           /const publicPage = isPublicAppPath\(pathname\)/.test(spineSrc) &&
           // Re-pinned 2026-09-16: the gate remembers the page a signed-out
           // arrival opened first; the exact effect is pinned in the landing block.
@@ -24442,15 +24885,24 @@ async function main() {
         const navSrcL = readFileSync('components/Navigation.tsx', 'utf8')
         const shellSrcL = readFileSync('components/AppShell.tsx', 'utf8')
         const brand = spineSrc.match(/\{\/\* Brand seat[\s\S]*?\*\/\}\s*(<[\s\S]*?<YeetfulMark size=\{25\} \/>)/)?.[1] ?? ''
+        // RE-PINNED 2026-11-19 (signed-in home, Nate: "anytime they hit logo
+        // and they are signed in it goes to that"): signed out, `/`; anyone
+        // else, /markets — the index without the hero and the brochure. Both
+        // are public, so the logo is never a sign-in wall.
+        const HOME_HREF = /homeHref = homeHrefFor\(\{ authed: sessionStatus === 'authed', walletAddress \}\)/
+        const ae2 = await import('../lib/app-entry')
         check(
-          'logo goes home: the spine\'s brand seat, the brochure nav\'s logo and the docs rail\'s mark all link to the market home `/` signed in or out (never /chat, which opens on APPS, nor /dashboard); `/` is public, so the logo is never a sign-in wall',
-          /<Link\s+href="\/"\s+title="Pantessa — home"\s+aria-label="Pantessa home"/.test(brand) &&
-            !/\/chat|signedOut|SpineLink|onClick/.test(brand) &&
-            /<Link className="logo" href="\/">/.test(navSrcL) && !/className="logo" href=\{/.test(navSrcL) &&
-            /<Link href="\/" className="apprail__home" aria-label="Pantessa home">/.test(shellSrcL) &&
-            /<Link href="\/" className="apprail__homeicon" aria-label="Pantessa home">/.test(shellSrcL) &&
+          'logo goes home: the spine\'s brand seat, the brochure nav\'s logo and the docs rail\'s mark link through homeHrefFor — `/` for a stranger and while the session loads, /markets once there is a session or a wallet (never /chat, which opens on APPS, nor /dashboard); both are public, so the logo is never a sign-in wall',
+          /<Link\s+href=\{homeHref\}\s+title="Pantessa — home"\s+aria-label="Pantessa home"/.test(brand) && HOME_HREF.test(spineSrc) &&
+            !/\/chat|SpineLink|onClick/.test(brand) &&
+            /<Link className="logo" href=\{homeHrefFor\(\{ authed: sessionStatus === 'authed', walletAddress \}\)\}>/.test(navSrcL) &&
+            HOME_HREF.test(shellSrcL) &&
+            /<Link href=\{homeHref\} className="apprail__home" aria-label="Pantessa home">/.test(shellSrcL) &&
+            /<Link href=\{homeHref\} className="apprail__homeicon" aria-label="Pantessa home">/.test(shellSrcL) &&
             !/href="\/dashboard" className="apprail__home/.test(shellSrcL) &&
-            (await import('../lib/app-entry')).isPublicAppPath('/'),
+            ae2.homeHrefFor({ authed: false }) === '/' && ae2.homeHrefFor({ authed: false, walletAddress: null }) === '/' &&
+            ae2.homeHrefFor({ authed: true }) === '/markets' && ae2.homeHrefFor({ authed: false, walletAddress: '0xabc' }) === '/markets' &&
+            ae2.isPublicAppPath('/') && ae2.isPublicAppPath('/markets'),
         )
       }
       // 2026-11-11, Nate: a Macro row clicked low on `/` opened /t/<sym>
@@ -24754,12 +25206,15 @@ async function main() {
     )
     const tTech = await fetch(`${BASE}/t/AAPL?tab=technicals`)
     check('/t/AAPL?tab=technicals: 200 (the strip reads ?tab= client-side; the stub card is a calm coming-soon, never a 404)', tTech.status === 200)
-    const tNope = flat(await (await fetch(`${BASE}/t/NOPE`)).text())
+    const tNopeRes = await fetch(`${BASE}/t/NOPE`)
+    const tNope = flat(await tNopeRes.text())
     const tChartless = flat(await (await fetch(`${BASE}/t/USDG`)).text())
     // RE-PINNED 2026-10-13 (polish-qa): #909 (4f2154f2) — an UNLISTED ticker gets 'We don’t list NOPE' + search and never a Buy chip or a trades-in-chat promise; the listed-but-chartless honest page (no chart yet, still tradable, 'Not charted yet.' with the tabs held) is pinned on USDG.
     check(
-      "/t/NOPE: a chartless symbol keeps today's honest page — 200; an unlisted ticker (NOPE) says 'We don’t list NOPE' with search, no Buy chip and no tabs, and a listed chartless one (USDG) keeps 'No live chart for USDG yet', still tradable in chat, tabs held",
-      /data-standing="unknown"/.test(tNope) && tNope.includes('We don’t list NOPE.') && !tNope.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of NOPE')}`) && /role="tablist"[^>]*style="display:none"/.test(tNope) &&
+      // RE-PINNED 2026-11-30 (squad seo, assets): an unlisted ticker is a real 404 (app/t/[symbol]/layout.tsx) whose body is the same card, drawn in the browser (app/t/not-found.tsx; the card's rules are held by gtm-onboard-pins and seo-assets-pins). With the venue's listing not in hand the layout cannot know, and the address keeps the served card at 200.
+      "/t/NOPE: an unlisted ticker (NOPE) answers 404 + noindex (or, with the venue's listing not in hand, the served 'We don’t list NOPE' card with search, no Buy chip and no tabs), and a listed chartless one (USDG) keeps 'No live chart for USDG yet', still tradable in chat, tabs held",
+      !tNope.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of NOPE')}`) &&
+        ((tNopeRes.status === 404 && /noindex/.test(tNope)) || (/data-standing="unknown"/.test(tNope) && tNope.includes('We don’t list NOPE.') && /role="tablist"[^>]*style="display:none"/.test(tNope))) &&
         tChartless.includes('No live chart for USDG yet') && tChartless.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of USDG')}`) && tChartless.includes('Not charted yet.') && !/role="tablist"[^>]*style="display:none"/.test(tChartless),
     )
   }
@@ -24798,23 +25253,24 @@ async function main() {
         norm[0]?.id.length === 12,
       JSON.stringify(norm.map((n) => n && [n.title, n.source, n.summary]))?.slice(0, 200),
     )
-    const aaplLadder = news.newsLadderFor({ symbol: 'AAPL', source: 'robinhood', pair: 'AAPL', label: 'AAPL / USD' })
-    const ethLadder = news.newsLadderFor({ symbol: 'ETH', source: 'coinbase', pair: 'ETH-USD', label: 'ETH / USD' })
-    const syrupLadder = news.newsLadderFor({ symbol: 'SYRUP', source: 'hyperliquid', pair: 'SYRUP', label: 'SYRUP / USD' })
+    const aaplFeeds = news.newsFeedsFor({ symbol: 'AAPL', source: 'robinhood', pair: 'AAPL', label: 'AAPL / USD' })
+    const ethFeeds = news.newsFeedsFor({ symbol: 'ETH', source: 'coinbase', pair: 'ETH-USD', label: 'ETH / USD' })
+    const syrupFeeds = news.newsFeedsFor({ symbol: 'SYRUP', source: 'hyperliquid', pair: 'SYRUP', label: 'SYRUP / USD' })
+    const nasdaqHop = aaplFeeds.find((h) => h.feed === 'nasdaq')!
     check(
-      'news: the ladder — stocks Google News (company name in the query) → Nasdaq (tickers-filtered, browser UA); coins Cointelegraph tag → Google News; an untagged coin goes straight to Google News',
-      aaplLadder.map((h) => h.feed).join('>') === 'google-news>nasdaq' &&
-        aaplLadder[0].url.includes('Apple') &&
-        aaplLadder[1].browserUa === true &&
-        !!aaplLadder[1].keep &&
-        ethLadder.map((h) => h.feed).join('>') === 'cointelegraph>google-news' &&
-        ethLadder[0].url === 'https://cointelegraph.com/rss/tag/ethereum' &&
-        syrupLadder.map((h) => h.feed).join('>') === 'google-news' &&
-        aaplLadder.every((h) => h.url.startsWith('https://')),
+      'news: the symbol feeds (all read, none a fallback) — stocks Google News (company name in the query) + the majors + Yahoo + Nasdaq (tickers-filtered, browser UA); coins Cointelegraph tag + Google News + the majors + Yahoo; an untagged coin gets the two searches',
+      aaplFeeds.map((h) => h.feed).join('+') === 'google-news+google-majors+yahoo+nasdaq' &&
+        aaplFeeds[0].url.includes('Apple') &&
+        nasdaqHop.browserUa === true &&
+        !!nasdaqHop.keep &&
+        ethFeeds.map((h) => h.feed).join('+') === 'cointelegraph+google-news+google-majors+yahoo' &&
+        ethFeeds[0].url === 'https://cointelegraph.com/rss/tag/ethereum' &&
+        syrupFeeds.map((h) => h.feed).join('+') === 'google-news+google-majors' &&
+        [...aaplFeeds, ...ethFeeds, ...syrupFeeds].every((h) => h.url.startsWith('https://') && h.key === `${h.feed}:${h.key.split(':')[1]}`),
     )
     check(
-      'news: nasdaq hop keeps only items whose own tickers tag names the symbol (the feed pads unknown symbols)',
-      aaplLadder[1].keep!(parsed[3]) === true && aaplLadder[1].keep!(parsed[0]) === false,
+      'news: nasdaq feed keeps only items whose own tickers tag names the symbol (the feed pads unknown symbols)',
+      nasdaqHop.keep!(parsed[3]) === true && nasdaqHop.keep!(parsed[0]) === false,
     )
 
     // Live: /api/news for a stock and a coin — feed named, https items, sorted newest-first.
@@ -24826,7 +25282,7 @@ async function main() {
         continue
       }
       check(
-        `news: GET /api/news?symbol=${sym} serves ≥1 item with the feed named, https links, publisher, newest first, ≤ limit`,
+        `news: GET /api/news?symbol=${sym} serves ≥1 item with the lead feed named, https links, publisher, newest first, ≤ limit`,
         r.status === 200 &&
           d.symbol === sym &&
           !!d.feed &&
@@ -25737,8 +26193,8 @@ async function main() {
         railSrc.includes('railBrewPhase(') && railSrc.includes('bandClassName="wl__brewBand"') && railSrc.includes('quoteCellState(') && !railSrc.includes('loading…'))
     const brewHtml = flat(await (await fetch(`${BASE}/markets`)).text())
     const brewBlock = brewHtml.match(/<div class="wl__brew" role="status">.*?<\/div>/)?.[0] ?? ''
-    check('watch brew: /markets server-renders the brewing state (role=status, the Emerald Cut with its three bands on the brew class, "Loading your watchlist"), and the rail foot does not claim "saved in this browser" before the session is known',
-      brewBlock.includes(RAIL_BREW_COPY.lists.title) && (brewBlock.match(/class="wl__brewBand"/g) ?? []).length === 3 && !brewHtml.includes('saved in this browser'),
+    check('watch brew: /markets server-renders the brewing state (role=status, the Cut P with its two pieces on the brew class (RE-PINNED 2026-11-18, the mark changed), "Loading your watchlist"), and the rail foot does not claim "saved in this browser" before the session is known',
+      brewBlock.includes(RAIL_BREW_COPY.lists.title) && (brewBlock.match(/class="wl__brewBand"/g) ?? []).length === 2 && !brewHtml.includes('saved in this browser'),
       brewBlock.slice(0, 300) || 'no brew block')
 
     // Cleanup — lists through the API, ledger rows directly (harness Prisma
@@ -25821,7 +26277,8 @@ async function main() {
         arrivalSrc.includes('waitRef.current = keepWatchedWait(waitRef.current, wait)') && !/waitRef\.current = wait\s*$/m.test(arrivalSrc))
 
     // 4. The wiring.
-    const fundSrc = await readFile('components/markets/watchlist/FundWallet.tsx', 'utf8')
+    // The door's state moved to lib/use-card-fund (2026-11-18): the two files are one door.
+    const fundSrc = (await readFile('components/markets/watchlist/FundWallet.tsx', 'utf8')) + (await readFile('lib/use-card-fund.ts', 'utf8'))
     const railFundSrc = await readFile('components/markets/watchlist/WatchlistRail.tsx', 'utf8')
     const hookFundSrc = await readFile('components/markets/watchlist/useWatchlists.ts', 'utf8')
     // The holdings read itself moved to lib/held-read (2026-09-16, shared with
@@ -27130,15 +27587,14 @@ async function main() {
         sparksSrc.includes('/api/markets/viz/sparks?symbols=') && sparksSrc.includes('const BATCH = 60') &&
         /<ChartMount [^>]*compare=\{vs\}/.test(await readFile('components/markets/shell/SymbolPage.tsx', 'utf8')),
     )
-    // AI's request: the Morning tape at the top of the /markets rail, its
-    // chips through the rail's own connect-to-act door (which hands the ask
-    // to /chat since squad ARRIVAL — lib/arrival-intent).
+    // The Morning tape left the /markets rail (Nate, 2026-11-20: "too much
+    // info"): the watchlist sits directly under the ask strip. The board
+    // chips still hand the ask to the app through the index's one door.
     const idxSrc = await readFile('components/markets/shell/MarketsIndex.tsx', 'utf8')
     check(
-      'mk2/markets: the /markets rail seats AI\'s MorningTape above the watchlist rows (a seat in the aside before data-slot="watchlist"; empty seats collapse), and its chips hand the ask to the app through useConnectToAct like the rail\'s own (ARRIVAL 2026-09-16: `handOff`, was a ?prompt= push)',
-      /<aside class="mkt-frame__rail"[^>]*><div class="mk-rail-seat" data-seat="MorningTape">[\s\S]*?<\/div><div data-slot="watchlist"/.test(mkHtml) &&
-        idxSrc.includes('<MorningTape onAsk={indexAct} />') && idxSrc.includes('useConnectToAct({ run: handOff, redirectFor: promptHref })') &&
-        idxSrc.includes('{indexDoor}') && /\.mk-rail-seat:empty \{ display: none; \}/.test(await readFile('components/markets/markets.css', 'utf8')),
+      'mk2/markets: the /markets rail seats NO Morning tape (removed 2026-11-20) — the watchlist slot is the aside\'s first seat — and the index chips hand the ask to the app through useConnectToAct (ARRIVAL 2026-09-16: `handOff`)',
+      !mkHtml.includes('data-seat="MorningTape"') && !idxSrc.includes('MorningTape') &&
+        idxSrc.includes('useConnectToAct({ run: handOff, redirectFor: promptHref })') && idxSrc.includes('{indexDoor}'),
     )
     // EXEC's QuickAct on every index row (hover/focus reveal, the index's one
     // act door) + VIZ's fills on the chart for the connected wallet.
@@ -27695,9 +28151,12 @@ async function main() {
     // The strip is positioned from the PLOT (MarketChart's overlay slot), not
     // the chart container: a stock's footer wraps to two lines and pushed the
     // container-anchored strip 40px over the time axis at 1440.
-    const plotAt = heroHtml.indexOf('class="mkt-chart__canvas')
-    const stripAt = heroHtml.indexOf('class="lh__rcpt')
-    const footAt = heroHtml.indexOf('class="mkt-chart__foot')
+    // RE-PINNED 2026-12-01 (seo/qa): squad seo's speed lane mounts the chart after first paint, so the hero's chart streams in its
+    // own boundary at the end of the document (after the venue band), no longer inside the hero's slice. /story draws one chart:
+    // the order is read over the whole document.
+    const plotAt = home.indexOf('class="mkt-chart__canvas')
+    const stripAt = home.indexOf('class="lh__rcpt')
+    const footAt = home.indexOf('class="mkt-chart__foot')
     check(
       'mk2/landing: the receipt strip renders inside the plot wrapper (before the chart footer) and anchors above the time axis, not off the container',
       plotAt >= 0 && stripAt > plotAt && footAt > stripAt && /bottom: 32px/.test(cssRule('.lh__rcpt')) && !/\.lh__rcpt \{[^}]*bottom: 96px/.test(landingCss),
@@ -27815,7 +28274,10 @@ async function main() {
       // A fresh documentation-range IP per run: the bucket is an hourly window
       // on the shared TEST DB, and another lane's run of this very pin would
       // otherwise have filled it already.
-      const fenceIp = `203.0.113.${1 + Math.floor(Math.random() * 250)}`
+      // RE-PINNED 2026-11-17 (harness-zero): 250 addresses were too few — three sessions ran this harness inside one hour on
+      // the shared TEST DB and the final run drew a bucket another run had already filled (wall ×5). A random address in
+      // the IPv6 documentation range (2001:db8::/32) is unique per run.
+      const fenceIp = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:${Math.floor(Math.random() * 0xffff).toString(16)}::${Date.now().toString(16).slice(-4)}`
       // RE-PINNED 2026-11-09 (bot fence): a platform caller now wears a
       // person's browser (PERSON_UA). Node's own UA ("node") from a platform
       // IP reads as automated and gets the bot wall before the IP counter.
@@ -27830,7 +28292,7 @@ async function main() {
       // before the per-IP counter, so its calls never fill that bucket; a
       // person on the same IP right after still reaches the model.
       {
-        const botIp = `198.51.100.${1 + Math.floor(Math.random() * 250)}`
+        const botIp = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:${Math.floor(Math.random() * 0xffff).toString(16)}::${Date.now().toString(16).slice(-4)}` // RE-PINNED 2026-11-17 (harness-zero): unique per run, like fenceIp
         const botModels: string[] = []
         for (const ua of [CRAWL_UAS[0], CRAWL_UAS[7], 'Lightpanda/1.0', CRAWL_UAS[5]]) {
           const r = await askRoute({ symbol: 'ETH', tf: '1h', question: `what happened on screen ${Math.random().toString(36).slice(2, 8)}?` }, { 'x-forwarded-for': botIp, 'user-agent': ua })
@@ -28211,7 +28673,7 @@ async function main() {
     const idxSrcA = await readFile('components/markets/shell/MarketsIndex.tsx', 'utf8')
     const railSrcA = await readFile('components/markets/watchlist/WatchlistRail.tsx', 'utf8')
     check(
-      'arrival/core: BOTH /markets senders (the index act door every board · QuickAct · MorningTape · EarnBoard chip rides, and the rail\'s own chips) write the intent with their own pathname and push ARRIVAL_APP_HREF, falling back to promptHref when the write is refused',
+      'arrival/core: BOTH /markets senders (the index act door every board · QuickAct · EarnBoard chip rides, and the rail\'s own chips) write the intent with their own pathname and push ARRIVAL_APP_HREF, falling back to promptHref when the write is refused',
       [idxSrcA, railSrcA].every(
         (s) =>
           // SECURITY: the real pathname or nothing — never a forged '/markets'.
@@ -28611,6 +29073,10 @@ async function main() {
         'Sell $10 of AVAX': '"AVAX" reads as cross-chain-shaped (rail chip)',
         'Buy $50 of F': 'single-letter stock ticker F (fired-alert chip, lib/watchlists alertActionChips)',
         'Buy $50 of P': 'single-letter stock ticker P (fired-alert chip)',
+        // 2026-11-19: V (Visa) listed through Robinhood's registry (lib/token-list) — the third single-letter stock, the same gap as F and P.
+        'Buy $25 of V': 'single-letter stock ticker V (QuickAct)',
+        'Buy $10 of V': 'single-letter stock ticker V (rail chip)',
+        'Buy $50 of V': 'single-letter stock ticker V (fired-alert chip)',
         'Buy $50 of AVAX': '"AVAX" reads as cross-chain-shaped (fired-alert chip)',
         'Sell $50 of AVAX': '"AVAX" reads as cross-chain-shaped (fired-alert chip)',
         'Supply $25 of AAVE to Aave': 'the venue word twice — PR #777 already gives the AAVE row no chip',
@@ -29077,6 +29543,11 @@ async function main() {
           verdictOfThrow(new Error('HTTP request failed.')).kind === 'unknown',
       )
       check(
+        'venue gate (measure): an unknown token on a chain whose token list never loaded is UNKNOWN, not a refusal — a list outage must not shut the board for the trust window (2026-11-17, harness-zero: the harness\'s own cold read wrote "Unknown sell token on Robinhood Chain: AMBA" as no-venue)',
+        verdictOfThrow(new UnknownTokenError('sell', 'AMBA', 'Nowhere'), 999_999).kind === 'unknown' &&
+          (await readFile('lib/venue-preflight.ts', 'utf8')).includes('return verdictOfThrow(err, buy.chainId)'),
+      )
+      check(
         'venue gate (measure): a refusal is confirmed by a SECOND read — one rate-limited burst on 4663 looks exactly like "no pool" and must not tell anyone a tradable stock is untradeable',
         (await readFile('lib/venue-preflight.ts', 'utf8')).includes('const second = await onePass'),
       )
@@ -29155,19 +29626,56 @@ async function main() {
         vgRail.includes('const shown = side ? fallbackSide(side, sides) : (sides[0] ?? null)') && vgRail.includes('noVenueNote(pair.symbol, shut)') && vgRail.includes("const sides = new Set<'buy' | 'sell'>()") &&
           vgTradeTab.includes('shutSides.length > 0 ? (') && vgTradeTab.includes('noVenueNote(pair.symbol, [...shutSides])') && !vgTradeTab.includes('OrderTicket'),
       )
-      const vgAmbaTrade = await (await fetch(`${BASE}/t/AMBA?tab=trade`)).text()
-      const vgAaplTrade = await (await fetch(`${BASE}/t/AAPL?tab=trade`)).text()
-      check(
-        'venue gate (served): /t for a shut symbol renders the chart, the name and the reason and NO act chip; the same page for a fillable one is untouched',
-        /data-shut="buy\+sell"/.test(vgAmbaTrade) && vgAmbaTrade.includes('No venue can buy or sell AMBA') && !/sym__act-chip/.test(vgAmbaTrade) && vgAmbaTrade.includes('Ambarella') &&
-          /sym__act-chip/.test(vgAaplTrade) && !/data-shut/.test(vgAaplTrade),
-      )
-      const vgMarketsHtml = await (await fetch(`${BASE}/markets`)).text()
-      check(
-        'venue gate (served): the /markets ledger still lists every symbol — a shut row keeps its link, its name and its quote, and its act seat says NO VENUE instead of offering a button',
-        /data-symbol="AMBA"/.test(vgMarketsHtml) && vgMarketsHtml.includes('/t/AMBA') && /data-symbol="AMBA"[\s\S]{0,900}?mkt-quick__none/.test(vgMarketsHtml) &&
-          /data-symbol="AAPL"[\s\S]{0,900}?mkt-quick__chip/.test(vgMarketsHtml),
-      )
+      // RE-PINNED 2026-11-17 (harness-zero): these two read the TEST DB's verdict rows, which nothing refreshes on a dev
+      // machine — once they passed the 24h trust window (TRADABILITY_MAX_AGE_MS) the reader dropped them, every chip came
+      // back, and both pins went red with no product change. The harness now MEASURES the two symbols itself (the cascade,
+      // read-only, a burn address — the cron's own path), waits out the server's 60s copy, and asserts
+      // only what the measurement supports: AMBA shut + AAPL fillable → the full pins; anything else → reported SKIPPED.
+      const { refreshTradability: vgRefresh } = await import('../lib/tradability-store')
+      const { tradeLegsFor: vgLegsFor } = await import('../lib/tradability')
+      const vgLegs = ['AMBA', 'AAPL'].flatMap((sym) => { const pr = chartPairFor(sym); return pr ? vgLegsFor(sym, pr) : [] })
+      await ensureTokenList(4663)
+      const vgStart = new Date(Date.now() - 1_000)
+      const vgMeasured = await vgRefresh({ legs: vgLegs, budgetMs: 25_000 }).catch(() => null)
+      const vgFresh = await prisma.symbolTradability.findMany({
+        where: { symbol: { in: ['AMBA', 'AAPL'] }, checkedAt: { gte: vgStart } },
+        select: { symbol: true, verdict: true },
+      }).catch(() => [] as { symbol: string; verdict: string }[])
+      const vgAmbaShut = vgFresh.filter((r) => r.symbol === 'AMBA').length >= 2 && vgFresh.filter((r) => r.symbol === 'AMBA').every((r) => r.verdict === 'no-venue')
+      const vgAaplOpen = vgFresh.some((r) => r.symbol === 'AAPL') && vgFresh.filter((r) => r.symbol === 'AAPL').every((r) => r.verdict === 'fillable')
+      if (!vgAmbaShut || !vgAaplOpen) {
+        console.log(`  ⚪ venue gate (served): SKIPPED — the live measurement does not give one shut + one fillable symbol (AMBA shut=${vgAmbaShut}, AAPL open=${vgAaplOpen}, measured=${JSON.stringify(vgMeasured)})`)
+      } else {
+        // The server holds a 60s copy PER BUNDLE (the cron route's forgetTradability clears only its own), so poll the
+        // page until its copy turns over — bounded at 75s, then assert on what it served.
+        let vgAmbaTrade = '', vgAaplTrade = ''
+        const vgSymOk = () => /data-shut="buy\+sell"/.test(vgAmbaTrade) && vgAmbaTrade.includes('No venue can buy or sell AMBA') && !/sym__act-chip/.test(vgAmbaTrade) && vgAmbaTrade.includes('Ambarella') &&
+          /sym__act-chip/.test(vgAaplTrade) && !/data-shut/.test(vgAaplTrade)
+        for (const vgDeadline = Date.now() + 75_000; ;) {
+          vgAmbaTrade = await (await fetch(`${BASE}/t/AMBA?tab=trade`)).text()
+          vgAaplTrade = await (await fetch(`${BASE}/t/AAPL?tab=trade`)).text()
+          if (vgSymOk() || Date.now() > vgDeadline) break
+          await new Promise((r) => setTimeout(r, 5_000))
+        }
+        check(
+          'venue gate (served): /t for a shut symbol renders the chart, the name and the reason and NO act chip; the same page for a fillable one is untouched',
+          vgSymOk(),
+        )
+        // `/markets` 308s to `/`, an ISR page (60s): the first read after the flush can be the copy rendered before it.
+        // Poll until the regenerated copy lands (bounded at 75s), then assert on it.
+        let vgMarketsHtml = ''
+        const vgLedgerOk = (h: string) => /data-symbol="AMBA"/.test(h) && h.includes('/t/AMBA') && /data-symbol="AMBA"[\s\S]{0,900}?mkt-quick__none/.test(h) &&
+          /data-symbol="AAPL"[\s\S]{0,900}?mkt-quick__chip/.test(h)
+        for (const vgDeadline = Date.now() + 75_000; ;) {
+          vgMarketsHtml = await (await fetch(`${BASE}/markets`)).text()
+          if (vgLedgerOk(vgMarketsHtml) || Date.now() > vgDeadline) break
+          await new Promise((r) => setTimeout(r, 5_000))
+        }
+        check(
+          'venue gate (served): the /markets ledger still lists every symbol — a shut row keeps its link, its name and its quote, and its act seat says NO VENUE instead of offering a button',
+          vgLedgerOk(vgMarketsHtml),
+        )
+      }
     }
 
     const heldPillSrc = await readFile('components/markets/shell/HeldPill.tsx', 'utf8')
@@ -31137,32 +31645,37 @@ async function main() {
       const { VENUE_FLOORS, floorFor, crossChainFloorBlock, floorBlockFromError, venueFloorFromError, floorRefusalTurn, floorChipAsk, floorProblemLine, moveUsd } = await import('../lib/venue-floor')
       const { parseCrossChainSwap } = await import('../lib/cross-chain-swap')
       const cc = (o: string, d: string, amount = '20', token = 'USDC') => ({ amount, originToken: token, originChain: o, destinationToken: token, destinationChain: d })
+      // RE-PINNED 2026-11-17 (harness-zero): BNB Chain's floor LIFTED too (live pin red; `npm run probe:venue-floors` agreed: $20
+      // prices both ways), so the real table is EMPTY. The rules are pinned on a FIXTURE table — BNB Chain at its last measured
+      // shape ($1,000, both ends) — passed through every function's `table` argument; the real table is pinned by the live loop.
+      const T = { bnb: { usd: 1000, sides: ['origin', 'destination'] as const } } as unknown as typeof VENUE_FLOORS
+      check('venue floor: the real table is what the last probe measured — empty (Polygon lifted 2026-10-13, BNB Chain 2026-11-17)', Object.keys(VENUE_FLOORS).length === 0 && crossChainFloorBlock(cc('bnb', 'base')) === null && crossChainFloorBlock(cc('base', 'bnb')) === null && floorFor('bnb', 'origin') === null)
 
       // — the pure rules —
-      check('venue floor: a $20 move off BNB Chain is refused before the venue is asked', crossChainFloorBlock(cc('bnb', 'base'))?.side === 'origin')
-      check('venue floor: the floor is read on the DESTINATION end too (measured, undocumented)', crossChainFloorBlock(cc('base', 'bnb'))?.side === 'destination')
-      check('venue floor: chain aliases resolve — "bsc"/"binance" carry BNB Chain\'s floor, and "matic" is as unfenced as Polygon', crossChainFloorBlock(cc('base', 'bsc'))?.chain === 'bnb' && crossChainFloorBlock(cc('binance', 'base'))?.chain === 'bnb' && crossChainFloorBlock(cc('matic', 'base')) === null)
-      check('venue floor: a move that CLEARS the floor is not refused', crossChainFloorBlock(cc('bnb', 'base', '2000')) === null)
-      check('venue floor: an unpriceable move is never refused by the table (it goes to the venue)', moveUsd('0.5', 'ETH') === null && crossChainFloorBlock(cc('bnb', 'base', '0.5', 'ETH')) === null)
-      check('venue floor: chains with no measured floor are untouched', ['base', 'ethereum', 'arbitrum', 'optimism', 'avalanche', 'gnosis', 'scroll', 'polygon'].every((c) => crossChainFloorBlock(cc(c, 'base')) === null && crossChainFloorBlock(cc('base', c)) === null))
+      check('venue floor: a $20 move off BNB Chain is refused before the venue is asked', crossChainFloorBlock(cc('bnb', 'base'), T)?.side === 'origin')
+      check('venue floor: the floor is read on the DESTINATION end too (measured, undocumented)', crossChainFloorBlock(cc('base', 'bnb'), T)?.side === 'destination')
+      check('venue floor: chain aliases resolve — "bsc"/"binance" carry BNB Chain\'s floor, and "matic" is as unfenced as Polygon', crossChainFloorBlock(cc('base', 'bsc'), T)?.chain === 'bnb' && crossChainFloorBlock(cc('binance', 'base'), T)?.chain === 'bnb' && crossChainFloorBlock(cc('matic', 'base'), T) === null)
+      check('venue floor: a move that CLEARS the floor is not refused', crossChainFloorBlock(cc('bnb', 'base', '2000'), T) === null)
+      check('venue floor: an unpriceable move is never refused by the table (it goes to the venue)', moveUsd('0.5', 'ETH') === null && crossChainFloorBlock(cc('bnb', 'base', '0.5', 'ETH'), T) === null)
+      check('venue floor: chains with no measured floor are untouched', ['base', 'ethereum', 'arbitrum', 'optimism', 'avalanche', 'gnosis', 'scroll', 'polygon'].every((c) => crossChainFloorBlock(cc(c, 'base'), T) === null && crossChainFloorBlock(cc('base', c), T) === null))
 
       // — the belt: the venue's own words become our refusal —
       check('venue floor: the venue 400 parses, thousands separator and all', venueFloorFromError('Temporary swap limits: minimum swap amount is $1,000') === 1000 && venueFloorFromError('minimum swap amount is $100') === 100)
-      check('venue floor: an unrelated venue error keeps its raw words', venueFloorFromError('No liquidity available') === null && floorBlockFromError(cc('bnb', 'base'), 'No liquidity available') === null)
-      check("venue floor: a floor on a chain the table doesn't know is reported as 'route', never a guessed side", floorBlockFromError(cc('base', 'arbitrum'), 'Temporary swap limits: minimum swap amount is $500')?.side === 'route')
-      check('venue floor: the refusal quotes the VENUE\'s number, not the table\'s', floorBlockFromError(cc('bnb', 'base'), 'Temporary swap limits: minimum swap amount is $2,500')?.usd === 2500)
+      check('venue floor: an unrelated venue error keeps its raw words', venueFloorFromError('No liquidity available') === null && floorBlockFromError(cc('bnb', 'base'), 'No liquidity available', T) === null)
+      check("venue floor: a floor on a chain the table doesn't know is reported as 'route', never a guessed side", floorBlockFromError(cc('base', 'arbitrum'), 'Temporary swap limits: minimum swap amount is $500', T)?.side === 'route')
+      check('venue floor: the refusal quotes the VENUE\'s number, not the table\'s', floorBlockFromError(cc('bnb', 'base'), 'Temporary swap limits: minimum swap amount is $2,500', T)?.usd === 2500)
 
       // — the chips: complete asks, and only ones the wallet can take —
       const src = (chainWord: string, token: string, balance: number) => ({ chainWord, token, balance })
-      const originTurn = floorRefusalTurn(cc('bnb', 'ethereum') as never, crossChainFloorBlock(cc('bnb', 'ethereum'))!, [src('bnb', 'USDC', 40), src('base', 'USDC', 55.2)])
+      const originTurn = floorRefusalTurn(cc('bnb', 'ethereum') as never, crossChainFloorBlock(cc('bnb', 'ethereum'), T)!, [src('bnb', 'USDC', 40), src('base', 'USDC', 55.2)], T)
       check('venue floor: an origin-side block offers another chain the wallet holds on', originTurn.chips.length === 1 && originTurn.chips[0].resume.includes('from Base'), JSON.stringify(originTurn.chips))
       // "a chain carrying the SAME floor is never offered as the way out" needs two fenced chains to assert; only BNB
       // Chain fences since 2026-10-13, so that rule has no fixture until the measurement adds one (re-arm it then).
-      const poor = floorRefusalTurn(cc('bnb', 'base') as never, crossChainFloorBlock(cc('bnb', 'base'))!, [src('bnb', 'USDC', 40)])
+      const poor = floorRefusalTurn(cc('bnb', 'base') as never, crossChainFloorBlock(cc('bnb', 'base'), T)!, [src('bnb', 'USDC', 40)], T)
       check('venue floor: "move a bigger amount" is never offered to a wallet that cannot afford it', poor.chips.length === 0 && /Everywhere this wallet holds USDC is out/.test(poor.reply), poor.reply.slice(-140))
-      const rich = floorRefusalTurn(cc('bnb', 'base') as never, crossChainFloorBlock(cc('bnb', 'base'))!, [src('bnb', 'USDC', 4200)])
+      const rich = floorRefusalTurn(cc('bnb', 'base') as never, crossChainFloorBlock(cc('bnb', 'base'), T)!, [src('bnb', 'USDC', 4200)], T)
       check('venue floor: a wallet that CAN clear the floor is offered the size-up', rich.chips.length === 1 && /^Swap 1000 USDC from BNB/.test(rich.chips[0].resume), JSON.stringify(rich.chips))
-      check('venue floor: a wallet we never scanned is never told what it does not hold', !/can't see USDC anywhere/.test(floorRefusalTurn(cc('bnb', 'base') as never, crossChainFloorBlock(cc('bnb', 'base'))!, null).reply))
+      check('venue floor: a wallet we never scanned is never told what it does not hold', !/can't see USDC anywhere/.test(floorRefusalTurn(cc('bnb', 'base') as never, crossChainFloorBlock(cc('bnb', 'base'), T)!, null, T).reply))
       // The chip contract: a chip SENDS, so every one must round-trip the grammar.
       const everyChip = [...originTurn.chips, ...rich.chips].map((c) => c.resume)
       check('venue floor: every chip round-trips the cross-chain grammar', everyChip.length > 0 && everyChip.every((r) => { const b = parseCrossChainSwap(r); return b !== null && !('problem' in b) }), everyChip.join(' | '))
@@ -31182,11 +31695,19 @@ async function main() {
       check('venue floor: the job compiler refuses a leg the venue would refuse (never strand mid-job)', /crossChainFloorBlock\(ccp\)[\s\S]{0,80}floorProblemLine/.test(jobsSrc), 'a job can compile onto a floored bridge leg again')
       const { compileJobAsk } = await import('../lib/jobs')
       // RE-PINNED 2026-10-13 (main sweep): BNB Chain is the floored fixture; Polygon (lifted) now sits beside Arbitrum as an unfloored one.
-      const compiled = compileJobAsk('Swap 20 USDC from BNB Chain to USDC on Base, then supply 20 USDC to Aave')
-      check('venue floor: a compound job carrying a floored leg refuses by name, with the floor in it', Boolean(compiled && 'problem' in compiled && /\$1,000 minimum/.test((compiled as { problem: string }).problem)), JSON.stringify(compiled).slice(0, 180))
-      check('venue floor: the same compound over an unfloored chain still compiles (Arbitrum, and Polygon since its floor lifted)', ['Arbitrum', 'Polygon'].every((o) => { const c = compileJobAsk(`Swap 20 USDC from ${o} to USDC on Base, then supply 20 USDC to Aave`); return !!c && !('problem' in c) }))
+      // RE-PINNED 2026-11-17 (harness-zero): the compiler reads the REAL table, which is empty since BNB Chain lifted — so the
+      // refusal is exercised only while a measured floor exists (reported SKIPPED otherwise, never passed); BNB Chain joins the
+      // chains a compound over must compile.
+      const flooredChain = Object.keys(VENUE_FLOORS).find((w) => floorFor(w, 'origin'))
+      if (flooredChain) {
+        const compiled = compileJobAsk(`Swap 20 USDC from ${flooredChain} to USDC on Base, then supply 20 USDC to Aave`)
+        check('venue floor: a compound job carrying a floored leg refuses by name, with the floor in it', Boolean(compiled && 'problem' in compiled && /minimum/.test((compiled as { problem: string }).problem)), JSON.stringify(compiled).slice(0, 180))
+      } else {
+        console.log('  ⚪ venue floor: a compound job carrying a floored leg refuses by name — SKIPPED (the measured table has no floor today; the wiring pin above still holds)')
+      }
+      check('venue floor: the same compound over an unfloored chain still compiles (Arbitrum, Polygon, and BNB Chain since their floors lifted)', ['Arbitrum', 'Polygon', 'BNB Chain'].every((o) => { const c = compileJobAsk(`Swap 20 USDC from ${o} to USDC on Base, then supply 20 USDC to Aave`); return !!c && !('problem' in c) }))
       check('venue floor: the job runner names the floor instead of persisting the venue 400', /floorBlockFromError\(p, msg\)/.test(readFileSync('lib/jobs-runner.ts', 'utf8')))
-      check('venue floor: the compile-time line carries the floor and the size', /\$1,000 minimum/.test(floorProblemLine(cc('bnb', 'base'), crossChainFloorBlock(cc('bnb', 'base'))!)))
+      check('venue floor: the compile-time line carries the floor and the size', /\$1,000 minimum/.test(floorProblemLine(cc('bnb', 'base'), crossChainFloorBlock(cc('bnb', 'base'), T)!)))
 
       // — LIVE: the table is a measurement, so it must still match the venue —
       // One dry quote per claim (nothing committed, no deposit address). A
@@ -31235,7 +31756,7 @@ async function main() {
       }
       // And every chain we BUILD on that the table does NOT fence still
       // prices $20 — this is the pin that catches a NEW floor appearing.
-      for (const [slug, word] of [['eth', 'ethereum'], ['arb', 'arbitrum'], ['op', 'optimism'], ['pol', 'polygon'], ['avax', 'avalanche'], ['gnosis', 'gnosis'], ['scroll', 'scroll']] as const) {
+      for (const [slug, word] of [['eth', 'ethereum'], ['arb', 'arbitrum'], ['op', 'optimism'], ['pol', 'polygon'], ['bsc', 'bnb'], ['avax', 'avalanche'], ['gnosis', 'gnosis'], ['scroll', 'scroll']] as const) {
         if (floorFor(word, 'origin')) continue
         const r = await oneclick(slug, 'base', 20)
         if (!r) { check(`venue floor (live): ${word} unfenced`, true, 'venue unreachable — skipped, not a claim'); continue }
@@ -33350,7 +33871,8 @@ async function main() {
     const btnSrc = fs.readFileSync('components/SendTxButton.tsx', 'utf8')
     // RE-PINNED 2026-10-13 (polish-qa): #951 (053583f7) prefixed the step's autoFire with `cameBack !== i &&` (a step the visitor came back to never auto-fires) — the decision is still autoFireAllowed({ platform, stepIndex: i … })
     check('mobile sign: SendTxChain decides step N>1’s auto-fire with autoFireAllowed({ platform … stepIndex: i …}) and labels a phone’s step via continueCopy', /autoFire=\{(?:cameBack !== i && )?autoFireAllowed\(\{ platform, stepIndex: i/.test(chainSrc) && /ctaLabel=\{oneMethodPerTap\(platform\) \? continueCopy\(/.test(chainSrc) && /data-chain-next=/.test(chainSrc) && !/autoFire=\{i > 0 && !manualSteps\}/.test(chainSrc))
-    check('mobile sign: SendTxButton — the outcome is READ on mount before the card offers, WRITTEN as asked before the request leaves (nonce in parallel, never awaited ahead of the send), settled on the hash, cleared on a pre-broadcast error, and never auto-fired over', /readSignOutcome\(outcomeStore\(\), outcomeKey, Date\.now\(\)\)/.test(btnSrc) && /state: 'asked', askedAt, nonceAtAsk: null/.test(btnSrc) && btnSrc.indexOf("state: 'asked'") < btnSrc.indexOf('await sendTransactionAsync') && !/await publicClient\s*\??\.getTransactionCount/.test(btnSrc) && /state: 'settled', askedAt, settledAt: Date\.now\(\), hash: txHash/.test(btnSrc) && /if \(!txHash\) \{\s*\/\/[^\n]*\n\s*if \(outcomeKey\) clearSignOutcome/.test(btnSrc) && /data-sign-resume=\{resume\}/.test(btnSrc) && /if \(outcomeKey && readSignOutcome\(outcomeStore\(\), outcomeKey, Date\.now\(\)\)\) return\s*\n\s*autoFired\.current = true/.test(btnSrc))
+    // RE-PINNED 2026-11-17 (#1096): the one awaited nonce read ahead of a send is the EMBEDDED wallet's (no popup; Coinbase's service signed on a stale nonce), and a nonce conflict keeps the remembered ask (something from the wallet is out) — every other pre-broadcast error still clears it.
+    check('mobile sign: SendTxButton — the outcome is READ on mount before the card offers, WRITTEN as asked before the request leaves (nonce in parallel, never awaited ahead of the send), settled on the hash, cleared on a pre-broadcast error, and never auto-fired over', /readSignOutcome\(outcomeStore\(\), outcomeKey, Date\.now\(\)\)/.test(btnSrc) && /state: 'asked', askedAt, nonceAtAsk: null/.test(btnSrc) && btnSrc.indexOf("state: 'asked'") < btnSrc.indexOf('await sendTransactionAsync') && (btnSrc.match(/await publicClient\s*\??\.getTransactionCount/g)?.length ?? 0) === 1 && /if \(embedded && publicClient\) \{\s*nonce = await publicClient\.getTransactionCount/.test(btnSrc) && /state: 'settled', askedAt, settledAt: Date\.now\(\), hash: txHash/.test(btnSrc) && /if \(!txHash\) \{\s*const conflict = isNonceConflict\(msg\)\s*(?:\/\/[^\n]*\n\s*)+if \(outcomeKey && !conflict\) clearSignOutcome/.test(btnSrc) && /data-sign-resume=\{resume\}/.test(btnSrc) && /if \(outcomeKey && readSignOutcome\(outcomeStore\(\), outcomeKey, Date\.now\(\)\)\) return\s*\n\s*autoFired\.current = true/.test(btnSrc))
     // LINKS reads the build's ORIGINAL last-step key (lib/intent-link-return): a re-quoted
     // step has new calldata, so the chain itself writes `settled` under the original key.
     check('mobile sign: SendTxChain writes `settled` (with the final hash) under the ORIGINAL last step’s key when the chain completes — chain.steps (the build), never the refreshed state', /if \(next >= steps\.length\) \{[^]*?const orig = chain\.steps\[chain\.steps\.length - 1\]\?\.tx[^]*?signOutcomeKey\(\{ wallet: address, chainId: orig\.chainId \?\? 8453, to: orig\.to, data: orig\.data \}\)[^]*?state: 'settled'[^]*?hash \}\)[^]*?setPhase\('done'\)/.test(chainSrc) && !/const orig = steps\[/.test(chainSrc))
@@ -33599,7 +34121,7 @@ async function main() {
             /androidChromeIntent\(/.test(card) &&
             /\{escape \? \(/.test(card) &&
             /navigator\.clipboard\.writeText\(location\.href\)/.test(card) &&
-            /function startOAuth\(provider: 'google'\) \{\s*const browser = inAppBrowserOf\(navigator\.userAgent\)\s*if \(!oauthAllowedIn\(browser\)\) \{\s*setError\(oauthRefusedCopy\(inAppEscapeCopy\(browser\)\)\)\s*return\s*\}/.test(door)
+            /function startOAuth\(provider: OAuthProviderId\) \{\s*const browser = inAppBrowserOf\(navigator\.userAgent\)\s*if \(!oauthAllowedIn\(browser\)\) \{\s*setError\(oauthRefusedCopy\(inAppEscapeCopy\(browser\)\)\)\s*return\s*\}/.test(door)
           )
         })(),
       )
@@ -35110,14 +35632,14 @@ async function main() {
     // Round 2: my openers of CHAT's sheets name them (data-sheet-open ⇄ the
     // Sheet's id): jobs + schedule rows → job, "Name your page" → creator
     // (only when it opens the modal — on the phone's list sheet it lands on
-    // the studio's panel), "Add your own MCP" → addmcp.
+    // the studio's panel). AppsRailTab no longer offers "Add your own MCP".
     const nnJobsTab = await readFile(new URL('../components/JobsRailTab.tsx', import.meta.url), 'utf8')
     const nnAppsTab = await readFile(new URL('../components/AppsRailTab.tsx', import.meta.url), 'utf8')
     check(
-      'native nav: the openers of CHAT\'s sheets name them — JobsRailTab job + schedule rows data-sheet-open="job", LinksRailTab "Name your page" data-sheet-open="creator" (undefined when onPage lands on the studio), AppsRailTab "Add your own MCP" data-sheet-open="addmcp" — matching the ids CHAT\'s Sheets carry',
+      'native nav: the openers of CHAT\'s sheets name them — JobsRailTab job + schedule rows data-sheet-open="job", LinksRailTab "Name your page" data-sheet-open="creator" (undefined when onPage lands on the studio), AppsRailTab opens no addmcp sheet — matching the ids CHAT\'s Sheets carry',
       (nnJobsTab.match(/data-sheet-open="job"/g) ?? []).length === 2 &&
         /data-sheet-open=\{onPage \? undefined : 'creator'\}/.test(nnLinksTab) &&
-        /onClick=\{\(\) => setAddOpen\(true\)\}\s*data-sheet-open="addmcp"/.test(nnAppsTab) &&
+        !/AddMcpModal|data-sheet-open="addmcp"/.test(nnAppsTab) &&
         /<Sheet[^>]*id="creator"/.test(await readFile(new URL('../components/CreatorPageModal.tsx', import.meta.url), 'utf8')) &&
         /id="addmcp"/.test(await readFile(new URL('../components/AddMcpModal.tsx', import.meta.url), 'utf8')) &&
         /id="job"/.test(await readFile(new URL('../components/JobDetailOverlay.tsx', import.meta.url), 'utf8')),
@@ -35285,7 +35807,7 @@ async function main() {
     check('native shell: /markets renders <div class="mkt-shell" data-app-frame> with the spine bar as its direct child and .mkt-frame as its data-app-scroll scroller', frameWithBarAndScroller(nsDoc, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame" data-app-scroll="">/))
     check('native shell: /t/AAPL renders the same frame with .mkt-frame.mkt-frame--sym as the scroller', frameWithBarAndScroller(tHtml, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame mkt-frame--sym" data-app-scroll="">/))
     check('native shell: /wallet renders the frame on its wrapper (no max-lg bottom reserve, lg:min-h-dvh only) with the bar a direct child and a flex column scroller around WalletPage', frameWithBarAndScroller(wHtml, /<div data-shell="wallet" class="flex items-stretch lg:min-h-dvh" data-app-frame="">(?=<aside)/, /<div class="flex flex-1 min-w-0 flex-col" data-app-scroll="">/) && !/max-lg:pb-\[/.test(wHtml.slice(0, wHtml.indexOf('data-app-scroll') + 40)))
-    const dashLayout = await readSrc('app/dashboard/layout.tsx')
+    const dashLayout = await readSrc('app/dashboard/dashboard-shell.tsx')
     check('native shell: the dashboard layout (client-only, so a source pin) puts the frame on .dashshell and the scroller on .dash', /<div className="dashshell" \{\.\.\.frame\}>/.test(dashLayout) && /<div className="dash" \{\.\.\.scroll\}>/.test(dashLayout) && /const frame = \{ \[FRAME_ATTR\]: '' \}/.test(dashLayout) && /const scroll = \{ \[SCROLL_ATTR\]: '' \}/.test(dashLayout))
 
     // The hand reserves are gone from every file SHELL owns.
@@ -35570,7 +36092,7 @@ async function main() {
     // theme-color that follows the site theme.
     const mf = await fetch(`${BASE}/manifest.webmanifest`)
     const mfJson = mf.ok ? ((await mf.json()) as { display?: string; start_url?: string; icons?: { src: string; sizes: string; purpose?: string }[]; theme_color?: string; background_color?: string; name?: string }) : null
-    check('native shell: /manifest.webmanifest serves display standalone, start_url `/` (the splash; RE-PINNED 2026-10-06 (front-door)), the Emerald Cut 192 + 512 (any) + 512 maskable icons, and the dark theme/background colors', mf.ok && !!mfJson && mfJson.display === 'standalone' && mfJson.start_url === '/' && mfJson.name === 'Pantessa' && mfJson.theme_color === '#000000' && mfJson.background_color === '#000000' &&
+    check('native shell: /manifest.webmanifest serves display standalone, start_url `/` (the splash; RE-PINNED 2026-10-06 (front-door)), the Cut P 192 + 512 (any) + 512 maskable icons, and the dark theme/background colors', mf.ok && !!mfJson && mfJson.display === 'standalone' && mfJson.start_url === '/' && mfJson.name === 'Pantessa' && mfJson.theme_color === '#000000' && mfJson.background_color === '#000000' &&
       (mfJson.icons ?? []).some((i) => i.sizes === '192x192' && i.purpose === 'any') && (mfJson.icons ?? []).some((i) => i.sizes === '512x512' && i.purpose === 'any') && (mfJson.icons ?? []).some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), `${mf.status}`)
     const iconChecks = await Promise.all((mfJson?.icons ?? []).map(async (i) => { const r = await fetch(`${BASE}${i.src}`); return r.ok && (r.headers.get('content-type') ?? '').includes('image/png') }))
     check('native shell: every manifest icon serves as image/png', iconChecks.length === 3 && iconChecks.every(Boolean))
@@ -35698,7 +36220,8 @@ async function main() {
       /if \(!engineWindowOpen\) setArmed\(true\)/.test(engineSrc) && /<Sheet open=\{armed && engineWindowOpen\} onClose=\{close\} id="engine"/.test(engineSrc) && !/lg:hidden fixed inset-0 z-50 flex/.test(engineSrc))
     check('native chat r2: the whole composer pill is the field — a tap on its padding (not a button) focuses the textarea — and the textarea itself is 44px tall on a phone (QA measured 213×24)',
       /if \(!\(e\.target as HTMLElement\)\.closest\('button, textarea, a'\)\) textareaRef\.current\?\.focus\(\)/.test(ci) && /data-composer-pill=""/.test(ci))
-    check('native chat r2: /i\'s home mark is a 44px target on a phone in its 32px footprint (QA measured 32×32)', /w-8 h-8 max-lg:w-11 max-lg:h-11 max-lg:-m-1\.5 rounded-lg/.test(rt2))
+    // RE-PINNED 2026-11-24 (squad mobile-sleek): the mark's corner is the radius token (rounded-lg → rounded-[var(--r-sm)]); the 44px phone target is unchanged.
+    check('native chat r2: /i\'s home mark is a 44px target on a phone in its 32px footprint (QA measured 32×32)', /w-8 h-8 max-lg:w-11 max-lg:h-11 max-lg:-m-1\.5 rounded-\[var\(--r-sm\)\]/.test(rt2))
     check('native chat r3: on a short landscape phone (≤480px tall) the top bar is one 44px row, the guest banner steps aside, the composer tightens and grows to 2 lines at most — portrait is untouched (SHELL measured 165px of thread at 844×390)',
       /@media \(max-width: 1023px\) and \(max-height: 480px\) \{\s*\.chat-phonebar \{ min-height: 44px; \}\s*\.chat-phonebar__head \{ flex-direction: row;[\s\S]*?\[data-chat-gate-banner-slot\] \{ display: none; \}[\s\S]*?\[data-composer-input\]\[data-composer-input\] \{ max-height: 68px; \}/.test(barCss))
     const addMcpSrc = rf('components/AddMcpModal.tsx', 'utf8')
@@ -35776,8 +36299,12 @@ async function main() {
   // The order ticket (2026-10-06): every shape the form composes lands native, the honesty rules, the sizing, the Available line, the wiring.
   orderTicketPins(check)
   symbolAskPins(check)
+  jobsOffersPins(check)
+  await jobsPreflightPins(check)
+  jobsAuditPins(check)
   // The apps page (squad apps-page, 2026-11-17): one pin file per lane.
   appsPagePins(check)
+  appsStartPins(check)
   appsPortfolioPins(check)
   appsTradePins(check)
   appsEarnPins(check)
@@ -35786,6 +36313,7 @@ async function main() {
   symbolSearchPins(check)
   // Only the wallet may be blamed for a wallet rejection (2026-11-11): a CoW order the wallet SIGNED read "Signature rejected in the wallet" when CoW's order book refused it; the stage rule on five sign surfaces, CoW's errorType kept + logged + filed, and one live unfunded throwaway order through the relay.
   signStagePins(check)
+  txInflightPins(check)
   await cowRefusalLivePins(BASE, check)
   // The Depth chart (2026-10-13): the book model and its deltas, the venue wire shapes, the window, the curve, the hover's numbers, the act at a level, the plan per chart, the words, the view's URL and wiring.
   depthPins(check)
@@ -35797,6 +36325,10 @@ async function main() {
   // The News tab as a front page (2026-11-17): the deal, since, the plate, the feed filter.
   newsFrontPins(check)
   await newsFrontServedPins(check, BASE)
+  newsSourcesPins(check)
+  await newsSourcesServedPins(check, BASE)
+  // THE GUIDE (2026-10-06): the hints, the pick rules, the record, the spine dots, the honesty rules — wired into test:api 2026-11-17 (harness-zero); it was only runnable alone (`npm run pins:guide`).
+  guidePins(check)
   // THE READ (2026-11-09): the home's lead — the market as one sentence, the macro line, the chart of the pick; the deck off `/`, the battle views off the nav, the old deck links forwarded.
   readPins(check)
   await readRedirectPins(check)
@@ -35811,6 +36343,9 @@ async function main() {
   await landingCoordPinsServed(check, BASE)
   landingHeroPins(check)
   await landingHeroPinsServed(check, BASE)
+  // The hero mosaic (2026-11-19): the tiles around the claim and the sentence that lights them.
+  heroMosaicPins(check)
+  await heroMosaicPinsServed(check, BASE)
   landingStagePins(check)
   await landingStagePinsServed(check, BASE)
   landingSidesAPins(check)
@@ -35839,6 +36374,17 @@ async function main() {
   await communityTelegramPinsServed(check, BASE)
   communityDiscordPins(check)
   await communityDiscordPinsServed(check, BASE)
+
+  // ── squad ios-connect (2026-11-30): the phone's read-only yfa_ token + /api/app/* (SERVER lane) ──
+  iosConnectServerPins(check)
+  webDoorPins(check)
+  await iosConnectServerPinsServed(check, BASE)
+
+  // ── squad app-transact (2026-11-30): wire C, /api/swap/build + allowlist + the build/refresh meter (SERVER lane) ──
+  swapBuildPins(check)
+  if (process.env.DATABASE_URL) await swapBuildDirectPins(check)
+  await swapBuildServedPins(check, BASE)
+  await swapMeterServedPins(check, BASE)
 
   // ── squad called-it (2026-11-11): one pin file per lane, wired once here ──
   calledCoordPins(check)
@@ -35873,6 +36419,23 @@ async function main() {
   await calledGtmTradePinsServed(check, BASE)
   calledGtmOutreachPins(check)
   await calledGtmOutreachPinsServed(check, BASE)
+
+  // ── squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). `npm run pins:seo` runs the source halves alone
+  // (seo-watch-pins has no served half and runs only there). The sitemap sweep fetches every listed URL, strict canonical.
+  seoAssetsPins(check)
+  await seoAssetsServedPins(check, BASE)
+  seoCrawlSourcePins(check)
+  await seoCrawlServedPins(check, BASE)
+  {
+    const metaCheck: typeof check = (name, ok, extra) => check(`seo/meta: ${name}`, ok, extra)
+    seoMetaPins(metaCheck)
+    await seoMetaServedPins(metaCheck, BASE)
+  }
+  await seoHubsPins(check, BASE)
+  seoSpeedPins(check)
+  await seoSpeedServedPins(check, BASE)
+  seoFixPins(check)
+  await seoFixServedPins(check, BASE, { drive: false, rounds: 1 })
   // Own-wallet reads with no wallet (2026-10-06, the /live ask door): the
   // sign-in door, never a planner promise to "fetch your tokens".
   {
@@ -35927,6 +36490,12 @@ async function main() {
     check('live relay: the probe answers the key\'s state by name — 200 with the six venues when keyed, 503 `unconfigured` naming DUNE_BETA_API_KEY when not — never a dropped socket',
       (keyed && pj.venues?.length === 6) || (probe.status === 503 && pj.error === 'unconfigured' && /DUNE_BETA_API_KEY/.test(pj.detail ?? '')), `${probe.status} ${JSON.stringify(pj).slice(0, 160)}`)
     if (keyed) {
+      // RE-PINNED 2026-11-17 (harness-zero): run 2 saw `hello` and then nothing for 15s while the same request a minute
+      // later streamed fills at once — Dune's upstream, not the relay. The relay names each venue's state (`status`), so:
+      // one retry; a pass in which NO venue reached "live" is reported SKIPPED (upstream did not open); a live venue that
+      // delivered no fills is still red.
+      const want = ['BTC', 'ETH', 'HYPE', 'SOL']
+      const relayPass = async () => {
       const ac = new AbortController()
       const t = setTimeout(() => ac.abort(), 15_000)
       let hello = false
@@ -35935,7 +36504,7 @@ async function main() {
       let tagged = 0
       let ctype = ''
       const venuesSeen = new Set<string>()
-      const want = ['BTC', 'ETH', 'HYPE', 'SOL']
+      const live = new Set<string>()
       try {
         const res = await fetch(`${BASE}/api/live/stream?venues=hypercore,lighter&markets=${want.join(',')}`, { signal: ac.signal })
         ctype = res.headers.get('content-type') ?? ''
@@ -35955,6 +36524,7 @@ async function main() {
             if (!ev || !data) continue
             const e = JSON.parse(data) as { keyed?: boolean; venues?: string[]; fills?: { market: string; venue: string; source: string; block: number | null; effect: string | null }[] }
             if (ev === 'hello') hello = e.keyed === true && Array.isArray(e.venues) && e.venues.join(',') === 'hypercore,lighter'
+            if (ev === 'status' && (e as { status?: string; venue?: string }).status === 'live') live.add(String((e as { venue?: string }).venue))
             if (ev === 'fills') {
               for (const f of e.fills ?? []) {
                 fills++
@@ -35970,9 +36540,18 @@ async function main() {
         // the abort, or a relay that never answered — the check below says which
       }
       clearTimeout(t)
-      check('live relay (live): a keyed relay streams text/event-stream — `hello` with the venues asked for, then fills within 15s tagged with their venue and block, carrying a position effect, filtered to the markets asked for',
-        /text\/event-stream/.test(ctype) && hello && fills >= 3 && tagged === fills && effectful > 0 && [...venuesSeen].every((v) => v === 'hyperliquid' || v === 'lighter'),
-        `fills=${fills} tagged=${tagged} effect=${effectful} venues=${[...venuesSeen].join(',')} hello=${hello} ctype=${ctype}`)
+      return { hello, fills, effectful, tagged, ctype, venuesSeen, live }
+      }
+      let rp = await relayPass()
+      if (rp.fills === 0) rp = await relayPass()
+      const relayDetail = `fills=${rp.fills} tagged=${rp.tagged} effect=${rp.effectful} venues=${[...rp.venuesSeen].join(',')} live=${[...rp.live].join(',')} hello=${rp.hello} ctype=${rp.ctype}`
+      if (rp.fills === 0 && rp.live.size === 0 && rp.hello) {
+        console.log(`  ⚪ live relay (live): SKIPPED — Dune's upstream never reached "live" in two 15s passes (${relayDetail})`)
+      } else {
+        check('live relay (live): a keyed relay streams text/event-stream — `hello` with the venues asked for, then fills within 15s tagged with their venue and block, carrying a position effect, filtered to the markets asked for',
+          /text\/event-stream/.test(rp.ctype) && rp.hello && rp.fills >= 3 && rp.tagged === rp.fills && rp.effectful > 0 && [...rp.venuesSeen].every((v) => v === 'hyperliquid' || v === 'lighter'),
+          relayDetail)
+      }
     }
   }
 
@@ -36205,9 +36784,9 @@ async function main() {
       `status=${lbRes.status}`,
     )
     check(
-      'progress: /leaderboard?w=7 lights the 7-day window and names it; /analytics?w=all serves 200 with the ANALYTICS seat lit, the deltas absent (no previous window for all time), the two day charts, the five-stop funnel, the venue + chain boards',
+      'progress: /leaderboard?w=7 lights the 7-day window and names it; /analytics?w=all serves 200 (its spine seat is admin-only since 2026-11-19, so a signed-out render draws none), the deltas absent (no previous window for all time), the two day charts, the five-stop funnel, the venue + chain boards',
       /<a [^>]*aria-current="true"[^>]*data-window="7"[^>]*href="\/leaderboard\?w=7"/.test(lb7) && !/<a [^>]*aria-current="true"[^>]*data-window="30"/.test(lb7) && lb7.includes('7 days') &&
-        anRes.status === 200 && /data-progress="analytics"/.test(an) && seatLit(an, 'ANALYTICS') && !seatLit(an, 'LEADERS') && !/<header class="nav/.test(an) &&
+        anRes.status === 200 && /data-progress="analytics"/.test(an) && !/aria-label="ANALYTICS"/.test(an) && !seatLit(an, 'LEADERS') && !/<header class="nav/.test(an) &&
         /data-chart="Money moved by day"/.test(an) && /data-chart="Links by day"/.test(an) && (an.match(/role="img"/g) ?? []).length >= 2 &&
         /data-funnel=""/.test(an) && ['arrived', 'asked', 'built', 'signed', 'returned'].every((s) => an.includes(`data-stop="${s}"`)) &&
         /data-board="venues"/.test(an) && /data-board="chains"/.test(an) && !/pg__delta/.test(an) &&
@@ -36223,10 +36802,11 @@ async function main() {
     // below sm, listed in the MORE sheet; the sitemap carries both pages.
     const spineSrc = await readFile(new URL('../components/AppSpine.tsx', import.meta.url), 'utf8')
     check(
-      'progress: the spine seats LEADERS + ANALYTICS on the column and the bar (max-sm:hidden on the bar — the phone bar is full), lists both in the MORE sheet, and phone-nav folds them behind MORE; the sitemap lists both pages; Navigation hides on them',
-      (lb.match(/<a [^>]*aria-label="LEADERS"[^>]*href="\/leaderboard"/g) ?? []).length === 2 && (lb.match(/<a [^>]*aria-label="ANALYTICS"[^>]*href="\/analytics"/g) ?? []).length === 2 &&
+      'progress: the spine seats LEADERS on the column and the bar (max-sm:hidden on the bar — the phone bar is full) and in the MORE sheet; ANALYTICS, LINKS and TEAM are admin-only seats (2026-11-19: a signed-out render draws none, the pages stay); the sitemap lists both pages; Navigation hides on them',
+      (lb.match(/<a [^>]*aria-label="LEADERS"[^>]*href="\/leaderboard"/g) ?? []).length === 2 && !/aria-label="ANALYTICS"/.test(lb) &&
         /<a [^>]*aria-label="LEADERS"[^>]*class="relative flex-1[^"]*max-sm:hidden[^"]*" href="\/leaderboard"/.test(lb) &&
-        /<a [^>]*aria-label="ANALYTICS"[^>]*class="relative flex-1[^"]*max-sm:hidden[^"]*" href="\/analytics"/.test(lb) &&
+        (spineSrc.match(/\{showAnalytics && \(/g) ?? []).length === 3 && /ADMIN_ONLY_TABS: ReadonlySet<RailTab> = new Set<RailTab>\(\['links', 'team'\]\)/.test(spineSrc) &&
+        /const admin = isAdminAddress\(walletAddress\)/.test(spineSrc) &&
         /href=\{LEADERBOARD_HREF\} role="menuitem"/.test(spineSrc) && /href=\{ANALYTICS_HREF\} role="menuitem"/.test(spineSrc) &&
         /isProgressPath\(pathname\)\) return null/.test(await readFile(new URL('../components/Navigation.tsx', import.meta.url), 'utf8')) &&
         (await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('/leaderboard</loc>') && (await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('/analytics</loc>'),

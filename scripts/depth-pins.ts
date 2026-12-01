@@ -12,6 +12,9 @@ import {
   DEFAULT_DEPTH_UNIT,
   DEFAULT_DEPTH_WINDOW_PCT,
   DEPTH_WINDOWS,
+  asksBeyond,
+  depthPct,
+  depthWheelPct,
   EMPTY_BOOK,
   PRINT_FADE_MS,
   applyL2Changes,
@@ -28,6 +31,8 @@ import {
   fmtDepthUsd,
   levelActsFor,
   levelAt,
+  mirrorPrice,
+  pctFromMid,
   limitAimAt,
   parseCoinbaseL2,
   parseCoinbaseTicker,
@@ -127,8 +132,8 @@ export function depthPins(check: Check): void {
       const c = cumulate([{ px: 10, size: 1 }, { px: 9, size: 0 }, { px: 8, size: 2 }])
       return c.length === 2 && c[0].cum === 1 && c[0].cumUsd === 10 && c[1].cum === 3 && c[1].cumUsd === 26 && cumulate([]).length === 0
     })())
-  check('depth: the window chips are 0.5 · 1 · 2 · 5 · 10 · All, the default ±2%, the size axis opens in dollars, the tape shows six whole rows (four on a phone)',
-    DEPTH_WINDOWS.map((w) => w.label).join(',') === '0.5%,1%,2%,5%,10%,All' && DEPTH_WINDOWS[5].pct === null && DEFAULT_DEPTH_WINDOW_PCT === 2 && DEFAULT_DEPTH_UNIT === 'usd' && DEPTH_TAPE_ROWS === 6 && /\.dp__print:nth-child\(n \+ 5\) \{ display: none; \}/.test(readFileSync('components/markets/chart/depth.css', 'utf8')) && !/\.dp__tape \{[^}]*max-height/.test(readFileSync('components/markets/chart/depth.css', 'utf8')))
+  check('depth: the window chips are 0.5 · 1 · 2 · 5 · 10 · 25 · 50 · All, the default ±2%, the size axis opens in dollars, the tape shows six whole rows (four on a phone)',
+    DEPTH_WINDOWS.map((w) => w.label).join(',') === '0.5%,1%,2%,5%,10%,25%,50%,All' && DEPTH_WINDOWS[7].pct === null && DEFAULT_DEPTH_WINDOW_PCT === 2 && DEFAULT_DEPTH_UNIT === 'usd' && DEPTH_TAPE_ROWS === 6 && /\.dp__print:nth-child\(n \+ 5\) \{ display: none; \}/.test(readFileSync('components/markets/chart/depth.css', 'utf8')) && !/\.dp__tape \{[^}]*max-height/.test(readFileSync('components/markets/chart/depth.css', 'utf8')))
   check('depth: a ±2% window of the UNI book is symmetric about the mid, cumulated from the mid outward (the edge reads the window\'s own dollars, not the whole book\'s), with the far levels left out',
     (() => {
       const w = depthWindow(BOOK, 2)
@@ -143,6 +148,21 @@ export function depthPins(check: Check): void {
       const mid = (7.2418 + 7.246) / 2
       return !!w && near(w.hi, 8) && near(w.lo, mid - (8 - mid)) && w.bids.length === 5 && w.asks.length === 5 && depthWindow(EMPTY_BOOK, 2) === null && depthWindow(BOOK, 0) === null && depthWindow(BOOK, -1) === null
     })())
+  check('depth: the All window stops at ±100% — a far list-price ask never draws a negative price or pushes the mid off center — and asksBeyond counts what it left out',
+    (() => {
+      const b = bookFromLevels([{ px: 4.9, size: 10 }, { px: 0.01, size: 100 }], [{ px: 5.1, size: 10 }, { px: 9, size: 1 }, { px: 1500, size: 2 }])
+      const w = depthWindow(b, null)!
+      return near(w.lo, 0) && near(w.hi, 10) && w.bids.length === 2 && w.asks.length === 2 && asksBeyond(b, w) === 3000 && asksBeyond(b, { hi: 1500 }) === 0 && depthWindowWords(null) === '±100%'
+    })())
+  check('depth: the wheel zooms about the mid — down is out, up is in, small deltas add up, ±0.1% to ±100% — and any window in reach round-trips the URL',
+    depthWheelPct(10, 100) > 10 && depthWheelPct(10, -100) < 10 && near(depthWheelPct(depthWheelPct(10, 50), -50), 10) && depthWheelPct(10, 1) > 10 && depthWheelPct(10, 3, 1) === depthWheelPct(10, 48) && depthWheelPct(10, 5, 0, true) > depthWheelPct(10, 5) &&
+      depthWheelPct(99, 120) === 100 && depthWheelPct(0.11, -120) === 0.1 && depthWheelPct(10, NaN) === 10 && depthPct(37.44) === 37.4 && depthPct(0.333) === 0.33 && depthPct(500) === 100 && depthPct(0) === null &&
+      parseDepthSettings('?win=37.4').pct === 37.4 && parseDepthSettings('?win=101').pct === 2 && parseDepthSettings('?win=0').pct === 2 && parseDepthSettings('?win=-5').pct === 2)
+  check('depth: the wheel is a native non-passive listener and a zoom lands in the settings once it rests (no replaceState per tick); a chip ends it',
+    (() => {
+      const v = readFileSync('components/markets/chart/DepthChart.tsx', 'utf8')
+      return /addEventListener\('wheel', onWheel, \{ passive: false \}\)/.test(v) && /setTimeout\(\(\) => \{[^]*?pct: depthPct\(next\)[^]*?\}, 250\)/.test(v) && /endZoom\(\)\s+onSettings\(\(s\) => \(\{ \.\.\.s, pct: next/.test(v)
+    })())
   check('depth: levelAt is a step function — the last level at or nearer the mid than the price, null inside the spread, past the window, or at the mid',
     (() => {
       const w = depthWindow(BOOK, 2)!
@@ -152,6 +172,13 @@ export function depthPins(check: Check): void {
     })())
   check('depth: costToMove sums the dollars resting between the mid and the price on the side the price is on; zero inside the spread or at the mid',
     near(costToMove(BOOK, 7.26), 11.23 * 7.246 + 100 * 7.25) && near(costToMove(BOOK, 7.2), 42.97 * 7.2418 + 11.23 * 7.2417 + 500 * 7.24) && costToMove(BOOK, BOOK.mid!) === 0 && costToMove(BOOK, 7.2435) === 0 && costToMove(EMPTY_BOOK, 5) === 0)
+  check('depth: the hover mirrors to the same distance from the mid on the other side (Coinbase\'s double readout): null at the mid or past the window; the range reads signed percent',
+    (() => {
+      const w = depthWindow(BOOK, 2)!
+      const m = mirrorPrice(w, w.mid - 0.05)
+      const all = depthWindow(BOOK, null)!
+      return m !== null && near(m, w.mid + 0.05) && mirrorPrice(w, w.mid) === null && mirrorPrice(w, w.mid * 0.97) === null && near(pctFromMid(w, w.mid * 1.01), 1) && near(pctFromMid(w, w.mid * 0.99), -1) && mirrorPrice(all, all.lo) !== null
+    })())
   check('depth: a buy lifts the asks, a sell hits the bids; with no side the price decides, at the mid the asks',
     printOnBook({ price: 1, side: 'buy' }, 10) === 'ask' && printOnBook({ price: 100, side: 'sell' }, 10) === 'bid' && printOnBook({ price: 9 }, 10) === 'bid' && printOnBook({ price: 10 }, 10) === 'ask' && printOnBook({ price: 3 }, null) === 'ask')
   check('depth: the walls are the largest single levels by dollars, per side',
@@ -198,7 +225,7 @@ export function depthPins(check: Check): void {
       return url === '/t/ETH?tf=1h&view=depth&win=10&unit=base&overlay=hl' && back.pct === 10 && back.unit === 'base' && back.overlay === true && dflt === '/t/ETH?view=depth' &&
         viewUrl('depth', null, '/t/ETH', '', { pct: null, unit: 'usd', overlay: false }) === '/t/ETH?view=depth&win=all' && parseDepthSettings('?win=all').pct === null && parseDepthSettings('?win=0.5').pct === 0.5 &&
         viewUrl('candles', null, '/t/ETH', '?view=depth&win=10&unit=base&overlay=hl&vs=BTC') === '/t/ETH?vs=BTC' && viewUrl('field', 'spot', '/t/ETH', '?view=depth&win=10') === '/t/ETH?view=battlefield&board=spot' &&
-        parseDepthSettings('?win=3&unit=eth&overlay=yes').pct === 2 && parseDepthSettings('?win=3&unit=eth&overlay=yes').unit === 'usd' && parseDepthSettings('?win=3&unit=eth&overlay=yes').overlay === false && parseDepthSettings('').pct === DEFAULT_DEPTH_SETTINGS.pct
+        parseDepthSettings('?win=abc&unit=eth&overlay=yes').pct === 2 && parseDepthSettings('?win=abc&unit=eth&overlay=yes').unit === 'usd' && parseDepthSettings('?win=abc&unit=eth&overlay=yes').overlay === false && parseDepthSettings('').pct === DEFAULT_DEPTH_SETTINGS.pct
     })())
   check('depth: ?view=depth opens the chart on the Depth view and the switch mirrors it; the Battlefield keeps its deep link; the URL round-trips',
     parseViewParam('?view=depth') === 'depth' && parseViewParam('?view=battlefield') === 'field' && parseViewParam('?view=nope') === 'candles' && viewUrl('depth', null, '/t/UNI', '?tf=1h') === '/t/UNI?tf=1h&view=depth' && viewUrl('depth', 'spot', '/t/UNI', '') === '/t/UNI?view=depth' && viewUrl('candles', null, '/t/UNI', '?view=depth') === '/t/UNI')
@@ -242,7 +269,7 @@ export function depthPins(check: Check): void {
         !!back && back.symbol === 'UNI' && back.settings.pct === 10 && back.settings.unit === 'base' && back.settings.overlay === false, href)
     check('depth share: the image route refuses a symbol the book routes would refuse',
       parseDepthOgQuery('?symbol=') === null && parseDepthOgQuery('?symbol=../x') === null && parseDepthOgQuery('?symbol=ABCDEFGHIJKLM') === null && parseDepthOgQuery('?symbol=hype')?.symbol === 'hype')
-    check('depth share: the window in words', depthWindowWords(10) === '±10%' && depthWindowWords(0.5) === '±0.5%' && depthWindowWords(null) === 'the whole book')
+    check('depth share: the window in words', depthWindowWords(10) === '±10%' && depthWindowWords(0.5) === '±0.5%' && depthWindowWords(null) === '±100%')
     const lean = (bidUsd: number, askUsd: number) => depthLean({ bidUsd, askUsd })
     check('depth share: the lean names the heavier side and by how much; about even under 1.1×; one empty side said so',
       lean(954_000, 410_000).words === '2.3× more bids than asks' && lean(100, 2_500).words === '25× more asks than bids' && lean(100, 105).side === 'even' &&

@@ -22,19 +22,22 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Plus } from 'lucide-react'
-import BrandIcon from '@/components/BrandIcon'
 import ChainPicker from '@/components/ChainPicker'
 import ChatLoader from '@/components/ChatLoader'
-import AppsRailTab from '@/components/AppsRailTab'
 import Sheet from '@/components/mobile/Sheet'
 import { useSoftKeyboard } from '@/components/mobile/useSoftKeyboard'
+import AppMarks from '@/components/apps/AppMarks'
+import AppPicker from '@/components/apps/AppPicker'
+import AppsStart from '@/components/apps/AppsStart'
 import NeedsYou from '@/components/apps/NeedsYou'
 import Recurring from '@/components/apps/Recurring'
 import { Eyebrow } from '@/components/apps/parts'
 import { SECTIONS } from '@/components/apps/sections'
 import { useAppSet } from '@/components/apps/useAppSet'
 import { useAppTiles } from '@/components/apps/useAppTiles'
+import { useAppsStart } from '@/components/apps/useAppsStart'
 import { useAppsUi } from '@/lib/apps-page-ui'
+import { START_EYEBROW } from '@/lib/apps-start'
 import { appFamily, askPlaceholder, densityEyebrow, dockSuggestions, lineFor, needsLeads, needsYouRows, pageHeadline, pageTotalUsd, quietSentence, splitPageTiles } from '@/lib/apps-page'
 import { askBarSubmit, phoneLayoutFor, phoneSuggestions } from '@/lib/apps-phone'
 import { useYeetfulStore } from '@/lib/store'
@@ -55,12 +58,12 @@ let SCROLL_MEMORY = 0
 // it lands.
 let TILE_CACHE: { key: string; tiles: SplashTile[]; map: MoneyMap | null } | null = null
 
-export default function AppsPhone({ address, title }: { address: string; title: string }) {
-  const { active, toggle } = useAppSet()
+export default function AppsPhone({ address, title }: { address?: string; title: string }) {
+  const { active, servers, toggle } = useAppSet()
   const scan = useAppTiles(address, active)
   const { pending, retry } = scan
   const chainId = useYeetfulStore((s) => s.selectedChainId)
-  const cacheKey = `${address.toLowerCase()}|${active.map((s) => s.id).sort().join(',')}|${chainId ?? ''}`
+  const cacheKey = `${(address ?? '').toLowerCase()}|${active.map((s) => s.id).sort().join(',')}|${chainId ?? ''}`
   useEffect(() => {
     if (scan.tiles && !scan.loading) TILE_CACHE = { key: cacheKey, tiles: scan.tiles, map: scan.map }
   }, [scan.tiles, scan.map, scan.loading, cacheKey])
@@ -71,18 +74,30 @@ export default function AppsPhone({ address, title }: { address: string; title: 
   const loading = fresh ? false : !cached && scan.loading
   const { sendAsk, setSuggestions, suggestions } = useAppsUi()
   const setPhoneScreen = useYeetfulStore((s) => s.setPhoneScreen)
+  // The picker (components/apps/AppPicker) in a sheet; a press on a mark
+  // opens it on that app's row. A new key per open re-takes its snapshot.
   const [addOpen, setAddOpen] = useState(false)
+  const [pickerKey, setPickerKey] = useState(0)
+  const [focusSlug, setFocusSlug] = useState<string | undefined>()
+  const openPicker = (slug?: string) => {
+    setFocusSlug(slug)
+    setPickerKey((k) => k + 1)
+    setAddOpen(true)
+  }
 
   const { layout, section } = phoneLayoutFor(active.length)
   const names = active.map((s) => cleanServerName(s.name))
   const page = useMemo(() => splitPageTiles(tiles ?? [], active.map((s) => s.slug)), [tiles, active])
   const totalUsd = useMemo(() => pageTotalUsd([...page.bySlug.values()].flat()), [page])
   const needs = needsYouRows(page.briefing)
+  // An empty wallet's first run, as on the desktop page (lib/apps-start).
+  const start = useAppsStart({ address: address ?? '', servers, active, ready: !loading && tiles !== null, totalUsd, needs: needs.length })
+  const starting = start.phase === 'start'
 
   // The same suggestions the desktop dock offers (the page publishes them).
   useEffect(() => {
-    setSuggestions(dockSuggestions(active.map((s) => (page.bySlug.get(s.slug) ?? []).flatMap((t) => t.prompts))))
-  }, [active, page, setSuggestions])
+    setSuggestions(starting ? start.suggestions : dockSuggestions(active.map((s) => (page.bySlug.get(s.slug) ?? []).flatMap((t) => t.prompts))))
+  }, [active, page, setSuggestions, starting, start.suggestions])
 
   // Every ask goes to the conversation, which runs it.
   const ask = (text: string, opts?: { send?: boolean; mcps?: string[] }) => {
@@ -94,16 +109,21 @@ export default function AppsPhone({ address, title }: { address: string; title: 
   const only = layout === 'full' ? active[0] : null
   const needsFirst = needsLeads(layout === 'full' ? 'full' : 'side', only ? appFamily(only) : null)
   const onlyModule = only ? SECTIONS[appFamily(only)] : null
-  const headline =
-    (only && onlyModule?.headline?.({ server: only, tiles: page.bySlug.get(only.slug) ?? [], page, map })) ||
-    pageHeadline({ count: active.length, totalUsd, needs: needs.length })
+  const pageLoading = loading || tiles === null
+  const headline = !address
+    ? pageHeadline({ count: active.length, totalUsd, needs: 0, noWallet: true })
+    : pageLoading
+    ? pageHeadline({ count: active.length, totalUsd, needs: needs.length, loading: true })
+    : (only && onlyModule?.headline?.({ server: only, tiles: page.bySlug.get(only.slug) ?? [], page, map })) ||
+      pageHeadline({ count: active.length, totalUsd, needs: needs.length })
 
   const sectionsFor = active.map((server) => {
     const family = appFamily(server)
     const mod = SECTIONS[family]
     const group = page.bySlug.get(server.slug) ?? []
     const isPending = pending.some((p) => p.id === server.id)
-    const quiet = section === 'line' && !isPending && (mod.quiet ? mod.quiet({ server, tiles: group, page, map }) : lineFor(group).quiet)
+    // No wallet, nothing read: no app is "quiet" (see AppsPage).
+    const quiet = section === 'line' && !!address && !isPending && (mod.quiet ? mod.quiet({ server, tiles: group, page, map }) : lineFor(group).quiet)
     return { server, family, mod, group, isPending, quiet }
   })
   const shown = section === 'line' ? sectionsFor.filter((s) => !s.quiet) : sectionsFor
@@ -141,38 +161,29 @@ export default function AppsPhone({ address, title }: { address: string; title: 
       </header>
 
       <div ref={scrollerRef} data-app-scroll="" className="apgm-scroll">
-        <div className="apgm-chips" role="group" aria-label="Apps on this page" data-apps-chips="">
-          {active.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-pressed="true"
-              onClick={() => toggle(s)}
-              title={`${cleanServerName(s.name)} is on this page. Tap to remove it.`}
-              className="apgm-chip apgm-chip--on"
-              data-apps-chip={s.slug}
-            >
-              <BrandIcon server={s} size={16} />
-              <span>{cleanServerName(s.name)}</span>
-              <span aria-hidden className="apgm-chip__x">
-                ×
-              </span>
-            </button>
-          ))}
-          <button type="button" onClick={() => setAddOpen(true)} aria-haspopup="dialog" aria-expanded={addOpen} className="apgm-chip apgm-chip--add" data-apps-add="">
-            <Plus width={14} height={14} aria-hidden />
-            {active.length ? 'Add' : 'Add an app'}
+        {/* The apps that are on, as marks; one button opens the picker. */}
+        <div className="apgm-chips" data-apps-chips="">
+          <AppMarks active={active} onOpen={openPicker} />
+          <button type="button" onClick={() => openPicker()} aria-haspopup="dialog" aria-expanded={addOpen} className="apgk-add" data-apps-add="">
+            <span className="apgk-add__icon" aria-hidden>
+              <Plus width={14} height={14} strokeWidth={2.4} />
+            </span>
+            <span className="apgk-add__label">{active.length ? 'Add app' : 'Add an app'}</span>
           </button>
         </div>
 
         <div className={`apgm-inner apgm-inner--${layout}`}>
           <header className="apg-head">
-            <Eyebrow>{densityEyebrow(active.length)}</Eyebrow>
-            <h2 className="apg-headline apgm-headline">{headline}</h2>
+            <Eyebrow>{starting ? START_EYEBROW : densityEyebrow(active.length)}</Eyebrow>
+            <h2 className="apg-headline apgm-headline" data-deciding={start.phase === 'deciding' ? '' : undefined}>
+              {starting ? start.headline : headline}
+            </h2>
           </header>
 
+          {starting && address && <AppsStart address={address} start={start} onAsk={(text, slug) => ask(text, { mcps: [slug] })} />}
+
           {layout === 'empty' ? (
-            <p className="apg-muted apgm-empty">Add an app from the row above. One app is shown in full; add more and the page makes room for each.</p>
+            !starting && <p className="apg-muted apgm-empty">Press Add app above to pick one. One app is shown in full; add more and the page makes room for each.</p>
           ) : !contentReady ? (
             <ChatLoader inline />
           ) : (
@@ -190,13 +201,13 @@ export default function AppsPhone({ address, title }: { address: string; title: 
                     density={section ?? 'full'}
                     page={page}
                     map={map}
-                    address={address}
+                    address={address ?? ''}
                     onAsk={askFor(server.slug)}
                     onRetry={retry}
                   />
                 ))}
                 {layout === 'lines' && <Recurring tile={page.recurring} line onAsk={askFor()} />}
-                {quiet.length > 0 && (
+                {quiet.length > 0 && !starting && (
                   <div className="apg-line apg-line--quiet" data-apps-line="quiet">
                     <span className="apg-line__app">
                       <Eyebrow>Quiet</Eyebrow>
@@ -216,15 +227,13 @@ export default function AppsPhone({ address, title }: { address: string; title: 
       <PhoneAskBar
         placeholder={askPlaceholder(names)}
         disabled={active.length === 0}
-        suggestions={phoneSuggestions(suggestions)}
+        suggestions={starting ? [] : phoneSuggestions(suggestions)}
         onSend={(text) => ask(text)}
         onOpen={() => setPhoneScreen('chat')}
       />
 
-      <Sheet id="apps-add" open={addOpen} onClose={() => setAddOpen(false)} title="Add an app" size="full">
-        <div className="flex flex-col pb-2">
-          <AppsRailTab flat />
-        </div>
+      <Sheet id="apps-add" open={addOpen} onClose={() => setAddOpen(false)} title="Your apps" size="full">
+        <AppPicker key={pickerKey} sheet servers={servers} active={active} onToggle={toggle} focusSlug={focusSlug} />
       </Sheet>
     </section>
   )

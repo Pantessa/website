@@ -16,6 +16,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { AtSign, X } from 'lucide-react'
 import VerifyWithX from '@/components/called/VerifyWithX'
+import { chipsPastCap } from '@/app/x/_lib/rail-cap'
 import { chartHref, normalizeHandle, recordHref, type CalledSide } from '@/lib/called-it/spec'
 import { PLOT_INTENT_KEY, plotIntentValue, plotStatus, plottedFrom, useCalled, useXViewer } from '@/lib/called-it/use-record'
 import './called-chart.css'
@@ -32,6 +33,8 @@ export interface HandleDoorProps {
   /** Chart variant: called with a valid handle and side instead of navigating. */
   onPlot?: (handle: string, side: CalledSide) => void
   className?: string
+  /** The page's one primary press is elsewhere (a record nobody has plotted offers Scan): Plot stays quiet while the handle is still the one the page prefilled. */
+  quiet?: boolean
 }
 
 export const SIDES: readonly { side: CalledSide; label: string; title: string }[] = [
@@ -48,7 +51,7 @@ interface Suggestion {
   name: string | null
 }
 
-export default function HandleDoor({ symbol, initialMarket, initialHandle = '', side: sideProp = 'all', variant, onPlot, className }: HandleDoorProps) {
+export default function HandleDoor({ symbol, initialMarket, initialHandle = '', side: sideProp = 'all', variant, onPlot, className, quiet = false }: HandleDoorProps) {
   const [value, setValue] = useState(initialHandle ? `@${initialHandle}` : '')
   const [side, setSide] = useState<CalledSide>(sideProp)
   const [market, setMarket] = useState(symbol ?? initialMarket ?? 'BTC')
@@ -57,11 +60,16 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   // handle's plot and claims nothing: whether a plot is verified is the record's to say.
   const me = useXViewer()?.handle ?? null
   const inputRef = useRef<HTMLInputElement | null>(null)
+  // The page door's rail of plotted handles: how many sit past its right end (the cap says "+N"; rail-cap.ts).
+  const railRef = useRef<HTMLSpanElement | null>(null)
+  const [pastCap, setPastCap] = useState(0)
   const id = useId()
   const handle = normalizeHandle(value)
   const sym = (symbol ?? market).trim().toUpperCase()
   const marketOk = MARKET_RE.test(sym)
   const typed = value.trim().length > 0
+  // The accent fill is for a handle the visitor can plot, unless the page keeps its primary elsewhere for this very handle.
+  const filled = !!handle && marketOk && !(quiet && handle === normalizeHandle(initialHandle))
 
   useEffect(() => setSide(sideProp), [sideProp])
   useEffect(() => {
@@ -76,6 +84,27 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     }
   }, [symbol])
 
+  useEffect(() => {
+    const rail = railRef.current
+    if (variant !== 'page' || !rail) return
+    const measure = () => {
+      const box = rail.getBoundingClientRect()
+      const atEnd = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1
+      const chips = Array.from(rail.children, (c) => {
+        const r = c.getBoundingClientRect()
+        return [r.left, r.right] as const
+      })
+      setPastCap(chipsPastCap(chips, box.right, atEnd))
+    }
+    measure()
+    rail.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      rail.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+    }
+  }, [variant, plotted.length])
+
   const go = (h: string, s: CalledSide, on: string) => {
     if (onPlot) return onPlot(h, s)
     if (variant === 'page') {
@@ -89,13 +118,24 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     window.location.href = variant === 'chart' ? chartHref(h, on, s) : recordHref(h, on, s)
   }
 
+  const rail = (
+    <span className="xcc-door__chips sk-rail" ref={railRef}>
+      {plotted.map((p) => (
+        <button key={p.handle} type="button" className="xcc-chip" title={p.name ? `${p.name} (@${p.handle})` : `@${p.handle}`} onClick={() => go(p.handle, side, symbol ? sym : (p.symbol ?? sym))} data-journey="called_plot_suggested">
+          @{p.handle}
+        </button>
+      ))}
+    </span>
+  )
+
   return (
     <form
       className={['xcc-door', `xcc-door--${variant}`, className].filter(Boolean).join(' ')}
       data-variant={variant}
       onSubmit={(e) => {
         e.preventDefault()
-        if (!handle || !marketOk) return
+        // The button is always live: with nothing to plot yet, the press puts the cursor where the handle goes.
+        if (!handle || !marketOk) return inputRef.current?.focus()
         go(handle, side, sym)
       }}
     >
@@ -108,7 +148,7 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
             className="xcc-door__input"
             value={value.replace(/^@/, '')}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="handle or profile link"
+            placeholder="handle"
             aria-label="X handle"
             aria-invalid={typed && !handle ? true : undefined}
             aria-describedby={typed && !handle ? `${id}-e` : undefined}
@@ -127,11 +167,12 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
             <input className="xcc-door__market mono" value={market} onChange={(e) => setMarket(e.target.value.toUpperCase())} aria-label="Market" aria-invalid={!marketOk || undefined} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} size={6} maxLength={24} />
           </label>
         )}
-        <button type="submit" className="xcc-btn xcc-btn--go" disabled={!handle || !marketOk} data-journey="called_plot">
+        {/* The kit's button: the accent fill once there is a handle to plot, quiet (and still live) before. */}
+        <button type="submit" className={`xcc-btn xcc-btn--go sk-btn${filled ? '' : ' sk-btn--quiet'}`} data-ready={filled ? 'yes' : 'no'} data-journey="called_plot">
           Plot
         </button>
       </div>
-      <div className="xcc-seg" role="group" aria-label="Which calls to plot">
+      <div className="xcc-seg sk-seg" role="group" aria-label="Which calls to plot">
         {SIDES.map((s) => (
           <button key={s.side} type="button" className="xcc-seg__btn mono" aria-pressed={side === s.side} title={s.title} onClick={() => setSide(s.side)}>
             {s.label}
@@ -146,13 +187,19 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
       {plotted.length > 0 && (
         <div className="xcc-door__more">
           <span className="xcc-door__k mono">Already plotted</span>
-          <span className="xcc-door__chips">
-            {plotted.map((p) => (
-              <button key={p.handle} type="button" className="xcc-chip" title={p.name ? `${p.name} (@${p.handle})` : `@${p.handle}`} onClick={() => go(p.handle, side, symbol ? sym : (p.symbol ?? sym))} data-journey="called_plot_suggested">
-                @{p.handle}
-              </button>
-            ))}
-          </span>
+          {/* One row that scrolls sideways (the kit's rail): hard chips a thumb can hit. On the page door a hard cap at its end says how many more ("+N") and steps the rail on. */}
+          {variant === 'page' ? (
+            <span className="xrc-chiprail" data-past={pastCap}>
+              {rail}
+              {pastCap > 0 && (
+                <button type="button" className="xrc-chiprail__cap" aria-label={`${pastCap} more plotted ${pastCap === 1 ? 'handle' : 'handles'}: scroll the row`} onClick={() => railRef.current?.scrollBy({ left: Math.max(120, (railRef.current?.clientWidth ?? 240) - 64), behavior: 'smooth' })} data-journey="called_plot_suggested_more">
+                  +{pastCap}
+                </button>
+              )}
+            </span>
+          ) : (
+            rail
+          )}
         </div>
       )}
       {/* On /x the page gives "Plot yourself" a block of its own beside this form (lane RECORD mounts Verify with X there). */}
@@ -165,7 +212,7 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
                 @{me} on {sym}
               </button>
             ) : null}
-            <VerifyWithX variant="line" symbol={marketOk ? sym : undefined} className="xcc-door__verify" />
+            <VerifyWithX variant="line" symbol={marketOk ? sym : undefined} className="xcc-door__verify xva-boxed" />
           </span>
         </div>
       ) : null}

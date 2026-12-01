@@ -410,11 +410,11 @@ export function guidePins(check: Check): void {
       })(),
   )
   check(
-    'guide: the look is tokens only (surface, line, fg, muted, accent, ink; rounded corners, never the facet clip that cuts the border), reduced motion drops the entrance, and a thumb gets ≥44px controls',
+    'guide: the look is tokens only (surface, line, fg, muted, accent, ink; the card token for its corners, never the facet clip that cuts the border), reduced motion drops the entrance, and a thumb gets ≥44px controls',
     /var\(--accent\)/.test(css) &&
       /var\(--ink\)/.test(css) &&
       /var\(--line\)/.test(css) &&
-      /\.guide \{[^}]*border-radius: 12px;/.test(css) &&
+      /\.guide \{[^}]*border-radius: var\(--r-md\);/.test(css) && // RE-PINNED 2026-11-24 (squad mobile-sleek, the token flip): the card's corner is the card token (hard-edged now), no longer a 12px literal; still a radius, never the facet clip
       !/clip-path: var\(--mk-facet/.test(css) &&
       !/#[0-9a-fA-F]{3,8}\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')) &&
       /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.guide \{ animation: none; \}/.test(css) &&
@@ -459,15 +459,15 @@ export function guidePins(check: Check): void {
     // RE-PINNED 2026-10-13 (apps row): the splash's guide seat is gone — the
     // deck IS the live-tape lesson and the seat holds the apps row (which
     // still writes the `visited:home` record the claim block reads).
-    'guide: four seats, one line each — the symbol header under the act strip quoting the pair\'s own buy sentence, /live once per posture (rail on desktop, main column on a phone), the chat empty state, the wallet page under its header; the splash mounts NO seat (its guide prop is the apps row, which keeps the visit record)',
+    'guide: three seats, one line each — the symbol page mounts none (2026-11-19), /live once per posture (rail on desktop, main column on a phone), the chat empty state, the wallet page under its header; the splash mounts NO seat (its guide prop is the apps row, which keeps the visit record)',
     !/<GuideSeat/.test(home) &&
       /guide=\{<AppsRow \/>\}/.test(home) &&
       /noteGuideEvent\('visited:home'\)/.test(src('components/home/AppsRow.tsx')) &&
       // RE-PINNED 2026-11-09 (builder market): a chart that takes no order here hands the seat no order to quote and says so (chartOnly); every other page still quotes its own buy sentence.
       // RE-PINNED 2026-11-09 (hip3 orders): "takes no order" is lib/charts isChartOnlyPair now — a builder dex the order layer builds on (xyz) quotes its own long sentence like any perp page.
       // RE-PINNED 2026-11-09 (macro board): a look-only index (lib/charts isLookOnlyPair — US10Y, VIX…) hands it no order either and says so in its own words (lookOnly).
-      /\{pair && <GuideSeat surface="symbol" symbol=\{sym\} ask=\{isChartOnlyPair\(pair\) \|\| lookOnly \? null : composeAsk\(pair, 'buy', \{ usd: 25 \}\)\} chartOnly=\{isChartOnlyPair\(pair\)\} lookOnly=\{lookOnly\} \/>\}/.test(symbol) &&
-      symbol.indexOf('data-seat="ExecStrip"') < symbol.indexOf('<GuideSeat surface="symbol"') &&
+      // RE-PINNED 2026-11-19 (Nate: the hints above the chart are "a bit annoying"): the symbol page mounts NO seat.
+      !/<GuideSeat/.test(symbol) &&
       count(live, '<GuideSeat surface="live" posture="phone" />') === 1 &&
       count(live, '<GuideSeat surface="live" posture="desktop" />') === 1 &&
       live.indexOf('className="live__rail">') < live.indexOf('<GuideSeat surface="live" posture="desktop" />') &&
@@ -519,7 +519,10 @@ export function guidePins(check: Check): void {
     /role="note"/.test(door) && /useConnectToAct\(/.test(door) && /PantessaMark/.test(door) && /<SpineLink /.test(door) && !/openConnectModal|createPortal|role="dialog"/.test(door),
   )
   const sites: Array<[string, RegExp]> = [
-    ['components/JobsRailTab.tsx', /<EmptyDoor[\s\S]*?id="jobs"[\s\S]*?kind: 'ask'/],
+    // RE-PINNED 2026-11-17 (lane1 offers): the jobs door moved into
+    // components/JobOfferDoor.tsx (JobsEmptyDoor). Its chip still SENDS, but
+    // the sentence is the wallet's own offer (lib/job-offers), never a fixed one.
+    ['components/JobOfferDoor.tsx', /kind: 'ask', label: [^\n]*ask: view\.offer\.ask[\s\S]*?<EmptyDoor[\s\S]*?id="jobs"/],
     ['components/ChatsRailTab.tsx', /<EmptyDoor[\s\S]*?id="chats"/],
     ['components/LinksStudioView.tsx', /<EmptyDoor[\s\S]*?id="links"/],
     ['components/WalletPage.tsx', /<EmptyDoor[\s\S]*?id="wallet"[\s\S]*?walletConnectOnly/],
@@ -533,7 +536,7 @@ export function guidePins(check: Check): void {
   const jobsSrc = src('components/JobsRailTab.tsx')
   check(
     'first-run: the jobs rail no longer answers a stranger with "Sign in with your wallet to see…" and nothing else — both empty branches carry the door, and the chip sends into the chat beside it (setComposerSend), never a prefill',
-    !/Sign in with your wallet to see the jobs/.test(jobsSrc) && !/Nothing running yet\. Protections/.test(jobsSrc) && count(jobsSrc, '<EmptyDoor') === 2 && /setComposerSend\(\{ text, mcps: askAppSlugs\(text\) \}\)/.test(jobsSrc),
+    !/Sign in with your wallet to see the jobs/.test(jobsSrc) && !/Nothing running yet\. Protections/.test(jobsSrc) && /* RE-PINNED 2026-11-17 (lane1 offers): the door is JobsEmptyDoor */ count(jobsSrc, '<JobsEmptyDoor') === 2 && /setComposerSend\(\{ text, mcps: askAppSlugs\(text\) \}\)/.test(jobsSrc),
   )
   const chatsSrc = src('components/ChatsRailTab.tsx')
   check(

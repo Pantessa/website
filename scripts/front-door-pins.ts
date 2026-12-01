@@ -60,8 +60,9 @@ const jsonLdTypes = (html: string): Set<string> => {
 export async function frontDoorPins(check: Check): Promise<void> {
   // ── Route rules ───────────────────────────────────────────────────────
   check(
-    'front door: `/` is a markets path and a public app page (looking needs no wallet), a fresh sign-in lands there, MARKETS_HREF is `/` and STORY_HREF is /story; /marketsx, /t, /chat and /story itself are not markets paths',
-    isMarketsPath('/') && isPublicAppPath('/') && SIGN_IN_LANDING === '/' && MARKETS_HREF === '/' && STORY_HREF === '/story' &&
+    // RE-PINNED 2026-11-19 (signed-in home): a fresh sign-in lands on /markets, the index without the hero.
+    'front door: `/` and /markets are markets paths and public app pages (looking needs no wallet), a fresh sign-in lands on /markets, MARKETS_HREF is `/` and STORY_HREF is /story; /marketsx, /t, /chat and /story itself are not markets paths',
+    isMarketsPath('/') && isPublicAppPath('/') && isPublicAppPath('/markets') && SIGN_IN_LANDING === '/markets' && MARKETS_HREF === '/' && STORY_HREF === '/story' &&
       isMarketsPath('/markets') && isMarketsPath('/t/AAPL') && isMarketsPath('/live') &&
       !isMarketsPath('/marketsx') && !isMarketsPath('/t') && !isMarketsPath('/chat') && !isMarketsPath(STORY_HREF) && !isPublicAppPath(STORY_HREF),
   )
@@ -70,8 +71,9 @@ export async function frontDoorPins(check: Check): Promise<void> {
   const cards = redirects.find((r) => r.source === '/markets/:card(opengraph-image|twitter-image)')
   check(
     // RE-PINNED 2026-11-09 (the read): `/` itself is still never redirected — the one rule on it is conditional (a `?view=` that names a /live view, the deck's old addresses; scripts/read-pins.ts pins it).
-    'front door: next.config 308s /markets → `/` and the old card URLs → the root card (both permanent); /story is never redirected, and `/` only on a `?view=` condition',
-    !!toRoot && toRoot.destination === '/' && toRoot.permanent === true &&
+    // RE-PINNED 2026-11-19 (signed-in home): /markets is a page again, never redirected.
+    'front door: /markets is not redirected (it is the signed-in home), the old card URLs 308 → the root card (permanent); /story is never redirected, and `/` only on a `?view=` condition',
+    !toRoot &&
       !!cards && cards.destination === '/:card' && cards.permanent === true &&
       !redirects.some((r) => r.source === '/story' || (r.source === '/' && !(r as { has?: unknown[] }).has?.length)),
     JSON.stringify({ toRoot, cards }),
@@ -110,8 +112,9 @@ export async function frontDoorPins(check: Check): Promise<void> {
   // ── The words ─────────────────────────────────────────────────────────
   const sentences = (s: string) => (s.match(/[.!?](?=\s|$)/g) ?? []).length
   check(
-    'front door: the SPLASH words — the h1 IS HERO_LINE; the sentence under it is ONE sentence whose phrases all come from HERO_SUB / HOME_DESCRIPTION (no new slogan); the door says what it is; /story has its own title and a description that fits a result',
-    SPLASH.h1 === HERO_LINE && sentences(SPLASH.sub) === 1 &&
+    'front door: the SPLASH words — the h1 is its own one-sentence line (not HERO_LINE, which stays the title); the sentence under it is ONE sentence whose phrases all come from HERO_SUB / HOME_DESCRIPTION (no new slogan); the door says what it is; /story has its own title and a description that fits a result',
+    // RE-PINNED 2026-11-19 (the mosaic hero): the home's h1 is its own line, SPLASH.h1 ("Trading for the AI age."); HERO_LINE stays the <title>, the social card and /story's hero.
+    SPLASH.h1.length > 0 && (SPLASH.h1 as string) !== HERO_LINE && sentences(SPLASH.h1) === 1 && sentences(SPLASH.sub) === 1 &&
       HERO_SUB.includes('Stocks 24/7, perps, spot and yield in one wallet') && SPLASH.sub.includes('Stocks 24/7, perps, spot and yield in one wallet') &&
       HOME_DESCRIPTION.includes('every chart is the order form') && SPLASH.sub.includes('every chart is the order form') &&
       /you keep the pen/i.test(HERO_SUB) && /you keep the pen/i.test(SPLASH.sub) &&
@@ -140,9 +143,9 @@ export async function frontDoorPins(check: Check): Promise<void> {
   // `<html data-home>` (lib/home-mode, set before first paint) and components/home/hero.css folds the SAME markup, so the block
   // holds no state at all. The hero's own pins are scripts/landing-hero-pins.ts.
   check(
-    'front door: the claim is the visible h1 (HERO_LINE as one text node — the roster pin reads it), one sentence, and a plain un-prefetched link to /story; the one-line version is NOT a post-hydration decision any more — the block holds no state and reads nothing about the visitor (no guide record, session, wallet or storage); the posture attribute and the hero\'s sheet fold it',
+    'front door: the claim is the visible h1 (HERO_LINE as one text node — the roster pin reads it), one sentence, and no /story door any more; the one-line version is NOT a post-hydration decision any more — the block holds no state and reads nothing about the visitor (no guide record, session, wallet or storage); the posture attribute and the hero\'s sheet fold it',
     /<h1 className="mk-claim__h1">\{SPLASH\.h1\}<\/h1>/.test(claim) && /<p className="mk-claim__sub">\{SPLASH\.sub\}<\/p>/.test(claim) &&
-      /<Link href=\{STORY_HREF\} className="mk-claim__door mono" prefetch=\{false\} data-splash-door>/.test(claim) &&
+      /* RE-PINNED 2026-11-19: the "What is this?" door left the hero (Nate); /story stays in the footer. */ !/data-splash-door/.test(claim) &&
       /<header className="mk-claim" data-splash-claim>/.test(claim) && /import '\.\/hero\.css'/.test(claim) &&
       !/getGuideState|useState|useEffect|useSession|useAccount|data-compact/.test(claim) &&
       !/SPLASH_SEEN_KEY|localStorage|useGuideState|useLayoutEffect|window\.location/.test(claim),
@@ -191,22 +194,24 @@ export async function frontDoorPins(check: Check): Promise<void> {
       /data-story-top/.test(story) && /<Link href=\{MARKETS_HREF\}/.test(story) && story.indexOf('data-story-top') < story.indexOf('<MoversStrip />') &&
       ['<LinksHero />', '<VenueBand />', '<MarketMapTeaser />', '<HonestyStrip />', '<MarketsBand />', '<StoryTour data={tour} read={read} />', '<ShareBand />', '<LinkEconomy />', '<EmbedAnywhere />', '<MobileCtaBar />'].every((k, i, all) => story.includes(k) && (i === 0 || story.indexOf(all[i - 1]) < story.indexOf(k))),
   )
-  const sitemap = code('app/sitemap.ts')
+  // RE-PINNED 2026-11-30 (seo/crawl): the list moved to lib/seo-urls, and /markets (its own page since 2026-11-19, self-canonical) is listed.
+  const sitemap = code('lib/seo-urls.ts')
   check(
-    'front door: the sitemap lists `/` (hourly, priority 1) and /story, and never /markets (a crawler is not handed a 308)',
-    /\{ url: SITE, changeFrequency: 'hourly', priority: 1 \}/.test(sitemap) && /url: `\$\{SITE\}\/story`/.test(sitemap) && !/\$\{SITE\}\/markets`/.test(sitemap),
+    'front door: the sitemap lists `/` (hourly, priority 1), /story and /markets',
+    /page\('\/', 'hourly', 1\)/.test(sitemap) && /page\('\/story'/.test(sitemap) && /page\('\/markets'/.test(sitemap),
   )
+  // RE-PINNED 2026-11-30 (called-prime cards): the root card prints the page's own headline (HERO_LINE, broken in two by heroLines), no longer a hand-typed copy of it.
   const rootOg = src('app/opengraph-image.tsx')
   const storyOg = src('app/story/opengraph-image.tsx')
   const liveOg = src('app/live/opengraph-image.tsx')
   const mirror = (p: string) => /export \{ default, alt, size, contentType \} from '\.\/opengraph-image'/.test(src(p)) && /export const runtime = 'nodejs'/.test(src(p)) && /export const dynamic = 'force-dynamic'/.test(src(p))
   check(
-    'front door: the root social card is THE BOARD (self-fetched /api/quotes with a timeout, the dashed board on a miss, the claim beside it, pantessa.com — no /markets), /story\'s card is the brochure\'s rehearsal (live tape + HUD + stamp), both twitter mirrors declare their own runtime + dynamic, both draw the house mark, and nothing is left under app/markets but the trending reader',
+    'front door: the root social card is THE BOARD (self-fetched /api/quotes with a timeout, the dashed board on a miss, the claim beside it, pantessa.com — no /markets), /story\'s card is the brochure\'s rehearsal (live tape + HUD + stamp), both twitter mirrors declare their own runtime + dynamic, both draw the house mark, and app/markets holds only the trending reader and the signed-in home (page.tsx, 2026-11-19)',
     /marketsOgBoard\(\)/.test(rootOg) && /\/api\/quotes\?symbols=/.test(rootOg) && /AbortSignal\.timeout\(/.test(rootOg) && /return NO_QUOTES/.test(rootOg) && /FEED WARMING UP/.test(rootOg) &&
-      /that executes\./.test(rootOg) && /YOUR WALLET SIGNS/.test(rootOg) && /gemMarkSvg\(/.test(rootOg) && !/REEL_STAMP|pantessa\.com\/markets/.test(rootOg) && /alt = `Pantessa — \$\{HERO_LINE\} /.test(rootOg) &&
+      /heroLines\(HERO_LINE\)/.test(rootOg) && /YOUR WALLET SIGNS/.test(rootOg) && /gemMarkSvg\(/.test(rootOg) && !/REEL_STAMP|pantessa\.com\/markets/.test(rootOg) && /alt = `Pantessa — \$\{HERO_LINE\} /.test(rootOg) &&
       /REEL_STAMP/.test(storyOg) && /candleSvg\(/.test(storyOg) && /loadSeries\(beat\.symbol\)/.test(storyOg) && /venueLabel\(pair\)/.test(storyOg) && /gemMarkSvg\(/.test(storyOg) &&
       mirror('app/twitter-image.tsx') && mirror('app/story/twitter-image.tsx') &&
-      !existsSync('app/markets/opengraph-image.tsx') && !existsSync('app/markets/twitter-image.tsx') && !existsSync('app/markets/page.tsx') && readdirSync('app/markets').join(',') === 'trending.ts',
+      !existsSync('app/markets/opengraph-image.tsx') && !existsSync('app/markets/twitter-image.tsx') && existsSync('app/markets/page.tsx') && readdirSync('app/markets').sort().join(',') === 'page.tsx,trending.ts',
   )
   check(
     'front door (R2): /live has its own card — the 24h leaders from the venue\'s own info endpoint (one POST, a timeout, dashes + "feed warming up" on a miss, never a fake fill; the tape itself streams in the browser), the page\'s line "every print is a button", the house mark, pantessa.com/live — and a twitter mirror with its own runtime + dynamic',
@@ -216,7 +221,7 @@ export async function frontDoorPins(check: Check): Promise<void> {
   )
   const crawl = src('scripts/gtm-crawl.ts')
   check(
-    'front door: gtm-crawl visits `/`, /story and /markets (which follows its 308) and fetches both cards raw',
+    'front door: gtm-crawl visits `/`, /story and /markets and fetches both cards raw',
     /'\/', '\/story', '\/markets',/.test(crawl) && /'\/story\/opengraph-image', '\/markets\/opengraph-image'/.test(crawl),
   )
   const harness = src('scripts/test-api.ts')
@@ -238,9 +243,9 @@ export async function frontDoorHttpPins(check: Check, base: string): Promise<voi
   const homeRes = await get('/')
   const home = flat(await homeRes.text())
   check(
-    'front door (served): `/` is 200 and opens on the claim — HERO_LINE as the ONE visible h1 (one text node), the sentence, the "What is this?" door to /story (no prefetch is a client matter; the href is plain) — above the tool strip, the lead seat and the guide seat; the sr-only "Markets" h1 is gone',
-    homeRes.status === 200 && home.includes(`<h1 class="mk-claim__h1">${HERO_LINE}</h1>`) && (home.match(/<h1\b/g) ?? []).length === 1 && !home.includes('<h1 class="sr-only">Markets</h1>') &&
-      home.includes(SPLASH.sub) && /<a class="mk-claim__door mono" data-splash-door="true" href="\/story">What is this\?/.test(home) &&
+    'front door (served): `/` is 200 and opens on the claim — HERO_LINE as the ONE visible h1 (one text node), the sentence (the "What is this?" door left the hero 2026-11-19) — above the tool strip, the lead seat and the guide seat; the sr-only "Markets" h1 is gone',
+    homeRes.status === 200 && home.includes(`<h1 class="mk-claim__h1">${SPLASH.h1}</h1>`) /* RE-PINNED 2026-11-19 (the mosaic hero): the home's h1 is its own line, SPLASH.h1 ("Trading for the AI age."); HERO_LINE stays the <title>, the social card and /story's hero. */ && (home.match(/<h1\b/g) ?? []).length === 1 && !home.includes('<h1 class="sr-only">Markets</h1>') &&
+      home.includes(SPLASH.sub) && !/data-splash-door/.test(home) &&
       home.indexOf('class="mk-claim"') < home.indexOf('class="mkt-frame__bar"') && home.indexOf('class="mkt-frame__bar"') < home.indexOf('data-seat="Lead"') && home.indexOf('data-seat="Lead"') < home.indexOf('data-seat="Guide"'),
     `status=${homeRes.status} h1s=${(home.match(/<h1\b/g) ?? []).length}`,
   )
@@ -259,8 +264,9 @@ export async function frontDoorHttpPins(check: Check, base: string): Promise<voi
   const tw308 = await get('/markets/twitter-image', { redirect: 'manual' })
   const loc = (r: Response) => (r.headers.get('location') ?? '').replace(/^https?:\/\/[^/]+/, '')
   check(
-    'front door (served): /markets answers 308 → `/`, and the old card URLs 308 → the root card and its twitter mirror',
-    r308.status === 308 && loc(r308) === '/' && card308.status === 308 && loc(card308) === '/opengraph-image' && tw308.status === 308 && loc(tw308) === '/twitter-image',
+    // RE-PINNED 2026-11-19 (signed-in home): /markets answers 200 now.
+    'front door (served): /markets answers 200 (the signed-in home), and the old card URLs 308 → the root card and its twitter mirror',
+    r308.status === 200 && card308.status === 308 && loc(card308) === '/opengraph-image' && tw308.status === 308 && loc(tw308) === '/twitter-image',
     `${r308.status} ${loc(r308)} · ${card308.status} ${loc(card308)} · ${tw308.status} ${loc(tw308)}`,
   )
   const storyRes = await get('/story')
@@ -313,8 +319,8 @@ export async function frontDoorHttpPins(check: Check, base: string): Promise<voi
   )
   const smap = await text('/sitemap.xml')
   check(
-    'front door (served): the sitemap lists `/` and /story and never /markets (its DB-backed rows fail soft; the static entries are the pin)',
-    /<loc>https?:\/\/[^<]+<\/loc>/.test(smap) && /\/story<\/loc>/.test(smap) && !/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap),
+    'front door (served): the sitemap lists `/`, /story and /markets (its DB-backed rows fail soft; the static entries are the pin)', // RE-PINNED 2026-11-30 (seo/crawl)
+    /<loc>https?:\/\/[^<]+<\/loc>/.test(smap) && /\/story<\/loc>/.test(smap) && /<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap),
     `story=${/\/story<\/loc>/.test(smap)} markets=${/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap)}`,
   )
   const aapl = await text('/t/AAPL')

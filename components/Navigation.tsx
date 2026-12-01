@@ -14,7 +14,7 @@ import { YeetfulMark } from '@/components/Logo'
 import { AskDoorTrigger } from '@/components/AskDoor'
 import { isMarketsPath, MARKETS_HREF } from '@/lib/markets'
 import { isProgressPath } from '@/lib/progress'
-import { isCommunityPath } from '@/lib/app-entry'
+import { homeHrefFor, isCommunityPath } from '@/lib/app-entry'
 import SiteAccount, { signInLabel, signInPill } from '@/components/SiteAccount'
 import SpineLink from '@/components/SpineLink'
 import Sheet from '@/components/mobile/Sheet'
@@ -67,7 +67,7 @@ export default function Navigation() {
   // yeetful.com; once inside /dashboard the top nav drops the brochure tabs —
   // navigation moves to the dashboard's left rail. A signed-in (or
   // wallet-connected) visitor on the brochure sees the account control.
-  const { address: sessionAddress, walletAddress } = useSession()
+  const { address: sessionAddress, walletAddress, status: sessionStatus } = useSession()
 
   // /embed renders inside third-party iframes — no site chrome at all.
   // (After every hook, so the hook order stays stable across routes.)
@@ -77,6 +77,11 @@ export default function Navigation() {
   // viewport (its own mark + ask header), so no brochure nav either.
   // ('/i/' with the trailing slash: /incidents must keep its nav.)
   if (pathname.startsWith('/i/')) return null
+
+  // /app/connect and /app/pair connect the iPhone app (squad ios-connect).
+  // /app/connect shows inside iOS's sign-in sheet: one task, its own small
+  // header, no way to wander off. ('/app/' with the slash, like /i/.)
+  if (pathname.startsWith('/app/')) return null
 
   // The wallet page (/wallet) is an app page: the spine is its navigation
   // and its own header carries its one account action (switch or
@@ -221,11 +226,10 @@ export default function Navigation() {
         {/* The logo goes to the market home `/`, signed in or out
             (2026-11-09, Nate: signed in, the logo goes back to the main
             market home). The Dashboard button on the right is the way in. */}
-        <Link className="logo" href="/">
-          {/* The gem's ink box is 112×88 in the 128 grid, so a nominal size
-              renders ~0.69× that in visual height — retuned from the pangolin
-              era's 34 to keep the same visual weight. */}
-          <YeetfulMark size={28} />
+        <Link className="logo" href={homeHrefFor({ authed: sessionStatus === 'authed', walletAddress })}>
+          {/* `tight` crops the box to the letter, so `size` is the mark's own
+              height: about 1.25x the wordmark's size, as in the kit lockup. */}
+          <YeetfulMark size={26} tight />
           <span className="logo__word">pantessa</span>
         </Link>
 
