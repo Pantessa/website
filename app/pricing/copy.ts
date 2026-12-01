@@ -83,6 +83,13 @@ export function backLineCopy(place: { handle: string; symbol: string } | null): 
 }
 export const BACK_LINK_PLAIN = 'Go back without paying'
 
+/** What Plan & usage says to a visitor Stripe just sent back with no other place to return to. Null for anything it does not know. */
+export function afterPayCopy(what: string): string | null {
+  if (what === 'pack') return `Payment received. Your ${PACK} arrive when Stripe confirms the payment, which can take a moment. Reload this page if the balance below does not show them yet. They never expire.`
+  if (what === 'plus') return `Payment received. Plus starts when Stripe confirms the payment, which can take a moment. Then you have ${n(N.plusAnswers)} answers each calendar month, on top of the free daily ones.`
+  return null
+}
+
 /** The three cells under the headline: what is free, what a scan costs, how to get more. */
 export const FACTS = {
   free: [

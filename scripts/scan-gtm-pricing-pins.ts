@@ -13,10 +13,15 @@
 // so no other drive's balance moves. With GRANT=1 it also proves the webhook's
 // grant on the TEST DB: a correctly signed `checkout.session.completed` event,
 // built with the webhook secret the server itself holds, is posted to the
-// local webhook route. The signature check is never loosened.
+// local webhook route. The signature check is never loosened. With SCAN=1 as
+// well (the server in fake mode, XCALLS_FAKE=1 XCALLS_FREE_SCANS=1) it spends
+// the granted answers on one scan of an invented handle and checks the charge
+// lands once. Every row it writes is deleted at the end:
+//   BASE=… PAID_WALK=1 GRANT=1 SCAN=1 npx tsx --env-file=.env.local scripts/scan-gtm-pricing-pins.ts
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as pr from '@/lib/pricing-return'
+import * as billingLib from '@/lib/billing'
 import { ANSWER_PACK, LISTED_PLANS, PLAN_BY_ID, TASTE, planChargeUsd } from '@/lib/plans'
 import { FREE_SCANS_PER_DAY, PAID_SCANS_PER_DAY, SCAN_ANSWER_PRICE, SCAN_POST_CAP, chartHref, recordHref } from '@/lib/called-it/spec'
 
@@ -85,6 +90,12 @@ function backPins(): void {
     ['a percent-written slash', '/x/..%2fapi'],
     ['a percent-written backslash', '/%5Cevil.example'],
     ['a second slash, percent-written first', '/%2Fevil.example'],
+    ['a doubled slash inside the path', '/x//evil.example'],
+    ['a trade link somebody else wrote', '/i/somebody-link'],
+    ['a creator page', '/l/somebody'],
+    ['the dashboard', '/dashboard/plan'],
+    ['the home page', '/'],
+    ['a page that only starts like an allowed one', '/xyz/a/BTC'],
     ['braces (a Stripe template)', '/x/a/BTC?s={CHECKOUT_SESSION_ID}'],
     ['an angle bracket', '/x/a/<script>'],
     ['a quote', '/x/a/"onload'],
@@ -93,6 +104,7 @@ function backPins(): void {
   check(`back: ${hostile.length} hostile spellings are all dropped (another site, a scheme, pricing loops, API routes, control characters, dot segments, over-long)`, leaked.length === 0, `kept: ${leaked.join(' | ')}`)
   const hrefLeaks = hostile.filter(([, raw]) => pricingHref(raw as string) !== '/pricing').map(([why]) => why)
   check('back: a dropped path never rides the pricing link (it is plain /pricing)', hrefLeaks.length === 0 && pricingHref(record) === '/pricing?back=%2Fx%2Fpantessa_test%2FBTC' && pricingHref() === '/pricing' && pricingHref(null) === '/pricing', hrefLeaks.join(' | '))
+  check('back: only the places a door to pricing exists are a way back (a record, a chart, a chat, the markets)', ['/x', '/x/somebody', '/x/somebody/BTC', '/t/NVDA', '/t/NVDA?x=somebody', '/chat/abc', '/markets'].every((p) => safeBackPath(p) === p))
   check('back: 300 characters pass, 301 do not', safeBackPath(`/x/${'a'.repeat(297)}`) !== null && safeBackPath(`/x/${'a'.repeat(298)}`) === null)
 
   check(
@@ -206,6 +218,11 @@ async function copyPins(): Promise<void> {
     check('meta: the title and the description fit a search result whole (60 and 155 characters), name the free scan, and follow the site’s title form', copy.TITLE.length <= 60 && / · Pantessa$/.test(copy.TITLE) && copy.DESCRIPTION.length <= 155 && /scan a day is free/.test(copy.DESCRIPTION), `${copy.TITLE.length} / ${copy.DESCRIPTION.length}`)
     check('offer: a way back that is not a handle on a market is "where you were", in words', /After checkout you go back to where you were/.test(copy.backLineCopy(null)) && /@pantessa_test on BTC/.test(copy.backLineCopy({ handle: 'pantessa_test', symbol: 'BTC' })))
     check('rules: no sentence on the page breaks a copy rule (em dash, recurring buys, the old name, a promise of profit, hype, advice)', broken(all).length === 0, broken(all).join(', '))
+    const after = (copy as unknown as { afterPayCopy?: (what: string) => string | null }).afterPayCopy
+    check(
+      'after paying: the dashboard line names the pack’s answers or the plan’s monthly answers from the constants, says they can take a moment, and says nothing for anything else',
+      !!after && (after('pack') ?? '').includes(`${ANSWER_PACK.answers.toLocaleString('en-US')} answers`) && /take a moment/.test(after('pack') ?? '') && (after('plus') ?? '').includes(`${PLAN_BY_ID.plus.credits} answers`) && after('growth') === null && after('<b>') === null && broken(`${after('pack')} ${after('plus')}`).length === 0,
+    )
     check('faq: it says what a scan is and costs, what happens after paying, that the free daily answers do not pay for scans, and what a failed paid scan costs', copy.FAQ.some((f) => /scan/i.test(f.q) && f.a.includes(`${SCAN_ANSWER_PRICE} answers`)) && copy.FAQ.some((f) => /after (I|you) pay/i.test(f.q)) && /do not pay for scans/.test(all) && /answers (come|go) back/.test(all))
     check(`faq: the free daily answers are stated as they are (${TASTE.wallet} for a wallet with history, ${TASTE.freshWallet} for a new one)`, new RegExp(`\\b${TASTE.wallet} a day`).test(all) && new RegExp(`\\b${TASTE.freshWallet}\\b`).test(all))
   }
@@ -237,6 +254,20 @@ function sourcePins(): void {
       (route.match(/success_url: `\$\{origin\}\$\{[a-zA-Z.]+\.success\}`/g) ?? []).length === 2 && (route.match(/cancel_url: `\$\{origin\}\$\{[a-zA-Z.]+\.cancel\}`/g) ?? []).length === 2,
   )
   check('checkout route: the raw `back` goes nowhere else (not metadata, not a log, not the answer)', (route.match(/body\.back/g) ?? []).length === 2 && !/metadata:[^\n]*back/.test(route))
+  check(
+    'checkout route: a cross-site request is refused before anything is read (JSON from our own page only), and the billing page door checks the origin too',
+    /if \(!sameOriginJson\(req\.headers\)\) return NextResponse\.json\(CROSS_SITE_REFUSAL, \{ status: 403 \}\)/.test(route) && route.indexOf('sameOriginJson(req.headers)') < route.indexOf('req.json()') &&
+      /if \(!sameOrigin\(req\.headers\)\) return NextResponse\.json\(CROSS_SITE_REFUSAL, \{ status: 403 \}\)/.test(code('app/api/billing/portal/route.ts')),
+  )
+  check('checkout route: a wallet already on a plan is not sold it a second time (409, with the billing page as the door)', /if \(alreadyOnPlan\(existing, plan\.id\)\)/.test(route) && /status: 409/.test(route) && route.indexOf('alreadyOnPlan(existing, plan.id)') < route.indexOf('stripe.checkout.sessions.create'))
+  {
+    const on = (billingLib as unknown as { alreadyOnPlan?: (row: unknown, plan: string) => boolean }).alreadyOnPlan
+    check(
+      'already on a plan: a live, trialing or past-due row for the same plan is; a cancelled one, another plan, the free tier and no row are not',
+      !!on && on({ plan: 'plus', status: 'active' }, 'plus') && on({ plan: 'plus', status: 'trialing' }, 'plus') && on({ plan: 'plus', status: 'past_due' }, 'plus') &&
+        !on({ plan: 'plus', status: 'canceled' }, 'plus') && !on({ plan: 'plus', status: 'incomplete_expired' }, 'plus') && !on({ plan: 'growth', status: 'active' }, 'plus') && !on({ plan: 'free', status: 'active' }, 'plus') && !on({ plan: 'free', status: 'active' }, 'free') && !on(null, 'plus'),
+    )
+  }
   check('checkout route: still a session-only door, and the amounts still come from lib/plans', /getSessionAddress\(\)/.test(route) && /unit_amount: ANSWER_PACK\.priceUsd \* 100/.test(route) && /unit_amount: planChargeUsd\(plan, interval\) \* 100/.test(route))
   const hook = code('app/pricing/checkout.tsx')
   check(
@@ -244,12 +275,22 @@ function sourcePins(): void {
     /JSON\.stringify\(\{ \.\.\.\(p\.kind === 'pack' \? \{ pack: true \} : \{ plan: p\.plan, interval: p\.interval \}\), \.\.\.\(back \? \{ back \} : \{\}\) \}\)/.test(hook) &&
       /connectAndSignIn\(resumeHref\(p, back\)\)/.test(hook) && /redirectTo=\{resumeHref\(p, back\)\}/.test(hook),
   )
+  check(
+    'buy buttons: a purchase resumes only when THIS browser pressed a buy button (a mark in sessionStorage, set on the press, read once); an address somebody else wrote opens no checkout',
+    /sessionStorage\.setItem\(PRESSED_KEY, markOf\(p\)\)/.test(hook) && /onClickCapture=\{\(\) => markPressed\(p\)\}/.test(hook) && /if \(pressed !== markOf\(purchase\)\) return/.test(hook) &&
+      hook.indexOf('sessionStorage.removeItem(PRESSED_KEY)') > -1 && hook.indexOf('sessionStorage.removeItem(PRESSED_KEY)') < hook.indexOf('void checkout(purchase)') && hook.indexOf('if (pressed !== markOf(purchase)) return') < hook.indexOf('void checkout(purchase)'),
+  )
   check('buy buttons: the resume strips the purchase from the address without a router navigation, and keeps the way back', /window\.history\.replaceState\(null, '', pricingHref\(back\)\)/.test(hook) && !/router\.replace\(/.test(hook))
   check('buy buttons: the way back is the server’s validated value, never read from the address at render', /export function useCheckout\(back: string \| null/.test(hook) && !/useSearchParams|get\(PRICING_BACK_PARAM\)|get\('back'\)/.test(hook) && !/useSearchParams|window\.location/.test(code('app/pricing/offer.tsx') + code('components/PricingPlans.tsx')))
   const page = code('app/pricing/page.tsx')
   check('page: reads `back` on the server through safeBackPath and hands the validated value down', /safeBackPath\(/.test(page) && /backPlace\(/.test(page) && /<PricingPlans back=\{back\}/.test(page))
   const plans = code('components/PricingPlans.tsx')
   check('cards: the Start free door is unchanged (front-door pin) and the cards buy through the same hook', /router\.push\(MARKETS_HREF\) : connectAndSignIn\(MARKETS_HREF\)/.test(plans) && /useCheckout\(/.test(plans))
+  const dash = code('app/dashboard/plan/page.tsx')
+  check(
+    'after paying with no way back: Plan & usage says what was bought and that it can take a moment, read after mount (never from the address at render), and takes the key out of the address',
+    /afterPayCopy\(/.test(dash) && /useEffect\(/.test(dash) && /window\.history\.replaceState\(null, '', '\/dashboard\/plan'/.test(dash) && !/useSearchParams/.test(dash) && /role="status"/.test(dash),
+  )
   const css = src('app/pricing/pricing-sleek.css')
   check('look: the new blocks use flat fills and hard edges (no gradient, no shadow, no glow), and green or red never marks a price', !/gradient\(|box-shadow|text-shadow|--up\b|--down\b|#2AF598|#FF3B47/i.test(css.split('/* ── squad scan-gtm')[1] ?? 'gradient('))
 }
@@ -352,7 +393,11 @@ async function paidWalk(BASE: string): Promise<void> {
   for (const [why, raw] of [['another site', '//evil.example/x'], ['a scheme', 'https://evil.example'], ['an API route', '/api/auth/signout'], ['a climb', '/x/../api/auth/signout'], ['not a string', { a: 1 }]] as const) {
     const h = await start({ pack: true, back: raw })
     check(`paid walk: a hostile way back (${why}) is ignored by the server: Stripe is told the dashboard and plain pricing`, !!h.session && h.session.success_url === `${BASE}/dashboard/plan?pack=1` && h.session.cancel_url === `${BASE}/pricing`, `${h.status} ${h.session?.success_url} | ${h.session?.cancel_url}`)
+    if (h.id) await stripe.checkout.sessions.expire(h.id).catch(() => {})
   }
+  const crossSite = await fetch(`${BASE}/api/billing/checkout`, { method: 'POST', headers: { ...H, origin: 'https://evil.example' }, body: JSON.stringify({ pack: true }) })
+  const formPost = await fetch(`${BASE}/api/billing/checkout`, { method: 'POST', headers: { ...H, 'content-type': 'text/plain' }, body: JSON.stringify({ pack: true }) })
+  check('paid walk: a signed-in request from another site, or one that is not JSON, opens no checkout (403)', crossSite.status === 403 && formPost.status === 403, `${crossSite.status} ${formPost.status}`)
   // Leave nothing open: expire every session this walk made.
   for (const made of [pack, plus, year]) if (made.id) await stripe.checkout.sessions.expire(made.id).catch(() => {})
 
@@ -367,6 +412,7 @@ async function paidWalk(BASE: string): Promise<void> {
   }
   const { answersLeft } = await import('@/lib/billing')
   const { default: prisma } = await import('@/lib/db')
+  const scanHandles: string[] = []
   const sid = `cs_test_pin_${Date.now().toString(36)}`
   const event = (paid: string) => JSON.stringify({ id: `evt_pin_${sid}`, object: 'event', type: 'checkout.session.completed', data: { object: { id: sid, object: 'checkout.session', mode: 'payment', payment_status: paid, client_reference_id: wallet, metadata: { ownerAddress: wallet, pack: String(ANSWER_PACK.answers) } } } })
   const post = async (payload: string, sig: string) => (await fetch(`${BASE}/api/billing/webhook`, { method: 'POST', headers: { 'stripe-signature': sig, 'content-type': 'application/json', 'x-yf-internal-run': '1' }, body: payload })).status
@@ -384,7 +430,62 @@ async function paidWalk(BASE: string): Promise<void> {
     const replay = await post(event('paid'), sign(event('paid')))
     check('grant: the same event delivered again grants nothing more', replay === 200 && (await answersLeft(wallet)).bank === after.bank)
     check(`grant: that bank covers ${Math.floor(ANSWER_PACK.answers / SCAN_ANSWER_PRICE)} scans at ${SCAN_ANSWER_PRICE} answers`, Math.floor(after.bank / SCAN_ANSWER_PRICE) === Math.floor(ANSWER_PACK.answers / SCAN_ANSWER_PRICE))
+    // THE PAID SCAN (SCAN=1; the server must run in fake mode with XCALLS_FREE_SCANS=1): the bought answers pay for
+    // one more scan, only when the request says so, and once. The handles are invented (the fake source answers an
+    // empty account for them), and every row is deleted below.
+    if (process.env.SCAN === '1') {
+      const tag = Date.now().toString(36).slice(-4)
+      const [ha, hb] = [`zz_pin_pr_${tag}a`, `zz_pin_pr_${tag}b`]
+      scanHandles.push(ha, hb)
+      const SH = { 'content-type': 'application/json', cookie: `yf_session=${jwt}`, origin: BASE }
+      type ScanAnswer = { status?: string; reason?: string; pay?: { answers: number; have: number }; next?: { label: string; href: string }[]; canScan?: boolean }
+      const scan = async (handle: string, pay = false) => {
+        const r = await fetch(`${BASE}/api/x/scan`, { method: 'POST', headers: SH, body: JSON.stringify({ handle, sym: 'BTC', ...(pay ? { pay: true } : {}) }) })
+        return { http: r.status, body: (await r.json().catch(() => ({}))) as ScanAnswer }
+      }
+      const look = async (handle: string) => (await (await fetch(`${BASE}/api/x/record?handle=${handle}&sym=BTC`, { headers: SH })).json().catch(() => ({}))) as ScanAnswer
+      const settle = async (handle: string) => {
+        for (let i = 0; i < 40; i++) {
+          if ((await look(handle)).status !== 'scanning') return
+          await new Promise((r) => setTimeout(r, 500))
+        }
+      }
+      const spent = async () => -((await prisma.creditLedgerEntry.aggregate({ where: { ownerAddress: wallet, delta: { lt: 0 } }, _sum: { delta: true } }))._sum.delta ?? 0)
+      const free = await scan(ha)
+      await settle(ha)
+      check('paid scan: the day’s free scan runs and spends no answers', free.http < 300 && (await spent()) === 0, `${free.http} ${free.body.status ?? ''} ${free.body.reason ?? ''}`)
+      const seen = await look(hb)
+      const offer = await scan(hb)
+      check(
+        `paid scan: the next one is refused with its price (${SCAN_ANSWER_PRICE} answers, and the ${ANSWER_PACK.answers} the pack brought), and nothing is spent by asking`,
+        offer.http >= 400 && offer.body.pay?.answers === SCAN_ANSWER_PRICE && offer.body.pay?.have === ANSWER_PACK.answers && seen.pay?.have === ANSWER_PACK.answers && (await spent()) === 0,
+        `${offer.http} ${JSON.stringify(offer.body.pay)} look ${JSON.stringify(seen.pay)} ${offer.body.reason ?? ''}`,
+      )
+      const paid = await scan(hb, true)
+      await settle(hb)
+      const afterPaid = await spent()
+      const rows = await prisma.xScan.findMany({ where: { handle: hb }, select: { status: true, answersCharged: true, paidBy: true, postsRead: true } })
+      // A later rule may give the answers back for a scan that read no posts (lane reliability): then nothing is spent. It is never more than one price.
+      check(`paid scan: with the visitor’s say-so it runs, on ONE scan row paid by this wallet, and costs ${SCAN_ANSWER_PRICE} answers at most once (measured: ${afterPaid} spent)`, paid.http < 300 && rows.length === 1 && rows[0].paidBy === wallet && (afterPaid === SCAN_ANSWER_PRICE || afterPaid === 0) && afterPaid === rows[0].answersCharged, `${paid.http} ${paid.body.status ?? ''} ${paid.body.reason ?? ''} spent ${afterPaid} rows ${JSON.stringify(rows)}`)
+      const again = await scan(hb, true)
+      await settle(hb)
+      const afterAgain = await spent()
+      check('paid scan: asking again for the record just scanned charges nothing more', afterAgain === afterPaid && (await prisma.xScan.count({ where: { handle: hb, answersCharged: { gt: 0 } } })) <= 1, `${again.http} ${again.body.status ?? ''} spent ${afterAgain}`)
+      check(`paid scan: the balance reads ${ANSWER_PACK.answers} less what was spent`, (await answersLeft(wallet)).bank === ANSWER_PACK.answers - afterAgain, String((await answersLeft(wallet)).bank))
+    }
+    // A wallet already on Plus is not sold Plus again; a pack is still for sale to it.
+    await prisma.subscription.create({ data: { ownerAddress: wallet, plan: 'plus', status: 'active' } })
+    const again = await fetch(`${BASE}/api/billing/checkout`, { method: 'POST', headers: H, body: JSON.stringify({ plan: 'plus', interval: 'year' }) })
+    const againBody = (await again.json().catch(() => ({}))) as { url?: string; error?: string }
+    const packToo = await start({ pack: true })
+    check('already on Plus: a second Plus checkout is refused (409) in plain words and opens no Stripe page; a pack still opens', again.status === 409 && !againBody.url && /already on Plus/.test(againBody.error ?? '') && packToo.status === 200 && !!packToo.id, `${again.status} ${againBody.error ?? ''} | pack ${packToo.status}`)
+    if (packToo.id) await stripe.checkout.sessions.expire(packToo.id).catch(() => {})
   } finally {
+    if (scanHandles.length) {
+      await prisma.xScan.deleteMany({ where: { handle: { in: scanHandles } } }).catch(() => {})
+      await prisma.xHandle.deleteMany({ where: { handle: { in: scanHandles } } }).catch(() => {})
+    }
+    await prisma.subscription.deleteMany({ where: { ownerAddress: wallet } }).catch(() => {})
     await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: wallet } }).catch(() => {})
     await prisma.$disconnect().catch(() => {})
   }

@@ -8,9 +8,10 @@
 //
 // `back` is a PATH on this site and nothing else: it starts with exactly one
 // `/`, carries no backslash, no control character, no scheme and no dot
-// segment, and is at most 300 characters. Anything else is dropped, so a link
-// somebody else wrote can never send a visitor off the site, to an API route
-// or round in a circle after a payment.
+// segment, is at most 300 characters, and leads to one of the places a door to
+// pricing exists (/x, /t, /chat, /markets). Anything else is dropped, so a
+// link somebody else wrote can never send a visitor off the site, to an API
+// route, to a page of the writer's choosing or round in a circle after a payment.
 //
 // Pure, no imports: server routes and client components both read it.
 
@@ -32,11 +33,15 @@ export function safeBackPath(raw: unknown): string | null {
   // The path itself (before any query or hash): no dot segment, written plainly or in percent form,
   // and no percent-written slash or backslash. A browser folds `/x/../api` into `/api`.
   const path = raw.split(/[?#]/, 1)[0]
-  if (/%(2e|2f|5c)/i.test(path) || /(^|\/)\.{1,2}(\/|$)/.test(path)) return null
+  if (/%(2e|2f|5c)/i.test(path) || /(^|\/)\.{1,2}(\/|$)/.test(path) || path.includes('//')) return null
   // Never back to pricing itself, or to an API route.
   if (/^\/(pricing|api)(\/|\?|#|$)/i.test(raw)) return null
+  // Only the places a door to pricing exists (review, lane abuse): a Called it record or its door (/x), a chart (/t),
+  // a chat, the markets. Any other page of ours, a trade link somebody else wrote for one, is not a way back.
+  if (!BACK_ROOTS.has(path.split('/')[1])) return null
   return raw
 }
+const BACK_ROOTS = new Set(['x', 't', 'chat', 'markets'])
 
 /** `/pricing`, carrying the way back when there is a safe one. */
 export function pricingHref(back?: string | null): string {

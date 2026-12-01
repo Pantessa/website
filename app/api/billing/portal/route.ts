@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getSessionAddress } from '@/lib/auth'
 import prisma from '@/lib/db'
 import { getStripe, billingOrigin } from '@/lib/stripe'
+import { CROSS_SITE_REFUSAL, sameOrigin } from '@/lib/community/origin'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -9,6 +10,9 @@ export const dynamic = 'force-dynamic'
 // Stripe Billing Portal — upgrades, downgrades, card changes, cancellation
 // all live there so we never re-implement subscription management UI.
 export async function POST(req: NextRequest) {
+  // Our own page asked (review, lane abuse). The dashboard's button posts no
+  // body, so this is the origin check alone, without the JSON rule.
+  if (!sameOrigin(req.headers)) return NextResponse.json(CROSS_SITE_REFUSAL, { status: 403 })
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Sign in with your wallet first.' }, { status: 401 })
 

@@ -68,6 +68,9 @@
 .pricing .pricing__backline { margin-top: 14px; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
 .pricing .pricing__backline .pricing__backlink { margin-top: 0; }
 
+/* The signed-out buy button sits in a wrapper that notes the press; it lays out as the button did. */
+.pricing .pricing__ctawrap { display: block; }
+
 /* The three facts: hairline columns, no boxes. */
 .pricing .pricing__facts { margin-top: 36px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; max-width: 1080px; }
 .pricing .pricing__fact { min-width: 0; padding: 18px 0 4px; border-top: 1px solid var(--line); }

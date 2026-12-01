@@ -5,6 +5,8 @@ import prisma from '@/lib/db'
 import { getStripe, billingOrigin } from '@/lib/stripe'
 import { ANSWER_PACK, PLAN_BY_ID, isBillingInterval, isPlanId, planChargeUsd, stripeProductFor } from '@/lib/plans'
 import { checkoutReturn } from '@/lib/pricing-return'
+import { alreadyOnPlan } from '@/lib/billing'
+import { CROSS_SITE_REFUSAL, sameOriginJson } from '@/lib/community/origin'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -21,6 +23,10 @@ export const dynamic = 'force-dynamic'
 // product per plan instead of an ad-hoc product per session. The webhook
 // activates the plan.
 export async function POST(req: NextRequest) {
+  // OUR OWN PAGE asked (review, lane abuse): JSON, from this origin. Until now
+  // only the session cookie's SameSite rule stood between another site's form
+  // and a checkout session opened in a signed-in visitor's name.
+  if (!sameOriginJson(req.headers)) return NextResponse.json(CROSS_SITE_REFUSAL, { status: 403 })
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Sign in with your wallet first.' }, { status: 401 })
 
@@ -77,6 +83,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'plan must be a plan on sale (plus), or pass { pack: true }.' }, { status: 400 })
     }
     const plan = PLAN_BY_ID[planId]
+    // ALREADY ON IT (review, lane abuse): a second tab, a second press while the
+    // webhook is still on its way, or a resumed purchase would open a second
+    // subscription, and the webhook would then forget the first one while
+    // Stripe kept charging it. Changing or cancelling is the billing page's job.
+    if (alreadyOnPlan(existing, plan.id)) {
+      return NextResponse.json({ error: `You are already on ${plan.name}. To change or cancel it, open Plan & usage in your dashboard and press Manage billing.` }, { status: 409 })
+    }
     const interval = isBillingInterval(body.interval) ? body.interval : 'month'
     // Attach the code-authored price to the plan's live Stripe Product when
     // one exists; otherwise Stripe creates the product inline, so billing
