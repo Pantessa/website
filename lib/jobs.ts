@@ -43,7 +43,7 @@ import { parseSpotGuardArm } from '@/lib/spot-guard'
 import { primaryStable, chainById } from '@/lib/chains'
 import { ETH_MOVE_MIN_USD, fundingAltUsdcFor, fundingOriginWords, GAS_LEG_USD, MIN_VALUE_LEG_USD } from '@/lib/lifi-bridge'
 import { parseNftAsk } from '@/lib/nft-layer'
-import { parseMultiSendSegments, parseTransferSegment } from '@/lib/transfer-exec'
+import { parseMultiSendSegments, parseTransferSegment, sendAmountPhrase } from '@/lib/transfer-exec'
 import { pairStockToken, stockChipLabel } from '@/lib/stock-pairing'
 import type { ClarifyRequest } from '@/lib/clarify'
 
@@ -493,7 +493,6 @@ function pairJobStockToken(raw: string, ctx: JobSegmentCtx): { token: string } |
 const NFT_PRONOUN_SEND_RE = /^(?:and\s+)?(?:send|transfer|gift)\s+(?:it|that|this|the\s+nft)\s+to\s+(0x[0-9a-fA-F]{40}|[a-zA-Z0-9][a-zA-Z0-9-]*\.eth)\s*[.!?]*\s*$/i
 
 const shortRecipient = (to: string) => (to.startsWith('0x') ? `${to.slice(0, 6)}…${to.slice(-4)}` : to)
-const sendAmountWord = (amountHuman: string) => (amountHuman === 'all' ? 'all your' : amountHuman)
 
 /**
  * Every chainable action, in claim order. To make a new dapp/MCP action
@@ -686,19 +685,24 @@ export const JOB_SEGMENT_PARSERS: JobSegmentParser[] = [
       const multi = parseMultiSendSegments(seg)
       if (multi && 'problem' in multi) return { problem: multi.problem }
       if (multi) {
+        // One recipient or several (one step per recipient, every part
+        // complete): the title names every recipient, never just the first.
         const steps: CompiledStep[] = multi.map((t) => ({
           kind: 'sign',
           builder: 'native-transfer',
-          title: `Send ${sendAmountWord(t.amountHuman)} ${t.token.toUpperCase()} to ${shortRecipient(t.to)} on ${t.chainName}`,
+          title: `Send ${sendAmountPhrase(t)} to ${shortRecipient(t.to)} on ${t.chainName}`,
           params: t as unknown as Record<string, unknown>,
         }))
-        const parts = multi.map((t) => `${sendAmountWord(t.amountHuman)} ${t.token.toUpperCase()} (${t.chainName})`).join(' + ')
-        return { steps, title: `Send ${parts} to ${shortRecipient(multi[0].to)}` }
+        const oneRecipient = multi.every((t) => t.to.toLowerCase() === multi[0].to.toLowerCase())
+        const parts = multi.map((t) => `${sendAmountPhrase(t)} (${t.chainName})${oneRecipient ? '' : ` to ${shortRecipient(t.to)}`}`).join(' + ')
+        return { steps, title: oneRecipient ? `Send ${parts} to ${shortRecipient(multi[0].to)}` : `Send ${parts}` }
       }
       const t = parseTransferSegment(seg)
       if (!t) return null
       if ('problem' in t) return { problem: t.problem }
-      const title = `Send ${sendAmountWord(t.amountHuman)} ${t.token.toUpperCase()} to ${shortRecipient(t.to)} on ${t.chainName}`
+      // A dollar-sized or share-of-balance step keeps its sentinel in params:
+      // the runner's build sizes it from live state at sign time.
+      const title = `Send ${sendAmountPhrase(t)} to ${shortRecipient(t.to)} on ${t.chainName}`
       return { steps: [{ kind: 'sign', builder: 'native-transfer', title, params: t as unknown as Record<string, unknown> }], title }
     },
   },

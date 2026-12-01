@@ -163,7 +163,7 @@ import { buildGuardrailedOrder } from '@/lib/cow-build'
 import { parseNftAsk, parseNftListAsk, parseNftMarketAsk, parseNftTransferFollowUp, nftAskFromPending, nftTransferPending, buildNftBuy, buildNftTransfer, buildNftListing } from '@/lib/nft-layer'
 import { chainListSentence, nftGalleryChains, readNftGallery } from '@/lib/nft-gallery'
 import { marketReplyCopy, readNftOffers, readNftWorth } from '@/lib/nft-market'
-import { parseTransferSegment, buildTransferArtifact } from '@/lib/transfer-exec'
+import { parseTransferSegment, buildTransferArtifact, sendAmountPhrase } from '@/lib/transfer-exec'
 import { isCoreActionAsk, runCoreActionLayers, runCoreNearMiss, type CoreTurnCtx } from '@/lib/core-actions'
 import { buildUniswapSwap, NoV3PoolError, v3ApprovalSteps } from '@/lib/uniswap-venue'
 import { buildUniswapV4Swap, NoV4PoolError, GatedV4PoolError, buildPolicyPoolSwap, isPolicyPoolRefusal } from '@/lib/uniswap-v4'
@@ -2384,7 +2384,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
           connectAsk: message,
         })
       }
-      nativeTrace({ type: 'select', service: 'Native transfer layer', endpoint: `send ${transferAsk.amountHuman} ${transferAsk.token.toUpperCase()} → ${transferAsk.to} on ${transferAsk.chainName}`, priceUsd: 0, reason: 'native transfer layer — calldata encoded locally, re-decoded by an independent guard, balance and policy checked' })
+      nativeTrace({ type: 'select', service: 'Native transfer layer', endpoint: `send ${sendAmountPhrase(transferAsk)} → ${transferAsk.to} on ${transferAsk.chainName}`, priceUsd: 0, reason: 'native transfer layer — calldata encoded locally, re-decoded by an independent guard, balance and policy checked' })
       try {
         const built = await buildTransferArtifact(transferAsk, walletAddress)
         if ('problem' in built) {
