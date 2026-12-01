@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { NextConfig } from 'next'
+import { HTML_LIMITED_BOT_UA_RE_STRING } from 'next/dist/shared/lib/router/utils/is-bot'
 import { autoSellStamp } from './lib/autopilot-live'
+import { htmlLimitedBotsWithGooglebot, noindexHeaders } from './lib/noindex-routes'
 
 // TradingView's Advanced Charts is licensed and never committed here:
 // scripts/tv-library.mjs copies it into public/charting_library/ before the
@@ -30,6 +32,19 @@ const nextConfig: NextConfig = {
   },
   // Renamed from experimental.serverComponentsExternalPackages in Next 15+.
   serverExternalPackages: ['@prisma/client', 'prisma'],
+  // Crawlers get every metadata tag in the <head> (squad seo fix2). Next 16
+  // streams metadata to user agents outside this list: on a slow page the
+  // canonical and the robots tag reached the <body>. Googlebot runs
+  // JavaScript and Next leaves it off the default list on purpose; a tag in
+  // the <head> on the first byte is what we want it to read anyway. This
+  // REPLACES the default list, so the default is kept and Googlebot added
+  // (lib/noindex-routes). Cost: a crawler waits for generateMetadata.
+  htmlLimitedBots: htmlLimitedBotsWithGooglebot(HTML_LIMITED_BOT_UA_RE_STRING),
+  // app/global-not-found.tsx renders the 404 for an address no route matches
+  // (squad seo fix2): the site's own 404, and "We don't list <SYM>" for an
+  // asset address proxy.ts rewrites there. Documented in Next 16.2's
+  // not-found.md, still behind this flag.
+  experimental: { globalNotFound: true },
   // /developers folded into /docs (the grand entry). Permanent redirect keeps
   // any inbound/external links alive.
   async redirects() {
@@ -99,12 +114,25 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
         ],
       },
+      // The dashboard holds account settings and the sign-in methods block
+      // (adding one opens the wallet to it): nobody may frame it either.
+      {
+        source: '/dashboard/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
       // The chart library's bundles are content-hashed files: cache them hard.
       // (Its entry script is requested with ?v=<version>, lib/tv/loader.)
       {
         source: '/charting_library/bundles/:file*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
+      // Private and state-only routes: `X-Robots-Tag: noindex` on the response
+      // itself (lib/noindex-routes). Their meta tags say the same; a header
+      // cannot be streamed into the <body>.
+      ...noindexHeaders(),
     ]
   },
 }

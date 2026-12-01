@@ -8,6 +8,10 @@
 //     64-hex code bound to a PKCE S256 challenge (2 minutes);
 //   - pair with a computer: POST /api/app/pair mints an 8-character code from
 //     PAIR_ALPHABET (5 minutes), shown as XXXX-XXXX.
+//   - sign a message in the app's own wallet: POST /api/app/siwe/nonce mints
+//     a one-use nonce for an address (5 minutes, kind 'siwe');
+//     POST /api/app/siwe/token checks the EIP-4361 message (lib/app-siwe),
+//     verifies the signature and spends the nonce here (redeemCode).
 // POST /api/app/token spends either code in ONE statement (UPDATE … WHERE
 // used_at IS NULL, then INSERT the device from what it returned), so a second
 // use finds nothing.
@@ -105,7 +109,7 @@ export function normalizeSigninCode(input: unknown): string | null {
 }
 
 /** What is stored for a code: kind-scoped so a pair code can never collide with a sign-in code. */
-export function codeHash(kind: 'signin' | 'pair', canonical: string): string {
+export function codeHash(kind: 'signin' | 'pair' | 'siwe', canonical: string): string {
   return sha256Hex(`${kind}:${canonical}`)
 }
 
@@ -303,8 +307,10 @@ export async function liveDeviceCount(ownerAddress: string): Promise<number> {
 export async function mintRefusal(ownerAddress: string): Promise<'too_many_devices' | 'rate_limited' | null> {
   const owner = ownerAddress.toLowerCase()
   if ((await liveDeviceCount(owner)) >= MAX_DEVICES_PER_ACCOUNT) return 'too_many_devices'
+  // SIWE nonces (kind 'siwe') are minted without a session, for any address:
+  // counting them here would let a stranger fill another account's window.
   const recent = await prisma.appCode.count({
-    where: { ownerAddress: owner, createdAt: { gt: new Date(Date.now() - CODE_MINT_WINDOW_MS) } },
+    where: { ownerAddress: owner, kind: { in: ['signin', 'pair'] }, createdAt: { gt: new Date(Date.now() - CODE_MINT_WINDOW_MS) } },
   })
   return recent >= CODE_MINTS_PER_WINDOW ? 'rate_limited' : null
 }
@@ -359,14 +365,21 @@ export async function createPairCode(ownerAddress: string) {
  *  stays unspent. The count and the insert run under a per-account advisory
  *  lock, so racing redemptions cannot pass the cap together. */
 export async function redeemCode(
-  input: { kind: 'signin'; code: string; verifier: string } | { kind: 'pair'; code: string },
+  input:
+    | { kind: 'signin'; code: string; verifier: string }
+    | { kind: 'pair'; code: string }
+    | { kind: 'siwe'; code: string; address: string },
   deviceName: string | null,
 ): Promise<{ token: string; address: string; deviceId: string } | 'too_many_devices' | null> {
   const hash = codeHash(input.kind, input.code)
   const challenge = input.kind === 'signin' ? pkceChallengeOf(input.verifier) : null
+  // A SIWE nonce is bound to the address it was minted for: the signed
+  // message's address must be that one, or the nonce is simply not found.
+  const mustOwn = input.kind === 'siwe' ? input.address.toLowerCase() : null
   const owner = await prisma.$queryRaw<{ owner_address: string }[]>`
     SELECT owner_address FROM app_codes
      WHERE code_hash = ${hash} AND kind = ${input.kind} AND used_at IS NULL AND expires_at > now()
+       AND (${mustOwn}::text IS NULL OR owner_address = ${mustOwn}::text)
   `
   if (!owner[0]) return null
   const ownerAddress = owner[0].owner_address.toLowerCase()
@@ -387,6 +400,7 @@ export async function redeemCode(
          AND used_at IS NULL
          AND expires_at > now()
          AND (${challenge}::text IS NULL OR challenge = ${challenge}::text)
+         AND (${mustOwn}::text IS NULL OR owner_address = ${mustOwn}::text)
       RETURNING owner_address, device_name
     )
     INSERT INTO app_devices (id, owner_address, name, token_hash, created_at)

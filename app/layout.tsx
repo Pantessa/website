@@ -14,6 +14,7 @@ import JourneyTracker from '@/components/JourneyTracker'
 import PhoneShellMount from '@/components/mobile/PhoneShellMount'
 import { THEME_COLORS } from '@/lib/phone-shell'
 import SiteAnalytics from '@/components/SiteAnalytics'
+import { FONT_CLASSES } from './fonts'
 
 
 // Matches the SITE convention used by robots.ts / sitemap.ts / blog.
@@ -34,8 +35,16 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE),
   title: TITLE,
   description: DESCRIPTION,
-  keywords: ['MCP', 'Model Context Protocol', 'x402', 'agentic payments', 'USDC', 'Base', 'AI agents', 'Pantessa'],
+  // What the site is today (the x402-era words went 2026-11-30). Google reads
+  // no keywords tag; other engines and link tools still do.
+  keywords: ['Pantessa', 'live charts', 'tokenized stocks', 'stocks 24/7', 'crypto', 'perps', 'Hyperliquid', 'Robinhood Chain', 'trade from the chart', 'your wallet signs'],
   authors: [{ name: 'Pantessa' }],
+  // Search-engine ownership tags, from env (read when the page renders, so a
+  // static page needs a rebuild after the value changes). Unset, no tag.
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.BING_SITE_VERIFICATION ? { other: { 'msvalidate.01': process.env.BING_SITE_VERIFICATION } } : {}),
+  },
   // Icons are file-based: app/icon.svg, app/icon.png, app/apple-icon.png —
   // Next App Router auto-generates the <link> tags, so no metadata.icons needed.
   // Card images are file-based too: app/opengraph-image.tsx + app/twitter-image.tsx
@@ -44,7 +53,9 @@ export const metadata: Metadata = {
     title: TITLE,
     description: SOCIAL_DESCRIPTION,
     type: 'website',
-    url: SITE,
+    // No `url` here: a page that sets no card of its own inherited og:url =
+    // the site root (so /markets, /leaderboard… told a scraper they WERE the
+    // home page). Each page names its own; none beats a wrong one.
     siteName: 'Pantessa',
   },
   twitter: {
@@ -111,14 +122,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Hanken+Grotesk:wght@400..700&family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,500..600;1,6..72,500..600&display=swap"
-          rel="stylesheet"
-        />
+        {/* Fonts: self-hosted by next/font (app/fonts.ts), no Google Fonts stylesheet in the way of the first paint. */}
       </head>
-      <body className="text-white min-h-screen antialiased">
+      <body className={`text-white min-h-screen antialiased ${FONT_CLASSES}`}>
         <Providers>
           {/* Share-loop attribution: cookies ?via= on any landing so the
               visitor's first sign-in can stamp where they came from. Suspense

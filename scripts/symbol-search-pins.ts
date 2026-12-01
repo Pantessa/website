@@ -129,9 +129,10 @@ export function symbolSearchPins(check: Check) {
     // The page: a link a warm server draws and a cold browser does not is a
     // hydration error, so a stock page warms the venue's table and hands it down.
     const route = code('app/t/[symbol]/page.tsx')
+    // RE-PINNED 2026-12-01 (squad seo fix2): an index page whose neighbour only the live table knows hands the table down too (`|| nearLiveOnly`).
     const shell = code('components/markets/shell/SymbolPage.tsx')
     check('perp twin (page): the header carries the Stock / Perp switch (the page you are on is marked, the other is a link), and a stock page warms the venue\'s table and hands it to the browser so both renders agree',
-      /if \(pair\?\.source === 'robinhood'\) await warmHlPerps\(\)/.test(route) && /isLiveOnlyHlPair\(pair\) \|\| \(pair\?\.source === 'robinhood' && perpTwinOf\(pair\.symbol\)\) \? liveHlPerpNames\(\) : null/.test(route) &&
+      /if \(pair\?\.source === 'robinhood'\) await warmHlPerps\(\)/.test(route) && /isLiveOnlyHlPair\(pair\) \|\| \(pair\?\.source === 'robinhood' && perpTwinOf\(pair\.symbol\)\)(?: \|\| nearLiveOnly)? \? liveHlPerpNames\(\) : null/.test(route) &&
         /<nav className="sym__twin mono"/.test(shell) && /href=\{`\/t\/\$\{twinStock\}`\}/.test(shell) && /href=\{`\/t\/\$\{twinPerp\}`\}/.test(shell) && (shell.match(/aria-current="page"/g) ?? []).length >= 2 &&
         /\.sym__twin-opt\[aria-current='page'\]/.test(rf('components/markets/markets.css')))
 

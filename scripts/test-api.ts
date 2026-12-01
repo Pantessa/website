@@ -420,6 +420,13 @@ import { deckPins } from './deck-pins'
 import { readPins, readRedirectPins, readServedPins } from './read-pins'
 import { newsFrontPins, newsFrontServedPins } from './news-front-pins'
 import { newsSourcesPins, newsSourcesServedPins } from './news-sources-pins'
+// squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). The cold-load drive of seo-fix-pins is NOT run here: `npm run drive:seo-cold`.
+import { seoAssetsPins, seoAssetsServedPins } from './seo-assets-pins'
+import { seoCrawlSourcePins, seoCrawlServedPins } from './seo-crawl-pins'
+import { seoMetaPins, seoMetaServedPins } from './seo-meta-pins'
+import { seoHubsPins } from './seo-hubs-pins'
+import { seoSpeedPins, seoSpeedServedPins } from './seo-speed-pins'
+import { seoFixPins, seoFixServedPins } from './seo-fix-pins'
 import { guidePins } from './guide-pins'
 import { macroLivePins, macroPins, macroServedPins } from './macro-pins'
 import { homeAppsPins } from './home-apps-pins'
@@ -431,6 +438,8 @@ import { calledSourcePins, calledSourcePinsServed } from './called-source-pins'
 import { calledJudgePins, calledJudgePinsServed } from './called-judge-pins'
 import { calledAuthPins, calledAuthPinsServed } from './called-auth-pins'
 import { iosConnectServerPins, iosConnectServerPinsServed } from './ios-connect-server-pins'
+import { swapBuildDirectPins, swapBuildPins, swapBuildServedPins, swapMeterServedPins } from './swap-build-pins'
+import { webDoorPins } from './web-door-pins'
 import { calledChartPins, calledChartPinsServed } from './called-chart-pins'
 import { calledRecordPins, calledRecordPinsServed } from './called-record-pins'
 import { calledHomePins, calledHomePinsServed } from './called-home-pins'
@@ -4132,7 +4141,7 @@ async function main() {
     // The sitemap reads the SAME fenced set (source pin — sitemap.ts is ISR,
     // re-rendered hourly, so an HTTP round-trip can't see a claim land; the
     // shared helper is what keeps a crawler from ever seeing a drill handle).
-    const sitemapSrc = (await import('node:fs')).readFileSync('app/sitemap.ts', 'utf8')
+    const sitemapSrc = (await import('node:fs')).readFileSync('lib/seo-urls.ts', 'utf8') // the sitemap's list (seo/crawl)
     const sitemapXmlNow = await (await fetch(`${BASE}/sitemap.xml`)).text()
     check(
       'sitemap: creator pages come from publicCreatorHandles (the fenced set), never a raw creator_handles read; the harness handle is never listed',
@@ -24231,9 +24240,9 @@ async function main() {
     const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
     const syms = chartableSymbols()
     check(
-      // RE-PINNED 2026-10-06 (front-door): /markets is a 308 now; the index is `/` and the brochure /story.
-      'markets/msg: sitemap lists `/`, /story, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE — and never /markets (a redirect is not a page)',
-      /\/story<\/loc>/.test(smap) && !/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
+      // RE-PINNED 2026-11-30 (seo/crawl): /markets stopped redirecting on 2026-11-19 and is its own self-canonical page, so it is listed.
+      'markets/msg: sitemap lists `/`, /story, /markets, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE',
+      /\/story<\/loc>/.test(smap) && /<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap) && /\/compare<\/loc>/.test(smap) && /\/docs\/markets<\/loc>/.test(smap) &&
         /\/t\/AAPL<\/loc>/.test(smap) && /\/t\/ETH<\/loc>/.test(smap) && /\/t\/HYPE<\/loc>/.test(smap),
     )
     check(
@@ -24248,8 +24257,10 @@ async function main() {
     // /t/<sym> — honest title, canonical (aliases collapse), Dataset JSON-LD.
     const aapl = await (await fetch(`${BASE}/t/AAPL`)).text()
     check(
-      'markets/msg: /t/AAPL — <title> says 24/7 + Robinhood Chain + Pantessa Markets, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
-      /<title>AAPL 24\/7 — trade Apple on Robinhood Chain \| Pantessa Markets<\/title>/.test(aapl) &&
+      'markets/msg: /t/AAPL — <title> says stock token + 24/7 + Pantessa, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
+      // RE-PINNED 2026-11-30 (squad seo, assets): the name and ticker lead, "stock token" says what trades, and the brand is the short one.
+      // RE-PINNED 2026-12-01 (seo/qa): seo/fix S1 put "24/7" on the token, not the chart (the feed prints weekdays only).
+      /<title>Apple \(AAPL\) 24\/7 stock token: price chart \| Pantessa<\/title>/.test(aapl) &&
         /rel="canonical" href="[^"]+\/t\/AAPL"/.test(aapl) &&
         /"@type":"Dataset"/.test(aapl) && /"@type":"BreadcrumbList"/.test(aapl) && !/FinancialProduct/.test(aapl),
     )
@@ -24261,8 +24272,9 @@ async function main() {
     )
     check(
       'markets/msg: symbolPageSeo — perps + coins get their own honest titles; the list pattern splits chartable vs not-yet',
-      /HYPE perps live chart/.test(symbolPageSeo('HYPE').title) &&
-        /ETH live chart — trade Ether/.test(symbolPageSeo('eth').title) &&
+      // RE-PINNED 2026-11-30 (squad seo, assets): one title rule per family (scripts/seo-assets-pins holds the full set).
+      /^HYPE perp: live price chart on Hyperliquid/.test(symbolPageSeo('HYPE').title) &&
+        /^Ethereum \(ETH\) price and live chart/.test(symbolPageSeo('eth').title) &&
         (() => {
           const l = listPageSeo({ slug: 'nates-247', name: 'Nate’s 24/7 stocks', symbols: ['AAPL', 'TSLA', 'CASHCAT', 'USDC'] })
           return l.chartable.join(',') === 'AAPL,TSLA' && l.notYet.join(',') === 'CASHCAT,USDC' && /2 tradable 24\/7/.test(l.description) && /"ItemList"/.test(l.jsonLd)
@@ -24623,7 +24635,7 @@ async function main() {
       const [doorS, authS, oauthS, acctS, navS, sessS, mctaS, spineLinkS, dashLayoutS] = await Promise.all(
         [
           'components/CreateAccountButton.tsx', 'components/AuthButton.tsx', 'components/CdpOAuthReturn.tsx', 'components/NavAccount.tsx',
-          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/layout.tsx',
+          'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/dashboard-shell.tsx',
         ].map(src),
       )
       // SIGN-IN KEEPS YOU ON TASK (2026-09-16, Nate: "If the user is in a chat
@@ -25126,12 +25138,15 @@ async function main() {
     )
     const tTech = await fetch(`${BASE}/t/AAPL?tab=technicals`)
     check('/t/AAPL?tab=technicals: 200 (the strip reads ?tab= client-side; the stub card is a calm coming-soon, never a 404)', tTech.status === 200)
-    const tNope = flat(await (await fetch(`${BASE}/t/NOPE`)).text())
+    const tNopeRes = await fetch(`${BASE}/t/NOPE`)
+    const tNope = flat(await tNopeRes.text())
     const tChartless = flat(await (await fetch(`${BASE}/t/USDG`)).text())
     // RE-PINNED 2026-10-13 (polish-qa): #909 (4f2154f2) — an UNLISTED ticker gets 'We don’t list NOPE' + search and never a Buy chip or a trades-in-chat promise; the listed-but-chartless honest page (no chart yet, still tradable, 'Not charted yet.' with the tabs held) is pinned on USDG.
     check(
-      "/t/NOPE: a chartless symbol keeps today's honest page — 200; an unlisted ticker (NOPE) says 'We don’t list NOPE' with search, no Buy chip and no tabs, and a listed chartless one (USDG) keeps 'No live chart for USDG yet', still tradable in chat, tabs held",
-      /data-standing="unknown"/.test(tNope) && tNope.includes('We don’t list NOPE.') && !tNope.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of NOPE')}`) && /role="tablist"[^>]*style="display:none"/.test(tNope) &&
+      // RE-PINNED 2026-11-30 (squad seo, assets): an unlisted ticker is a real 404 (app/t/[symbol]/layout.tsx) whose body is the same card, drawn in the browser (app/t/not-found.tsx; the card's rules are held by gtm-onboard-pins and seo-assets-pins). With the venue's listing not in hand the layout cannot know, and the address keeps the served card at 200.
+      "/t/NOPE: an unlisted ticker (NOPE) answers 404 + noindex (or, with the venue's listing not in hand, the served 'We don’t list NOPE' card with search, no Buy chip and no tabs), and a listed chartless one (USDG) keeps 'No live chart for USDG yet', still tradable in chat, tabs held",
+      !tNope.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of NOPE')}`) &&
+        ((tNopeRes.status === 404 && /noindex/.test(tNope)) || (/data-standing="unknown"/.test(tNope) && tNope.includes('We don’t list NOPE.') && /role="tablist"[^>]*style="display:none"/.test(tNope))) &&
         tChartless.includes('No live chart for USDG yet') && tChartless.includes(`/chat?prompt=${encodeURIComponent('Buy $50 of USDG')}`) && tChartless.includes('Not charted yet.') && !/role="tablist"[^>]*style="display:none"/.test(tChartless),
     )
   }
@@ -28068,9 +28083,12 @@ async function main() {
     // The strip is positioned from the PLOT (MarketChart's overlay slot), not
     // the chart container: a stock's footer wraps to two lines and pushed the
     // container-anchored strip 40px over the time axis at 1440.
-    const plotAt = heroHtml.indexOf('class="mkt-chart__canvas')
-    const stripAt = heroHtml.indexOf('class="lh__rcpt')
-    const footAt = heroHtml.indexOf('class="mkt-chart__foot')
+    // RE-PINNED 2026-12-01 (seo/qa): squad seo's speed lane mounts the chart after first paint, so the hero's chart streams in its
+    // own boundary at the end of the document (after the venue band), no longer inside the hero's slice. /story draws one chart:
+    // the order is read over the whole document.
+    const plotAt = home.indexOf('class="mkt-chart__canvas')
+    const stripAt = home.indexOf('class="lh__rcpt')
+    const footAt = home.indexOf('class="mkt-chart__foot')
     check(
       'mk2/landing: the receipt strip renders inside the plot wrapper (before the chart footer) and anchors above the time axis, not off the container',
       plotAt >= 0 && stripAt > plotAt && footAt > stripAt && /bottom: 32px/.test(cssRule('.lh__rcpt')) && !/\.lh__rcpt \{[^}]*bottom: 96px/.test(landingCss),
@@ -35721,7 +35739,7 @@ async function main() {
     check('native shell: /markets renders <div class="mkt-shell" data-app-frame> with the spine bar as its direct child and .mkt-frame as its data-app-scroll scroller', frameWithBarAndScroller(nsDoc, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame" data-app-scroll="">/))
     check('native shell: /t/AAPL renders the same frame with .mkt-frame.mkt-frame--sym as the scroller', frameWithBarAndScroller(tHtml, /<div class="mkt-shell" data-app-frame="">(?=<aside)/, /<div class="mkt-frame mkt-frame--sym" data-app-scroll="">/))
     check('native shell: /wallet renders the frame on its wrapper (no max-lg bottom reserve, lg:min-h-dvh only) with the bar a direct child and a flex column scroller around WalletPage', frameWithBarAndScroller(wHtml, /<div data-shell="wallet" class="flex items-stretch lg:min-h-dvh" data-app-frame="">(?=<aside)/, /<div class="flex flex-1 min-w-0 flex-col" data-app-scroll="">/) && !/max-lg:pb-\[/.test(wHtml.slice(0, wHtml.indexOf('data-app-scroll') + 40)))
-    const dashLayout = await readSrc('app/dashboard/layout.tsx')
+    const dashLayout = await readSrc('app/dashboard/dashboard-shell.tsx')
     check('native shell: the dashboard layout (client-only, so a source pin) puts the frame on .dashshell and the scroller on .dash', /<div className="dashshell" \{\.\.\.frame\}>/.test(dashLayout) && /<div className="dash" \{\.\.\.scroll\}>/.test(dashLayout) && /const frame = \{ \[FRAME_ATTR\]: '' \}/.test(dashLayout) && /const scroll = \{ \[SCROLL_ATTR\]: '' \}/.test(dashLayout))
 
     // The hand reserves are gone from every file SHELL owns.
@@ -36291,7 +36309,14 @@ async function main() {
 
   // ── squad ios-connect (2026-11-30): the phone's read-only yfa_ token + /api/app/* (SERVER lane) ──
   iosConnectServerPins(check)
+  webDoorPins(check)
   await iosConnectServerPinsServed(check, BASE)
+
+  // ── squad app-transact (2026-11-30): wire C, /api/swap/build + allowlist + the build/refresh meter (SERVER lane) ──
+  swapBuildPins(check)
+  if (process.env.DATABASE_URL) await swapBuildDirectPins(check)
+  await swapBuildServedPins(check, BASE)
+  await swapMeterServedPins(check, BASE)
 
   // ── squad called-it (2026-11-11): one pin file per lane, wired once here ──
   calledCoordPins(check)
@@ -36326,6 +36351,23 @@ async function main() {
   await calledGtmTradePinsServed(check, BASE)
   calledGtmOutreachPins(check)
   await calledGtmOutreachPinsServed(check, BASE)
+
+  // ── squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). `npm run pins:seo` runs the source halves alone
+  // (seo-watch-pins has no served half and runs only there). The sitemap sweep fetches every listed URL, strict canonical.
+  seoAssetsPins(check)
+  await seoAssetsServedPins(check, BASE)
+  seoCrawlSourcePins(check)
+  await seoCrawlServedPins(check, BASE)
+  {
+    const metaCheck: typeof check = (name, ok, extra) => check(`seo/meta: ${name}`, ok, extra)
+    seoMetaPins(metaCheck)
+    await seoMetaServedPins(metaCheck, BASE)
+  }
+  await seoHubsPins(check, BASE)
+  seoSpeedPins(check)
+  await seoSpeedServedPins(check, BASE)
+  seoFixPins(check)
+  await seoFixServedPins(check, BASE, { drive: false, rounds: 1 })
   // Own-wallet reads with no wallet (2026-10-06, the /live ask door): the
   // sign-in door, never a planner promise to "fetch your tokens".
   {

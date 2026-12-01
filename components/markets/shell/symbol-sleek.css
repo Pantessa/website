@@ -156,8 +156,10 @@
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__last { font-size: 34px; line-height: 1.1; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__chg { font-size: 14px; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__feed { font-size: 10px; letter-spacing: 0.12em; }
-  /* The day's facts: the range bar alone (it prints the low and the high). */
-  .mkt-frame.mkt-frame--sym .sym--cockpit .sym__stats { order: 5; flex: 1 0 100%; margin: 4px 0 0; padding: 0; text-align: left; }
+  /* The day's facts: the range bar alone (it prints the low and the high). Its
+     height is held from the first paint (SymbolPage's empty data-pending seat
+     stands in until the read lands), so the chart below never jumps. */
+  .mkt-frame.mkt-frame--sym .sym--cockpit .sym__stats { order: 5; flex: 1 0 100%; margin: 4px 0 0; padding: 0; text-align: left; min-height: 17px; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__stats .sym__st { display: none; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__stats .sym__st--range { display: block; flex: 1 1 auto; min-width: 0; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__st--range .mk-range { grid-template-columns: auto minmax(40px, 1fr) auto auto; grid-template-areas: "lo bar hi k"; gap: 0 10px; margin: 0; align-items: center; }

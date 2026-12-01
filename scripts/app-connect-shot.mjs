@@ -16,6 +16,8 @@
 //                           (POST /api/app/token, deviceName "QA iPhone"), then wait for the page
 //   --wait=4000 --settle=1500   ms after load, ms after the clicks
 //   --full                  the whole document
+//   --ua=iphone             iPhone Safari's user agent (what iOS's sign-in sheet,
+//                           ASWebAuthenticationSession, sends); any other value is used as the UA
 // Prints one JSON line: state, texts it found, overflow, small targets, console errors.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -42,6 +44,7 @@ const NAME = String(flag('name', 'shot'))
 const WAIT = Number(flag('wait', 4000))
 const SETTLE = Number(flag('settle', 1500))
 const HDR = { 'x-yf-internal-run': '1' }
+const IPHONE_SAFARI_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
 if (!OUT || OUT === true) {
   console.error('app-connect-shot: --out=/absolute/dir is required')
   process.exit(2)
@@ -159,6 +162,8 @@ try {
   await S('Fetch.enable', { patterns: [{ urlPattern: `${BASE}/*` }] })
   if (session) await S('Network.setCookie', { name: 'yf_session', value: session, url: BASE })
   if (address) await S('Page.addScriptToEvaluateOnNewDocument', { source: mockWallet(address) })
+  const ua = flag('ua')
+  if (ua && ua !== true) await S('Emulation.setUserAgentOverride', { userAgent: ua === 'iphone' ? IPHONE_SAFARI_UA : String(ua), platform: 'iPhone' })
   await S('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: Number(flag('dpr', 2)), mobile: W < 768 })
   if (W < 768) await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await S('Emulation.setFocusEmulationEnabled', { enabled: true })
@@ -217,6 +222,10 @@ try {
         nav: !!document.querySelector('header.nav, nav.nav, .nav__tab'),
         robots: document.querySelector('meta[name="robots"]')?.getAttribute('content') ?? null,
         door: !!document.querySelector('[data-sheet="door"]'),
+        // What a person can press on this screen without scrolling: each
+        // visible button's words, its top/bottom, and whether it is fully in view.
+        buttons: [...document.querySelectorAll('[data-sheet="door"] button, [data-sheet="door"] input, main button, main a')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.classList.contains('ca__backdrop') }).map((e) => { const r = e.getBoundingClientRect(); return ((e.getAttribute('aria-label') || e.textContent || e.getAttribute('placeholder') || '').trim().slice(0, 28)) + ' @' + Math.round(r.top) + '-' + Math.round(r.bottom) + (r.bottom <= innerHeight ? '' : ' BELOW') + (document.activeElement === e ? ' FOCUSED' : '') + (e.disabled ? ' DISABLED' : '') }),
+        viewportH: innerHeight,
         overflowX: document.documentElement.scrollWidth > innerWidth,
         docHeight: document.documentElement.scrollHeight,
         smallTargets: small,

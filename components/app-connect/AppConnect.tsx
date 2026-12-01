@@ -22,8 +22,12 @@ import { useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { useSession } from '@/lib/session'
 import { shortAddress } from '@/lib/progress'
+import { useCurrentUser, useIsInitialized } from '@coinbase/cdp-hooks'
+import { cdpEnabled } from '@/lib/cdp-embedded'
+import { signedInAsLine } from '@/components/sign-in-methods/words'
 import { AppcBusy, AppcFrame, AppcSignIn, READ_ONLY_PROMISE, useAppcAccount } from './AppcFrame'
-import { connectReturnHref, expiryMs, failureWords, readConnectAsk, wire, type ConnectAsk, type WireFailure } from './wire'
+import { appleSignInEnabled } from '@/components/CreateAccountButton'
+import { connectReturnHref, expiryMs, failureWords, hrefWithoutStart, readConnectAsk, readDoorStart, wire, type ConnectAsk, type DoorStart, type WireFailure } from './wire'
 
 const ASK_KEY = 'pantessa.appConnectAsk'
 const ASK_TTL_MS = 15 * 60_000
@@ -63,9 +67,41 @@ function useConnectAsk(): { ask: ConnectAsk | null; settled: boolean } {
   return { ask: fromQuery ?? kept, settled: settled || !!fromQuery }
 }
 
+/** Wire A: `start=apple|google|email` from the app, read once and taken off
+ *  the address straight away. A sign-in that leaves for Apple or Google
+ *  comes back to the address as it is when it leaves, so with `start` still
+ *  on it the lane would start again on the way back. */
+function useDoorStart(): DoorStart | null {
+  const params = useSearchParams()
+  const [start] = useState(() => readDoorStart(params, appleSignInEnabled))
+  useEffect(() => {
+    if (!params.has('start')) return
+    try {
+      const here = window.location.pathname + window.location.search + window.location.hash
+      window.history.replaceState(window.history.state, '', hrefWithoutStart(here))
+    } catch {
+      // no history API: the return trip finds the person signed in, and
+      // a signed-in page ignores start
+    }
+  }, [params])
+  return start
+}
+
 export default function AppConnect() {
   const { ask, settled } = useConnectAsk()
   const account = useAppcAccount()
+  // `start` counts only for the first answer to "who is here": signed in
+  // already, it is ignored, and a later sign-out never starts a lane.
+  const askedStart = useDoorStart()
+  const [startDecided, setStartDecided] = useState<DoorStart | null | undefined>(undefined)
+  useEffect(() => {
+    if (startDecided !== undefined || account.phase === 'loading') return
+    setStartDecided(account.phase === 'out' ? askedStart : null)
+  }, [account.phase, askedStart, startDecided])
+  useEffect(() => {
+    if (account.phase === 'in' && startDecided) setStartDecided(null)
+  }, [account.phase, startDecided])
+  const start = startDecided ?? null
   const { refresh, signOut } = useSession()
   const [run, setRun] = useState<Run>({ kind: 'idle' })
 
@@ -128,7 +164,12 @@ export default function AppConnect() {
     body = (
       <>
         <h1 className="sk-display appc-title">Connect this iPhone</h1>
-        <AppcSignIn account={account} why="Sign in to your Pantessa account, then connect the app with one press." />
+        <AppcSignIn
+          account={account}
+          why="Sign in to your Pantessa account, then connect the app with one press."
+          lanes
+          autoStart={start}
+        />
         <p className="appc-promise">{READ_ONLY_PROMISE}</p>
       </>
     )
@@ -151,7 +192,10 @@ export default function AppConnect() {
         <dl className="appc-facts">
           <div>
             <dt className="sk-label">Account</dt>
-            <dd className="sk-num">{shortAddress(account.address)}</dd>
+            <dd>
+              <AppcWho address={account.address} />
+              <span className="sk-num">{shortAddress(account.address)}</span>
+            </dd>
           </div>
           {phone ? (
             <div>
@@ -183,4 +227,21 @@ export default function AppConnect() {
       <section className="sk-card appc-card">{body}</section>
     </AppcFrame>
   )
+}
+
+/** How the signed-in account signs in, above its short address: the CDP
+ *  user's sign-in methods when this browser's Coinbase sign-in owns the
+ *  account, else "Your own wallet". Nothing while CDP is still starting. */
+function AppcWho({ address }: { address: string }) {
+  if (!cdpEnabled) return <span className="appc-who" data-appc-who="external">{signedInAsLine(false, null)}</span>
+  return <AppcWhoCdp address={address} />
+}
+
+function AppcWhoCdp({ address }: { address: string }) {
+  const { isInitialized } = useIsInitialized()
+  const { currentUser } = useCurrentUser()
+  if (!isInitialized) return null
+  const mine = [...(currentUser?.evmAccounts ?? []), ...(currentUser?.evmSmartAccounts ?? [])].some((a) => a.toLowerCase() === address.toLowerCase())
+  const line = signedInAsLine(mine, mine ? currentUser?.authenticationMethods : null)
+  return line ? <span className="appc-who" data-appc-who={mine ? 'embedded' : 'external'}>{line}</span> : null
 }

@@ -37,6 +37,14 @@ import {
   tokenFenceIp,
   tokenWindowStart,
 } from '../lib/app-device'
+import {
+  APP_SIWE_MESSAGE_MAX,
+  APP_SIWE_NONCE_RE,
+  APP_SIWE_STATEMENT,
+  SIWE_NONCE_TRIES_PER_WINDOW,
+  checkAppSiweMessage,
+  generateAppSiweNonce,
+} from '../lib/app-siwe'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -74,6 +82,40 @@ export function iosConnectServerPins(check: Check) {
   check('app-device: code minting takes no Origin or our own origin only', sameOriginJson(H({ 'content-type': 'application/json' }), 'https:') && sameOriginJson(H({ 'content-type': 'application/json', origin: 'https://www.pantessa.com' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'https://evil.example' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'https://pantessa.com' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'http://www.pantessa.com' }), 'https:') && !sameOriginJson(H({ 'content-type': 'application/json', origin: 'null' }), 'https:') && !sameOriginJson(H({ 'content-type': 'text/plain', origin: 'https://www.pantessa.com' }), 'https:'))
   check('app-device: deviceName drops bidi controls, invisible format characters and separators', cleanDeviceName('Nate\u202Es phone') === 'Nates phone' && cleanDeviceName('a\u200Bb\u2066c\u2069\uFEFF') === 'abc' && cleanDeviceName('one\u2028two\u2029three') === 'one two three' && cleanDeviceName('x\u0085y\u009Bz') === 'x y z' && cleanDeviceName('\u202E\u200F') === 'iPhone')
   check('app-device: the token window is 10 fixed minutes', tokenWindowStart(new Date('2026-11-30T13:47:12Z')).toISOString() === '2026-11-30T13:40:00.000Z' && TOKEN_TRIES_PER_WINDOW === 10)
+
+  // ── Wire B (squad app-transact): a phone token from a signed message ──
+  check('app-siwe: the statement is exactly the contract sentence', APP_SIWE_STATEMENT === 'Connect this iPhone to Pantessa. This lets the app read your account. It cannot trade or move money on its own.')
+  const nonces = Array.from({ length: 50 }, generateAppSiweNonce)
+  check('app-siwe: a nonce is 48 lowercase hex, fresh each time', nonces.every((n) => APP_SIWE_NONCE_RE.test(n)) && new Set(nonces).size === 50)
+  check('app-siwe: a nonce is kind-scoped in app_codes (siwe ≠ signin ≠ pair hash)', codeHash('siwe', nonces[0]) !== codeHash('signin', nonces[0]) && codeHash('siwe', nonces[0]) !== codeHash('pair', nonces[0]))
+  const sAddr = '0x1111111111111111111111111111111111111111' as const
+  const ctx = { host: 'www.pantessa.com', origin: 'https://www.pantessa.com', now: new Date('2026-11-30T18:00:00Z') }
+  const msg = (o: Partial<Parameters<typeof createSiweMessage>[0]> = {}) =>
+    createSiweMessage({ address: sAddr, chainId: 8453, domain: 'www.pantessa.com', uri: 'https://www.pantessa.com', version: '1', nonce: nonces[0], statement: APP_SIWE_STATEMENT, issuedAt: new Date('2026-11-30T17:59:00Z'), ...o })
+  const good = checkAppSiweMessage(msg(), ctx)
+  check('app-siwe: a well-formed message passes the pure checks (address lowercased, nonce read)', good.ok && good.address === sAddr && good.nonce === nonces[0], JSON.stringify(good))
+  const why = (m: string) => {
+    const r = checkAppSiweMessage(m, ctx)
+    return r.ok ? 'ok' : r.why
+  }
+  check('app-siwe: a different statement is refused', why(msg({ statement: 'Sign in to Pantessa.' })) === 'statement' && why(msg({ statement: APP_SIWE_STATEMENT + ' ' })) === 'statement' && why(msg({ statement: undefined })) === 'statement')
+  check('app-siwe: a message for another domain is refused', why(msg({ domain: 'pantessa.com' })) === 'domain' && why(msg({ domain: 'evil.example' })) === 'domain')
+  check('app-siwe: a uri that is not the request origin is refused', why(msg({ uri: 'https://evil.example' })) === 'uri' && why(msg({ uri: 'http://www.pantessa.com' })) === 'uri')
+  check('app-siwe: a chain other than 8453 is refused', why(msg({ chainId: 1 })) === 'chain' && why(msg({ chainId: 84532 })) === 'chain')
+  check('app-siwe: a nonce not of our shape is refused', why(msg({ nonce: 'abcdefgh12345678' })) === 'nonce')
+  check('app-siwe: an expired message and a not-yet-valid one are refused', why(msg({ expirationTime: new Date('2026-11-30T17:59:59Z') })) === 'expired' && why(msg({ notBefore: new Date('2026-11-30T18:05:00Z') })) === 'not_yet' && why(msg({ expirationTime: new Date('2026-11-30T18:04:00Z') })) === 'ok')
+  check('app-siwe: garbage, a non-string and an oversize message are refused', why('hello') !== 'ok' && !checkAppSiweMessage(42, ctx).ok && why(msg() + '\n' + 'x'.repeat(APP_SIWE_MESSAGE_MAX)) === 'unparsable')
+  check('app-siwe: the nonce fence is 20 per IP per 10 minutes', SIWE_NONCE_TRIES_PER_WINDOW === 20)
+  // fix-web (finding 1): Issued At within the last 10 minutes, at most a minute ahead.
+  check(
+    'app-siwe: an Issued At older than 10 minutes, more than a minute ahead, or missing is refused; 9 minutes old and 30 s ahead pass',
+    why(msg({ issuedAt: new Date('2026-11-30T17:49:59Z') })) === 'issued_at' &&
+      why(msg({ issuedAt: new Date('2026-11-30T18:01:01Z') })) === 'issued_at' &&
+      why(msg().replace(/\nIssued At: .*$/m, '')) !== 'ok' &&
+      why(msg({ issuedAt: new Date('2026-11-30T17:51:00Z') })) === 'ok' &&
+      why(msg({ issuedAt: new Date('2026-11-30T18:00:30Z') })) === 'ok',
+    [why(msg({ issuedAt: new Date('2026-11-30T17:49:59Z') })), why(msg({ issuedAt: new Date('2026-11-30T18:01:01Z') })), why(msg().replace(/\nIssued At: .*$/m, ''))].join(','),
+  )
 }
 
 function getCookie(res: Response, name: string): string | null {
@@ -337,6 +379,184 @@ export async function iosConnectServerPinsServed(check: Check, base: string) {
   const over = await post('/api/app/pair', {}, M)
   const overA = await post('/api/app/authorize', { challenge }, M)
   check('app (served): the 21st code an account mints in 10 minutes is 429 rate_limited', mints.every((s) => s === 200) && over.status === 429 && (await j(over)).error === 'rate_limited' && overA.status === 429, `${mints.join(',')} | ${over.status},${overA.status}`)
+
+  await siweServedPins(check, base, { j, post, show })
+}
+
+// ── Wire B served (squad app-transact): /api/app/siwe/nonce + /api/app/siwe/token ──
+// Throwaway viem keys only; the only thing signed is the app's SIWE message.
+async function siweServedPins(
+  check: Check,
+  base: string,
+  h: {
+    j: (r: Response) => Promise<Record<string, unknown>>
+    post: (path: string, body: unknown, headers?: Record<string, string>) => Promise<Response>
+    show: (r: Response, b: unknown) => string
+  },
+) {
+  const { j, post, show } = h
+  const host = new URL(base).host
+  const origin = new URL(base).origin
+  const nonceFor = async (address: string) => {
+    const r = await post('/api/app/siwe/nonce', { address })
+    return { r, b: await j(r) }
+  }
+  const message = (account: PrivateKeyAccount, nonce: string, o: Partial<Parameters<typeof createSiweMessage>[0]> = {}) =>
+    createSiweMessage({ address: account.address, chainId: 8453, domain: host, uri: origin, version: '1', nonce, statement: APP_SIWE_STATEMENT, issuedAt: new Date(), ...o })
+  const redeem = async (signer: PrivateKeyAccount, msg: string, deviceName = 'Siwe phone') => {
+    const r = await post('/api/app/siwe/token', { message: msg, signature: await signer.signMessage({ message: msg }), deviceName })
+    return { r, b: await j(r) }
+  }
+  const isInvalid = (x: { r: Response; b: Record<string, unknown> }) => x.r.status === 400 && x.b.error === 'invalid_or_expired' && Object.keys(x.b).length === 1
+
+  const a = privateKeyToAccount(generatePrivateKey())
+  const b = privateKeyToAccount(generatePrivateKey())
+  const addr = a.address.toLowerCase()
+
+  const n1 = await nonceFor(a.address)
+  check('siwe (served): nonce returns 48 hex and an expiry about 5 minutes out', n1.r.status === 200 && APP_SIWE_NONCE_RE.test(String(n1.b.nonce)) && Math.abs(Date.parse(String(n1.b.expiresAt)) - Date.now() - 300_000) < 15_000, show(n1.r, n1.b))
+  const badAddr = await post('/api/app/siwe/nonce', { address: 'nope' })
+  const noBody = await fetch(`${base}/api/app/siwe/nonce`, { method: 'POST', body: 'x' })
+  check('siwe (served): nonce for a malformed address or no JSON is 400 bad_request', badAddr.status === 400 && (await j(badAddr)).error === 'bad_request' && noBody.status === 400)
+  const nonce1 = String(n1.b.nonce)
+
+  // Every refusal first, all with nonce1 — none of them may spend it.
+  const wrongStatement = await redeem(a, message(a, nonce1, { statement: 'Sign in to Pantessa.' }))
+  const wrongDomain = await redeem(a, message(a, nonce1, { domain: 'www.pantessa.com' === host ? 'evil.example' : 'www.pantessa.com' }))
+  const wrongUri = await redeem(a, message(a, nonce1, { uri: 'https://evil.example' }))
+  const wrongChain = await redeem(a, message(a, nonce1, { chainId: 1 }))
+  const expiredMsg = await redeem(a, message(a, nonce1, { expirationTime: new Date(Date.now() - 1000) }))
+  const badSig = await redeem(b, message(a, nonce1)) // a's message, signed by b
+  const garbageSig = await post('/api/app/siwe/token', { message: message(a, nonce1), signature: '0x' + '11'.repeat(65), deviceName: 'x' })
+  const garbageSigB = { r: garbageSig, b: await j(garbageSig) }
+  const otherNonce = await redeem(b, message(b, nonce1)) // b signs its own message with a's nonce
+  const unknownNonce = await redeem(a, message(a, generateAppSiweNonce()))
+  const refusals = { wrongStatement, wrongDomain, wrongUri, wrongChain, expiredMsg, badSig, garbageSigB, otherNonce, unknownNonce }
+  check(
+    'siwe (served): wrong statement, domain, uri, chain, an expired message, a bad or foreign signature, another address\'s nonce and an unknown nonce all answer the same 400 { error: invalid_or_expired }',
+    Object.values(refusals).every(isInvalid),
+    Object.entries(refusals).map(([k, v]) => `${k}=${v.r.status}:${JSON.stringify(v.b)}`).join(' '),
+  )
+  // fix-web (finding 1): a stale or future Issued At is refused the same way, and does not spend the nonce.
+  const staleIssued = await redeem(a, message(a, nonce1, { issuedAt: new Date(Date.now() - 11 * 60_000) }))
+  const futureIssued = await redeem(a, message(a, nonce1, { issuedAt: new Date(Date.now() + 5 * 60_000) }))
+  check('siwe (served): an app message issued over 10 minutes ago, or 5 minutes in the future, is 400 invalid_or_expired at /api/app/siwe/token', isInvalid(staleIssued) && isInvalid(futureIssued), `${show(staleIssued.r, staleIssued.b)} ${show(futureIssued.r, futureIssued.b)}`)
+
+  // fix-web (finding 1): the app's message never signs anyone in to the site,
+  // even with a fresh site nonce cookie carrying the message's own nonce.
+  {
+    const siteNonceRes = await fetch(`${base}/api/auth/nonce`)
+    const siteCookie = getCookie(siteNonceRes, 'yf_siwe_nonce')
+    const { nonce: siteNonce } = (await siteNonceRes.json()) as { nonce: string }
+    const appMsg = message(a, siteNonce)
+    const v = await fetch(`${base}/api/auth/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(siteCookie ? { cookie: siteCookie } : {}) },
+      body: JSON.stringify({ message: appMsg, signature: await a.signMessage({ message: appMsg }) }),
+    })
+    const vB = await j(v)
+    check('siwe (served): the app message + a fresh site nonce cookie at /api/auth/verify is refused (401, the bad-signature answer) and sets no session', v.status === 401 && vB.error === 'Signature verification failed.' && !getCookie(v, 'yf_session'), show(v, vB))
+    const appNonceMsg = message(a, nonce1)
+    const v2 = await fetch(`${base}/api/auth/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: `yf_siwe_nonce=${nonce1}` },
+      body: JSON.stringify({ message: appNonceMsg, signature: await a.signMessage({ message: appNonceMsg }) }),
+    })
+    check('siwe (served): the app message with a cookie set to its own app nonce is refused at /api/auth/verify (no session)', v2.status === 401 && !getCookie(v2, 'yf_session'), `${v2.status}`)
+    const site = await signIn(base, a)
+    check('siwe (served): a normal site sign-in (the harness message) still returns a session', /^yf_session=/.test(site))
+  }
+
+  const badShape = await post('/api/app/siwe/token', { message: 42, signature: 'zz' })
+  check('siwe (served): token with a non-string message or a non-hex signature is 400 bad_request', badShape.status === 400 && (await j(badShape)).error === 'bad_request')
+
+  const ok = await redeem(a, message(a, nonce1), '  Siwe phone 1 ')
+  check('siwe (served): the right message, signed by its address, returns a yfa_ token, the lowercase address and a device id (the refusals above did not spend the nonce)', ok.r.status === 200 && DEVICE_TOKEN_RE.test(String(ok.b.token)) && ok.b.address === addr && typeof ok.b.deviceId === 'string', show(ok.r, { ...ok.b, token: String(ok.b.token).slice(0, 8) + '…' }))
+  const reused = await redeem(a, message(a, nonce1))
+  check('siwe (served): a spent nonce is refused the same way (400 invalid_or_expired)', isInvalid(reused), show(reused.r, reused.b))
+
+  // Racing redemptions of one nonce: exactly one wins.
+  const n2 = String((await nonceFor(a.address)).b.nonce)
+  const m2 = message(a, n2)
+  const sig2 = await a.signMessage({ message: m2 })
+  const race = await Promise.all([1, 2, 3, 4].map(() => post('/api/app/siwe/token', { message: m2, signature: sig2, deviceName: 'Siwe race' })))
+  check('siwe (served): four racing redemptions of one nonce: exactly one wins', race.filter((r) => r.status === 200).length === 1, race.map((r) => r.status).join(','))
+
+  // Stale: move one of our own nonces into the past (TEST DB only).
+  if (process.env.DATABASE_URL) {
+    const { PrismaClient } = await import('@prisma/client')
+    const prisma = new PrismaClient()
+    try {
+      const n3 = String((await nonceFor(a.address)).b.nonce)
+      await prisma.appCode.updateMany({ where: { codeHash: codeHash('siwe', n3), kind: 'siwe' }, data: { expiresAt: new Date(Date.now() - 1000) } })
+      const stale = await redeem(a, message(a, n3))
+      check('siwe (served): a nonce past its 5 minutes is refused the same way', isInvalid(stale), show(stale.r, stale.b))
+    } finally {
+      await prisma.$disconnect()
+    }
+  } else console.log('  ⚪ siwe (served): stale-nonce pin skipped (no DATABASE_URL in this process)')
+
+  // ── The token is the SAME read-only token ──
+  const T = { authorization: `Bearer ${ok.b.token}` }
+  const me = await fetch(`${base}/api/app/me`, { headers: T })
+  const meB = (await j(me)) as { address?: string; device?: { name?: string } }
+  check('siwe (served): /api/app/me reads with the SIWE-minted token (address, device name cleaned)', me.status === 200 && meB.address === addr && meB.device?.name === 'Siwe phone 1', show(me, meB))
+  const reads = await Promise.all(['/api/intent-links', '/api/intent-links/handle', '/api/watchlists'].map((p) => fetch(`${base}${p}`, { headers: T })))
+  check('siwe (served): the three reads (intent-links, intent-links/handle, watchlists) answer 200 with it', reads.every((r) => r.status === 200), reads.map((r) => r.status).join(','))
+  const writes = await Promise.all([
+    post('/api/intent-links', { ask: 'Buy $5 of ETH on Base' }, T),
+    post('/api/intent-links/handle', { handle: `siwe${Date.now()}` }, T),
+    post('/api/keys', { label: 'from a phone' }, T),
+    post('/api/watchlists', { name: 'from a phone', symbols: ['BTC'] }, T),
+    fetch(`${base}/api/watchlists`, { method: 'PATCH', headers: { 'content-type': 'application/json', ...T }, body: JSON.stringify({ id: 'x', name: 'y' }) }),
+    fetch(`${base}/api/watchlists?id=x`, { method: 'DELETE', headers: T }),
+    post('/api/app/authorize', { challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' }, T),
+    post('/api/app/pair', {}, T),
+    fetch(`${base}/api/app/devices`, { headers: T }),
+  ])
+  check('siwe (served): every write route (intent-links, handle, keys, watchlists POST/PATCH/DELETE, authorize, pair, devices) answers 401 to it', writes.every((r) => r.status === 401), writes.map((r) => r.status).join(','))
+
+  // ── The 10-phone cap, shared with the other two paths ──
+  const capper = privateKeyToAccount(generatePrivateKey())
+  const capStatuses: number[] = []
+  for (let i = 0; i < MAX_DEVICES_PER_ACCOUNT; i++) {
+    const n = String((await nonceFor(capper.address)).b.nonce)
+    capStatuses.push((await redeem(capper, message(capper, n), `Cap ${i + 1}`)).r.status)
+  }
+  const n11 = String((await nonceFor(capper.address)).b.nonce)
+  const eleventh = await redeem(capper, message(capper, n11), 'Cap 11')
+  check('siwe (served): ten phones by SIWE, then the 11th is 400 too_many_devices', capStatuses.every((s) => s === 200) && eleventh.r.status === 400 && eleventh.b.error === 'too_many_devices', `${capStatuses.join(',')} | ${show(eleventh.r, eleventh.b)}`)
+  // The cap holds across paths: the pair route sees the SIWE-minted phones.
+  const C = { cookie: await signIn(base, capper) }
+  const capPair = await post('/api/app/pair', {}, C)
+  check('siwe (served): SIWE-minted phones count toward the same cap (pair at 10 answers 400 too_many_devices)', capPair.status === 400 && (await j(capPair)).error === 'too_many_devices', `${capPair.status}`)
+  const list = (await j(await fetch(`${base}/api/app/devices`, { headers: C }))) as { devices?: { id: string }[] }
+  await fetch(`${base}/api/app/devices/${list.devices?.[0]?.id}`, { method: 'DELETE', headers: C })
+  const kept = await redeem(capper, message(capper, n11), 'Cap later')
+  check('siwe (served): a nonce refused for too_many_devices was not spent (works once a phone is removed)', kept.r.status === 200, show(kept.r, { ...kept.b, token: String(kept.b.token).slice(0, 8) + '…' }))
+  const all = (await j(await fetch(`${base}/api/app/devices`, { headers: C }))) as { devices?: { id: string }[] }
+  for (const d of all.devices ?? []) await fetch(`${base}/api/app/devices/${d.id}`, { method: 'DELETE', headers: C })
+
+  // A stranger minting nonces for an address does not touch that account's code window.
+  const victim = privateKeyToAccount(generatePrivateKey())
+  for (let i = 0; i < CODE_MINTS_PER_WINDOW + 5; i++) await nonceFor(victim.address)
+  const victimPair = await post('/api/app/pair', {}, { cookie: await signIn(base, victim) })
+  check('siwe (served): 25 nonces minted by a stranger for an address leave its own code window open (pair still 200)', victimPair.status === 200, `${victimPair.status}`)
+
+  // ── Rate limits: nonce 20 per IP per 10 minutes; token shares /api/app/token's 10 ──
+  const ip = `198.51.100.${1 + Math.floor(Math.random() * 254)}`
+  const ns: number[] = []
+  for (let i = 0; i < SIWE_NONCE_TRIES_PER_WINDOW + 1; i++) ns.push((await post('/api/app/siwe/nonce', { address: victim.address }, { 'x-real-ip': ip })).status)
+  check('siwe (served): the 21st nonce from one IP in 10 minutes is 429 rate_limited', ns.slice(0, SIWE_NONCE_TRIES_PER_WINDOW).every((s) => s === 200) && ns[SIWE_NONCE_TRIES_PER_WINDOW] === 429, ns.join(','))
+  const ip2 = `198.51.100.${1 + Math.floor(Math.random() * 254)}`
+  const ts: number[] = []
+  let last: Record<string, unknown> = {}
+  for (let i = 0; i < TOKEN_TRIES_PER_WINDOW + 1; i++) {
+    const r = await post('/api/app/siwe/token', { message: 'x', signature: '0x00', deviceName: 'x' }, { 'x-real-ip': ip2 })
+    ts.push(r.status)
+    last = await j(r)
+  }
+  check('siwe (served): the 11th token try from one IP is 429 rate_limited (the /api/app/token fence)', ts.slice(0, TOKEN_TRIES_PER_WINDOW).every((s) => s === 400) && ts[TOKEN_TRIES_PER_WINDOW] === 429 && last.error === 'rate_limited', ts.join(','))
 }
 
 if (process.argv[1]?.endsWith('ios-connect-server-pins.ts')) {

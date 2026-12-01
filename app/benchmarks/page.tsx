@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import prisma from '@/lib/db'
 import Footer from '@/components/Footer'
 import { Card } from '@/lib/dashboard-ui'
@@ -11,16 +12,12 @@ import { SITE_CARD } from '@/lib/og-defaults'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
+  path: '/benchmarks',
   title: 'Benchmarks · Pantessa',
-  description:
-    'Every x402 MCP on the network, graded A–F from real paid calls — reliability, liveness, speed, adoption, value and user ratings, blended into one earned score.',
-  openGraph: { images: SITE_CARD,
-    title: 'Benchmarks — Pantessa',
-    description: 'The x402 MCP reputation ranking, graded on real calls.',
-    type: 'website',
-  },
-}
+  description: 'Every x402 MCP on the network, graded A to F from real paid calls: reliability, liveness, speed, adoption, value and user ratings in one score.',
+  images: SITE_CARD,
+})
 
 async function getServers() {
   try {
