@@ -407,6 +407,7 @@ import { jobsAuditPins } from './jobs-audit-pins'
 import { appsPagePins } from './apps-page-pins'
 import { appsStartPins } from './apps-start-pins'
 import { appsPortfolioPins } from './apps-portfolio-pins'
+import { costBasisPins } from './cost-basis-pins'
 import { appsTradePins } from './apps-trade-pins'
 import { appsEarnPins } from './apps-earn-pins'
 import { appsDockPins } from './apps-dock-pins'
@@ -36343,6 +36344,7 @@ async function main() {
   appsPagePins(check)
   appsStartPins(check)
   appsPortfolioPins(check)
+  costBasisPins(check)
   appsTradePins(check)
   appsEarnPins(check)
   appsDockPins(check)

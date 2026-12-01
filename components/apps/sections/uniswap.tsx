@@ -37,6 +37,7 @@ import {
   spellCount,
   usdText,
 } from '@/lib/apps-portfolio'
+import { boughtText, pnlTone, signedPctText, signedUsdText, type RowBasis } from '@/lib/cost-basis'
 import type { ActivityTile, HoldingRow, HoldingsTile, SplashTile, SuggestedPrompt } from '@/lib/splash/types'
 import { cleanServerName } from '@/lib/utils'
 import type { AppSectionProps, SectionModule } from './types'
@@ -111,6 +112,24 @@ export function RowBand({ actions, info, onAsk }: { actions: SuggestedPrompt[]; 
   )
 }
 
+/** Why a row's gain may cover less than the whole balance, for the hover. */
+function basisTitle(b: RowBasis): string {
+  if (b.kind === 'transferred') return 'This arrived by transfer, so the chain shows no price paid.'
+  const paid = `You paid ${usdText(b.costUsd)}, read from your own buys on this chain.`
+  return b.partial ? `${paid} Part of this balance arrived by transfer and is left out of the gain.` : paid
+}
+
+/** A row's gain or loss since it was bought, in the market's own colours. */
+function RowPnl({ basis }: { basis?: RowBasis }) {
+  if (!basis || basis.kind !== 'bought' || basis.pnlUsd == null || basis.pnlPct == null) return null
+  const tone = pnlTone(basis.pnlUsd)
+  return (
+    <span className={tone ? `apgp-pnl apgp-pnl--${tone}` : 'apgp-pnl'} data-apgp-pnl={tone ?? 'flat'} title={basisTitle(basis)}>
+      {signedUsdText(basis.pnlUsd)} · {signedPctText(basis.pnlPct)}
+    </span>
+  )
+}
+
 const infoOf = (h: { infoUrl?: string | null; infoLabel?: string }) => (h.infoUrl ? { url: h.infoUrl, label: h.infoLabel ?? 'More info' } : null)
 const rowKey = (h: HoldingRow) => `${h.chain ?? ''}|${h.address}|${h.symbol}`
 
@@ -143,7 +162,13 @@ export function HoldingsTable({ tile, onAsk, total }: { tile: HoldingsTile; onAs
                 <TokenIcon symbol={h.symbol} size={28} chain={h.chain ?? tile.chain} />
                 <span className="apgp-asset__text">
                   <span className="apgp-asset__sym">{h.symbol}</span>
-                  {(h.chain || !multichain) && <span className="apgp-tag">{h.chain ?? tile.chain}</span>}
+                  {h.basis ? (
+                    <span className="apgp-tag" data-apgp-basis={h.basis.kind} title={basisTitle(h.basis)}>
+                      {boughtText(h.basis)}
+                    </span>
+                  ) : (
+                    (h.chain || !multichain) && <span className="apgp-tag">{h.chain ?? tile.chain}</span>
+                  )}
                 </span>
               </span>
               <span className="apgp-c-amt apgp-num apgp-muted">{balanceText(h.balance)}</span>
@@ -151,7 +176,10 @@ export function HoldingsTable({ tile, onAsk, total }: { tile: HoldingsTile; onAs
                 <Sparkline symbol={h.symbol} width={72} height={22} />
                 <Delta24 symbol={h.symbol} className="apgp-delta" />
               </span>
-              <span className="apgp-c-val apgp-num">{h.valueUsd != null ? usdText(h.valueUsd) : <span className="apgp-muted">not priced</span>}</span>
+              <span className="apgp-c-val apgp-num">
+                {h.valueUsd != null ? usdText(h.valueUsd) : <span className="apgp-muted">not priced</span>}
+                <RowPnl basis={h.basis} />
+              </span>
               <span className="apgp-c-act">
                 <RowActs actions={acts} onAsk={onAsk} open={expanded} onToggle={() => setOpen(expanded ? null : id)} />
                 {acts.length === 0 && infoOf(h) && (
@@ -507,6 +535,17 @@ export function HoldingsFull({
               />
             )}
             {big && <Fact value={usdText(big.valueUsd!)} label="Largest" sub={`${big.symbol}${big.chain ? ` on ${big.chain}` : ''}`} />}
+            {tile.pnl && (
+              <Fact
+                value={
+                  <span className={pnlTone(tile.pnl.pnlUsd) ? `apgp-pnl--${pnlTone(tile.pnl.pnlUsd)}` : undefined} data-apgp-total-pnl>
+                    {signedUsdText(tile.pnl.pnlUsd)}
+                  </span>
+                }
+                label="Since you bought"
+                sub={`${signedPctText(tile.pnl.pnlPct)} on ${usdText(tile.pnl.costUsd)} paid`}
+              />
+            )}
             {facts}
           </FactRow>
         </div>

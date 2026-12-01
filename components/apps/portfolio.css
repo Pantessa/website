@@ -86,6 +86,11 @@
 .apgp-c-amt, .apgp-c-val { text-align: right; justify-self: end; }
 .apgp-tr .apgp-c-amt { font-size: var(--fs-md); }
 .apgp-tr .apgp-c-val { font-size: var(--fs-base); }
+/* Gain or loss since bought: under the value, in the market's colours
+   (green and red belong to the market; never the brand's violet). */
+.apgp-pnl { display: block; margin-top: 3px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.apgp-pnl--pos { color: var(--up); }
+.apgp-pnl--neg { color: var(--sell); }
 .apgp-c-spark { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .apgp-delta { font-size: var(--fs-xs) !important; white-space: nowrap; }
 .apgp-c-act { display: flex; justify-content: flex-end; align-items: center; min-width: 0; }
