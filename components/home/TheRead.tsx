@@ -346,31 +346,12 @@ export default function TheRead({ initial }: { initial: ReadSnapshot }) {
     <section className="read" data-read data-mode={plan.mode} data-sel={sel} data-range={range} data-tone={tone} data-quotes={Object.keys(snap.quotes).length} aria-label={plan.mode === 'yours' ? 'Your read: your watchlist in a sentence' : 'The read: the market in a sentence'}>
       <header className="read__eyebrow mono">
         <span className="read__kicker">{plan.mode === 'yours' ? 'Your read' : 'The read'}</span>
-        {plan.mode === 'yours' && wl.active && (
-          <span className="read__list">
-            {wl.active.name} · {plan.owned.length}
-          </span>
-        )}
-        <span className="read__date" suppressHydrationWarning>
-          {now ? now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : ''}
-        </span>
-        <span className="read__session" data-nyse={session ? (session.nyse.open ? 'open' : 'closed') : undefined} suppressHydrationWarning>
-          {session && (
-            <>
-              <i className={`mk-dot ${session.nyse.open ? 'mk-dot--open' : 'mk-dot--closed'}`} aria-hidden />
-              {session.nyse.label} · {session.nyse.bell === 'closes' ? 'closes in' : 'opens in'} {fmtCountdown(session.nyse.minsToBell)}
-            </>
-          )}
-        </span>
-        <span className="read__always">
-          <i className="mk-dot mk-dot--always" aria-hidden />
-          tokens and perps here trade 24/7
-        </span>
-        {/* Whose read: a visitor with a list can flip to the crypto desk and back (remembered per browser). */}
+        {/* Whose read: a visitor with a list can flip to the crypto desk and back (remembered per browser). The list's
+            own name is its tab, so the eyebrow says it once. The day and the bell sit under the tiles (QUIET, 2026-12-01). */}
         {hasList && (
           <span className="read__views" role="group" aria-label="Whose read">
             <button type="button" className={`read__view${view === 'auto' ? ' is-on' : ''}`} aria-pressed={view === 'auto'} onClick={() => chooseView('auto')} data-journey="Read view: yours">
-              Yours
+              <span className="read__viewname">{wl.active?.name ?? 'Yours'}</span> · {mine.owned.length}
             </button>
             <button type="button" className={`read__view${view === 'desk' ? ' is-on' : ''}`} aria-pressed={view === 'desk'} onClick={() => chooseView('desk')} data-journey="Read view: crypto desk">
               Crypto desk
@@ -404,17 +385,6 @@ export default function TheRead({ initial }: { initial: ReadSnapshot }) {
           </>
         )}
       </h2>
-
-      {moverRows.length > 0 && (
-        <p className="read__movers">
-          <span className="read__moverslab mono">{plan.mode === 'yours' ? 'Moving outside your list' : 'Biggest moves here'}</span>
-          {moverRows.map((m) => (
-            <SpineLink key={m.symbol} href={`/t/${m.symbol}`} className={`read__mover mono is-${m.chgPct > 0 ? 'up' : 'down'}`} prefetch={false} data-journey={`Read mover ${m.symbol}`}>
-              <b>{m.symbol}</b> {fmtReadPct(m.chgPct)}
-            </SpineLink>
-          ))}
-        </p>
-      )}
 
       {/* The wall: one tile a token, each a live day's chart; one is picked. */}
       <div className="read__tiles" role="group" aria-label={plan.mode === 'yours' ? 'Your watchlist on the read' : 'The crypto desk'} ref={tilesRef} data-cells={cells} style={{ '--read-cols': wallCols(cells, all) } as CSSProperties}>
@@ -495,23 +465,56 @@ export default function TheRead({ initial }: { initial: ReadSnapshot }) {
         )}
       </div>
 
-      {/* The backdrop: the macro markets that are not a tile, one row, each a button onto the chart. */}
-      {backdrop.length > 0 && (
-        <div className="read__backdrop" role="group" aria-label="The backdrop: stocks, rates, the dollar and commodities">
-          <span className="read__backlab mono">Backdrop</span>
-          {backdrop.map((i) => {
-            const bq = quoteOf(i)
-            const on = i.key === sel
-            return (
-              <button key={i.key} type="button" className={`read__back is-${readTone(bq?.chg, i.unit)}${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => pick(i.key)} data-read-back={i.key} data-journey={`Read: ${i.label}`}>
-                <span className="read__backname">{i.label}</span>
-                <span className="read__backlast mono">{fmtDeskValue(i, bq?.last)}</span>
-                <span className="read__backchg mono">{fmtReadChange(i, bq?.chg)}</span>
-              </button>
-            )
-          })}
+      {/* The rest of the market, as two ruled lines of text under the wall: the macro backdrop (each a button onto the
+          chart), then what is moving that the wall does not hold, with the bell at the row's end. */}
+      <div className="read__context">
+        {backdrop.length > 0 && (
+          <div className="read__backdrop" role="group" aria-label="The backdrop: stocks, rates, the dollar and commodities">
+            <span className="read__backlab mono">Backdrop</span>
+            <span className="read__backrow">
+              {backdrop.map((i) => {
+                const bq = quoteOf(i)
+                const on = i.key === sel
+                return (
+                  <button key={i.key} type="button" className={`read__back is-${readTone(bq?.chg, i.unit)}${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => pick(i.key)} data-read-back={i.key} data-journey={`Read: ${i.label}`}>
+                    <span className="read__backname">{i.label}</span>
+                    <span className="read__backlast mono">{fmtDeskValue(i, bq?.last)}</span>
+                    <span className="read__backchg mono">{fmtReadChange(i, bq?.chg)}</span>
+                  </button>
+                )
+              })}
+            </span>
+          </div>
+        )}
+        <div className="read__under">
+          {moverRows.length > 0 && (
+            <p className="read__movers">
+              <span className="read__moverslab mono">{plan.mode === 'yours' ? 'Off your list' : 'Also moving'}</span>
+              <span className="read__moverrow">
+                {moverRows.map((m) => (
+                  <SpineLink key={m.symbol} href={`/t/${m.symbol}`} className={`read__mover is-${m.chgPct > 0 ? 'up' : 'down'}`} prefetch={false} data-journey={`Read mover ${m.symbol}`}>
+                    <b>{m.symbol}</b> <span className="mono">{fmtReadPct(m.chgPct)}</span>
+                  </SpineLink>
+                ))}
+              </span>
+            </p>
+          )}
+          <span className="read__clock mono">
+            <span className="read__always">
+              <i className="mk-dot mk-dot--always" aria-hidden />
+              tokens and perps here trade 24/7
+            </span>
+            <span className="read__session" data-nyse={session ? (session.nyse.open ? 'open' : 'closed') : undefined} suppressHydrationWarning>
+              {session && (
+                <>
+                  <i className={`mk-dot ${session.nyse.open ? 'mk-dot--open' : 'mk-dot--closed'}`} aria-hidden />
+                  {session.nyse.label} · {session.nyse.bell === 'closes' ? 'closes in' : 'opens in'} {fmtCountdown(session.nyse.minsToBell)}
+                </>
+              )}
+            </span>
+          </span>
         </div>
-      )}
+      </div>
 
       {/* The chart of the pick, drawn as the order form: its acts beside it, the ones with a price on it. */}
       <div className="read__stage" role="tabpanel" aria-label={item.name}>

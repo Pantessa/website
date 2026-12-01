@@ -16,41 +16,34 @@
 .read .is-down { --read-tone: var(--mk-down, var(--sell)); }
 .read .is-flat { --read-tone: var(--muted); }
 
-/* ── The eyebrow: whose read this is, the day, the bell ───────────────── */
-.read__eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); min-height: 16px; }
+/* ── The eyebrow: whose read this is, and the switch ─────────────────── */
+/* QUIET (2026-12-01, Nate: "too in your face and crowded"): the eyebrow holds two things, the kicker and the switch.
+   The day left; the bell sits under the tiles (.read__clock). */
+.read__eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); min-height: 24px; }
 .read__kicker { color: var(--accent); font-weight: 600; }
-.read__list { color: var(--fg); }
-.read__session, .read__always { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.read__session[data-nyse="open"] { color: var(--muted); }
-.read__always { margin-left: auto; }
-/* Whose read: yours, or the crypto desk. The switch takes the eyebrow's right end; the 24/7 note gives it the room. */
-.read__eyebrow:has(.read__views) .read__always { display: none; }
-.read__views { margin-left: auto; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); }
-.read__view { height: 24px; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font: inherit; letter-spacing: 0.04em; text-transform: none; cursor: pointer; outline: none; transition: color var(--dur-1) ease, background var(--dur-1) ease; }
+/* Whose read: the list by its own name, or the crypto desk. Two words on the eyebrow's right end; the open one is underlined. */
+.read__views { margin-left: auto; display: inline-flex; gap: var(--sp-4); min-width: 0; }
+.read__view { position: relative; display: inline-flex; align-items: center; gap: 0.5em; min-width: 0; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted-2); font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; cursor: pointer; outline: none; transition: color var(--dur-1) ease; }
+.read__viewname { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
 .read__view:hover, .read__view:focus-visible { color: var(--fg); }
-.read__view.is-on { background: var(--fg); color: var(--bg); font-weight: 600; }
+.read__view.is-on { color: var(--fg); }
+/* The open one's rule hangs off the words, not the box (the box is 44px tall under a thumb). */
+.read__view.is-on::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% + 0.95em); height: 1px; background: currentColor; }
 /* The share door rides the eyebrow's right end; its own caps are the eyebrow's. */
-.read__share { text-transform: none; letter-spacing: 0; }
+.read__share { margin-left: auto; text-transform: none; letter-spacing: 0; }
 
 /* ── The line ─────────────────────────────────────────────────────────── */
-.read__line { margin: var(--sp-2) 0 0; font-family: var(--mk-font-display); font-weight: 600; font-size: clamp(1.5rem, 3.5cqi, 2.25rem); line-height: 1.16; letter-spacing: -0.015em; color: var(--fg); text-wrap: balance; }
+/* A sentence at reading size, in one voice: the room around it carries it, not its weight. Only the amounts wear the
+   market's colour; a clause is a hairline until it is the pick. */
+.read__line { margin: var(--sp-2) 0 var(--sp-3); font-family: var(--mk-font-display); font-weight: 500; font-size: clamp(1.25rem, 2.3cqi, 1.625rem); line-height: 1.32; letter-spacing: -0.01em; color: var(--fg); text-wrap: balance; }
 .read__waiting { color: var(--muted); }
-/* A list's breadth leads its line, a tone quieter than the clauses. */
-.read__lead { color: var(--muted); }
 /* A clause and its comma are one unbreakable unit; lines break between clauses. */
 .read__clausewrap { white-space: nowrap; }
-.read__clause { display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 0.2em; text-decoration-color: color-mix(in srgb, var(--read-tone) 45%, transparent); outline: none; transition: text-decoration-color var(--dur-1) ease; }
-.read__clause:hover, .read__clause:focus-visible { text-decoration-color: var(--read-tone); }
+.read__clause { display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 0.24em; text-decoration-color: color-mix(in srgb, var(--fg) 30%, transparent); outline: none; transition: text-decoration-color var(--dur-1) ease; }
+.read__clause:hover, .read__clause:focus-visible { text-decoration-color: var(--fg); }
 .read__clause.is-on { text-decoration-style: solid; text-decoration-color: var(--read-tone); }
-.read__clause.is-up .read__verb, .read__clause.is-up .read__amount, .read__clause.is-down .read__verb, .read__clause.is-down .read__amount { color: var(--read-tone); }
+.read__clause.is-up .read__amount, .read__clause.is-down .read__amount { color: var(--read-tone); }
 .read__amount { font-variant-numeric: tabular-nums; }
-
-/* ── The movers ───────────────────────────────────────────────────────── */
-.read__movers { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin: 0; }
-.read__moverslab { font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); margin-right: var(--sp-1); }
-.read__mover { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--read-tone); text-decoration: none; font-variant-numeric: tabular-nums; transition: border-color var(--dur-1) ease; }
-.read__mover b { color: var(--fg); font-weight: 600; }
-.read__mover:hover, .read__mover:focus-visible { border-color: var(--read-tone); outline: none; }
 
 /* ── The wall: a tile a token, each a day's chart ─────────────────────── */
 .read__tiles { display: grid; grid-template-columns: repeat(var(--read-cols, 8), minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-1); }
@@ -83,11 +76,14 @@
 .read__more:hover, .read__more:focus-visible { border-color: var(--accent); color: var(--accent); }
 .read__morehint { font-size: var(--fs-xs); font-weight: 400; color: var(--muted-2); }
 
-/* ── The backdrop: the macro markets, one row ─────────────────────────── */
-/* A ruled line of text, not another row of pills: the tiles are the lead, this is what they trade against. */
-.read__backdrop { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-3); padding: var(--sp-1) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.read__backlab { font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
-.read__back { display: inline-flex; align-items: baseline; gap: 6px; min-height: 30px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fg); font-family: var(--mk-font-ui); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; outline: none; transition: border-color var(--dur-1) ease; }
+/* ── The rest of the market: two lines of text under the wall ─────────── */
+/* The backdrop (the macro markets, each a button onto the chart) and what is moving off the wall, set in one grammar
+   on one label column, under one rule. Text, not pills: the tiles are the lead, this is what they trade against. */
+.read__context { display: flex; flex-direction: column; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.read__backdrop, .read__movers { display: flex; align-items: baseline; min-width: 0; margin: 0; }
+.read__backlab, .read__moverslab { flex: 0 0 18ch; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); white-space: nowrap; }
+.read__backrow, .read__moverrow { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-4); min-width: 0; }
+.read__back { display: inline-flex; align-items: baseline; gap: 6px; min-height: 30px; padding: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--fg); font-family: var(--mk-font-ui); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; outline: none; transition: border-color var(--dur-1) ease; }
 .read__back:hover, .read__back:focus-visible { border-bottom-color: color-mix(in srgb, var(--fg) 35%, transparent); }
 .read__back.is-on { border-bottom-color: var(--read-tone); }
 .read__back.is-flat.is-on { border-bottom-color: var(--fg); }
@@ -95,6 +91,22 @@
 .read__back.is-on .read__backname { color: var(--fg); }
 .read__backlast { font-variant-numeric: tabular-nums; }
 .read__backchg { font-size: var(--fs-xs); color: var(--read-tone); font-variant-numeric: tabular-nums; }
+/* The movers, and the bell at the row's end. */
+.read__under { display: flex; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-5); min-width: 0; }
+.read__mover { display: inline-flex; align-items: baseline; gap: 6px; min-height: 30px; border-bottom: 1px solid transparent; font-family: var(--mk-font-ui); font-size: var(--fs-sm); color: var(--fg); text-decoration: none; white-space: nowrap; outline: none; transition: border-color var(--dur-1) ease; }
+.read__mover b { font-weight: 500; color: var(--muted); }
+.read__mover .mono { font-size: var(--fs-xs); color: var(--read-tone); font-variant-numeric: tabular-nums; }
+.read__mover:hover, .read__mover:focus-visible { border-bottom-color: color-mix(in srgb, var(--fg) 35%, transparent); }
+.read__mover:hover b, .read__mover:focus-visible b { color: var(--fg); }
+.read__clock { flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 30px; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); white-space: nowrap; }
+.read__session { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.read__always { align-items: center; gap: var(--sp-2); }
+.read__session:empty { display: none; }
+/* The 24/7 note is for the desk a stranger reads, where the row has the room for it (the foot says it at every width). */
+.read__always { display: none; }
+@container read (min-width: 1280px) {
+  .read[data-mode="desk"] .read__always { display: inline-flex; }
+}
 
 /* ── The stage: the chart, and what can be done about it here ─────────── */
 .read__stage { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--sp-6); margin-top: var(--sp-1); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
@@ -184,9 +196,13 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
   .read__tiles::-webkit-scrollbar { display: none; }
   .read__cell { flex: 0 0 122px; scroll-snap-align: start; }
   .read__more { flex: 0 0 122px; }
-  .read__backdrop { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--sp-6) * -1); padding: 0 var(--sp-6); }
-  .read__backdrop::-webkit-scrollbar { display: none; }
-  .read__backlab, .read__back { flex: 0 0 auto; }
+  .read__backdrop, .read__movers { overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--sp-6) * -1); padding: 0 var(--sp-6); gap: 0 var(--sp-4); }
+  .read__backdrop::-webkit-scrollbar, .read__movers::-webkit-scrollbar { display: none; }
+  .read__backrow, .read__moverrow { flex: 0 0 auto; flex-wrap: nowrap; }
+  .read__backlab, .read__moverslab, .read__back, .read__mover { flex: 0 0 auto; }
+  /* The bell takes its own line under the two scrolling rows. */
+  .read__under { flex-direction: column; align-items: stretch; }
+  .read__clock { margin-left: 0; }
 }
 @container read (max-width: 720px) {
   .read__plot { --read-rail: 118px; }
@@ -199,19 +215,12 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
 /* ── Phone ────────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {
   .read { padding: var(--sp-4) var(--sp-4) var(--sp-3); gap: var(--sp-3); border-radius: var(--r-md); }
-  .read__line { margin-top: var(--sp-1); }
+  .read__line { margin: var(--sp-1) 0 var(--sp-2); }
   .read__stage { margin-top: 0; padding-top: var(--sp-4); }
-  .read__always { display: none; }
-  /* The share door (or the view switch) ends the eyebrow's first line; the bell takes the second. */
-  .read__share, .read__views { order: 1; margin-left: auto; }
-  .read__session { order: 2; flex: 0 0 100%; }
-  /* The movers ride one scrolling row (a wrapped pair of rows cost the first screen 40px). */
-  .read__movers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4); }
-  .read__movers::-webkit-scrollbar { display: none; }
-  .read__moverslab, .read__mover { flex: 0 0 auto; white-space: nowrap; }
+  .read__viewname { max-width: 14ch; }
   .read__tiles { margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4); scroll-padding: 0 var(--sp-4); }
   .read__cell, .read__more { flex-basis: 116px; }
-  .read__backdrop { margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4); }
+  .read__backdrop, .read__movers { margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4); }
   .read__charthead { align-items: flex-start; flex-direction: column; gap: var(--sp-2); }
   .read__plot { height: 190px; }
   .read__foot { display: none; }
@@ -219,7 +228,8 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
     .read__tile { min-height: 64px; }
     .read__watch { opacity: 1; width: 28px; height: 28px; }
     .read__back { min-height: 36px; }
-    .read__view { height: 32px; }
+    .read__view { height: 44px; margin-block: -10px; }
+    .read .read__share > button { min-height: 44px; margin-block: -10px; }
     .read__range { height: 36px; min-width: 44px; }
     .read__chip { min-height: 44px; }
     .read__lvtag { height: 28px; margin-top: -14px; }
@@ -231,8 +241,6 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
     button.read__lvtag::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid color-mix(in srgb, var(--lv) 55%, transparent); border-radius: var(--r-sm); background: var(--surf-1); pointer-events: none; transition: background var(--dur-1) ease, border-color var(--dur-1) ease; }
     button.read__lvtag--alert::before { border-style: dotted; }
     button.read__lvtag:is(:hover, :focus-visible, .is-hot)::before { background: var(--lv); border-color: var(--lv); }
-    .read__mover { min-height: 32px; align-items: center; position: relative; }
-    .read__mover::after { content: ''; position: absolute; inset: -6px 0; }
     .read__door { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
     .read__clause { text-underline-offset: 0.24em; }
   }
@@ -250,6 +258,9 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
 
 /* THE READ's share door is the shared pill (components/ShareActions): hard-edged here (squad mobile-sleek). */
 .read .read__share button, .read .read__share a { border-radius: var(--r-pill); }
+/* QUIET (2026-12-01): on the eyebrow the door is a word like the switch beside it, not a bordered pill; its menu keeps its own look. */
+.read .read__share > button { min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted-2); font-family: inherit; font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; box-shadow: none; }
+.read .read__share > button:hover, .read .read__share > button:focus-visible { color: var(--fg); background: transparent; }
 /* A thumb's targets (squad mobile-sleek): the mover chips and the backdrop
    row take the 44px floor; the tile's + keeps its 28px look inside a 44px
    hit area. The headline's clauses stay words in a sentence. */
@@ -262,7 +273,7 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
    clause is a 44px box whose extra height is given back with a negative
    margin, so the headline's lines sit exactly where they did. */
 @media (hover: none) {
-  .read .read__clause { display: inline-block; padding-block: 8px; margin-block: -8px; }
+  .read .read__clause { display: inline-block; padding-block: 10px; margin-block: -10px; }
   .read .read__range { height: 44px; min-width: 44px; }
 }
 /* QA's small targets (round 3): the tile's + is a real 44px box; the 28px square it shows is drawn inside it. */
