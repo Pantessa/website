@@ -357,7 +357,19 @@ export async function reserveAdd<T extends { ok: boolean }>(r: { postId: string;
 
 export async function latestScan(handle: string, symbol: string): Promise<ScanRow | null> {
   // A free finish's row is a lease, not a scan (review R11): never the latest scan.
-  const r = await prisma.xScan.findFirst({ where: { handle: h(handle), symbol: sym(symbol), ...NOT_FINISH }, orderBy: { startedAt: 'desc' } })
+  let r = await prisma.xScan.findFirst({ where: { handle: h(handle), symbol: sym(symbol), ...NOT_FINISH }, orderBy: { startedAt: 'desc' } })
+  // A DEAD SCAN IS SETTLED BY WHOEVER LOOKS (squad scan-gtm): a `running` row past SCAN_JOIN_MS belongs to a request
+  // that was killed. It used to stay `running` until somebody started another scan, so a look said nothing about it and
+  // the day's free scan read as used. The look retires it (and gives a paid one's answers back) and reads the truth.
+  if (r && r.status === 'running' && Date.now() - r.startedAt.getTime() >= SCAN_JOIN_MS) {
+    const id = r.id
+    try {
+      await prisma.$transaction((tx) => retireDead(tx, Prisma.sql`id = ${id}`))
+      r = (await prisma.xScan.findUnique({ where: { id } })) ?? r
+    } catch {
+      /* the next scan's own door retires it */
+    }
+  }
   return r ? scanRow(r) : null
 }
 
@@ -371,8 +383,36 @@ function scanId(): string {
   return `xs_${Date.now().toString(36)}${randomBytes(6).toString('hex')}`
 }
 
-/** What a running row is assumed to have spent once its request died (review R3): its whole reservation. Never less than what it wrote. */
-const RETIRE_DEAD = Prisma.sql`status = 'failed', note = 'The scan stopped before it finished.', finished_at = now(), cost_usd = GREATEST(cost_usd, reserved_usd), reserved_usd = 0`
+/** The note a dead scan is retired with when nothing of it was kept. readRecord shows it as "The last scan did not finish (…). It can run again." */
+export const DEAD_NOTE = 'The scan stopped before it finished.'
+/** The note a dead scan is retired with when its posts were already saved: the read stands, the labels are finished for free. */
+export const DEAD_KEPT_NOTE = 'The posts were read and kept, but labeling stopped before it finished. Open it again to finish.'
+
+/**
+ * RETIRE DEAD RUNNING ROWS (review R3; squad scan-gtm). A `running` row whose request died (the function was killed at
+ * its 60 s, the process ended) is charged its whole reservation, never less than what it wrote, and then:
+ *   - nothing of it was kept (posts_read = 0: the count goes on the row only after the posts are saved) → `failed`.
+ *     It was the house's failure: it is not the requester's free scan (scansToday), and a scan PAID WITH ANSWERS
+ *     gets them back here, in the same transaction (the request that would have refunded it is gone);
+ *   - its posts were saved (posts_read > 0) → `done`, with the labels still to write. The read is whole and paid for,
+ *     so the record opens and "finish" labels the posts for free; nobody is asked to pay X for the same posts twice.
+ * `where` narrows the rows (callers hold the budget lock, or name one id). Returns how many it retired.
+ */
+async function retireDead(tx: Prisma.TransactionClient, where: Prisma.Sql): Promise<number> {
+  const dead = await tx.$queryRaw<{ id: string; posts_read: number; answers_charged: number; provider: string | null }[]>`
+    UPDATE x_scans SET
+      status = CASE WHEN posts_read > 0 AND coalesce(provider, '') <> ${FINISH_PROVIDER} THEN 'done' ELSE 'failed' END,
+      note = CASE WHEN posts_read > 0 AND coalesce(provider, '') <> ${FINISH_PROVIDER} THEN ${DEAD_KEPT_NOTE} ELSE ${DEAD_NOTE} END,
+      finished_at = now(), cost_usd = GREATEST(cost_usd, reserved_usd), reserved_usd = 0
+    WHERE status = 'running' AND ${where}
+    RETURNING id, posts_read, answers_charged, provider`
+  for (const d of dead) {
+    if (d.answers_charged <= 0 || d.posts_read > 0) continue
+    await tx.creditLedgerEntry.deleteMany({ where: { reason: scanChargeReason(d.id), delta: { lt: 0 } } })
+    await tx.xScan.update({ where: { id: d.id }, data: { answersCharged: 0, paidBy: null, note: `${DEAD_NOTE} Its ${d.answers_charged} answers were returned.` } })
+  }
+  return dead.length
+}
 
 /**
  * Opens a `running` row, or returns the one already running for this handle
@@ -388,7 +428,7 @@ export async function startScan(row: { handle: string; symbol: string; provider:
     await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${`x_scan:${handle}:${symbol}`}))) l`
     const now = new Date()
     const cutoff = new Date(now.getTime() - SCAN_JOIN_MS)
-    await tx.$executeRaw`UPDATE x_scans SET ${RETIRE_DEAD} WHERE handle = ${handle} AND symbol = ${symbol} AND status = 'running' AND started_at < ${cutoff}`
+    await retireDead(tx, Prisma.sql`handle = ${handle} AND symbol = ${symbol} AND started_at < ${cutoff}`)
     const running = await tx.xScan.findFirst({ where: { handle, symbol, status: 'running', startedAt: { gte: cutoff } }, orderBy: { startedAt: 'desc' } })
     if (running) return { scan: scanRow(running), joined: true }
     const created = await tx.xScan.create({
@@ -464,8 +504,15 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
   nowMs?: number
   /** The wallet session that may pay with answers, and its plan's monthly allowance. Its balance is read, and debited, inside this transaction. */
   payer?: { owner: string; allowance: number } | null
+  /**
+   * A finished scan of this handle and symbol that ended at or after this moment (ms) answers `fresh`: nothing opens,
+   * nothing is charged (squad scan-gtm). The caller looked for a fresh scan BEFORE it queued on the lock; a second
+   * press that looked while the first scan had not opened yet, and reached the lock after it finished, used to open
+   * (and charge) a second scan of the same posts.
+   */
+  freshAfterMs?: number
   decide: (c: ScanCounts) => A
-}): Promise<{ kind: 'opened'; scan: ScanRow; charged?: number } | { kind: 'joined'; scan: ScanRow } | { kind: 'refused'; allowance: A }> {
+}): Promise<{ kind: 'opened'; scan: ScanRow; charged?: number } | { kind: 'joined'; scan: ScanRow } | { kind: 'fresh'; scan: ScanRow } | { kind: 'refused'; allowance: A }> {
   const handle = h(row.handle)
   const symbol = sym(row.symbol)
   const nowMs = row.nowMs ?? Date.now()
@@ -475,9 +522,13 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
     await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${SCAN_BUDGET_LOCK}))) l`
     const now = new Date(nowMs)
     const cutoff = new Date(nowMs - SCAN_JOIN_MS)
-    await tx.$executeRaw`UPDATE x_scans SET ${RETIRE_DEAD} WHERE status = 'running' AND started_at < ${cutoff}`
+    await retireDead(tx, Prisma.sql`started_at < ${cutoff}`)
     const running = await tx.xScan.findFirst({ where: { handle, symbol, status: 'running', startedAt: { gte: cutoff } }, orderBy: { startedAt: 'desc' } })
     if (running) return { kind: 'joined' as const, scan: scanRow(running) }
+    if (row.freshAfterMs !== undefined) {
+      const fresh = await tx.xScan.findFirst({ where: { handle, symbol, status: 'done', finishedAt: { gte: new Date(row.freshAfterMs) }, ...NOT_FINISH }, orderBy: { startedAt: 'desc' } })
+      if (fresh) return { kind: 'fresh' as const, scan: scanRow(fresh) }
+    }
     const day = utcDayStart(nowMs)
     const who = payer?.owner ?? ''
     const c = await tx.$queryRaw<{ spent: number | null; paid_spent: number | null; scans: number; paid_scans: number; lookups: number }[]>`
@@ -546,7 +597,7 @@ export async function openFinish(r: { handle: string; symbol: string; requestedB
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext(${SCAN_BUDGET_LOCK}))) l`
     const cutoff = new Date(nowMs - SCAN_JOIN_MS)
-    await tx.$executeRaw`UPDATE x_scans SET ${RETIRE_DEAD} WHERE status = 'running' AND started_at < ${cutoff}`
+    await retireDead(tx, Prisma.sql`started_at < ${cutoff}`)
     const running = await tx.xScan.findFirst({ where: { handle, symbol, status: 'running', startedAt: { gte: cutoff } }, orderBy: { startedAt: 'desc' } })
     if (running) return { kind: 'joined' as const, scan: scanRow(running) }
     const created = await tx.xScan.create({ data: { id: scanId(), handle, symbol, status: 'running', provider: FINISH_PROVIDER, requestedBy: r.requestedBy, isInternal: r.isInternal, note: 'Labeling the posts still to label', startedAt: new Date(nowMs), reservedUsd: 0 } })
@@ -622,7 +673,11 @@ export async function paidScansToday(owner: string, nowMs: number = Date.now()):
 export async function scansToday(requester: Requester, nowMs: number = Date.now()): Promise<number> {
   const fake = fakeModeOn()
   // A scan that failed before it read a single post was the house's failure (X down, credits spent): it is not the visitor's scan.
-  return prisma.xScan.count({ where: { requestedBy: requester, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, AND: [NOT_FINISH, { OR: [{ status: { in: ['running', 'done'] } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
+  // Neither is a DEAD one (squad scan-gtm): a `running` row past SCAN_JOIN_MS whose request was killed before it kept a
+  // post counted as "today's free scan" in every look until somebody started another scan. It is counted the way
+  // retireDead will settle it: only when its posts were saved.
+  const live = new Date(nowMs - SCAN_JOIN_MS)
+  return prisma.xScan.count({ where: { requestedBy: requester, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
 }
 
 /** This requester's rows today, any status (each was a billed profile read; review R4c). */

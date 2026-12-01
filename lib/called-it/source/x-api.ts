@@ -171,6 +171,18 @@ export type XSearchQueryTimed = XSearchQuery & { deadlineMs?: number }
 /** Why the last search stopped early: the cap, a deadline, or X failing after at least one page (review R4d). Null = it read the whole window. */
 export type XSearchStop = 'cap' | 'deadline' | 'rate-limited' | 'error' | null
 
+/**
+ * True when the users body says X has SUSPENDED the account (squad scan-gtm). X answers 200 with no `data` and an
+ * `errors` entry whose detail reads "User has been suspended: [name]." (the documented shape; NOT seen against the
+ * live API here). It is told apart from "no such account" so the visitor is not sent to check a spelling that is right.
+ */
+export function xUserIsSuspended(body: unknown): boolean {
+  const b = obj(body)
+  if (!b || obj(b.data)) return false
+  const errors = Array.isArray(b.errors) ? b.errors : []
+  return errors.some((e) => /\bsuspended\b/i.test(str(obj(e)?.detail) ?? ''))
+}
+
 // ── The source ────────────────────────────────────────────────────────────
 
 type Fetch = typeof fetch
@@ -200,8 +212,8 @@ export class XApiSource implements XSource {
   #unbilledUsd = 0
   /** Every dollar this instance has spent on X (profile reads + post reads). */
   spentUsd = 0
-  /** Why the last profile() answered null: `unknown` (no such account) or `protected`. */
-  lastProfileMiss: 'unknown' | 'protected' | null = null
+  /** Why the last profile() answered null: `unknown` (no such account), `protected`, or `suspended` (by X). */
+  lastProfileMiss: 'unknown' | 'protected' | 'suspended' | null = null
   /** Why the last search() stopped before the window did (review R4d). */
   lastStop: XSearchStop = null
 
@@ -246,7 +258,7 @@ export class XApiSource implements XSource {
     this.#unbilledUsd += X_USER_COST_USD
     this.spentUsd += X_USER_COST_USD
     const p = mapXUser(handle, body)
-    if (!p) this.lastProfileMiss = xUserIsProtected(body) ? 'protected' : 'unknown'
+    if (!p) this.lastProfileMiss = xUserIsProtected(body) ? 'protected' : xUserIsSuspended(body) ? 'suspended' : 'unknown'
     return p
   }
 
