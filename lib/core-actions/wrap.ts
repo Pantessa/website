@@ -86,8 +86,13 @@ const chainList = (): string => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('')
 }
 
-// A number as people type it: 0.5, .5, 5, 1,000, 1,000.50, 2.5k.
-const NUM = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:\s?k\b)?`
+// A number as people type it: 0.5, .5, 5, 1,000, 1,000.50, 2.5k. A comma
+// is a thousands separator ONLY in the strict form [1-9]\d{0,2}(,\d{3})+:
+// any other comma ("0,005", "1,5", "0,500") is still read into the slot so
+// the layer can answer it by name, but it never becomes a number (review M1:
+// "0,005" used to read as 5).
+const NUM = String.raw`(?:[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?|\d+(?:,\d+)+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)(?:\s?k\b)?`
+const STRICT_THOUSANDS_RE = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/
 // The amount slot. The dollar form first, then a percentage, then a bare
 // number, then the words.
 const AMT = String.raw`(?<amt>\$\s?${NUM}(?:\s+worth)?(?:\s+(?:of|in))?|${NUM}\s?%(?:\s+of)?|${NUM}|all(?:\s+of)?|max(?:imum)?|my\s+(?:entire|whole|full)|the\s+(?:entire|whole|full)|half(?:\s+of)?|a\s+quarter\s+of|one\s+quarter\s+of|a\s+third\s+of)`
@@ -136,7 +141,10 @@ export function normalizeNumber(raw: string): string | null {
     k = true
     s = s.slice(0, -1)
   }
-  s = s.replace(/,/g, '')
+  if (s.includes(',')) {
+    if (!STRICT_THOUSANDS_RE.test(s)) return null
+    s = s.replace(/,/g, '')
+  }
   if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)) return null
   if (s.startsWith('.')) s = `0${s}`
   if (k) {
@@ -149,11 +157,22 @@ export function normalizeNumber(raw: string): string | null {
   return s
 }
 
+/** The named problem for a comma that is not a strict thousands group. */
+function commaProblem(typed: string): { problem: string } {
+  return {
+    problem:
+      `I can't tell what ${typed} means: a comma there could be a decimal point or a thousands separator. ` +
+      'Write decimals with a dot (0.005) and use commas only between groups of three digits (1,000). Nothing was built.',
+  }
+}
+
 function amountOf(raw: string): WrapAmount | { problem: string } {
   const a = raw.trim().toLowerCase().replace(/\s+/g, ' ')
+  const digits = a.replace(/^\$\s?/, '').replace(/\s?%.*$/, '').replace(/\s+(?:worth|of|in)\b.*$/, '').trim()
+  if (digits.includes(',') && normalizeNumber(digits) === null) return commaProblem(digits)
   if (a.startsWith('$')) {
-    const n = normalizeNumber(a.replace(/^\$\s?/, '').replace(/\s+(?:worth|of|in)\b.*$/, ''))
-    if (!n || !(Number(n) > 0)) return { problem: 'That dollar amount is zero. Say how much to move, like “$5”.' }
+    const n = normalizeNumber(digits)
+    if (!n || !(Number(n) > 0)) return { problem: 'That dollar amount is zero. Say how many dollars of ETH to move.' }
     return { kind: 'usd', usd: Number(n) }
   }
   const pct = a.match(/^(.+?)\s?%/)
@@ -168,10 +187,10 @@ function amountOf(raw: string): WrapAmount | { problem: string } {
   if (/quarter/.test(a)) return { kind: 'fraction', bps: 2500 }
   if (/third/.test(a)) return { kind: 'fraction', bps: 3333 }
   const n = normalizeNumber(a)
-  if (!n) return { problem: `I couldn't read “${raw.trim()}” as an amount.` }
-  if (!(Number(n) > 0)) return { problem: 'That amount is zero. Say how much, like “0.01”.' }
+  if (!n) return { problem: `I couldn't read ${raw.trim()} as an amount. Write it as a plain number, for example 0.01.` }
+  if (!(Number(n) > 0)) return { problem: 'That amount is zero. Say how much ETH to move.' }
   const dec = n.split('.')[1] ?? ''
-  if (dec.length > 18) return { problem: `“${n}” has more decimal places than ETH supports (18).` }
+  if (dec.length > 18) return { problem: `${n} has more decimal places than ETH supports (18).` }
   return { kind: 'exact', human: n }
 }
 
@@ -204,19 +223,33 @@ export function wrapSentence(op: WrapOp, amount: WrapAmount, chainName: string):
   return `${verb} ${amountWords(amount, op === 'wrap' ? 'ETH' : 'WETH')} on ${chainName}`
 }
 
-function chainChips(op: WrapOp, amount: WrapAmount | null, exclude?: number): WrapChip[] {
-  const amt: WrapAmount = amount ?? { kind: 'all' }
-  return wrapChains()
-    .filter((c) => c.id !== exclude)
-    .map((c) => ({ label: c.name, resume: wrapSentence(op, amt, c.name) }))
+/** A chip whose label IS the sentence it sends (review S7: chip = contract). */
+function sentenceChip(op: WrapOp, amount: WrapAmount, chainName: string): WrapChip {
+  const s = wrapSentence(op, amount, chainName)
+  return { label: s, resume: s }
 }
 
+/** One chip per ETH chain, carrying ONLY the amount the user typed. With no
+ *  typed amount there are no chain chips: the reply asks for the amount
+ *  first (a chain chip must never add an amount nobody typed). */
+function chainChips(op: WrapOp, amount: WrapAmount | null, exclude?: number): WrapChip[] {
+  if (!amount) return []
+  return wrapChains()
+    .filter((c) => c.id !== exclude)
+    .map((c) => sentenceChip(op, amount, c.name))
+}
+
+/** The "how much?" chips on a chain the user typed or picked: the answer
+ *  to the question asked, each labelled with the whole sentence. */
 function amountChips(op: WrapOp, chainName: string): WrapChip[] {
+  return [sentenceChip(op, { kind: 'all' }, chainName), sentenceChip(op, { kind: 'fraction', bps: 5000 }, chainName)]
+}
+
+/** "Wrapping works on …", plus the amount question when none was typed. */
+function chainProblem(op: WrapOp, lead: string, amount: WrapAmount | null): string {
   const tok = op === 'wrap' ? 'ETH' : 'WETH'
-  return [
-    { label: `All my ${tok}`, resume: wrapSentence(op, { kind: 'all' }, chainName) },
-    { label: `Half my ${tok}`, resume: wrapSentence(op, { kind: 'fraction', bps: 5000 }, chainName) },
-  ]
+  const ask = amount ? '' : ` Say how much ${tok} to ${op} and on which of those chains.`
+  return `${lead} Wrapping works on ${chainList()}.${ask}`
 }
 
 const tokOf = (w: string): 'ETH' | 'WETH' => (/^weth$/i.test(w) ? 'WETH' : 'ETH')
@@ -276,7 +309,14 @@ export function parseWrapAsk(message: string, opts: { selectedChainId?: number |
   }
   if (!op) return null
   const bare = amountRaw === null
-  const askedAmount = bare ? null : asAmount(amountRaw)
+  // A typed amount that doesn't read (a decimal comma, zero, >100%) is named
+  // first, with no chips: any chip would carry an amount nobody typed.
+  let askedAmount: WrapAmount | null = null
+  if (!bare) {
+    const parsed = amountOf(amountRaw ?? '')
+    if ('problem' in parsed) return { op, problem: parsed.problem }
+    askedAmount = parsed
+  }
 
   // Chain: named, else the picker, else Base.
   const canon = [...new Set(chainWords.map((w) => canonicalChainOf(w) ?? `?${w}`))]
@@ -287,11 +327,11 @@ export function parseWrapAsk(message: string, opts: { selectedChainId?: number |
     named = true
     const word = canon[0]
     if (word.startsWith('?')) {
-      return { op, problem: `I don't know “${word.slice(1)}” as a chain. Wrapping works on ${chainList()}.`, question: 'Which chain?', chips: chainChips(op, askedAmount) }
+      return { op, problem: chainProblem(op, `I don't know “${word.slice(1)}” as a chain.`, askedAmount), question: 'Which chain?', chips: chainChips(op, askedAmount) }
     }
     chain = chainByKey(word)
     if (!chain) {
-      return { op, problem: `Pantessa doesn't ${op} on ${prettyChainWord(word)}. Wrapping works on ${chainList()}.`, question: 'Which chain?', chips: chainChips(op, askedAmount) }
+      return { op, problem: chainProblem(op, `Pantessa doesn't ${op} on ${prettyChainWord(word)}.`, askedAmount), question: 'Which chain?', chips: chainChips(op, askedAmount) }
     }
   } else {
     chain = (opts.selectedChainId != null ? chainById(opts.selectedChainId) : null) ?? chainById(DEFAULT_CHAIN_ID)
@@ -300,7 +340,7 @@ export function parseWrapAsk(message: string, opts: { selectedChainId?: number |
   if (gasIsStable(chain)) {
     return {
       op,
-      problem: `${chain.name} has no ETH to ${op === 'wrap' ? 'wrap' : 'unwrap into'}: its gas token is ${chain.nativeSymbol}. Wrapping works on ${chainList()}.`,
+      problem: chainProblem(op, `${chain.name} has no ETH to ${op === 'wrap' ? 'wrap' : 'unwrap into'}: its gas token is ${chain.nativeSymbol}.`, askedAmount),
       question: 'Which chain?',
       chips: chainChips(op, askedAmount, chain.id),
     }
@@ -321,7 +361,7 @@ export function parseWrapAsk(message: string, opts: { selectedChainId?: number |
       op: 'unwrap',
       problem: 'WETH is already wrapped. To turn it back into ETH, unwrap it.',
       question: 'Unwrap instead?',
-      chips: askedAmount ? [{ label: wrapSentence('unwrap', askedAmount, chain.name), resume: wrapSentence('unwrap', askedAmount, chain.name) }] : amountChips('unwrap', chain.name),
+      chips: [sentenceChip('unwrap', askedAmount!, chain.name)],
     }
   }
   if (op === 'unwrap' && fromTok === 'ETH') {
@@ -329,19 +369,11 @@ export function parseWrapAsk(message: string, opts: { selectedChainId?: number |
       op: 'wrap',
       problem: 'ETH is already unwrapped. To turn it into WETH, wrap it.',
       question: 'Wrap instead?',
-      chips: askedAmount ? [{ label: wrapSentence('wrap', askedAmount, chain.name), resume: wrapSentence('wrap', askedAmount, chain.name) }] : amountChips('wrap', chain.name),
+      chips: [sentenceChip('wrap', askedAmount!, chain.name)],
     }
   }
 
-  const amount = amountOf(amountRaw ?? '')
-  if ('problem' in amount) return { op, problem: amount.problem, question: 'How much?', chips: amountChips(op, chain.name) }
-  return { op, amount, chainId: chain.id, chainName: chain.name, chainNamed: named }
-}
-
-function asAmount(raw: string | null): WrapAmount | null {
-  if (!raw) return null
-  const a = amountOf(raw)
-  return 'problem' in a ? null : a
+  return { op, amount: askedAmount!, chainId: chain.id, chainName: chain.name, chainNamed: named }
 }
 
 // ── The plan (pure): how many wei, from the live balances ────────────────────
@@ -363,8 +395,15 @@ export function usdToWeiDown(usd: number, usdPerEth: number): bigint {
   return wei - (wei % step)
 }
 
-/** Wei as a short human ETH string (6 decimals, trimmed; exact below that). */
+/** Wei as the exact canonical ETH string ("0.005", "2.999900574825265541").
+ *  Every amount the user moves or holds prints this way, so the summary, the
+ *  guard note and the calldata agree to the wei. */
 export function fmtEth(wei: bigint): string {
+  return formatEther(wei)
+}
+
+/** A rounded ETH figure (6 decimals), only for the "about … after it" line. */
+function approxEth(wei: bigint): string {
   const s = formatEther(wei)
   if (!s.includes('.')) return s
   const [i, f] = s.split('.')
@@ -406,7 +445,7 @@ export function planWrapAmount(args: {
       if (!p || !(p.usd > 0)) {
         return {
           ok: false,
-          problem: `I couldn't read a live ETH price on ${chainName} just now, so I can't size $${fmtUsd(amount.usd)}. Say it in ${tok} instead, like “${op === 'wrap' ? 'Wrap' : 'Unwrap'} 0.01 ${tok} on ${chainName}”.`,
+          problem: `I couldn't read a live ETH price on ${chainName} just now, so I can't size $${fmtUsd(amount.usd)}. Say the amount in ${tok} instead of dollars, or try again in a moment.`,
         }
       }
       wei = usdToWeiDown(amount.usd, p.usd)
@@ -538,7 +577,7 @@ export function assembleWrap(args: {
   const summary = op === 'wrap' ? `Wrap ${amt} ETH into WETH on ${chainName}.` : `Unwrap ${amt} WETH into ETH on ${chainName}.`
   const note = [
     args.detail,
-    `${op === 'wrap' ? 'deposit()' : 'withdraw()'} on WETH itself: 1:1, no fee, no slippage. After it you hold about ${fmtEth(afterEth)} ETH and ${fmtEth(afterWeth)} WETH, less gas.`,
+    `${op === 'wrap' ? 'deposit()' : 'withdraw()'} on WETH itself: 1:1, no fee, no slippage. After it you hold about ${approxEth(afterEth)} ETH and ${approxEth(afterWeth)} WETH, less gas.`,
   ]
     .filter(Boolean)
     .join('\n')
@@ -655,7 +694,7 @@ async function runWrap(ctx: CoreTurnCtx): Promise<CoreTurnBody | null> {
     const again = wrapSentence(ask.op, ask.amount, ask.chainName)
     return {
       reply: `${ICON} I couldn't read your ETH and WETH balances on ${ask.chainName} just now, so nothing was built. Try again in a moment.`,
-      clarify: { question: 'Try again?', options: [{ label: 'Try again', resume: again }] },
+      clarify: { question: 'Try again?', options: [{ label: again, resume: again }] },
       buildPath,
     }
   }
