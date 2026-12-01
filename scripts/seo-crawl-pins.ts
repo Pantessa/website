@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs'
 import { INDEXNOW_KEY_PATH, indexNowKey } from '../lib/indexnow'
 import { SITE_URL } from '../lib/site-url'
+import { NOINDEX_ROUTES } from '../lib/noindex-routes'
 import { buildPayloads, INDEXNOW_BATCH, parseSitemapLocs } from './indexnow-submit'
 import { llmsText } from '../app/llms.txt/llms'
 
@@ -181,6 +182,11 @@ export async function seoCrawlServedPins(check: Check, base: string, opts: { str
   if (noCanonical.length) console.log(`  WARN no canonical tag (Google treats each as its own canonical; lane meta adds one): ${noCanonical.length} → ${noCanonical.join(' ')}`)
   check(`crawl served: every listed page outside /t/ answers 200, is self-canonical${strictCanonical ? '' : ' (or names none)'} and indexable`, otherProblems.length === 0, fmt(otherProblems))
   check(`crawl served: every listed /t/<SYM> answers 200, is self-canonical and indexable (lane assets owns app/t)`, tProblems.length === 0, fmt(tProblems))
+  // fix2: the private routes carry X-Robots-Tag (lib/noindex-routes). No listed URL may carry it at all, whatever it says.
+  const headered = got.filter((f) => f.xRobots).map((f) => `${f.path}: ${f.xRobots}`)
+  check(`crawl served (fix2): none of the ${got.length} swept sitemap URLs carries an X-Robots-Tag header`, headered.length === 0, headered.slice(0, 25).join(' | '))
+  const matched = paths.filter((p) => NOINDEX_ROUTES.some((r) => new RegExp(`^${r.source.replace(/\/:path\*$/, '(?:/.*)?')}$`).test(p)))
+  check(`crawl served (fix2): no X-Robots-Tag pattern in next.config matches any of the ${paths.length} sitemap URLs`, matched.length === 0, matched.slice(0, 25).join(' '))
 
   // VARIANTS (contract item 7): what a duplicate spelling answers.
   const v = async (p: string) => fetchPage(base, p)

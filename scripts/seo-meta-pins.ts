@@ -13,6 +13,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '../lib/page-meta'
 import { SITE_URL } from '../lib/site-url'
+import { HTML_LIMITED_BOT_UA_RE_STRING } from 'next/dist/shared/lib/router/utils/is-bot'
+import { NOINDEX_ROUTES, htmlLimitedBotsWithGooglebot } from '../lib/noindex-routes'
 
 const ROOT = join(__dirname, '..')
 type Check = (name: string, ok: boolean, extra?: string) => void
@@ -50,6 +52,24 @@ const missing = THROUGH_HELPER.filter((f) => !existsSync(join(ROOT, f)) || !/fro
 check(`source: ${THROUGH_HELPER.length} route files import lib/page-meta`, missing.length === 0, missing.join(', '))
 const dashLayout = readFileSync(join(ROOT, 'app/dashboard/layout.tsx'), 'utf8')
 check("source: app/dashboard/layout.tsx is a server file (no 'use client'), so its metadata applies", !/^'use client'/m.test(dashLayout))
+// ── fix2: noindex that cannot land in the <body> ──────────────────────────
+const config = readFileSync(join(ROOT, 'next.config.ts'), 'utf8')
+check(
+  'source (fix2): next.config sends X-Robots-Tag from lib/noindex-routes in headers(), and keeps every metadata tag in the <head> for crawlers (htmlLimitedBots = Next\'s default list + Googlebot)',
+  /\.\.\.noindexHeaders\(\)/.test(config) && /htmlLimitedBots: htmlLimitedBotsWithGooglebot\(HTML_LIMITED_BOT_UA_RE_STRING\)/.test(config),
+)
+const bots = htmlLimitedBotsWithGooglebot(HTML_LIMITED_BOT_UA_RE_STRING)
+const DEFAULT_BOTS = new RegExp(HTML_LIMITED_BOT_UA_RE_STRING, 'i')
+check(
+  'pure (fix2): the crawler list blocks metadata for Googlebot (smartphone and desktop) and Bingbot, and still for every bot on Next\'s own list (Twitterbot, facebookexternalhit, AdsBot-Google); a browser streams',
+  bots.test(GOOGLEBOT_UA) && bots.test(GOOGLEBOT_PHONE_UA) && bots.test('Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)') &&
+    ['Twitterbot/1.0', 'facebookexternalhit/1.1', 'AdsBot-Google (+http://www.google.com/adsbot.html)'].every((u) => bots.test(u) && DEFAULT_BOTS.test(u)) &&
+    !bots.test('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'),
+)
+const uncovered = PRIVATE.filter((path) => !noindexRouteFor(path))
+check(`source (fix2): every private route the served pins check is covered by an X-Robots-Tag pattern (${NOINDEX_ROUTES.length} patterns)`, uncovered.length === 0, uncovered.join(' '))
+const leaking = PUBLIC.filter((path) => noindexRouteFor(path))
+check('source (fix2): no public route matches an X-Robots-Tag pattern', leaking.length === 0, leaking.join(' '))
 check('source: /live no longer leads with Dune in its metadata', !/Dune/.test(readFileSync(join(ROOT, 'app/live/page.tsx'), 'utf8').split('const BASE')[0].split('const TITLE')[1] ?? ''))
 }
 
@@ -67,14 +87,22 @@ const PRIVATE = [
   '/w/0x0000000000000000000000000000000000000001', '/inbox/0x0000000000000000000000000000000000000001',
 ]
 const UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+const GOOGLEBOT_UA = UA
+const GOOGLEBOT_PHONE_UA = 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.69 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+/** The X-Robots-Tag pattern (next.config headers() source syntax: `/x/:path*` also matches `/x`) a path falls under, or null. */
+export function noindexRouteFor(path: string): (typeof NOINDEX_ROUTES)[number] | null {
+  const bare = path.split('?')[0]
+  return NOINDEX_ROUTES.find((r) => new RegExp(`^${r.source.replace(/\/:path\*$/, '(?:/.*)?')}$`).test(bare)) ?? null
+}
 const decode = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 const head = (html: string) => html.slice(0, html.indexOf('</head>') > 0 ? html.indexOf('</head>') : html.length)
 const tag = (h: string, re: RegExp) => decode(re.exec(h)?.[1] ?? '')
 
-type Row = { path: string; status: number; title: string; description: string; canonical: string; ogUrl: string; robots: string }
-async function read(base: string, path: string): Promise<Row> {
-  const res = await fetch(`${base}${path}`, { headers: { 'user-agent': UA }, redirect: 'manual' })
-  const h = head(await res.text())
+type Row = { path: string; status: number; title: string; description: string; canonical: string; ogUrl: string; robots: string; xRobots: string; robotsAnywhere: string }
+async function read(base: string, path: string, ua = UA): Promise<Row> {
+  const res = await fetch(`${base}${path}`, { headers: { 'user-agent': ua }, redirect: 'manual' })
+  const html = await res.text()
+  const h = head(html)
   return {
     path,
     status: res.status,
@@ -83,6 +111,9 @@ async function read(base: string, path: string): Promise<Row> {
     canonical: tag(h, /<link rel="canonical" href="([^"]*)"/),
     ogUrl: tag(h, /<meta property="og:url" content="([^"]*)"/),
     robots: tag(h, /<meta name="robots" content="([^"]*)"/),
+    xRobots: res.headers.get('x-robots-tag') ?? '',
+    // The page's own robots tags wherever they landed (Next streams metadata into the <body> for a user agent it does not block for).
+    robotsAnywhere: [...html.matchAll(/<meta name="robots" content="([^"]*)"/g)].map((m) => m[1]).join(','),
   }
 }
 
@@ -100,17 +131,32 @@ export async function seoMetaServedPins(check: Check, base: string): Promise<num
     rows.push(r)
     const self = path === '/' ? SITE_URL : `${SITE_URL}${path}`
     check(
-      `served ${path}: 200, canonical = og:url = self, indexable, title ${r.title.length}/${TITLE_MAX}, description ${r.description.length}/${DESCRIPTION_MAX}`,
-      r.status === 200 && r.canonical === self && r.ogUrl === self && !/noindex/.test(r.robots) &&
+      `served ${path}: 200, canonical = og:url = self, indexable (no robots tag or X-Robots-Tag says noindex), title ${r.title.length}/${TITLE_MAX}, description ${r.description.length}/${DESCRIPTION_MAX}`,
+      r.status === 200 && r.canonical === self && r.ogUrl === self && !/noindex/.test(r.robots) && !/noindex/.test(r.robotsAnywhere) && !r.xRobots &&
         r.title.length > 0 && r.title.length <= TITLE_MAX && r.description.length > 0 && r.description.length <= DESCRIPTION_MAX,
-      `status=${r.status} canonical=${r.canonical || '-'} og:url=${r.ogUrl || '-'} robots=${r.robots || '-'} title="${r.title}" description="${r.description}"`,
+      `status=${r.status} canonical=${r.canonical || '-'} og:url=${r.ogUrl || '-'} robots=${r.robots || '-'} x-robots-tag=${r.xRobots || '-'} title="${r.title}" description="${r.description}"`,
     )
   }
+  // A private route says noindex on the RESPONSE (X-Robots-Tag, decided before the first byte; lib/noindex-routes)
+  // and in its own robots tag. The tag is read wherever it landed: Next 16 may stream it into the <body>
+  // (it did on /inbox/<addr> for about 1 Googlebot fetch in 3 before fix2), and the header is what cannot flake.
   for (const path of PRIVATE) {
     const r = await read(base, path)
     rows.push(r)
-    check(`served ${path}: noindex (${r.robots || '-'})`, /noindex/.test(r.robots), `status=${r.status}`)
+    const want = noindexRouteFor(path)?.value ?? '(no pattern)'
+    check(`served ${path}: X-Robots-Tag "${r.xRobots || '-'}" (want "${want}") and the page's own noindex tag (${r.robotsAnywhere || '-'})`, r.xRobots === want && /noindex/.test(r.robotsAnywhere), `status=${r.status}`)
   }
+  // Every metadata tag in the <head> for Googlebot (htmlLimitedBots), on the pages QA measured and on the slow one.
+  for (const path of ['/', '/t/BTC', '/stocks', '/perps']) {
+    const self = path === '/' ? SITE_URL : `${SITE_URL}${path}`
+    const got: string[] = []
+    for (const ua of [GOOGLEBOT_PHONE_UA, GOOGLEBOT_UA, GOOGLEBOT_PHONE_UA]) got.push((await read(base, path, ua)).canonical)
+    check(`served ${path} as Googlebot (smartphone, desktop, smartphone): the canonical is in the <head> on every fetch`, got.every((c) => c === self), got.map((c) => c || '-').join(' · '))
+  }
+  const inbox = '/inbox/0x0000000000000000000000000000000000000001'
+  const heads: string[] = []
+  for (let i = 0; i < 6; i++) heads.push((await read(base, inbox, i % 2 ? GOOGLEBOT_UA : GOOGLEBOT_PHONE_UA)).robots)
+  check(`served ${inbox} as Googlebot, 6 fetches: the noindex tag is in the <head> every time (metadata blocks for crawlers)`, heads.every((r) => /noindex/.test(r)), heads.map((r) => r || '-').join(' · '))
   const titles = rows.filter((r) => r.status === 200 && !/noindex/.test(r.robots)).map((r) => r.title)
   const dup = titles.filter((t, i) => titles.indexOf(t) !== i)
   check('served: no two indexable routes share a title', dup.length === 0, dup.join(' | '))

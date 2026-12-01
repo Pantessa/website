@@ -1,35 +1,16 @@
-import { notFound } from 'next/navigation'
-import { HL_PERPS_HANDOFF_GLOBAL, chartSymbolByName, isLiveOnlyHlPair, liveHlPerpNames, normalizeChartSymbol, resolveChartPair } from '@/lib/charts'
-import { hlPerpUniverseFresh } from '@/lib/hl-universe'
-import { symbolStanding } from '@/lib/markets'
+import { HL_PERPS_HANDOFF_GLOBAL, isLiveOnlyHlPair, liveHlPerpNames, normalizeChartSymbol, resolveChartPair } from '@/lib/charts'
 
-// A real 404 for a symbol nothing lists (squad seo, 2026-11-30).
-//
-// `/t/ZZZZNOTREAL` used to answer 200 with a "not listed" card: a soft 404,
-// one for every string anyone could type. The page cannot fix that itself:
-// it renders under the loading boundary beside it, and by then the response
-// has started with a 200. A layout renders BEFORE that boundary, so a
-// `notFound()` here is a 404 status on the wire.
-//
-// It answers 404 only when it KNOWS:
-//   · nothing charts under the symbol, after the venue's live perp listing
-//     has been asked (resolveChartPair), and
-//   · it is not a household name the page redirects (`/t/bitcoin`), and
-//   · it is not a token we know without a chart (a stablecoin, a feedless
-//     listing: the honest 200 + noindex page stays), and
-//   · the venue's listing is actually in hand. If Hyperliquid did not
-//     answer, a perp it lists would look unknown here; that request falls
-//     through to the page's "not listed" card (200, noindex) and is never a
-//     404 for a market that exists.
+// The 404 for a symbol nothing lists is decided in proxy.ts (lib/asset-unlisted),
+// before anything renders. It used to be a `notFound()` here (squad seo,
+// 2026-11-30): the status was right, but a notFound() thrown outside a
+// Suspense boundary fails React's server render, so Next sent its bare error
+// document with no theme and no text (squad seo fix2, 2026-12-01). An address
+// the proxy let through and no table charts gets the page's honest "not
+// listed" card, 200 + noindex.
 export default async function SymbolLayout({ children, params }: { children: React.ReactNode; params: Promise<{ symbol: string }> }) {
   const { symbol } = await params
   const norm = normalizeChartSymbol(symbol)
   const pair = await resolveChartPair(norm)
-  if (!pair && !chartSymbolByName(norm) && symbolStanding(norm) === 'unknown') {
-    // A symbol no table could hold (empty, or longer than any listing) needs no venue to refuse.
-    const shapeless = !norm || norm.length > 12
-    if (shapeless || (hlPerpUniverseFresh('main') && hlPerpUniverseFresh('xyz'))) notFound()
-  }
   // A perp only the venue's live table knows (ZK, GOLD, NVDAPERP…): hand the
   // listing to the browser HERE, in the shell, not from the page (review M1,
   // squad seo round 2). The page renders under loading.tsx and awaits the live

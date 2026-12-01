@@ -231,7 +231,8 @@ export function seoAssetsPins(check: Check): void {
   check(
     'seo/assets (live): the read is raced against a short clock, never throws, and the page hands the block null when it loses (source)',
     /Promise\.race\(\[read, clock\]\)/.test(src('lib/asset-seo-live.ts')) && /\.catch\(\(\) => null\)/.test(src('lib/asset-seo-live.ts')) && /ASSET_LIVE_TIMEOUT_MS = 1_500/.test(src('lib/asset-seo-live.ts')) &&
-      /Promise\.all\(\[readTradability\(\), readAssetLive\(pair\)\]\)/.test(src('app/t/[symbol]/page.tsx')) && /\{text && \(/.test(src('components/markets/seo/AssetAbout.tsx')),
+      // RE-PINNED 2026-12-01 (fix2): a third member may warm the perp table for an index page, in the same wait.
+      /Promise\.all\(\[readTradability\(\), readAssetLive\(pair\)(?:, nearLive \? warmHlPerps\(\) : null)?\]\)/.test(src('app/t/[symbol]/page.tsx')) && /\{text && \(/.test(src('components/markets/seo/AssetAbout.tsx')),
   )
 
   // ── Related markets ───────────────────────────────────────────────────
@@ -307,7 +308,7 @@ export function seoAssetsPins(check: Check): void {
   )
   check(
     'seo/assets (hubs): no file of this lane writes a hub route by hand — the block links to a hub only through the trail, so the switch is the one place that can name a page that does not exist',
-    !/['"`]\/(?:stocks|perps)['"`/]/.test(src('components/markets/seo/AssetAbout.tsx') + src('lib/asset-seo.ts') + src('app/t/[symbol]/page.tsx') + src('app/t/[symbol]/layout.tsx') + src('app/t/not-found.tsx')),
+    !/['"`]\/(?:stocks|perps)['"`/]/.test(src('components/markets/seo/AssetAbout.tsx') + src('lib/asset-seo.ts') + src('app/t/[symbol]/page.tsx') + src('app/t/[symbol]/layout.tsx')),
   )
 
   // ── One address per page ──────────────────────────────────────────────
@@ -320,11 +321,20 @@ export function seoAssetsPins(check: Check): void {
   const proxy = src('proxy.ts')
   const layout = src('app/t/[symbol]/layout.tsx')
   const page = src('app/t/[symbol]/page.tsx')
+  const unlisted = src('lib/asset-unlisted.ts')
+  const notFoundPage = src('app/global-not-found.tsx')
   check(
-    'seo/assets (address): the 308 and the 404 are decided before the page renders (it renders under loading.tsx, where a redirect or a notFound reaches the browser as a 200) — the proxy matches /t/* alone, keeps the query and reads no table; the layout answers 404 only with the venue\'s listing in hand, and never for a name the page redirects or a token known without a chart',
-    /matcher: \['\/t\/:path\*'\]/.test(proxy) && /request\.nextUrl\.clone\(\)/.test(proxy) && /NextResponse\.redirect\(url, 308\)/.test(proxy) && !/lib\/charts|fetch\(/.test(proxy) &&
-      /notFound\(\)/.test(layout) && /hlPerpUniverseFresh\('main'\) && hlPerpUniverseFresh\('xyz'\)/.test(layout) && /!chartSymbolByName\(norm\)/.test(layout) && /symbolStanding\(norm\) === 'unknown'/.test(layout) &&
-      /permanentRedirect\(/.test(page) && /redirect\(`\/t\/\$\{named\}/.test(page),
+    // RE-PINNED 2026-12-01 (squad seo fix2): the 404 moved from a notFound() in the layout to the proxy. A notFound() thrown
+    // outside a Suspense boundary fails React's server render, so Next sent its bare error document (no theme, no text, the
+    // home's title). The proxy now rewrites an unlisted symbol to an address no route matches, so the root not-found renders
+    // on the server. That part of the proxy reads the chart tables (and, for a symbol the static tables lack, the venue's
+    // listing); the spelling rule still reads none. The rule itself is the layout's, unchanged.
+    'seo/assets (address): the 308 and the 404 are decided before the page renders (it renders under loading.tsx, where a redirect or a notFound reaches the browser as a 200) — the proxy matches /t/* alone and keeps the query; the 404 only with the venue\'s listing in hand, never for a name the page redirects or a token known without a chart, and never for a sub-path; the layout throws no notFound()',
+    /matcher: \['\/t\/:path\*'\]/.test(proxy) && /request\.nextUrl\.clone\(\)/.test(proxy) && /NextResponse\.redirect\(url, 308\)/.test(proxy) && !/fetch\(/.test(proxy) &&
+      /if \(match\[2\]\) return NextResponse\.next\(\)/.test(proxy) && /await unlistedSymbol\(match\[1\]\)/.test(proxy) && /NextResponse\.rewrite\(new URL\(UNLISTED_REWRITE_PATH, request\.url\), \{ request: \{ headers \} \}\)/.test(proxy) &&
+      /if \(pair \|\| chartSymbolByName\(norm\) \|\| symbolStanding\(norm\) !== 'unknown'\) return null/.test(unlisted) && /if \(!\(hlPerpUniverseFresh\('main'\) && hlPerpUniverseFresh\('xyz'\)\)\) return null/.test(unlisted) &&
+      /\^\[A-Z0-9\]\{1,12\}\$/.test(unlisted) && /unlistedFromHeader\(/.test(notFoundPage) && /return <RootLayout>/.test(notFoundPage) && !/headers\(\)/.test(src('app/not-found.tsx')) &&
+      !/notFound\(\)/.test(layout.replace(/^\s*\/\/.*$/gm, '')) && /permanentRedirect\(/.test(page) && /redirect\(`\/t\/\$\{named\}/.test(page),
   )
 
   // ── The page ──────────────────────────────────────────────────────────
@@ -450,6 +460,20 @@ export async function seoAssetsServedPins(check: Check, base: string): Promise<v
   const unknownLower = await get('/t/zzzznotreal', 'follow')
   const tooLong = await get('/t/ABCDEFGHIJKLMNOP')
   check('seo/assets (served address): a symbol nothing lists answers a real 404, however it is spelled', unknown.status === 404 && unknownLower.status === 404 && tooLong.status === 404, `${unknown.status} ${unknownLower.status} ${tooLong.status}`)
+  // fix2: the 404 is a page, rendered on the server inside the site's own document (theme bootstrap included).
+  const unknownHtml = await unknown.text()
+  const tooLongHtml = await tooLong.text()
+  check(
+    'seo/assets (served 404): /t/ZZZZNOTREAL is the site\'s own not-found document (not Next\'s bare error page), titled "ZZZZNOTREAL is not listed | Pantessa", noindex, with "We don’t list ZZZZNOTREAL." and links to /markets, /stocks and /perps in the served HTML',
+    !/id="__next_error__"/.test(unknownHtml) && /<title>ZZZZNOTREAL is not listed \| Pantessa<\/title>/.test(unknownHtml) && /<meta name="robots" content="noindex/.test(unknownHtml) &&
+      /We don’t list (?:<!-- -->)?ZZZZNOTREAL(?:<!-- -->)?\./.test(unknownHtml) && ['/markets', '/stocks', '/perps'].every((h) => unknownHtml.includes(`href="${h}"`)) && /prefers-color-scheme/.test(unknownHtml),
+    /<title>([^<]*)<\/title>/.exec(unknownHtml)?.[1],
+  )
+  check(
+    'seo/assets (served 404): a segment too long to be a symbol prints no symbol in the page (the router\'s own URL in the script payload aside; title "Not found | Pantessa", "We don’t list that symbol.")',
+    !/id="__next_error__"/.test(tooLongHtml) && /<title>Not found \| Pantessa<\/title>/.test(tooLongHtml) && /We don’t list (?:<!-- -->)?that symbol/.test(tooLongHtml) && !/ABCDEFGHIJKLMNOP/.test(tooLongHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')),
+    /<title>([^<]*)<\/title>/.exec(tooLongHtml)?.[1],
+  )
   const usdc = await get('/t/USDC')
   const usdcHtml = await usdc.text()
   check('seo/assets (served address): a known token with no chart keeps its honest page — 200, noindex, and no facts block', usdc.status === 200 && /noindex/.test(usdcHtml) && !/class="aseo"/.test(usdcHtml), String(usdc.status))
