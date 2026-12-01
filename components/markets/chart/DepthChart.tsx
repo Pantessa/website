@@ -20,6 +20,9 @@
 //      eight seconds; the strip under the chart keeps the last few. This is
 //      the layer only Dune gives, and the foot says so.
 //
+// Zoom: the wheel over the plot widens and narrows the window about the mid;
+// the chips are its stops.
+//
 // Act: a level is a price. Clicking one on the bids aims the order ticket at
 // a limit BUY resting there, on the asks a limit SELL (lib/depth limitAimAt;
 // the ticket's own rule — the two orders that rest). A hover reads the level:
@@ -41,10 +44,13 @@ import {
   DEPTH_VENUE_LABEL,
   DEPTH_WINDOWS,
   PRINT_FADE_MS,
+  asksBeyond,
   axisSteps,
   bookWords,
   costToMove,
+  depthPct,
   depthPlanFor,
+  depthWheelPct,
   depthWindow,
   fmtDepthPrice,
   fmtDepthSize,
@@ -127,9 +133,24 @@ interface Geom {
 
 export default function DepthChart({ symbol, pair, tokens, last, perpListed, printSink, printStatus, printLabel, onLevel, settings, onSettings, onMid }: DepthChartProps) {
   const plan = useMemo(() => depthPlanFor(pair, perpListed), [pair, perpListed])
-  const { pct, unit } = settings
+  const { unit } = settings
+  // A zoom in flight draws from here and lands in the settings (the URL, the
+  // Share link) once the wheel rests: Safari refuses a replaceState per tick.
+  const [zoom, setZoom] = useState<number | null>(null)
+  const zoomRef = useRef<number | null>(null)
+  const commitRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const pct = zoom ?? settings.pct
   const otherOn = settings.overlay
-  const setPct = (next: number | null) => onSettings((s) => ({ ...s, pct: next }))
+  const endZoom = useCallback(() => {
+    clearTimeout(commitRef.current)
+    zoomRef.current = null
+    setZoom(null)
+  }, [])
+  const setPct = (next: number | null) => {
+    endZoom()
+    onSettings((s) => ({ ...s, pct: next }))
+  }
+  useEffect(() => endZoom, [symbol, endZoom])
   const setUnit = (next: DepthSettings['unit']) => onSettings((s) => ({ ...s, unit: next }))
   const toggleOther = () => onSettings((s) => ({ ...s, overlay: !s.overlay }))
   const [main, setMain] = useState<DepthBook | null>(null)
@@ -241,6 +262,7 @@ export default function DepthChart({ symbol, pair, tokens, last, perpListed, pri
   }, [pair.symbol])
   const lastShown = top?.last ?? last
   const otherWin = useMemo(() => (other && win ? depthWindow(other, pct) : null), [other, win, pct])
+  const beyond = useMemo(() => (drawn && win && pct == null ? asksBeyond(drawn, win) : 0), [drawn, win, pct])
   const walls = useMemo(() => (win ? wallsIn(win, 1) : null), [win])
   const yMax = useMemo(() => {
     if (!win) return 0
@@ -252,6 +274,36 @@ export default function DepthChart({ symbol, pair, tokens, last, perpListed, pri
   const xOf = useCallback((price: number, w: DepthWindow, g: Geom) => PAD.l + ((price - w.lo) / (w.hi - w.lo)) * g.plotW, [])
   const yOf = useCallback((cum: number, g: Geom, max: number) => PAD.t + g.plotH - (max > 0 ? (cum / max) * g.plotH : 0), [])
   const priceAtX = useCallback((x: number, w: DepthWindow, g: Geom) => w.lo + ((x - PAD.l) / Math.max(1, g.plotW)) * (w.hi - w.lo), [])
+
+  // ── Zoom ── native, not React: React's wheel is passive and the page would scroll.
+  const winRef = useRef(win)
+  winRef.current = win
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const onWheel = (e: WheelEvent) => {
+      const w = winRef.current
+      // A sideways swipe is the browser's own.
+      if (!w || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+      e.preventDefault()
+      const from = zoomRef.current ?? ((w.hi - w.mid) / w.mid) * 100
+      const next = depthWheelPct(from, e.deltaY, e.deltaMode, e.ctrlKey)
+      zoomRef.current = next
+      setZoom(next)
+      // The pointer did not move, but the price under it did.
+      const g = geomRef.current
+      const at = (e.clientX - host.getBoundingClientRect().left - PAD.l) / Math.max(1, g.plotW)
+      setHoverPx(at < 0 || at > 1 ? null : w.mid + w.mid * (next / 100) * (2 * at - 1))
+      clearTimeout(commitRef.current)
+      commitRef.current = setTimeout(() => {
+        zoomRef.current = null
+        setZoom(null)
+        onSettings((s) => ({ ...s, pct: depthPct(next) }))
+      }, 250)
+    }
+    host.addEventListener('wheel', onWheel, { passive: false })
+    return () => host.removeEventListener('wheel', onWheel)
+  }, [onSettings])
 
   // ── Draw ──
   const drawRef = useRef<() => void>(() => {})
@@ -521,7 +573,7 @@ export default function DepthChart({ symbol, pair, tokens, last, perpListed, pri
       <div className="dp__bar">
         <div className="dp__chips" role="group" aria-label="Window">
           {DEPTH_WINDOWS.map((w) => (
-            <button key={w.label} type="button" className={`dp__chip mono${pct === w.pct ? ' is-on' : ''}`} aria-pressed={pct === w.pct} title={w.pct == null ? 'The whole book' : `±${w.pct}% of the mid`} onClick={() => setPct(w.pct)}>
+            <button key={w.label} type="button" className={`dp__chip mono${pct === w.pct ? ' is-on' : ''}`} aria-pressed={pct === w.pct} title={w.pct == null ? 'The whole book, up to twice the mid' : `±${w.pct}% of the mid`} onClick={() => setPct(w.pct)}>
               {w.label}
             </button>
           ))}
@@ -552,7 +604,8 @@ export default function DepthChart({ symbol, pair, tokens, last, perpListed, pri
               asks {win ? fmtDepthUsd(win.askUsd) : '—'}
             </span>
           )}
-          {plan.main && win && pct != null ? <span>within ±{pct}%</span> : null}
+          {plan.main && win && pct != null ? <span>within ±{depthPct(pct)}%</span> : null}
+          {plan.main && win && beyond > 0 ? <span>+{fmtDepthUsd(beyond)} of asks over ${fmtDepthPrice(win.hi)}</span> : null}
           {plan.other && otherOn && otherWin ? (
             <span>
               <i className="dp__sw dp__sw--other" aria-hidden="true" />
@@ -630,7 +683,7 @@ export default function DepthChart({ symbol, pair, tokens, last, perpListed, pri
         <span>{mainWords}</span>
         {plan.other && otherOn ? <span> · outline · {bookWords(plan.other, otherStatus)}</span> : null}
         <span> · {pWords}</span>
-        {acts ? <span> · click a level → a limit order there</span> : plan.main ? <span> · no resting-order lane for this instrument</span> : null}
+        {acts ? <span> · scroll to zoom · click a level → a limit order there</span> : plan.main ? <span> · no resting-order lane for this instrument</span> : null}
       </p>
     </div>
   )
