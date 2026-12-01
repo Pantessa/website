@@ -496,6 +496,22 @@ function conversationBlock(history: ConversationTurn[]): string {
   return `Conversation so far (the user's newest message is separate, below):\n${lines.join('\n')}`
 }
 
+/**
+ * The planner must never route a CORE wallet action onto a connected service.
+ * Pantessa builds those itself, before any planner runs (lib/core-actions);
+ * a sentence that slips through is still not an endpoint's to perform. Prod
+ * 2026-12-01: "send $2.50 worth of ETH on base to 0x…" reached the planner
+ * with Uniswap connected and came back as a Uniswap swap of ETH for ETH.
+ *
+ * A balance READ is the one soft edge: the long tail of wallet reads stays the
+ * planner's and is served by a wallet service, so the rule names what may
+ * read (a service whose job is reading a wallet) instead of forbidding the
+ * read. Shared by the planner and the router prompt; static text, so it sits
+ * in the cached half of the planner prompt.
+ */
+export const CORE_ACTIONS_PLAN_RULE =
+  `CORE WALLET ACTIONS RULE: sending or transferring a token to an address or ENS name, wrapping or unwrapping ETH, and approving or revoking a token allowance are built by Pantessa itself, never by an endpoint. For those, pick NOTHING ({"picks":[]}), even when a swap, bridge or trading endpoint looks close: a send is not a swap of a token for itself, and a wrap is not a swap of ETH for WETH. A read of the user's OWN token balances may use an endpoint only when reading a wallet is that endpoint's job (a wallet or portfolio service), never a swap, quote, bridge or trading endpoint.`
+
 export function plannerPrompt(
   message: string,
   endpoints: PlannableEndpoint[],
@@ -549,6 +565,7 @@ export function plannerPrompt(
   const stable = [
     `You are an API-call planner.`,
     `Below are paid API endpoints, grouped by service, each tagged with its price in [$…]; some are tagged ✓proven (they have successfully settled paid calls before) and some ★start-here (the service owner flagged them as the best entry point into what the service does). Pick AT MOST ONE endpoint per service — only if calling it would genuinely help answer the user. When two endpoints would both answer the need equally well, prefer the ✓proven one, and then the cheaper one — but still pick an un-proven endpoint when it is clearly the better fit for the request. When the ask is broad or you are unsure where to start within a service, start with its ★start-here endpoint. Fill in parameter values derived from the user's message and the conversation (use sensible values; respect types; include every required param; skip optional params you can't infer). Pass tokens/assets in the FORM the user gave them (a symbol stays a symbol) — NEVER substitute a contract address from memory; addresses differ per chain and a wrong-chain address fails or misroutes. If no endpoint of a service helps, skip that service entirely.`,
+    CORE_ACTIONS_PLAN_RULE,
     clarifyPromptLine(),
     menu,
   ].join('\n\n')

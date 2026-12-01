@@ -7040,6 +7040,8 @@ async function runWithBurner(
   const infHost = hostOf(inference.endpoint!)
   const infPrice = Number(inference.priceUsd ?? '0.01')
   const smartServed = new Set<string>()
+  /** Services a planned call reached and that failed: called, not "not called". */
+  const smartFailed = new Set<string>()
   if (smart.length > 0) {
     // The planning call is an extra inference payment — gate it like one.
     const plannerViolation = policy && grant ? grantViolation(policy, infHost, infPrice, spentToday, spentTotal) : null
@@ -7151,6 +7153,7 @@ async function runWithBurner(
             const note = err instanceof Error ? err.message : 'call failed'
             contextBlocks.push(`### ${ep.serverName} — TOOL CALL FAILED\n${truncate(note, 300)}\nThis call did NOT succeed; nothing was executed or submitted. Tell the user it failed — never claim the action happened.`)
             balanceFailures.push({ name: ep.serverName, note })
+            smartFailed.add(ep.serverSlug)
             receipts.push({ name: ep.serverName, endpoint: host, priceUsd: ep.priceUsd, ok: false, note })
             trace({ type: 'receipt', receipt: { name: ep.serverName, endpoint: host, priceUsd: ep.priceUsd, ok: false, note: truncate(note, 160) } })
             // Record the failed paid call for the self-heal loop — the default
@@ -7211,7 +7214,7 @@ async function runWithBurner(
   // No "— spend grant …: $x/$y today" footer any more: the expense account
   // was retired 2026-10-30 (the receipts carry each cost, the dashboard the
   // total). A kill-switch refusal elsewhere in the turn is still named.
-  let reply = text + infoFooter(listedOnly.filter((s) => !smartServed.has(s.slug)), notes)
+  let reply = text + infoFooter(listedOnly.filter((s) => !smartServed.has(s.slug)), notes, smartFailed)
   if (blocked.length) reply += `\n\n— refused by your account's kill switch: ${blocked.join(', ')}`
   // buildPath 'manual': the vote artifact came from a DIRECTLY-called
   // working-set tool (prepare_vote in the mcpDataServers loop) — no planning.
@@ -8053,6 +8056,14 @@ function parseMcpDataResult(contentType: string, raw: string): unknown {
  * the richest signal, one line per tool; otherwise the service's own one-line
  * description. Works for 1, 2, or 3+ connected agents. The house inference
  * engine is skipped (it writes the answer; it isn't a capability to advertise).
+ *
+ * 2026-12-01: the header used to call the list "the COMPLETE set of what you
+ * can help with ... no generic send / swap". That contradicted
+ * NATIVE_BUILDERS_RULE and won: a send typed with three apps connected was
+ * answered "I don't have a send capability connected this turn". The list is
+ * what the MODEL can call. It is not the limit of what Pantessa builds, and
+ * the header now says so. What it still forbids is the 07-07 failure:
+ * crediting a connected agent with features it does not have.
  */
 function capabilitiesBlock(servers: McpServer[], smart: PlannableEndpoint[] = []): string {
   // Per-service tool descriptions from the planner menu (deduped, capped).
@@ -8081,7 +8092,7 @@ function capabilitiesBlock(servers: McpServer[], smart: PlannableEndpoint[] = []
   if (lines.length === 0) return ''
   const count = lines.length
   return [
-    `The user has ${count} agent${count === 1 ? '' : 's'}/MCP${count === 1 ? '' : 's'} connected this turn. This is the COMPLETE set of what you can help with here — do NOT claim capabilities beyond these (no generic "check your wallet / send / swap / stake / view NFTs" unless a connected agent below actually provides it):`,
+    `The user has ${count} agent${count === 1 ? '' : 's'}/MCP${count === 1 ? '' : 's'} connected this turn. These are the tools YOU can call and read from. They are NOT the limit of what Pantessa does: the native builders above work whatever is connected, so never answer that one of those actions "isn't connected". Describe each agent only by what is listed for it below, and never credit one with a feature it does not provide:`,
     ...lines,
   ].join('\n')
 }
@@ -8091,10 +8102,18 @@ function capabilitiesBlock(servers: McpServer[], smart: PlannableEndpoint[] = []
  *  more — so the model concluded Pantessa can't trade, disclaimed, and sent a
  *  funded user to the venue's own site (live 2026-09-21; memory
  *  planner-competitor-referrals has the older cases naming competitors). The
- *  native builders run BEFORE the model and never appear in that list. */
+ *  native builders run BEFORE the model and never appear in that list.
+ *
+ *  2026-12-01 (squad chain-actions): the CORE wallet actions are named here
+ *  with their command shapes. They need no app at all, and a model that only
+ *  saw the connected apps answered a plain send with "I don't have a send
+ *  capability connected this turn". After that squad a core ask is built or
+ *  answered natively before any model runs (lib/core-actions); this text is
+ *  the belt for the follow-ups that still reach one ("can you send tokens?").
+ *  Keep it short: it rides on every answer prompt. */
 const NATIVE_BUILDERS_RULE = [
-  `Pantessa itself BUILDS guarded transactions the user signs in this chat — you never see those builders, they run before you on asks worded as plain commands: spot swaps and tokenized stocks, cross-chain moves, Hyperliquid perps (long/short, leverage, deposits, stops), Aave and Morpho (supply, borrow, repay, withdraw), Lido staking, sends, NFT buys and sales. If the wallet is short on the needed chain, Pantessa plans the bridge and gas legs from what the wallet holds.`,
-  `So NEVER say Pantessa or you "can't execute", "can't place orders" or "can't prepare transactions", and NEVER tell the user to go to another app, exchange or protocol website to do it. If the user wants money to move and nothing was built, the wording wasn't recognized: reply with ONE short line offering the exact command to send instead, in one of these shapes — "2x long $20 of HYPE on hyperliquid", "Buy $20 of AAPL", "Sell $50 of ETH", "Swap 20 USDC from base to arbitrum", "Stake 0.05 ETH on Lido", "Supply $25 of USDC to Aave", "Lend $20 of USDC on Morpho", "Borrow 10 USDC from Aave". Do not invent prices, market ids or addresses.`,
+  `Pantessa itself BUILDS guarded transactions the user signs in this chat — you never see those builders, they run before you on asks worded as plain commands: spot swaps and tokenized stocks, cross-chain moves, Hyperliquid perps (long/short, leverage, deposits, stops), Aave and Morpho (supply, borrow, repay, withdraw), Lido staking, NFT buys and sales, and the core wallet actions, which need NO app at all: sending a token to an address or ENS name, wrapping and unwrapping ETH, clearing a token allowance (an approval is never built alone: it rides as a step of the trade that needs it), reading the wallet's own balances. If the wallet is short on the needed chain, Pantessa plans the bridge and gas legs from what the wallet holds.`,
+  `So NEVER say Pantessa or you "can't execute", "can't place orders" or "can't prepare transactions", NEVER say a send, a wrap, an allowance or a balance read "isn't connected", "isn't available" or needs an app, agent or MCP (they work whatever is connected), and NEVER tell the user to go to another app, exchange or protocol website to do it. If the user wants money to move and nothing was built, the wording wasn't recognized: reply with ONE short line offering the exact command to send instead, in one of these shapes — "2x long $20 of HYPE on hyperliquid", "Buy $20 of AAPL", "Sell $50 of ETH", "Swap 20 USDC from base to arbitrum", "Stake 0.05 ETH on Lido", "Supply $25 of USDC to Aave", "Lend $20 of USDC on Morpho", "Borrow 10 USDC from Aave", "Send 0.01 ETH on Base to 0x…", "Send $5 worth of ETH on Base to name.eth", "Wrap 0.05 ETH on Base", "Unwrap 0.05 WETH on Base", "Revoke USDC allowance for 0x… on Base", "What's my ETH balance on Base". Fill the shape with the user's own amount, token, chain and recipient; where they gave none, keep the "0x…" or "name.eth" placeholder for them to fill. Do not invent prices, market ids or addresses.`,
 ].join('\n')
 
 function buildPrompt(message: string, contextBlocks: string[], history: ConversationTurn[] = [], ctx?: WorkingContext, userAddress?: string, capabilities = ''): string {
@@ -8110,7 +8129,7 @@ function buildPrompt(message: string, contextBlocks: string[], history: Conversa
     // Ground the answer in the connected agents. The instruction fires only for
     // capability/meta asks; ordinary follow-ups just gain honest grounding.
     const capBlock = capabilities
-      ? `${capabilities}\n\nIf the user asks what they can do, what this is, what's available, or how to use it, answer by naming the connected agents above and summarizing what each can do — concisely, one short line per agent. Never pad the list with capabilities no connected agent provides.\n\n`
+      ? `${capabilities}\n\nIf the user asks what they can do, what this is, what's available, or how to use it, answer by naming the connected agents above and summarizing what each can do — concisely, one short line per agent, then one line for what Pantessa builds itself (the native builders above). Never credit an agent with a capability it does not provide.\n\n`
       : ''
     return `You are Pantessa, a concise assistant. Continue the conversation and answer the user's latest message directly, using the earlier turns for context.\n\n${NATIVE_BUILDERS_RULE}\n\n${capBlock}${walletLine ? `${walletLine}\n\n` : ''}${ctxBlock ? `${ctxBlock}\n\n` : ''}${convoBlock}User: ${message}`
   }
@@ -8143,10 +8162,18 @@ function buildPrompt(message: string, contextBlocks: string[], history: Conversa
  * components/MessageReceipts. Only information with no structured home stays
  * in the reply: listed-only services and planner diagnostics.
  */
-function infoFooter(listedOnly: McpServer[], notes: string[] = []): string {
+function infoFooter(listedOnly: McpServer[], notes: string[] = [], failedSlugs: ReadonlySet<string> = new Set()): string {
+  // A service that WAS called and failed is not "not called" (prod
+  // 2026-12-01: the planner called Uniswap, the call threw, and the footer
+  // listed Uniswap under "Not called this turn"). Say which it was.
+  const failed = listedOnly.filter((s) => failedSlugs.has(s.slug))
+  const idle = listedOnly.filter((s) => !failedSlugs.has(s.slug))
   let footer = ''
-  if (listedOnly.length > 0) {
-    footer += `\n\nℹ️ Not called this turn: ${listedOnly.map((s) => s.name).join(', ')}`
+  if (failed.length > 0) {
+    footer += `\n\n⚠️ Called this turn, but the call failed: ${failed.map((s) => s.name).join(', ')}`
+  }
+  if (idle.length > 0) {
+    footer += `\n\nℹ️ Not called this turn: ${idle.map((s) => s.name).join(', ')}`
   }
   if (notes.length > 0) {
     footer += `\n\n⚙️ Diagnostics:\n${notes.map((n) => `· ${n}`).join('\n')}`
