@@ -38,4 +38,6 @@
   /* The twin link keeps its own line (desktop's display: block): inline, its note ran on with no space ("NVDA perpA separate market"). */
   .aseo__twin-link { display: flex; }
   .aseo__trail ol { align-items: center; }
+  /* A crumb shorter than its 44px seat ("Perps") sat at the seat's left and left a double space before the next "/". */
+  .aseo__trail a { justify-content: center; }
 }

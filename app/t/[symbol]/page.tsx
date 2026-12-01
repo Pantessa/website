@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { permanentRedirect, redirect } from 'next/navigation'
-import { CHART_TFS, HL_PERPS_HANDOFF_GLOBAL, chartSymbolByName, isLiveOnlyHlPair, liveHlPerpNames, normalizeChartSymbol, perpTwinOf, resolveChartPair, warmHlPerps, type ChartTf } from '@/lib/charts'
+import { CHART_TFS, HL_PERPS_HANDOFF_GLOBAL, chartPairFor, chartSymbolByName, isLiveOnlyHlPair, isLookOnlyPair, liveHlPerpNames, normalizeChartSymbol, perpTwinOf, resolveChartPair, warmHlPerps, type ChartTf } from '@/lib/charts'
+import { lookOnlyNear } from '@/lib/macro'
 import { parseMarketTab, parseVsParam } from '@/lib/markets'
 import { normalizeHandle } from '@/lib/called-it/spec'
 import { symbolPageSeo } from '@/lib/markets-seo'
@@ -138,7 +139,16 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // The last price as TEXT in the first HTML (lib/asset-seo-live): read beside
   // the venue verdicts, on a short clock, null when the feed is slow or down
   // (the page then prints no number, never an old one).
-  const [tradable, live] = await Promise.all([readTradability(), readAssetLive(pair)])
+  // A LOOK-ONLY index names its closest listed neighbours and offers their
+  // sentence (components/markets/shell/LookOnlyCard): US10Y → SHY and TLT,
+  // DXY → EUR and JPY. TLT, EUR and JPY are perps on Hyperliquid's xyz dex,
+  // known only to the venue's LIVE table. A warm server drew "Long 2x of TLT"
+  // and a cold browser did not: React #418 on /t/US10Y and /t/DXY on every
+  // load after anything had warmed the server (squad seo fix2, 2026-12-01).
+  // So such a page warms the table (one read per ten minutes per process,
+  // never thrown) and hands it down below, exactly like a stock's perp twin.
+  const nearLive = isLookOnlyPair(pair) && lookOnlyNear(pair!.symbol).some((n) => !chartPairFor(n.symbol))
+  const [tradable, live] = await Promise.all([readTradability(), readAssetLive(pair), nearLive ? warmHlPerps() : null])
   // A perp only the live table knows (ZK, AZTEC, an xyz market…): the
   // browser's table is cold until a universe lands, and every client reader
   // calls the SYNC chartPairFor — the root-level ask-door pill before this
@@ -152,7 +162,8 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // hydration error. A stock resolves without the venue, so warm the table
   // here (one read per ten minutes per process, never thrown).
   if (pair?.source === 'robinhood') await warmHlPerps()
-  const hlPerps = isLiveOnlyHlPair(pair) || (pair?.source === 'robinhood' && perpTwinOf(pair.symbol)) ? liveHlPerpNames() : null
+  const nearLiveOnly = isLookOnlyPair(pair) && lookOnlyNear(pair!.symbol).some((n) => isLiveOnlyHlPair(chartPairFor(n.symbol)))
+  const hlPerps = isLiveOnlyHlPair(pair) || (pair?.source === 'robinhood' && perpTwinOf(pair.symbol)) || nearLiveOnly ? liveHlPerpNames() : null
   // The inline script for a live-only perp is the layout's (it must be in the
   // shell, before anything here awaits a feed: review M1); this page writes it
   // only for a stock's perp twin, which is read inside this page's boundary.
