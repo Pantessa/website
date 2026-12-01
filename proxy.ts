@@ -18,10 +18,10 @@ import { UNLISTED_HEADER, UNLISTED_REWRITE_PATH, unlistedSymbol } from '@/lib/as
 // A symbol nothing lists answers 404 from here too (squad seo fix2,
 // 2026-12-01; lib/asset-unlisted has the rule and why the layout could not
 // do it): the address is rewritten to one no route matches, so Next renders
-// the site's own not-found page on the server, themed, with a 404 status, and
-// the symbol rides in a request header for its text. That part reads the chart
-// tables, and for a symbol the static tables do not hold, the venue's live
-// perp listing (one read per ten minutes per process). A sub-path
+// app/global-not-found.tsx (the site's 404 inside the root layout) on the
+// server, themed, with a 404 status; the symbol rides in a request header.
+// That part reads the chart tables, and for a symbol the static tables do not
+// hold, the venue's live perp listing (one read per ten minutes per process). A sub-path
 // (`/t/BTC/opengraph-image`) is never decided here. The matcher keeps all of
 // it off every other route.
 export async function proxy(request: NextRequest) {

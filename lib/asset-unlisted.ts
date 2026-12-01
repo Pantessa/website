@@ -7,13 +7,13 @@
 // document (`<html id="__next_error__">`): no theme (always dark), no text a
 // crawler can read, the home's title. The same happens to every thrown
 // notFound() in this app. The one 404 Next renders in full on the server is
-// an address that matches NO route: the root app/not-found.tsx, inside the
-// root layout, with the site's theme.
+// an address that matches NO route (app/global-not-found.tsx, which wraps the
+// root layout, so the site's theme and chrome come with it).
 //
 // So the request proxy decides (proxy.ts), before anything renders, and
 // rewrites an unlisted symbol to an address no route matches, handing the
-// symbol to app/not-found.tsx in a request header. The rule is the one the
-// layout had, unchanged:
+// symbol to app/global-not-found.tsx in a request header. The rule is the one
+// the layout had, unchanged:
 //   · nothing charts under the symbol after the venue's live perp listing has
 //     been asked (resolveChartPair warms it on a miss: one read per ten
 //     minutes per process), and
@@ -31,9 +31,9 @@ import { chartPairFor, chartSymbolByName, normalizeChartSymbol, resolveChartPair
 import { hlPerpUniverseFresh } from '@/lib/hl-universe'
 import { symbolStanding } from '@/lib/markets'
 
-/** The request header proxy.ts sets for app/not-found.tsx: the symbol, or `*` (an asset address whose symbol is not shown). */
+/** The request header proxy.ts sets for app/global-not-found.tsx: the symbol, or `*` (an asset address whose symbol is not shown). */
 export const UNLISTED_HEADER = 'x-pantessa-unlisted'
-/** Where proxy.ts rewrites an unlisted symbol: an address no route matches, so Next renders the root not-found with a 404. */
+/** Where proxy.ts rewrites an unlisted symbol: an address no route matches, so Next renders app/global-not-found.tsx with a 404. */
 export const UNLISTED_REWRITE_PATH = '/__unlisted-symbol'
 
 /** A symbol safe to print and to put in a title: A–Z and 0–9, at most twelve (no listing is longer). */
@@ -62,7 +62,7 @@ export async function unlistedSymbol(segment: string): Promise<{ symbol: string 
 }
 
 /**
- * What app/not-found.tsx prints for the header it was handed: a symbol, `*`
+ * What app/global-not-found.tsx prints for the header it was handed: a symbol, `*`
  * (an asset address, symbol not shown), or null (not an asset address: the
  * site's own 404). The header is a request header, so anyone can send it to
  * any unmatched address: a symbol any table here knows is never printed as

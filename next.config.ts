@@ -40,6 +40,11 @@ const nextConfig: NextConfig = {
   // REPLACES the default list, so the default is kept and Googlebot added
   // (lib/noindex-routes). Cost: a crawler waits for generateMetadata.
   htmlLimitedBots: htmlLimitedBotsWithGooglebot(HTML_LIMITED_BOT_UA_RE_STRING),
+  // app/global-not-found.tsx renders the 404 for an address no route matches
+  // (squad seo fix2): the site's own 404, and "We don't list <SYM>" for an
+  // asset address proxy.ts rewrites there. Documented in Next 16.2's
+  // not-found.md, still behind this flag.
+  experimental: { globalNotFound: true },
   // /developers folded into /docs (the grand entry). Permanent redirect keeps
   // any inbound/external links alive.
   async redirects() {

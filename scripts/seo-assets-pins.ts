@@ -322,7 +322,7 @@ export function seoAssetsPins(check: Check): void {
   const layout = src('app/t/[symbol]/layout.tsx')
   const page = src('app/t/[symbol]/page.tsx')
   const unlisted = src('lib/asset-unlisted.ts')
-  const notFoundPage = src('app/not-found.tsx')
+  const notFoundPage = src('app/global-not-found.tsx')
   check(
     // RE-PINNED 2026-12-01 (squad seo fix2): the 404 moved from a notFound() in the layout to the proxy. A notFound() thrown
     // outside a Suspense boundary fails React's server render, so Next sent its bare error document (no theme, no text, the
@@ -333,7 +333,7 @@ export function seoAssetsPins(check: Check): void {
     /matcher: \['\/t\/:path\*'\]/.test(proxy) && /request\.nextUrl\.clone\(\)/.test(proxy) && /NextResponse\.redirect\(url, 308\)/.test(proxy) && !/fetch\(/.test(proxy) &&
       /if \(match\[2\]\) return NextResponse\.next\(\)/.test(proxy) && /await unlistedSymbol\(match\[1\]\)/.test(proxy) && /NextResponse\.rewrite\(new URL\(UNLISTED_REWRITE_PATH, request\.url\), \{ request: \{ headers \} \}\)/.test(proxy) &&
       /if \(pair \|\| chartSymbolByName\(norm\) \|\| symbolStanding\(norm\) !== 'unknown'\) return null/.test(unlisted) && /if \(!\(hlPerpUniverseFresh\('main'\) && hlPerpUniverseFresh\('xyz'\)\)\) return null/.test(unlisted) &&
-      /\^\[A-Z0-9\]\{1,12\}\$/.test(unlisted) && /unlistedFromHeader\(/.test(notFoundPage) &&
+      /\^\[A-Z0-9\]\{1,12\}\$/.test(unlisted) && /unlistedFromHeader\(/.test(notFoundPage) && /return <RootLayout>/.test(notFoundPage) && !/headers\(\)/.test(src('app/not-found.tsx')) &&
       !/notFound\(\)/.test(layout.replace(/^\s*\/\/.*$/gm, '')) && /permanentRedirect\(/.test(page) && /redirect\(`\/t\/\$\{named\}/.test(page),
   )
 
