@@ -21,7 +21,7 @@
 // house limit, CALLED_POST_MAX (270): ten under X's 280, so an edit in the
 // composer still fits.
 import { CALLED_POST_MAX, X_LINK_WEIGHT, maskAddresses } from '@/lib/share-posts'
-import { fmtDay } from './spec'
+import { fmtDay, headlineScope } from './spec'
 import { CALL_PARAM, callHref, type BoardEntry } from './gtm'
 
 /**
@@ -91,7 +91,10 @@ function ticker(symbol: string): string {
 /** The tally half of the record's headline: "8 calls, 1 called it, 4 missed, 2 no real move." */
 export function tallyWords(headline: string): string {
   const cut = headline.indexOf(': ')
-  return (cut < 0 ? headline : headline.slice(cut + 2)).trim()
+  const tally = (cut < 0 ? headline : headline.slice(cut + 2)).trim()
+  // A record read in part keeps its scope beside the counts (squad scan-gtm): "8 calls, 1 called it, posts since 6 Aug 2026."
+  const scope = headlineScope(headline)
+  return scope ? `${tally.replace(/\.$/, '')}, ${scope}.` : tally
 }
 
 /** How many accounts the desk reads (review F5). The public board route stays at 24. */
@@ -153,6 +156,11 @@ export function outreachKit(entry: BoardEntry, origin: string): OutreachKit | nu
   const t = ticker(sym)
   const day = fmtDay(best.postedAt)
   const tally = tallyWords(entry.headline).replace(/\.$/, '')
+  // A record read in part is never called the "whole" or "full" record, and the shortest drafts (no tally) still say its scope.
+  const scope = headlineScope(entry.headline)
+  const whole = scope ? 'record' : 'whole record'
+  const full = scope ? 'record' : 'full record'
+  const bare = scope ? ` (${scope})` : ''
   const verdict = best.verdictWords
   const move = best.move
   const mine = entry.verified ? ' The record shows as verified.' : ' If the account is yours, sign in with X on that page to mark the record as yours.'
@@ -162,26 +170,26 @@ export function outreachKit(entry: BoardEntry, origin: string): OutreachKit | nu
   // The reply: under their own post, so the post itself is the quote.
   const reply = fitX([
     `You ${verdict}. ${t}, ${day}: ${move}. It is pinned on the chart beside the rest of your record, hits and misses (${tally}): ${link}`,
-    `You ${verdict}. ${t}, ${day}: ${move}. Pinned on the chart with your full record, hits and misses: ${link}`,
-    `You ${verdict}. ${t}, ${day}. Your full record, hits and misses: ${link}`,
+    `You ${verdict}. ${t}, ${day}: ${move}. Pinned on the chart with your ${full}, hits and misses${bare}: ${link}`,
+    `You ${verdict}. ${t}, ${day}. Your ${full}, hits and misses${bare}: ${link}`,
   ])
 
   // The DM: who is writing, what this is, the one call, the whole record.
   const dm = fitX([
-    `Hi @${handle}, Nate from Pantessa here. We pin public market calls to the chart and judge each by what the price did next. Your ${t} call of ${day} ${verdict}: ${move}. Your whole record, hits and misses (${tally}): ${link}${mine}`,
-    `Hi @${handle}, Nate from Pantessa here. We pin public market calls to the chart. Your ${t} call of ${day} ${verdict}: ${move}. Your whole record, hits and misses (${tally}): ${link}${mine}`,
-    `Hi @${handle}, Nate from Pantessa here. Your ${t} call of ${day} ${verdict}: ${move}. Your whole record, hits and misses (${tally}): ${link}${mine}`,
-    `Hi @${handle}, Nate from Pantessa here. Your ${t} call of ${day} ${verdict}: ${move}. Your whole record, hits and misses (${tally}): ${link}`,
-    `Hi @${handle}, your ${t} call of ${day} ${verdict}. Your whole record, hits and misses: ${link}`,
+    `Hi @${handle}, Nate from Pantessa here. We pin public market calls to the chart and judge each by what the price did next. Your ${t} call of ${day} ${verdict}: ${move}. Your ${whole}, hits and misses (${tally}): ${link}${mine}`,
+    `Hi @${handle}, Nate from Pantessa here. We pin public market calls to the chart. Your ${t} call of ${day} ${verdict}: ${move}. Your ${whole}, hits and misses (${tally}): ${link}${mine}`,
+    `Hi @${handle}, Nate from Pantessa here. Your ${t} call of ${day} ${verdict}: ${move}. Your ${whole}, hits and misses (${tally}): ${link}${mine}`,
+    `Hi @${handle}, Nate from Pantessa here. Your ${t} call of ${day} ${verdict}: ${move}. Your ${whole}, hits and misses (${tally}): ${link}`,
+    `Hi @${handle}, your ${t} call of ${day} ${verdict}. Your ${whole}, hits and misses${bare}: ${link}`,
   ])
 
   // The standalone post: the ticker first (never an @mention first: X files that as a reply).
   const q = (n: number) => quoteOf(best.quote || best.text, n)
   const post = fitX([
-    `${t}, ${day}: @${handle} posted "${q(100)}". ${V}: ${move}. The full record, hits and misses (${tally}): ${link}`,
-    `${t}, ${day}: @${handle} posted "${q(50)}". ${V}: ${move}. The full record, hits and misses (${tally}): ${link}`,
-    `${t}, ${day}: @${handle} ${verdict}, ${move}. The full record, hits and misses (${tally}): ${link}`,
-    `${t}, ${day}: @${handle} ${verdict}. The full record, hits and misses: ${link}`,
+    `${t}, ${day}: @${handle} posted "${q(100)}". ${V}: ${move}. The ${full}, hits and misses (${tally}): ${link}`,
+    `${t}, ${day}: @${handle} posted "${q(50)}". ${V}: ${move}. The ${full}, hits and misses (${tally}): ${link}`,
+    `${t}, ${day}: @${handle} ${verdict}, ${move}. The ${full}, hits and misses (${tally}): ${link}`,
+    `${t}, ${day}: @${handle} ${verdict}. The ${full}, hits and misses${bare}: ${link}`,
   ])
 
   const text = (kind: OutreachKind, label: string, s: string): OutreachText => ({ kind, label, text: s, weight: xWeight(s) })
