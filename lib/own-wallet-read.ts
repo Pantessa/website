@@ -14,8 +14,24 @@
 //
 // Pure, so the harness pins it without a server.
 
-import { chainByKey, type AppChain } from '@/lib/chains'
+import { APP_CHAINS, chainByKey, type AppChain } from '@/lib/chains'
 import { canonicalChainWord, prettyChainWord } from '@/lib/chain-lexicon'
+import { isMoneyAssetWord } from '@/lib/charts'
+
+/** Every symbol the chain registry pins, plus each chain's gas token. */
+const REGISTRY_SYMBOLS: ReadonlySet<string> = new Set(
+  APP_CHAINS.flatMap((c) => [c.nativeSymbol, ...Object.keys(c.tokens)]).map((s) => s.toUpperCase()),
+)
+
+/** A word the TOKEN slot may read as a token: a registry symbol, or a known
+ *  asset (lib/charts isMoneyAssetWord: listed coins, the static perp set and
+ *  charted stocks, behind its English-word fence). Static on purpose, so
+ *  the claim never depends on which token lists this process has warmed.
+ *  "do i have plus", "my rewards balance" are not balance asks. */
+export function isKnownTicker(word: string): boolean {
+  const w = word.replace(/^\$/, '')
+  return REGISTRY_SYMBOLS.has(w.toUpperCase()) || isMoneyAssetWord(w)
+}
 
 /** A question about the asker's own holdings/positions/balances. An ask that
  *  names someone else's address (0x…, name.eth) reads THAT wallet and needs
@@ -198,7 +214,7 @@ export function parseChainReadAsk(message: string): ChainReadAsk | null {
       const ownerFirst = /^0x|\.eth$/.test(m[1])
       const token = ownerFirst ? m[2] : m[1]
       const owner = ownerFirst ? m[1] : m[2]
-      return tokenOk(token) ? { kind: 'balance', token: token.toUpperCase(), owner: ownerOf(owner), chain } : null
+      return tokenOk(token) && isKnownTicker(token) ? { kind: 'balance', token: token.toUpperCase(), owner: ownerOf(owner), chain } : null
     }
     m =
       whole(String.raw`(?:what(?:'s| is)|whats)\s+in\s+${OWNER}(?:'s)?(?:\s+wallet)?`) ??
@@ -216,7 +232,18 @@ export function parseChainReadAsk(message: string): ChainReadAsk | null {
     whole(String.raw`how much\s+${TOKEN}\s+(?:do|did) i\s+(?:have|hold|own|got)(?:\s+left)?(?:\s+in my wallet)?`) ??
     whole(String.raw`how much\s+${TOKEN}\s+(?:have i got|am i holding|is in my wallet|i have|i got|do i still have)`) ??
     whole(String.raw`(?:do i have|have i got)\s+(?:any\s+)?${TOKEN}`)
-  if (m && tokenOk(m[1])) return { kind: 'balance', token: m[1].toUpperCase(), owner: self, chain }
+  if (m && tokenOk(m[1])) {
+    // "my base balance": a chain in the token slot is that chain's holdings.
+    // Robinhood is not read that way: "my robinhood balance" is as likely the
+    // brokerage account, so it is left to the planner.
+    // A registry symbol wins over a chain word ("my eth balance", "my op
+    // balance"); any other chain word is that chain ("my arbitrum balance").
+    const asChain = chain.kind === 'none' && !REGISTRY_SYMBOLS.has(m[1].toUpperCase()) ? chainOfPhrase(m[1]) : null
+    if (!asChain && isKnownTicker(m[1])) return { kind: 'balance', token: m[1].toUpperCase(), owner: self, chain }
+    if (asChain) return asChain.kind === 'app' && asChain.name !== 'Robinhood Chain' ? { kind: 'holdings', owner: self, chain: asChain } : null
+    // Not a ticker we know ("do i have plus", "my rewards balance"): not ours.
+    return null
+  }
   m =
     whole(String.raw`(?:what(?:'s| is| are)|whats)\s+in\s+my\s+(?:wallet|account|portfolio)`) ??
     whole(String.raw`(?:show|list|check|see|view|display|get|open|pull up)(?: me)?\s+(?:all\s+)?(?:of\s+)?my\s+${HOLD_NOUN}`) ??

@@ -31,7 +31,8 @@ import {
   WETH_WITHDRAW_SELECTOR,
   wrapGasReserveWei,
 } from '../lib/weth-wrap'
-import { simulateLadder } from './ask-ladder'
+import { quotedSentences, refusalNextSteps } from '../lib/refusal-next-step'
+import { buildsNatively, simulateLadder } from './ask-ladder'
 
 let pass = 0
 let fail = 0
@@ -169,37 +170,71 @@ for (const s of NOT) {
 // The Aave layer keeps its own wrap step: an ETH supply never reaches here.
 check('aave ETH supply stays the Aave gate', simulateLadder('supply 0.01 ETH to aave').gate === 'aave-supply', simulateLadder('supply 0.01 ETH to aave').gate)
 
-// ── 3. Named problems: each claimed, each with chips that round-trip ────────
-const PROBLEMS: [string, RegExp, 'wrap' | 'unwrap'][] = [
-  ['wrap 0.01 ETH on arc', /Arc has no ETH to wrap: its gas token is USDC/, 'wrap'],
-  ['unwrap 0.01 WETH on arc', /Arc has no ETH/, 'unwrap'],
-  ['wrap 0.01 ETH on polygon', /doesn't wrap on Polygon/, 'wrap'],
-  ['wrap 0.01 ETH on solana', /doesn't wrap on Solana/, 'wrap'],
-  ['wrap 0.01 ETH on zorbix', /don't know “zorbix” as a chain/, 'wrap'],
-  ['wrap ETH', /How much ETH should I wrap into WETH on Base\?/, 'wrap'],
-  ['wrap my ETH', /How much ETH/, 'wrap'],
-  ['unwrap WETH', /How much WETH should I unwrap into ETH on Base\?/, 'unwrap'],
-  ['swap ETH for WETH', /How much ETH/, 'wrap'],
-  ['convert my WETH to ETH', /How much WETH/, 'unwrap'],
-  ['wrap 0.01 WETH', /WETH is already wrapped/, 'unwrap'],
-  ['unwrap 0.01 ETH', /ETH is already unwrapped/, 'wrap'],
-  ['wrap 0 ETH', /zero/, 'wrap'],
-  ['wrap $0 of ETH', /zero/, 'wrap'],
-  ['wrap 150% of my ETH', /at most 100%/, 'wrap'],
-  ['wrap 0.0000000000000000001 ETH', /more decimal places than ETH supports/, 'wrap'],
+// ── 3. Named problems: each claimed; chips (when any) round-trip ────────────
+// `chips`: the number of chips expected (0 = the reply asks, nothing to tap:
+// any chip would carry an amount the user never typed).
+const N_CHAINS = wrapChains().length
+const PROBLEMS: [string, RegExp, 'wrap' | 'unwrap', number][] = [
+  ['wrap 0.01 ETH on arc', /Arc has no ETH to wrap: its gas token is USDC/, 'wrap', N_CHAINS],
+  ['unwrap 0.01 WETH on arc', /Arc has no ETH/, 'unwrap', N_CHAINS],
+  ['wrap 0.01 ETH on polygon', /doesn't wrap on Polygon/, 'wrap', N_CHAINS],
+  ['wrap 0.01 ETH on solana', /doesn't wrap on Solana/, 'wrap', N_CHAINS],
+  ['wrap 0.01 ETH on zorbix', /don't know “zorbix” as a chain/, 'wrap', N_CHAINS],
+  // S7: no amount + a chain problem → ask for the amount, no chain chips
+  ['wrap ETH on polygon', /doesn't wrap on Polygon\. Wrapping works on .+\. Say how much ETH to wrap and on which of those chains\./, 'wrap', 0],
+  ['wrap ETH on arc', /Arc has no ETH .+ Say how much ETH to wrap/, 'wrap', 0],
+  ['unwrap WETH on zorbix', /Say how much WETH to unwrap/, 'unwrap', 0],
+  ['wrap ETH', /How much ETH should I wrap into WETH on Base\?/, 'wrap', 2],
+  ['wrap my ETH', /How much ETH/, 'wrap', 2],
+  ['unwrap WETH', /How much WETH should I unwrap into ETH on Base\?/, 'unwrap', 2],
+  ['swap ETH for WETH', /How much ETH/, 'wrap', 2],
+  ['convert my WETH to ETH', /How much WETH/, 'unwrap', 2],
+  ['wrap 0.01 WETH', /WETH is already wrapped/, 'unwrap', 1],
+  ['unwrap 0.01 ETH', /ETH is already unwrapped/, 'wrap', 1],
+  ['wrap 0 ETH', /zero/, 'wrap', 0],
+  ['wrap $0 of ETH', /zero/, 'wrap', 0],
+  ['wrap 150% of my ETH', /at most 100%/, 'wrap', 0],
+  ['wrap 0.0000000000000000001 ETH', /more decimal places than ETH supports/, 'wrap', 0],
+  // M1: a comma that is not a strict thousands group never becomes a number
+  ['wrap 0,005 ETH on base', /can't tell what 0,005 means.+dot \(0\.005\).+\(1,000\)\. Nothing was built\./, 'wrap', 0],
+  ['wrap 0,500 ETH on base', /can't tell what 0,500 means/, 'wrap', 0],
+  ['wrap 1,5 ETH', /can't tell what 1,5 means/, 'wrap', 0],
+  ['unwrap 0,005 WETH on base', /can't tell what 0,005 means/, 'unwrap', 0],
+  ['swap 0,005 ETH for WETH', /can't tell what 0,005 means/, 'wrap', 0],
+  ['wrap $0,50 of ETH', /can't tell what 0,50 means/, 'wrap', 0],
+  ['wrap 1,000,5 ETH', /can't tell what 1,000,5 means/, 'wrap', 0],
+  ['wrap 01,000 ETH', /can't tell what 01,000 means/, 'wrap', 0],
+  ['wrap 1,00 ETH', /can't tell what 1,00 means/, 'wrap', 0],
+  ['wrap 0,005 ETH on polygon', /can't tell what 0,005 means/, 'wrap', 0], // the amount is named before the chain
 ]
-for (const [s, re, op] of PROBLEMS) {
+for (const [s, re, op, nChips] of PROBLEMS) {
   const p = parseWrapAsk(s)
   check(`problem: "${s}" named`, isProblem(p) && re.test(p.problem) && p.op === op, p)
   check(`problem: "${s}" claimed`, wrapLayer.claims(s, { selectedChainId: null }))
-  check(`problem: "${s}" carries chips`, isProblem(p) && (p.chips?.length ?? 0) > 0)
+  check(`problem: "${s}" carries ${nChips} chips`, isProblem(p) && (p.chips?.length ?? 0) === nChips, isProblem(p) ? p.chips : p)
   for (const chip of (isProblem(p) && p.chips) || []) {
     const back = parseWrapAsk(chip.resume)
     check(`chip = contract: "${chip.resume}" (from "${s}") builds`, isAsk(back), back)
     check(`chip = contract: "${chip.resume}" reaches core-wrap`, simulateLadder(chip.resume).gate === 'core-wrap')
+    check(`S7: chip label is the whole sentence it sends ("${chip.label}")`, chip.label === chip.resume)
   }
   check(`problem: "${s}" copy has no em dash`, isProblem(p) && !p.problem.includes('—'))
+  // S2: the route turns every QUOTED sentence the ladder builds into a live
+  // chip. No wrap problem may quote one; the only chip it may earn is the
+  // user's own sentence (a transient retry).
+  if (isProblem(p)) {
+    const next = refusalNextSteps(s, `🔁 ${p.problem}`, buildsNatively)
+    check(`S2: "${s}" quotes no buildable sentence`, quotedSentences(p.problem).every((q) => !buildsNatively(q)), quotedSentences(p.problem))
+    check(`S2: "${s}" earns no invented chip`, next.every((o) => o.resume === s), next)
+  }
 }
+// M1: the strict thousands form still builds, canonically.
+for (const [s, human] of [['wrap 1,000 ETH', '1000'], ['wrap 12,345.5 ETH', '12345.5'], ['wrap 1,000,000 ETH', '1000000'], ['wrap $1,000 of ETH', null]] as const) {
+  const p = parseWrapAsk(s)
+  check(`M1: "${s}" builds as a thousands number`, isAsk(p) && (human === null ? p.amount.kind === 'usd' && p.amount.usd === 1000 : p.amount.kind === 'exact' && p.amount.human === human), p)
+}
+check('M1: normalizeNumber refuses every non-strict comma', ['0,005', '0,500', '1,5', '1,00', '01,000', '1,000,5', '1,0000'].every((n) => normalizeNumber(n) === null))
+check('M1: no comma sentence reads as a WrapAsk', ['wrap 0,005 ETH', 'wrap 0,005 ETH on base', 'unwrap 0,5 WETH', 'convert 0,01 ETH to WETH'].every((s) => !isAsk(parseWrapAsk(s))))
 // Arc chips never offer Arc again; polygon chips offer every ETH chain.
 {
   const arc = parseWrapAsk('wrap 0.01 ETH on arc')
@@ -264,10 +299,14 @@ check('normalizeNumber forms', normalizeNumber('.5') === '0.5' && normalizeNumbe
   const usdU = plan('unwrap', { kind: 'usd', usd: 5 }, '0', '1', 3000)
   check('plan: $5 unwrap sized from the same rate', usdU.ok && usdU.wei === parseEther('0.00166666'), usdU)
   const noPrice = plan('wrap', { kind: 'usd', usd: 5 }, '1', '0')
-  check('plan: no live price → named problem asking for a token amount', !noPrice.ok && /couldn't read a live ETH price/.test(noPrice.problem) && /Wrap 0\.01 ETH on Base/.test(noPrice.problem), noPrice)
-  const noPriceChip = !noPrice.ok ? noPrice.problem.match(/“(.+?)”/)?.[1] : null
-  check('plan: the no-price suggestion builds', !!noPriceChip && isAsk(parseWrapAsk(noPriceChip)))
-  for (const r of [short, allTiny, noWeth, shortU, noPrice]) check('plan: problem copy has no em dash', !r.ok && !r.problem.includes('—'))
+  check('plan: no live price → named problem asking for a token amount', !noPrice.ok && /couldn't read a live ETH price/.test(noPrice.problem) && /Say the amount in ETH instead of dollars/.test(noPrice.problem), noPrice)
+  for (const r of [short, allTiny, noWeth, shortU, noPrice]) {
+    check('plan: problem copy has no em dash', !r.ok && !r.problem.includes('—'))
+    // S2: build-time problems carry no clarify, so the route reads their quotes.
+    const ask = 'wrap $5 of ETH on base'
+    const next = !r.ok ? refusalNextSteps(ask, `🔁 ${r.problem}`, buildsNatively) : []
+    check(`S2: plan problem earns no invented chip (${!r.ok ? r.problem.slice(0, 40) : ''})`, !r.ok && quotedSentences(r.problem).length === 0 && next.every((o) => o.resume === ask), next)
+  }
 }
 
 // ── 7. The unwrap builder and its independent guard (lib/weth-wrap) ────────
@@ -321,6 +360,16 @@ for (const c of wrapChains()) {
   check('assemble: wrap builds deposit() with value, action "wrap"', !('problem' in w) && !w.blocked && w.tx.data === WETH_DEPOSIT_SELECTOR && w.tx.value === wei.toString() && w.tx.action === 'wrap' && w.tx.to === chainById(BASE)!.wrappedNative, w)
   check('assemble: wrap books nothing (valueUsd null)', !('problem' in w) && w.guardrails.valueUsd === null)
   check('assemble: wrap summary', !('problem' in w) && w.summary === 'Wrap 0.01 ETH into WETH on Base.')
+  // The summary and the guard note print the EXACT resolved amount (review note: summary truncated to 6 dp).
+  {
+    const odd = parseEther('0.012345678912345678')
+    for (const op of ['wrap', 'unwrap'] as const) {
+      const b = assembleWrap({ op, ...base, wei: odd, policy: okPolicy })
+      const tok = op === 'wrap' ? 'ETH' : 'WETH'
+      check(`assemble: ${op} summary shows the exact amount`, !('problem' in b) && b.summary.includes(`0.012345678912345678 ${tok}`), !('problem' in b) ? b.summary : b)
+      check(`assemble: ${op} guard note shows the same exact amount`, !('problem' in b) && b.guardrails.checks.some((c) => c.id === `${op}-guard` && c.note.includes('0.012345678912345678')), !('problem' in b) ? b.guardrails.checks : b)
+    }
+  }
   check('assemble: wrap note states the after-balances', !('problem' in w) && /about 0\.04 ETH and 0\.03 WETH/.test(w.note), !('problem' in w) ? w.note : w)
   const u = assembleWrap({ op: 'unwrap', ...base, policy: okPolicy })
   check('assemble: unwrap builds withdraw(wei) with no value, action "unwrap"', !('problem' in u) && !u.blocked && u.tx.data.startsWith(WETH_WITHDRAW_SELECTOR) && u.tx.value === '0' && u.tx.action === 'unwrap', u)

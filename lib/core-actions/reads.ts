@@ -48,16 +48,31 @@ export type BalanceRead =
 export type GasRead = { chainId: number; status: 'ok'; gasPriceWei: bigint; gasTokenUsd: number | null } | { chainId: number; status: 'failed' }
 
 export type TxRead =
-  | { chainId: number; status: 'success' | 'reverted'; blockNumber: bigint; confirmations: bigint }
+  | {
+      chainId: number
+      status: 'success' | 'reverted'
+      blockNumber: bigint
+      confirmations: bigint
+      from: `0x${string}`
+      /** null: a contract creation. */
+      to: `0x${string}` | null
+      /** The native value the transaction carried; null when that read failed. */
+      valueWei: bigint | null
+    }
   | { chainId: number; status: 'pending' }
   | { chainId: number; status: 'not-found' }
   | { chainId: number; status: 'failed' }
 
-export type EnsRead = { status: 'ok'; value: string | null } | { status: 'invalid' } | { status: 'failed' }
+/** `invalid`: a typed name that does not normalize. `unsafe`: a reverse
+ *  record whose name is not in ENS normal form, or that does not resolve
+ *  back to the address: it is never printed. */
+export type EnsRead = { status: 'ok'; value: string | null } | { status: 'invalid' } | { status: 'unsafe' } | { status: 'failed' }
 
 export interface ReadsIo {
   balance(chainId: number, token: string, owner: `0x${string}`): Promise<BalanceRead>
-  holdings(owner: `0x${string}`): Promise<WalletView | null>
+  /** `fresh` only for the asker's own wallet; a typed address reads the
+   *  cached view (no unmetered fresh compose on a stranger's say-so). */
+  holdings(owner: `0x${string}`, opts: { fresh: boolean }): Promise<WalletView | null>
   gas(chainId: number): Promise<GasRead>
   tx(chainId: number, hash: `0x${string}`): Promise<TxRead>
   ensAddress(name: string): Promise<EnsRead>
@@ -77,6 +92,48 @@ export function errorNames(e: unknown): string[] {
   return out
 }
 export const isNotFound = (e: unknown) => errorNames(e).some((n) => /^(?:TransactionReceiptNotFoundError|TransactionNotFoundError)$/.test(n))
+
+/** The Universal Resolver's revert names anywhere in the cause chain. */
+function ensErrorNames(e: unknown): string[] {
+  const out: string[] = []
+  let cur: unknown = e
+  for (let i = 0; cur && i < 10; i++) {
+    const n = (cur as { data?: { errorName?: unknown } }).data?.errorName
+    if (typeof n === 'string') out.push(n)
+    cur = (cur as { cause?: unknown }).cause
+  }
+  return out
+}
+
+/** A strict ENS read that threw: is it chain state ("there is no record")
+ *  or a read that failed? Only a resolver that does not exist or does not
+ *  support the record is "none". A gateway (HttpError), a resolver that
+ *  errored (ResolverError), a timeout or a 429 is "failed": never reported
+ *  as "no record". */
+export function classifyEnsError(e: unknown): 'none' | 'failed' {
+  const names = ensErrorNames(e)
+  if (names.some((n) => n === 'HttpError' || n === 'ResolverError')) return 'failed'
+  if (names.some((n) => /^(?:ResolverNotFound|ResolverNotContract|UnsupportedResolverProfile|ReverseAddressMismatch)$/.test(n))) return 'none'
+  return 'failed'
+}
+
+/** Characters that would render as markup or break a line in a chat reply. */
+const MARKUP_RE = /[\s\[\]()*`<>|#\\~]/
+
+/** A reverse-record name is printable only when it IS its own ENS normal
+ *  form and carries no markup. Nothing is stripped: a name that fails is
+ *  refused whole. Pure. */
+export function printableEnsName(name: string): boolean {
+  if (!name || name.length > 255 || MARKUP_RE.test(name)) return false
+  return safeNormalize(name) === name
+}
+function safeNormalize(name: string): string | null {
+  try {
+    return normalize(name)
+  } catch {
+    return null
+  }
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function retryOnce<T>(f: () => Promise<T>): Promise<T> {
@@ -124,9 +181,9 @@ export const liveReadsIo: ReadsIo = {
       return { chainId, status: 'failed' }
     }
   },
-  async holdings(owner) {
+  async holdings(owner, opts) {
     try {
-      return (await getWalletViewCached(owner, { fresh: true })).view
+      return (await getWalletViewCached(owner, { fresh: opts.fresh })).view
     } catch {
       return null
     }
@@ -148,12 +205,18 @@ export const liveReadsIo: ReadsIo = {
     if (!client) return { chainId, status: 'failed' }
     try {
       const receipt = await client.getTransactionReceipt({ hash })
-      const head = await client.getBlockNumber().catch(() => receipt.blockNumber)
+      const [head, tx] = await Promise.all([
+        client.getBlockNumber().catch(() => receipt.blockNumber),
+        client.getTransaction({ hash }).catch(() => null),
+      ])
       return {
         chainId,
         status: receipt.status === 'success' ? 'success' : 'reverted',
         blockNumber: receipt.blockNumber,
         confirmations: head >= receipt.blockNumber ? head - receipt.blockNumber + BigInt(1) : BigInt(1),
+        from: receipt.from,
+        to: receipt.to ?? null,
+        valueWei: tx ? tx.value : null,
       }
     } catch (e) {
       if (!isNotFound(e)) return { chainId, status: 'failed' }
@@ -175,18 +238,31 @@ export const liveReadsIo: ReadsIo = {
     const client = publicClientFor(1)
     if (!client) return { status: 'failed' }
     try {
-      return { status: 'ok', value: await retryOnce(() => client.getEnsAddress({ name: normalized })) }
-    } catch {
-      return { status: 'failed' }
+      // strict: a gateway or resolver error throws instead of reading as null.
+      return { status: 'ok', value: await retryOnce(() => client.getEnsAddress({ name: normalized, strict: true })) }
+    } catch (e) {
+      return classifyEnsError(e) === 'none' ? { status: 'ok', value: null } : { status: 'failed' }
     }
   },
   async ensName(address) {
     const client = publicClientFor(1)
     if (!client) return { status: 'failed' }
+    const addr = getAddress(address)
+    let name: string | null
     try {
-      return { status: 'ok', value: await retryOnce(() => client.getEnsName({ address: getAddress(address) })) }
-    } catch {
-      return { status: 'failed' }
+      name = await retryOnce(() => client.getEnsName({ address: addr, strict: true }))
+    } catch (e) {
+      return classifyEnsError(e) === 'none' ? { status: 'ok', value: null } : { status: 'failed' }
+    }
+    if (!name) return { status: 'ok', value: null }
+    // The resolver checks the name points back but cannot normalize it. We
+    // print it only in ENS normal form AND after our own forward read.
+    if (!printableEnsName(name)) return { status: 'unsafe' }
+    try {
+      const back = await retryOnce(() => client.getEnsAddress({ name, strict: true }))
+      return back && back.toLowerCase() === addr.toLowerCase() ? { status: 'ok', value: name } : { status: 'unsafe' }
+    } catch (e) {
+      return classifyEnsError(e) === 'none' ? { status: 'unsafe' } : { status: 'failed' }
     }
   },
 }
@@ -288,16 +364,29 @@ export function formatGasReply(reads: GasRead[]): string {
   return out.join('\n')
 }
 
+/** Said under every confirmed transaction: "confirmed" is not "paid". */
+export const NOT_A_RECEIPT =
+  'Confirmed only means the transaction ran. It says nothing about token transfers inside it: I did not decode it, so check the record below for what it moved.'
+
+/** Who sent it, to what, and the native value it carried. */
+export function txParties(t: Extract<TxRead, { status: 'success' | 'reverted' }>): string {
+  const chain = chainById(t.chainId)
+  const sym = chain?.nativeSymbol ?? 'ETH'
+  const to = t.to ? getAddress(t.to) : 'a new contract (a deployment)'
+  const value = t.valueWei === null ? `I could not read the ${sym} value it carried just now` : `it carried ${fmtBal(formatUnits(t.valueWei, 18))} ${sym}`
+  return `From ${getAddress(t.from)} to ${to}; ${value}.`
+}
+
 export function formatTxReply(hash: string, reads: TxRead[]): { reply: string; found: TxRead | null } {
   const hit = reads.find((r) => r.status === 'success' || r.status === 'reverted') ?? reads.find((r) => r.status === 'pending') ?? null
   const link = (id: number) => (chainById(id)?.explorerTx ? `\n${chainById(id)!.explorerTx}${hash}` : '')
   const block = (n: bigint) => n.toLocaleString('en-US')
   if (hit && hit.status === 'success') {
     const conf = hit.confirmations === BigInt(1) ? '1 confirmation' : `${block(hit.confirmations)} confirmations`
-    return { found: hit, reply: `✅ ${shortHex(hash)} is confirmed on ${nameOf(hit.chainId)}: block ${block(hit.blockNumber)}, ${conf} (read just now).${link(hit.chainId)}` }
+    return { found: hit, reply: `✅ ${shortHex(hash)} is confirmed on ${nameOf(hit.chainId)}: block ${block(hit.blockNumber)}, ${conf} (read just now).\n${txParties(hit)}\n${NOT_A_RECEIPT}${link(hit.chainId)}` }
   }
   if (hit && hit.status === 'reverted') {
-    return { found: hit, reply: `❌ ${shortHex(hash)} failed on ${nameOf(hit.chainId)}: it reverted in block ${block(hit.blockNumber)}. Nothing it tried to do happened; only the gas fee was paid.${link(hit.chainId)}` }
+    return { found: hit, reply: `❌ ${shortHex(hash)} failed on ${nameOf(hit.chainId)}: it reverted in block ${block(hit.blockNumber)}. Nothing it tried to do happened; only the gas fee was paid.\n${txParties(hit)}${link(hit.chainId)}` }
   }
   if (hit && hit.status === 'pending') {
     return { found: hit, reply: `⏳ ${shortHex(hash)} is pending on ${nameOf(hit.chainId)}: the network has it, but it is not in a block yet. Ask again in a few seconds.${link(hit.chainId)}` }
@@ -312,12 +401,15 @@ export function formatTxReply(hash: string, reads: TxRead[]): { reply: string; f
 
 export function formatEnsForwardReply(name: string, r: EnsRead): string {
   if (r.status === 'invalid') return `${name} is not a valid ENS name. Check the spelling and ask again.`
-  if (r.status === 'failed') return `I could not read ENS just now, so I can't say where ${name} points. Ask again in a moment.`
+  if (r.status !== 'ok') return `I could not read ENS just now, so I can't say where ${name} points. Ask again in a moment.`
   if (!r.value) return `${name} has no address record on ENS (read just now).`
   return `🔎 ${name} points to ${r.value} (ENS, read just now).`
 }
 
 export function formatEnsReverseReply(address: string, r: EnsRead): string {
+  if (r.status === 'unsafe' || (r.status === 'ok' && r.value && !printableEnsName(r.value))) {
+    return `${getAddress(address)} has no valid primary ENS name (read just now). Its record names something that is not a well-formed ENS name, or that does not point back to this address, so I won't show it.`
+  }
   if (r.status !== 'ok') return `I could not read ENS just now, so I can't say which name ${shortHex(address)} uses. Ask again in a moment.`
   if (!r.value) return `${getAddress(address)} has no primary ENS name set (read just now).`
   return `🔎 ${getAddress(address)} is ${r.value} (its primary ENS name, read just now).`
@@ -381,7 +473,7 @@ export function makeReadsLayer(io: ReadsIo): CoreActionLayer {
       }
 
       if (ask.kind === 'holdings') {
-        const view = await io.holdings(owner)
+        const view = await io.holdings(owner, { fresh: readNeedsOwnWallet(ask) })
         if (!view) return answer('I could not read this wallet just now. Ask again in a moment.')
         return answer(formatHoldingsReply(whose, view, named(ask.chain)))
       }

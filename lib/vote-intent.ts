@@ -45,8 +45,13 @@ export function parseVoteIntent(message: string): VoteIntent {
   // lone DAO name stays NOT a vote — too ambiguous without history.
   // A 64-hex string is also a transaction hash ("status of tx 0x…", "did 0x…
   // go through"): without the vote verb it is a proposal id only when it
-  // stands alone (the pasted-id continuation) or sits beside a proposal word.
-  const idAlone = !!proposalId && (/^\s*0x[a-fA-F0-9]{64}\s*$/.test(text) || /\b(?:proposals?|snapshot|governance|dao)\b/i.test(text))
+  // stands alone (the pasted-id continuation), is followed by a choice word
+  // ("0x… yes", "0x… against"), or sits beside a proposal word.
+  const idAlone =
+    !!proposalId &&
+    (/^\s*0x[a-fA-F0-9]{64}\s*$/.test(text) ||
+      /0x[a-fA-F0-9]{64}\s+(?:yes|no|for|against|abstain)\b/i.test(text) ||
+      /\b(?:proposals?|snapshot|governance|dao)\b/i.test(text))
   const isVote = (hasVerb && (!!choiceText || !!proposalId)) || idAlone || !!optionMatch
   return { isVote, proposalId, choiceText, spaceHint }
 }
