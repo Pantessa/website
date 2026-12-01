@@ -117,7 +117,8 @@
 .mk-range__tick { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 2px var(--bg); }
 .mk-range__k { grid-area: k; justify-self: center; font-size: 8.5px; letter-spacing: 0.16em; color: var(--muted-2); }
 /* What you hold — one pill. */
-.mk-held { display: inline-flex; align-items: baseline; gap: 7px; height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--fg); font: inherit; cursor: default; }
+/* line-height = the inner height, so the baseline-aligned row sits centred (it sat 3px high). */
+.mk-held { display: inline-flex; align-items: baseline; gap: 7px; height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--fg); font: inherit; line-height: 24px; cursor: default; }
 button.mk-held { cursor: pointer; }
 button.mk-held:hover { border-color: var(--accent); }
 .mk-held__k { font-size: 8.5px; letter-spacing: 0.14em; color: var(--accent); }
@@ -658,19 +659,11 @@ a.sym__twin-opt:hover, a.sym__twin-opt:focus-visible { color: var(--fg); backgro
 .mkt-railticket { flex: 0 0 auto; max-height: 70%; overflow: auto; scrollbar-width: thin; margin: 10px 12px 0; padding: 12px 12px 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: var(--r-lg); background: var(--surf-1); min-width: 0; }
 .mkt-railticket__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .mkt-railticket__k { font-size: 10px; letter-spacing: 0.14em; color: var(--fg); white-space: nowrap; }
-.mkt-railticket__sub { font-size: 9px; letter-spacing: 0.14em; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mkt-railticket__fold { margin-left: auto; width: 28px; height: 28px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; flex: 0 0 auto; }
 .mkt-railticket__fold:hover { color: var(--fg); border-color: var(--fg); }
 .mkt-railticket > .mkt-ticket { margin-top: 10px; }
 .mkt-railticket .mkt-ticket__sides { max-width: 100%; }
 .mkt-railticket__shut { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
-.mkt-railticket__say { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.mkt-railticket__in { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--bg); color: var(--fg); font-size: 12.5px; outline: 0; }
-.mkt-railticket__in::placeholder { color: var(--muted-2); }
-.mkt-railticket__in:focus { border-color: var(--accent); }
-.mkt-railticket__go { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--muted); cursor: pointer; flex: 0 0 auto; }
-.mkt-railticket__go:hover:not(:disabled) { color: var(--fg); border-color: var(--fg); }
-.mkt-railticket__go:disabled { opacity: .45; cursor: default; }
 
 /* Desktop (the rail docks): the chips + strip ticket are the phone's, the
    rail grows for the ticket (302 → 340 at 1440), the floating ask pill steps

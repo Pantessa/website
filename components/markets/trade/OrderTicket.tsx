@@ -398,7 +398,7 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
                 ? 'Aave v4 at the best supply rate. Quote → guarded build → your signature.'
                 : pair.source === 'robinhood'
                   ? 'Settles on Robinhood Chain in USDG. An empty wallet gets a funding path, not a wall.'
-                  : 'Quote → guarded build → your signature. A buy is sized in what you spend; the units are the estimate.'
+                  : null
 
   const sideTab = (s: TicketSide) => (
     <button key={s} type="button" role="tab" aria-selected={side === s} className={`mkt-ticket__tab ${sideTone(s) === 'sell' ? 'mkt-ticket__tab--sell' : ''}`} onClick={() => onSide(s)} data-side={s}>
@@ -499,12 +499,8 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
       )}
 
       {st.type === 'limit' && (side === 'buy' || side === 'sell') && (
-        <div className="mkt-ticket__row" data-limit="">
+        <div className="mkt-ticket__row mkt-ticket__row--limit" data-limit="">
           <span className="mkt-ticket__rk mono">LIMIT PRICE</span>
-          <label className="mkt-ticket__px">
-            <span className="mono">$</span>
-            <input className="mono" inputMode="decimal" value={pxText} onChange={setLimitText} onKeyDown={onKey} aria-label="Limit price in dollars" />
-          </label>
           {last != null && st.limitPrice != null && limitDistancePct(st.limitPrice, last) != null && (
             <span className="mkt-ticket__dist mono">
               {(() => {
@@ -513,6 +509,10 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
               })()}
             </span>
           )}
+          <label className="mkt-ticket__px">
+            <span className="mono">$</span>
+            <input className="mono" inputMode="decimal" value={pxText} onChange={setLimitText} onKeyDown={onKey} aria-label="Limit price in dollars" />
+          </label>
           <div className="mkt-ticket__presets" role="group" aria-label="Limit distance">
             {TICKET_LIMIT_PRESETS.map((p) => (
               <button key={p} type="button" className="mkt-ticket__preset" onClick={() => setLimitPct(p)} disabled={last == null}>
@@ -520,6 +520,10 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
               </button>
             ))}
           </div>
+        </div>
+      )}
+      {st.type === 'limit' && (side === 'buy' || side === 'sell') && (
+        <div className="mkt-ticket__row" data-limit-chain="">
           <span className="mkt-ticket__rk mono">RESTS ON</span>
           <div className="mkt-ticket__presets" role="group" aria-label="Chain">
             {limitChainsFor(sym).map((c) => (
@@ -574,11 +578,8 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
 
       <div className="mkt-ticket__go">
         <div className="mkt-ticket__say">
-          {out.ok ? (
-            <p className="mkt-ticket__sentence" data-ask={out.ask}>
-              &ldquo;{out.ask}&rdquo;
-            </p>
-          ) : (
+          {/* The button says the order; the exact sentence it sends is its title (it was printed above it too, three lines saying one thing). */}
+          {!out.ok && (
             <p className="mkt-ticket__problem" role="status">
               {out.problem}
             </p>
@@ -595,11 +596,11 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
             </p>
           )}
         </div>
-        <button type="button" className={`mkt-ticket__send mkt-ticket__send--${tone}`} disabled={!out.ok || !allowed} onClick={send} data-ask={out.ok ? out.ask : undefined} data-side={side}>
+        <button type="button" className={`mkt-ticket__send mkt-ticket__send--${tone}`} disabled={!out.ok || !allowed} onClick={send} data-ask={out.ok ? out.ask : undefined} data-side={side} title={out.ok ? out.ask : undefined}>
           {out.ok ? out.label : ticketSideLabel(pair, side)}
         </button>
       </div>
-      <p className="mkt-ticket__note">{note}</p>
+      {note && <p className="mkt-ticket__note">{note}</p>}
     </div>
   )
 }

@@ -15,12 +15,10 @@
 // the page's order door (SymbolPage: it runs in the app with the apps it
 // needs, connect to act, the wallet signature is the gate).
 //
-// Two things ride under it. A fold (remembered per browser) that collapses
-// the form to its header so the watchlist gets the column back; and the ask
-// row — "Or just say it" — which sends a question or a trade to the app
-// (2026-11-16; it fed Ask the chart's inline ticket before), so the one
-// column holds everything you DO on the page while the floating ask pill
-// steps aside on this surface.
+// One thing rides with it: a fold (remembered per browser) that collapses the
+// form to its header so the watchlist gets the column back. The "Or just say
+// it" row left on 2026-12-01 (Nate: "starting to look messy"): the Ask door
+// sits at the top of the same column and takes the same sentence.
 //
 // The strip in the header (ExecStrip + its own ticket) is the PHONE's: below
 // the rail-docking width this component is hidden by markets.css and the
@@ -28,8 +26,8 @@
 // ticket. Both are in the HTML, so every act-strip pin on the served page
 // holds and the phone keeps tap-to-open.
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ChevronDown, ChevronUp, CornerDownLeft } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { isChartOnlyPair, isLookOnlyPair, type ChartPair, isPerpTwinPair, pairTicker } from '@/lib/charts'
 import LookOnlyCard from '@/components/markets/shell/LookOnlyCard'
 import OrderTicket from '@/components/markets/trade/OrderTicket'
@@ -64,7 +62,7 @@ export default function RailTicket({
   onSide: (side: TicketSide) => void
   /** The page's order door: the sentence runs in the app. */
   onBuild: (ask: string) => void
-  /** The ask row: a question or a trade with an if, sent to the app. */
+  /** A look-only index's ask row: a question sent to the app. */
   onSay: (text: string) => void
 }) {
   const held = useHeld()
@@ -117,15 +115,6 @@ export default function RailTicket({
       return !o
     })
 
-  const [say, setSay] = useState('')
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const text = say.trim()
-    if (!text) return
-    onSay(text)
-    setSay('')
-  }
-
   // A look-only index (lib/charts isLookOnlyPair): no ticket and no "ACT ON".
   // The seat says it is here to read and names the closest thing listed.
   if (isLookOnlyPair(pair)) return <LookOnlyCard pair={pair} seat="rail" onAsk={onBuild} onSay={onSay} />
@@ -134,7 +123,6 @@ export default function RailTicket({
     <section className="mkt-railticket" data-slot="order-ticket" data-open={open ? '1' : '0'} data-side={shown ?? undefined} data-acts={asks.length} aria-label={`Act on ${pair.symbol}`}>
       <div className="mkt-railticket__head">
         <span className="mkt-railticket__k mono">ACT ON {isPerpTwinPair(pair) ? `${pairTicker(pair)} PERP` : pair.symbol}</span>
-        <span className="mkt-railticket__sub mono">YOUR WALLET SIGNS</span>
         <button type="button" className="mkt-railticket__fold" aria-expanded={open} aria-label={open ? 'Fold the order ticket' : 'Open the order ticket'} title={open ? 'Fold' : 'Open'} onClick={toggle}>
           {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
@@ -147,20 +135,6 @@ export default function RailTicket({
             {shut.length > 0 ? noVenueNote(pair.symbol, shut) : isChartOnlyPair(pair) ? hip3Refusal(pair.symbol) : `Nothing to act on for ${pair.symbol} yet — the ticket comes back when a venue lists it.`}
           </p>
         ))}
-      <form className="mkt-railticket__say" onSubmit={submit} data-say="">
-        <input
-          className="mkt-railticket__in"
-          value={say}
-          onChange={(e) => setSay(e.target.value)}
-          placeholder={`Or just say it — ask about ${pair.symbol}, or a trade with an if…`}
-          aria-label={`Ask about ${pair.symbol} or say a trade`}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <button type="submit" className="mkt-railticket__go" aria-label="Send to the app" title="Send" disabled={!say.trim()}>
-          <CornerDownLeft className="h-3.5 w-3.5" />
-        </button>
-      </form>
     </section>
   )
 }
