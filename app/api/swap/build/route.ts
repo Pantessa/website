@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { bumpAndCheckSwapMeter, swapMeterWho } from '@/lib/swap-meter'
-import { buildAppSwap, parseAppSwapBody } from '@/lib/app-swap'
+import { appSwapRecordOf, buildAppSwap, parseAppSwapBody } from '@/lib/app-swap'
+import { observeChainHeads, recordBuiltExpectations } from '@/lib/link-receipt-verify'
 
 // Wire C (squad app-transact): one spot swap on Base through Uniswap v3, as
 // unsigned steps for the caller's own wallet to check and sign. Nothing is
@@ -38,5 +39,15 @@ export async function POST(req: NextRequest) {
   // that proved the wallet: its own session, or its own device token.
   const provenWallet = who.kind === 'device' || (who.kind === 'session' && who.address.toLowerCase() === parsed.input.from.toLowerCase())
   const out = await buildAppSwap(parsed.input, { provenWallet })
+  // RECEIPT BINDING (lib/link-receipt-verify): a signature verifies only
+  // against the exact calldata this server produced. The build moment and the
+  // chain head are captured BEFORE the response goes out (an honest signature
+  // is later than both); the write itself waits. Fail-soft.
+  const record = appSwapRecordOf(out.body)
+  if (record) {
+    const recordedAt = new Date()
+    const heads = await observeChainHeads(record.txs.map((t) => t.chainId))
+    after(() => recordBuiltExpectations({ ...record, wallet: parsed.input.from.toLowerCase(), recordedAt, heads }))
+  }
   return NextResponse.json(out.body, { status: out.status, headers: NO_STORE })
 }
