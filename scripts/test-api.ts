@@ -28083,9 +28083,12 @@ async function main() {
     // The strip is positioned from the PLOT (MarketChart's overlay slot), not
     // the chart container: a stock's footer wraps to two lines and pushed the
     // container-anchored strip 40px over the time axis at 1440.
-    const plotAt = heroHtml.indexOf('class="mkt-chart__canvas')
-    const stripAt = heroHtml.indexOf('class="lh__rcpt')
-    const footAt = heroHtml.indexOf('class="mkt-chart__foot')
+    // RE-PINNED 2026-12-01 (seo/qa): squad seo's speed lane mounts the chart after first paint, so the hero's chart streams in its
+    // own boundary at the end of the document (after the venue band), no longer inside the hero's slice. /story draws one chart:
+    // the order is read over the whole document.
+    const plotAt = home.indexOf('class="mkt-chart__canvas')
+    const stripAt = home.indexOf('class="lh__rcpt')
+    const footAt = home.indexOf('class="mkt-chart__foot')
     check(
       'mk2/landing: the receipt strip renders inside the plot wrapper (before the chart footer) and anchors above the time axis, not off the container',
       plotAt >= 0 && stripAt > plotAt && footAt > stripAt && /bottom: 32px/.test(cssRule('.lh__rcpt')) && !/\.lh__rcpt \{[^}]*bottom: 96px/.test(landingCss),
