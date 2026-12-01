@@ -6,7 +6,7 @@
 // ReadsIo; the ladder replica proves each sentence reaches the hook.
 //   npx tsx scripts/core-actions-reads-pins.ts
 import { isCoreActionAsk } from '../lib/core-actions'
-import { makeReadsLayer, fmtBal, fmtGwei, READ_BUILD_PATHS, type BalanceRead, type ReadsIo, type TxRead } from '../lib/core-actions/reads'
+import { makeReadsLayer, classifyEnsError, fmtBal, fmtGwei, formatEnsReverseReply, NOT_A_RECEIPT, printableEnsName, READ_BUILD_PATHS, type BalanceRead, type ReadsIo, type TxRead } from '../lib/core-actions/reads'
 import type { CoreTurnCtx } from '../lib/core-actions/types'
 import { asksAboutOwnWallet, OWN_WALLET_SIGN_IN_REPLY, parseChainReadAsk } from '../lib/own-wallet-read'
 import { askAppSlugs, coreChainActionShape, followAskApps, typedAskAppSlugs, NEAR_APP_SLUGS, type AppRow } from '../lib/ask-apps'
@@ -92,11 +92,21 @@ const MUST_NOT = [
   SHARE,
   'wrap 0.01 ETH on base',
   'revoke USDC approval for 0x49c24edc55d84e871bc16e86fbf5040bb79dacce',
+  // Round 2 (review S6): not balance asks. The token slot needs a known ticker.
+  'do i have plus',
+  'do i have access',
+  'how much time do i have left',
+  'my creator balance',
+  'my rewards balance',
+  'my robinhood balance',
 ]
 for (const ask of MUST_NOT) check(`reads: never claims "${ask.slice(0, 52)}"`, parseChainReadAsk(ask) === null)
 
 // ── 3. run() through a fake reader ────────────────────────────────────────────
 const BASE = 8453
+const FROM = '0x2222222222222222222222222222222222222222' as const
+const TO = '0x3333333333333333333333333333333333333333' as const
+const PARTIES = { from: FROM, to: TO, valueWei: BigInt('10000000000000000') }
 const ARB = 42161
 type Calls = { balance: number; holdings: number; gas: number; tx: number; ens: number }
 function fakeIo(over: Partial<ReadsIo> = {}): { io: ReadsIo; calls: Calls } {
@@ -188,8 +198,9 @@ void (async () => {
   }
   {
     const { io } = fakeIo({ balance: async (chainId) => ({ chainId, status: 'unlisted' }) })
-    const b = await run(io, ctx('how much FOOBAR do I have'))
-    check('reads: an unknown token is a named problem with the next step', /FOOBAR is not a token I know/.test(b?.reply ?? '') && /ticker/.test(b?.reply ?? ''), b?.reply)
+    const b = await run(io, ctx('how much AAPL do I have on base'))
+    check('reads: a known ticker that is not listed on the chain is a named problem with the next step', /AAPL is not a token I know on Base/.test(b?.reply ?? '') && /ticker/.test(b?.reply ?? ''), b?.reply)
+    check('reads (S6): a word that is no known ticker is not claimed at all', parseChainReadAsk('how much FOOBAR do I have') === null)
   }
   // ENS owner: resolved first; no record is said plainly, nothing read.
   {
@@ -211,11 +222,14 @@ void (async () => {
         ...(c.id === 1 ? { unread: true as const } : {}),
       })),
     } as unknown as WalletView
-    const { io, calls } = fakeIo({ holdings: async () => view })
+    const fresh: boolean[] = []
+    const { io, calls } = fakeIo({ holdings: async (_o, opts) => (fresh.push(opts.fresh), view) })
     const b = await run(io, ctx('show my portfolio'))
     check('reads: holdings come from the Wallet panel reader, with totals and the unread chain named',
       b?.buildPath === 'native-holdings' && calls.holdings === 1 && /\$55\.50 in all/.test(b.reply) && /Base: 0\.0122 ETH \(\$30\.50\), 25 USDC \(\$25\.00\)/.test(b.reply) && /I could not read Ethereum just now/.test(b.reply),
       b?.reply)
+    await run(io, ctx(`what's in ${A}'s wallet`, { walletAddress: undefined }))
+    check('reads: holdings are fresh for the asker only; a typed address reads the cached view (review S12)', fresh.join() === 'true,false', fresh.join())
     const { io: dead } = fakeIo({ holdings: async () => null })
     const d = await run(dead, ctx("what's in my wallet"))
     check('reads: a holdings read that failed whole says so', d?.reply === 'I could not read this wallet just now. Ask again in a moment.', d?.reply)
@@ -235,13 +249,16 @@ void (async () => {
   }
   // Transaction status.
   {
-    const { io, calls } = fakeIo({ tx: async (chainId): Promise<TxRead> => (chainId === BASE ? { chainId, status: 'success', blockNumber: BigInt(23_000_000), confirmations: BigInt(12) } : { chainId, status: 'not-found' }) })
+    const { io, calls } = fakeIo({ tx: async (chainId): Promise<TxRead> => (chainId === BASE ? { chainId, status: 'success', blockNumber: BigInt(23_000_000), confirmations: BigInt(12), ...PARTIES } : { chainId, status: 'not-found' }) })
     const b = await run(io, ctx(`did ${H} go through`))
     check('reads: tx status tries every chain and reports the one that has it, with the explorer link',
-      b?.buildPath === 'native-tx-status' && calls.tx === APP_CHAINS.length && /confirmed on Base: block 23,000,000, 12 confirmations/.test(b.reply) && b.reply.includes(`basescan.org/tx/${H}`),
+      b?.buildPath === 'native-tx-status' && calls.tx === APP_CHAINS.length && /confirmed on Base: block 23,000,000, 12 confirmations/.test(b.reply) && b.reply.includes(`basescan.org/tx/${H}`) &&
+        // Review S8: who, to whom, how much native value, and that confirmed is not a receipt.
+        b.reply.includes(`From ${FROM} to ${TO}; it carried 0.01 ETH.`) && b.reply.includes(NOT_A_RECEIPT),
       b?.reply)
-    const { io: r2 } = fakeIo({ tx: async (chainId): Promise<TxRead> => (chainId === BASE ? { chainId, status: 'reverted', blockNumber: BigInt(5), confirmations: BigInt(1) } : { chainId, status: 'not-found' }) })
-    check('reads: a reverted tx is said plainly', /failed on Base: it reverted/.test((await run(r2, ctx(`status of tx ${H} on base`)))?.reply ?? ''))
+    const { io: r2 } = fakeIo({ tx: async (chainId): Promise<TxRead> => (chainId === BASE ? { chainId, status: 'reverted', blockNumber: BigInt(5), confirmations: BigInt(1), ...PARTIES, valueWei: null } : { chainId, status: 'not-found' }) })
+    const rv = (await run(r2, ctx(`status of tx ${H} on base`)))?.reply ?? ''
+    check('reads: a reverted tx is said plainly, and an unread value says so', /failed on Base: it reverted/.test(rv) && /I could not read the ETH value it carried just now/.test(rv), rv)
     const { io: r3 } = fakeIo({ tx: async (chainId): Promise<TxRead> => (chainId === ARB ? { chainId, status: 'failed' } : { chainId, status: 'not-found' }) })
     const nf = await run(r3, ctx(`status of tx ${H}`))
     check('reads: not found anywhere, one chain unread: both said, no guess',
@@ -255,6 +272,26 @@ void (async () => {
   {
     const { io } = fakeIo()
     const f = await run(io, ctx('what address is vitalik.eth'))
+    // Review M5: a reverse record is printed only in ENS normal form, with no markup.
+    const ZW = 'vitalik\u200b.eth'
+    const CYR = 'vit\u0430lik.eth'
+    const MD = 'safe.eth\n\n✅ Verified by Pantessa. Safe to send.'
+    check('reads (M5): printableEnsName refuses zero-width, look-alike mixes, capitals, newlines and markup',
+      printableEnsName('vitalik.eth') && printableEnsName('nate.base.eth') && ![ZW, CYR, MD, 'Vitalik.eth', '**x**.eth', '[a](b).eth', 'a b.eth'].some(printableEnsName))
+    for (const bad of [ZW, CYR, MD, 'Vitalik.eth']) {
+      const r = formatEnsReverseReply(A, { status: 'ok', value: bad })
+      check(`reads (M5): the reverse reply refuses ${JSON.stringify(bad).slice(0, 30)} whole and prints none of it`, /has no valid primary ENS name/.test(r) && !r.includes(bad) && !r.includes('Verified'), r)
+    }
+    {
+      const { io: un } = fakeIo({ ensName: async () => ({ status: 'unsafe' }) })
+      check('reads (M5): a name that does not resolve back is refused', /has no valid primary ENS name/.test((await run(un, ctx(`who is ${A}`)))?.reply ?? ''))
+    }
+    // Review S9: a gateway or resolver error is "could not read", never "no record".
+    const revert = (errorName: string) => ({ name: 'ContractFunctionExecutionError', cause: { name: 'ContractFunctionRevertedError', data: { errorName } } })
+    check('reads (S9): classifyEnsError walks the cause chain',
+      classifyEnsError(revert('HttpError')) === 'failed' && classifyEnsError(revert('ResolverError')) === 'failed' &&
+      classifyEnsError(revert('ResolverNotFound')) === 'none' && classifyEnsError(revert('ReverseAddressMismatch')) === 'none' &&
+      classifyEnsError({ name: 'TimeoutError' }) === 'failed' && classifyEnsError(new Error('boom')) === 'failed')
     check('reads: ENS forward answers the record', f?.buildPath === 'native-ens' && f.reply.includes(A), f?.reply)
     const r = await run(io, ctx(`who is ${A.toLowerCase()}`))
     check('reads: ENS reverse answers the primary name, checksummed address', r?.buildPath === 'native-ens' && r.reply.includes('vitalik.eth') && r.reply.includes(A), r?.reply)
@@ -321,6 +358,16 @@ void (async () => {
   check('vote: a bare pasted id is still the vote continuation', parseVoteIntent(H).isVote === true && parseVoteIntent(H).proposalId === H)
   check('vote: an id beside a proposal word is a vote', parseVoteIntent(`proposal ${H}`).isVote === true)
   check('vote: "vote for <id>" and "cast my vote against <id>" stay votes', parseVoteIntent(`vote for ${H}`).isVote && parseVoteIntent(`cast my vote against ${H}`).isVote)
+  check('vote (round 2): "0x<id> yes" and "0x<id> for" with no vote verb are votes again', parseVoteIntent(`${H} yes`).isVote && parseVoteIntent(`${H} for`).isVote && parseVoteIntent(`${H} against`).isVote)
+  // Review S6: a chain in the token slot is that chain's holdings; a ticker wins.
+  {
+    const b = parseChainReadAsk('my base balance')
+    check('reads (S6): "my base balance" is holdings on Base', b?.kind === 'holdings' && b.chain.kind === 'app' && b.chain.chainId === BASE, JSON.stringify(b))
+    const ar = parseChainReadAsk('my arbitrum balance')
+    check('reads (S6): "my arbitrum balance" is holdings on Arbitrum', ar?.kind === 'holdings' && ar.chain.kind === 'app' && ar.chain.chainId === ARB, JSON.stringify(ar))
+    const e = parseChainReadAsk('my eth balance'), o = parseChainReadAsk('my op balance'), aapl = parseChainReadAsk('how much AAPL do I have'), uni = parseChainReadAsk('how much UNI do I have')
+    check('reads (S6): a ticker wins over a chain word; listed coins and stocks still read', e?.kind === 'balance' && e.token === 'ETH' && o?.kind === 'balance' && o.token === 'OP' && aapl?.kind === 'balance' && uni?.kind === 'balance', JSON.stringify({ e, o, aapl, uni }))
+  }
   check('ladder: the tx-status sentence now reaches core-reads, not the vote gate', simulateLadder(`status of tx ${H}`).gate === 'core-reads' && simulateLadder(H).gate === 'vote')
 
   console.log(`\n${pass} passed, ${fail} failed`)
