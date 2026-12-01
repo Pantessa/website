@@ -7,6 +7,8 @@
 // genuinely new shape → add a primitive here + a renderer; reuse an existing
 // shape → zero UI work.
 
+import type { RowBasis, TilePnl } from '@/lib/cost-basis'
+
 export interface SuggestedPrompt {
   /** Chip label shown to the user. */
   label: string
@@ -111,6 +113,9 @@ export interface HoldingRow {
   infoUrl?: string | null
   /** ⓘ link label ("View on Basescan"). Falls back to "More info". */
   infoLabel?: string
+  /** What the wallet paid for this holding, read from its own transfer
+   *  history (lib/cost-basis). Absent → the row says nothing about cost. */
+  basis?: RowBasis
 }
 
 /** One recent transaction (asset transfer) for the activity tile. */
@@ -166,6 +171,9 @@ export type HoldingsTile = TileBase & {
   totalUsd: number | null
   chain: string
   holdings: HoldingRow[]
+  /** Gain or loss across every holding with a known cost and a live price
+   *  (the whole portfolio, not only the rows listed). Absent → not shown. */
+  pnl?: TilePnl
 }
 
 /** A "things to act on" list with logos (Snapshot proposals, and any

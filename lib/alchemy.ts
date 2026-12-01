@@ -10,6 +10,7 @@
 
 import type { ActivityRow, HoldingRow } from './splash/types'
 import { dynamicTokenByAddress } from '@/lib/token-list'
+import type { BasisLeg } from '@/lib/cost-basis'
 
 /** The chains the splash covers, in display order (richest ecosystems first). */
 interface NetChain {
@@ -230,6 +231,7 @@ interface AlchemyTransfer {
   category?: string
   metadata?: { blockTimestamp?: string }
   blockNum?: string
+  rawContract?: { address?: string | null }
 }
 
 async function transfersFor(
@@ -317,6 +319,59 @@ export async function getRecentActivity(address: string, limit = 6, onlyNet?: st
     .sort((a, b) => b.timestamp - a.timestamp)
 
   return rows.slice(0, limit)
+}
+
+// ── Transfer legs (cost basis fuel) ──────────────────────────────────────────
+
+/** How many pages of 1,000 transfers a cost-basis read walks per direction. */
+export const TRANSFER_LEG_PAGES = 3
+
+async function transferLegPages(net: string, address: string, direction: 'from' | 'to'): Promise<{ transfers: AlchemyTransfer[]; complete: boolean }> {
+  const url = `https://${net}.g.alchemy.com/v2/${apiKey()}`
+  const transfers: AlchemyTransfer[] = []
+  let pageKey: string | undefined
+  for (let page = 0; page < TRANSFER_LEG_PAGES; page++) {
+    const params: Record<string, unknown> = {
+      category: ['external', 'erc20'],
+      withMetadata: true,
+      excludeZeroValue: true,
+      order: 'desc',
+      maxCount: '0x3e8',
+      ...(direction === 'from' ? { fromAddress: address } : { toAddress: address }),
+      ...(pageKey ? { pageKey } : {}),
+    }
+    const json = (await postJson(url, { jsonrpc: '2.0', id: 1, method: 'alchemy_getAssetTransfers', params: [params] })) as {
+      result?: { transfers?: AlchemyTransfer[]; pageKey?: string }
+      error?: { message?: string }
+    }
+    if (!json.result) throw new Error(json.error?.message || 'transfers unavailable')
+    transfers.push(...(Array.isArray(json.result.transfers) ? json.result.transfers : []))
+    pageKey = json.result.pageKey
+    if (!pageKey) return { transfers, complete: true }
+  }
+  return { transfers, complete: false }
+}
+
+/**
+ * Every external and ERC-20 transfer in and out of a wallet on ONE chain, as
+ * cost-basis legs (lib/cost-basis). THROWS when the chain's transfer index
+ * does not answer: half a history would price a position wrongly, so the
+ * caller shows no cost at all. `complete` is false when the wallet has more
+ * history than TRANSFER_LEG_PAGES pages (the oldest transfers are missing).
+ */
+export async function getTransferLegs(net: string, address: string): Promise<{ legs: BasisLeg[]; complete: boolean }> {
+  const [sent, received] = await Promise.all([transferLegPages(net, address, 'from'), transferLegPages(net, address, 'to')])
+  const legs: BasisLeg[] = []
+  const push = (t: AlchemyTransfer, direction: BasisLeg['direction']) => {
+    const ts = tsOf(t)
+    if (!t.hash || !ts || typeof t.value !== 'number' || !Number.isFinite(t.value) || t.value <= 0) return
+    const contract = t.category === 'external' ? null : (t.rawContract?.address ?? '').toLowerCase()
+    if (contract === '') return
+    legs.push({ hash: t.hash, ts, direction, contract, amount: t.value })
+  }
+  for (const t of sent.transfers) push(t, 'out')
+  for (const t of received.transfers) push(t, 'in')
+  return { legs, complete: sent.complete && received.complete }
 }
 
 // ── Treasury inflow (admin Treasury dashboard) ───────────────────────────────

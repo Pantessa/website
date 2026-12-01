@@ -20,6 +20,8 @@
 // with prompt chips — so a hand-picked MCP shows its face instead of nothing.
 
 import { robinhoodRowActions, type RobinhoodHolding } from '@/lib/robinhood-row-actions'
+import { robinhoodBasis } from '@/lib/robinhood-basis'
+import { tilePnlOf } from '@/lib/cost-basis'
 import type { McpServer } from '@/lib/store'
 import { callMcpTool } from '@/lib/mcp-call'
 import { overrideFreeMcpBase } from '@/lib/endpoint-planner'
@@ -997,6 +999,9 @@ const robinhoodSource: SplashSource = {
   build: async (call, address, server, chain) => {
     // Robinhood Chain only — any other picker selection has nothing to show.
     if (chain && chain.key !== 'robinhood') return null
+    // What the wallet paid, read beside the balances (fail-soft: null means
+    // the rows draw exactly as they did before, with no cost line).
+    const basisRead = robinhoodBasis(address).catch(() => null)
     const data = (await call('portfolio', { user: address })) as {
       totalUsd?: number
       holdings?: RobinhoodHolding[]
@@ -1008,7 +1013,18 @@ const robinhoodSource: SplashSource = {
     // Nothing on Robinhood Chain → no card (manual picks get the preview,
     // whose chips lead with the bridge-in moment).
     if (holdings.length === 0) return null
-    const rows: HoldingRow[] = holdings.slice(0, 4).map((h) => ({
+    const basis = await basisRead
+    // A stock's cost, from the wallet's own buys. The share price is the
+    // row's value over its balance when the MCP sent no price of its own.
+    const basisOf = (h: RobinhoodHolding & { symbol: string; balance: string }) => {
+      if (!basis || (h.kind !== 'stock' && h.kind !== 'etf')) return null
+      const bal = Number(h.balance)
+      const px = typeof h.priceUsd === 'number' ? h.priceUsd : typeof h.usd === 'number' && bal > 0 ? h.usd / bal : null
+      return basis.rowFor(h.symbol, bal, px)
+    }
+    const bases = holdings.map(basisOf)
+    const pnl = tilePnlOf(bases)
+    const rows: HoldingRow[] = holdings.slice(0, 4).map((h, i) => ({
       symbol: h.symbol,
       address: '0x0000000000000000000000000000000000000000',
       balance: h.balance,
@@ -1017,6 +1033,7 @@ const robinhoodSource: SplashSource = {
       ...(h.kind === 'native' ? { native: true } : {}),
       chain: 'Robinhood Chain',
       actions: robinhoodRowActions(h),
+      ...(bases[i] ? { basis: bases[i]! } : {}),
     }))
     const stocks = holdings.filter((h) => h.kind === 'stock' || h.kind === 'etf').length
     // 4663 sits outside the briefing's funding scan, so this card owns every
@@ -1039,6 +1056,7 @@ const robinhoodSource: SplashSource = {
       viz: allocationViz(holdings.map((h) => ({ symbol: h.symbol, valueUsd: h.usd }))) ?? undefined,
       facts,
       holdings: rows,
+      ...(pnl ? { pnl } : {}),
       prompts: robinhoodPrompts(holdings),
     }
   },
