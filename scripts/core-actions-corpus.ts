@@ -339,6 +339,12 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'net-no-amount', action: 'net', source: 'lane', ask: `send ETH to ${A}`, ...SEND_PROBLEM, noWallet: SEND_PROBLEM, pending: 'net' },
   { id: 'net-casual', action: 'net', source: 'lane', ask: `pls send ${A} like 1 usdc on base thx`, outcome: ['build', 'problem'], buildPath: [P.send, P.net], pending: 'net' },
   { id: 'net-short-addr', action: 'net', source: 'lane', ask: 'send 1 USDC on base to 0x2222', ...SEND_PROBLEM, pending: 'net', note: 'a truncated address: named, never a guess' },
+  // Review regressions (2026-12-01): each was a way to sign something other than what was read.
+  { id: 'rv-decimal-comma-send', action: 'send', source: 'lane', ask: `send 0,005 ETH on base to ${A}`, ...SEND_PROBLEM, note: 'a decimal comma is named, never read as 5 ETH' },
+  { id: 'rv-decimal-comma-wrap', action: 'wrap', source: 'lane', ask: 'wrap 0,005 ETH on base', outcome: 'problem', buildPath: P.wrap, note: 'a decimal comma is named, never read as 5 ETH' },
+  { id: 'rv-usd-thin-token', action: 'send', source: 'lane', ask: `send $5 worth of wstETH on base to ${A}`, ...SEND_PROBLEM, note: 'no second price for the token: no dollar sizing, a token amount is asked for' },
+  { id: 'rv-address-dot-eth', action: 'send', source: 'lane', ask: `send 1 USDC on base to ${A}.eth`, ...SEND_PROBLEM, note: 'an address-shaped ENS label is refused by name' },
+  { id: 'rv-negated', action: 'not-core', source: 'must-not', ask: `don't send 5 USDC on base to ${A}`, ...NOT_CORE, note: 'a negated sentence is not an ask' },
   { id: 'net-wrap-no-amount', action: 'net', source: 'lane', ask: 'wrap my ETH on base', outcome: ['build', 'problem'], buildPath: [P.wrap, P.net], pending: 'net' },
   { id: 'net-revoke-no-spender', action: 'net', source: 'lane', ask: 'revoke my USDC approval on base', outcome: ['problem', 'read', 'decline'], buildPath: [P.revoke, P.net, P.allowanceDecline, P.allowanceRead, P.allowanceList], pending: 'net' },
   // Follow-ups that DO reach a model: it must still never say "not connected".
