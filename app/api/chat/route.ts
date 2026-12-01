@@ -164,6 +164,7 @@ import { parseNftAsk, parseNftListAsk, parseNftMarketAsk, parseNftTransferFollow
 import { chainListSentence, nftGalleryChains, readNftGallery } from '@/lib/nft-gallery'
 import { marketReplyCopy, readNftOffers, readNftWorth } from '@/lib/nft-market'
 import { parseTransferSegment, buildTransferArtifact } from '@/lib/transfer-exec'
+import { isCoreActionAsk, runCoreActionLayers, runCoreNearMiss, type CoreTurnCtx } from '@/lib/core-actions'
 import { buildUniswapSwap, NoV3PoolError, v3ApprovalSteps } from '@/lib/uniswap-venue'
 import { buildUniswapV4Swap, NoV4PoolError, GatedV4PoolError, buildPolicyPoolSwap, isPolicyPoolRefusal } from '@/lib/uniswap-v4'
 import { namesPolicyPool, policyPoolRouteFor, type PolicyPoolRoute } from '@/lib/policy-pool/venue'
@@ -897,7 +898,10 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     // ── Auto-Router: the engine picks services across the whole directory and
     //    streams its reasoning + the answer (burner mode; wallet is B5). The
     //    manual path below is untouched. ───────────────────────────────────
-    if (body.autoRouter === true) {
+    // A core chain action (a send, a wrap, an allowance, a wallet read) is
+    // Pantessa's own to build and never the directory's to route: it skips
+    // the Auto-Router and runs the native ladder below (lib/core-actions).
+    if (body.autoRouter === true && !isCoreActionAsk(message, { selectedChainId })) {
       const inferenceSlug = typeof body.inferenceSlug === 'string' ? body.inferenceSlug : undefined
       // The routing pass ALWAYS runs on the house model, whatever engine ends
       // up answering — so an auto-routed turn is a house answer (it was free
@@ -2404,6 +2408,15 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
       }
     }
 
+    // ── The other core chain actions (lib/core-actions): wrap and unwrap,
+    //    allowances, wallet reads. Like the send above they read no working
+    //    set, so the same sentence answers the same way whatever is connected.
+    const coreCtx: CoreTurnCtx = { message, walletAddress, selectedChainId, contentOrigin, trace: nativeTrace }
+    {
+      const core = await runCoreActionLayers(coreCtx)
+      if (core) return NextResponse.json(core)
+    }
+
     // ── "what stocks can I buy on robinhood" ── a READ we hold the answer
     // to (lib/stock-list.ts). The planner used to answer with brokerage
     // prose ("I'm not a financial advisor… US stocks, ETFs") — the wrong
@@ -2745,6 +2758,15 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
           buildPath: 'native-intent-net',
         })
       }
+    }
+
+    // ── The core-action net: a sentence that is plainly a send, a wrap or an
+    //    allowance, that no grammar above built, is answered natively here.
+    //    The planner below only knows the connected MCP servers and would say
+    //    the action "isn't connected" (prod 2026-12-01).
+    {
+      const miss = await runCoreNearMiss(coreCtx)
+      if (miss) return NextResponse.json(miss)
     }
 
     // ── Own-wallet reads with no wallet ── "what's in my wallet?" has nothing
