@@ -420,6 +420,13 @@ import { deckPins } from './deck-pins'
 import { readPins, readRedirectPins, readServedPins } from './read-pins'
 import { newsFrontPins, newsFrontServedPins } from './news-front-pins'
 import { newsSourcesPins, newsSourcesServedPins } from './news-sources-pins'
+// squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). The cold-load drive of seo-fix-pins is NOT run here: `npm run drive:seo-cold`.
+import { seoAssetsPins, seoAssetsServedPins } from './seo-assets-pins'
+import { seoCrawlSourcePins, seoCrawlServedPins } from './seo-crawl-pins'
+import { seoMetaPins, seoMetaServedPins } from './seo-meta-pins'
+import { seoHubsPins } from './seo-hubs-pins'
+import { seoSpeedPins, seoSpeedServedPins } from './seo-speed-pins'
+import { seoFixPins, seoFixServedPins } from './seo-fix-pins'
 import { guidePins } from './guide-pins'
 import { macroLivePins, macroPins, macroServedPins } from './macro-pins'
 import { homeAppsPins } from './home-apps-pins'
@@ -24252,7 +24259,8 @@ async function main() {
     check(
       'markets/msg: /t/AAPL — <title> says stock token + 24/7 + Pantessa, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
       // RE-PINNED 2026-11-30 (squad seo, assets): the name and ticker lead, "stock token" says what trades, and the brand is the short one.
-      /<title>Apple \(AAPL\) stock token: 24\/7 price chart \| Pantessa<\/title>/.test(aapl) &&
+      // RE-PINNED 2026-12-01 (seo/qa): seo/fix S1 put "24/7" on the token, not the chart (the feed prints weekdays only).
+      /<title>Apple \(AAPL\) 24\/7 stock token: price chart \| Pantessa<\/title>/.test(aapl) &&
         /rel="canonical" href="[^"]+\/t\/AAPL"/.test(aapl) &&
         /"@type":"Dataset"/.test(aapl) && /"@type":"BreadcrumbList"/.test(aapl) && !/FinancialProduct/.test(aapl),
     )
@@ -28075,9 +28083,12 @@ async function main() {
     // The strip is positioned from the PLOT (MarketChart's overlay slot), not
     // the chart container: a stock's footer wraps to two lines and pushed the
     // container-anchored strip 40px over the time axis at 1440.
-    const plotAt = heroHtml.indexOf('class="mkt-chart__canvas')
-    const stripAt = heroHtml.indexOf('class="lh__rcpt')
-    const footAt = heroHtml.indexOf('class="mkt-chart__foot')
+    // RE-PINNED 2026-12-01 (seo/qa): squad seo's speed lane mounts the chart after first paint, so the hero's chart streams in its
+    // own boundary at the end of the document (after the venue band), no longer inside the hero's slice. /story draws one chart:
+    // the order is read over the whole document.
+    const plotAt = home.indexOf('class="mkt-chart__canvas')
+    const stripAt = home.indexOf('class="lh__rcpt')
+    const footAt = home.indexOf('class="mkt-chart__foot')
     check(
       'mk2/landing: the receipt strip renders inside the plot wrapper (before the chart footer) and anchors above the time axis, not off the container',
       plotAt >= 0 && stripAt > plotAt && footAt > stripAt && /bottom: 32px/.test(cssRule('.lh__rcpt')) && !/\.lh__rcpt \{[^}]*bottom: 96px/.test(landingCss),
@@ -36340,6 +36351,23 @@ async function main() {
   await calledGtmTradePinsServed(check, BASE)
   calledGtmOutreachPins(check)
   await calledGtmOutreachPinsServed(check, BASE)
+
+  // ── squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). `npm run pins:seo` runs the source halves alone
+  // (seo-watch-pins has no served half and runs only there). The sitemap sweep fetches every listed URL, strict canonical.
+  seoAssetsPins(check)
+  await seoAssetsServedPins(check, BASE)
+  seoCrawlSourcePins(check)
+  await seoCrawlServedPins(check, BASE)
+  {
+    const metaCheck: typeof check = (name, ok, extra) => check(`seo/meta: ${name}`, ok, extra)
+    seoMetaPins(metaCheck)
+    await seoMetaServedPins(metaCheck, BASE)
+  }
+  await seoHubsPins(check, BASE)
+  seoSpeedPins(check)
+  await seoSpeedServedPins(check, BASE)
+  seoFixPins(check)
+  await seoFixServedPins(check, BASE, { drive: false, rounds: 1 })
   // Own-wallet reads with no wallet (2026-10-06, the /live ask door): the
   // sign-in door, never a planner promise to "fetch your tokens".
   {

@@ -3,13 +3,12 @@
 //
 //   npx tsx scripts/seo-crawl-pins.ts                                  source + pure pins
 //   npx tsx scripts/seo-crawl-pins.ts --base http://localhost:3977     + served pins against a `next start`
-//   … --strict-canonical   a page with NO canonical tag fails too (switch on once lane meta has merged)
+//   … --no-strict-canonical   a page with NO canonical tag only warns (strict is the default since lane meta merged, seo/qa 2026-11-30)
 //   … --sample 40          fetch only 40 of the /t/* URLs (the rest of the sitemap is always fetched in full)
 //
 // The served sweep fetches EVERY URL the sitemap lists (as Googlebot, no
 // redirect following) and checks: 200, exactly one canonical naming the URL
-// itself (or none: Google then treats the page as its own canonical, listed
-// as a warning), no noindex in the robots meta or the X-Robots-Tag header.
+// itself (none fails too, unless --no-strict-canonical), no noindex in the robots meta or the X-Robots-Tag header.
 import { readFileSync } from 'node:fs'
 import { INDEXNOW_KEY_PATH, indexNowKey } from '../lib/indexnow'
 import { SITE_URL } from '../lib/site-url'
@@ -28,8 +27,10 @@ export function seoCrawlSourcePins(check: Check): void {
   // ── the one list ────────────────────────────────────────────────────────
   const urls = code('lib/seo-urls.ts')
   const sitemap = code('app/sitemap.ts')
-  check('crawl: lib/seo-urls exports exactly ONE function (indexableUrls) and the sitemap serves it and nothing else',
+  // RE-PINNED 2026-11-30 (seo/qa): the coordinator's LISTS_IN_SITEMAP switch is a module constant, not an export, and it stays off.
+  check('crawl: lib/seo-urls exports exactly ONE function (indexableUrls), its public-watchlist switch is off, and the sitemap serves it and nothing else',
     (urls.match(/^export /gm) ?? []).length === 1 && /^export async function indexableUrls\(\): Promise<MetadataRoute\.Sitemap>/m.test(urls) &&
+      /^const LISTS_IN_SITEMAP: boolean = false$/m.test(urls) && /!LISTS_IN_SITEMAP \? \[\] :/.test(urls) &&
       /return indexableUrls\(\)/.test(sitemap) && !/prisma|readyPages|chartableSymbols/.test(sitemap) && /export const revalidate = 3600/.test(sitemap))
   check('crawl: the list never stamps "now" as a lastModified (an absent lastmod is honest; a fake one teaches the crawler to ignore the real ones)',
     !/lastModified:\s*(new Date\(\)|Date\.now\(\)|now)\b/.test(urls) && (urls.match(/lastModified:/g) ?? []).length === 4)
@@ -128,6 +129,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
 const norm = (u: string) => (u.endsWith('/') && new URL(u).pathname === '/' ? u.slice(0, -1) : u)
 
 export async function seoCrawlServedPins(check: Check, base: string, opts: { strictCanonical?: boolean; sample?: number } = {}): Promise<void> {
+  const strictCanonical = opts.strictCanonical ?? true
   const res = await fetch(`${base}/sitemap.xml`)
   const xml = await res.text()
   const locs = parseSitemapLocs(xml)
@@ -166,7 +168,7 @@ export async function seoCrawlServedPins(check: Check, base: string, opts: { str
       if (/noindex/i.test(f.robots) || /noindex/i.test(f.xRobots)) why.push(`noindex (${f.robots || f.xRobots})`)
       if (f.canonicals.length > 1) why.push(`${f.canonicals.length} canonicals`)
       if (f.canonicals.length === 1 && norm(f.canonicals[0]) !== self(f)) why.push(`canonical → ${f.canonicals[0]}`)
-      if (f.canonicals.length === 0 && opts.strictCanonical) why.push('no canonical')
+      if (f.canonicals.length === 0 && strictCanonical) why.push('no canonical')
     }
     return { path: f.path, why }
   }).filter((p) => p.why.length)
@@ -177,7 +179,7 @@ export async function seoCrawlServedPins(check: Check, base: string, opts: { str
   const fmt = (ps: typeof problems) => ps.slice(0, 25).map((p) => `${p.path}: ${p.why.join('; ')}`).join(' | ')
   console.log(`  sweep: ${got.length} URLs fetched as Googlebot in ${Math.round((Date.now() - t0) / 1000)}s (${sweep.length === paths.length ? 'the full sitemap' : `/t/* sampled ${opts.sample} of ${tPaths.length}`}); slowest ${slow.join(', ')}`)
   if (noCanonical.length) console.log(`  WARN no canonical tag (Google treats each as its own canonical; lane meta adds one): ${noCanonical.length} → ${noCanonical.join(' ')}`)
-  check(`crawl served: every listed page outside /t/ answers 200, is self-canonical (or names none) and indexable`, otherProblems.length === 0, fmt(otherProblems))
+  check(`crawl served: every listed page outside /t/ answers 200, is self-canonical${strictCanonical ? '' : ' (or names none)'} and indexable`, otherProblems.length === 0, fmt(otherProblems))
   check(`crawl served: every listed /t/<SYM> answers 200, is self-canonical and indexable (lane assets owns app/t)`, tProblems.length === 0, fmt(tProblems))
 
   // VARIANTS (contract item 7): what a duplicate spelling answers.
@@ -221,7 +223,7 @@ if (process.argv[1]?.endsWith('seo-crawl-pins.ts')) {
   ;(async () => {
     seoCrawlSourcePins(check)
     const base = arg('--base')
-    if (base) await seoCrawlServedPins(check, base.replace(/\/+$/, ''), { strictCanonical: process.argv.includes('--strict-canonical'), sample: arg('--sample') ? Number(arg('--sample')) : undefined })
+    if (base) await seoCrawlServedPins(check, base.replace(/\/+$/, ''), { strictCanonical: !process.argv.includes('--no-strict-canonical'), sample: arg('--sample') ? Number(arg('--sample')) : undefined })
     console.log(`\nseo-crawl pins: ${pass} passed, ${fails.length} failed${base ? '' : ' (source only; pass --base for the served sweep)'}`)
     process.exit(fails.length ? 1 : 0)
   })().catch((e) => {

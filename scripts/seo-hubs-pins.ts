@@ -7,7 +7,7 @@
 //     canonical + og:url + og:image, indexable, one H1, every row a plain
 //     <a href="/t/SYM"> with its name inside, row count = the source list,
 //     ItemList = the visible rows, a sample of row links answering 200.
-// Runnable alone:
+// Runnable alone (also `npm run pins:seo` for the pure half; test:api runs both):
 //   BASE=http://localhost:4611 npx tsx scripts/seo-hubs-pins.ts [--pure]
 import { readFileSync } from 'node:fs'
 import { chartPairFor, warmHlPerps } from '../lib/charts'
@@ -34,16 +34,8 @@ import {
 import { SITE_URL } from '../lib/site-url'
 
 const GOOGLEBOT = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
-const pure = process.argv.includes('--pure')
-const base = (process.env.BASE ?? 'http://localhost:4611').replace(/\/+$/, '')
 
-let n = 0
-let failed = 0
-function check(name: string, ok: boolean, extra = ''): void {
-  n++
-  if (!ok) failed++
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`)
-}
+type Check = (name: string, ok: boolean, extra?: string) => void
 
 const src = (p: string) => readFileSync(p, 'utf8')
 /** Source with comments stripped: a pin on copy must not read the prose about the copy. */
@@ -54,7 +46,7 @@ const BANNED = [/\bbest\b/i, /\bguarantee/i, /\btop\s+\d/i, /(?<!Formerly )\bYee
 
 const HUB_SOURCES = ['lib/hub-seo.ts', 'app/stocks/page.tsx', 'app/perps/page.tsx', 'components/markets/hubs/HubFrame.tsx', 'components/markets/hubs/HubList.tsx', 'components/markets/hubs/TokenVsPerp.tsx']
 
-function purePins(stocks: HubRow[], perps: HubRow[]): void {
+function purePins(check: Check, stocks: HubRow[], perps: HubRow[]): void {
   check('paths: STOCKS_HUB_PATH = /stocks, PERPS_HUB_PATH = /perps, HUB_PATHS both', STOCKS_HUB_PATH === '/stocks' && PERPS_HUB_PATH === '/perps' && HUB_PATHS.join() === '/stocks,/perps')
   check('route rule: both hubs are markets paths and public (no spine bounce, no brochure nav)', HUB_PATHS.every((p) => isMarketsPath(p) && isPublicAppPath(p)) && !isMarketsPath('/stocksx') && !isMarketsPath('/perps/x') && !isMarketsPath('/stock'))
   check('title ≤ 60 (stocks)', STOCKS_HUB_TITLE.length <= 60, `${STOCKS_HUB_TITLE.length}`)
@@ -98,7 +90,7 @@ function purePins(stocks: HubRow[], perps: HubRow[]): void {
 const textOf = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ')
 const attr = (html: string, re: RegExp) => html.match(re)?.[1] ?? null
 
-async function servedPins(label: string, path: string, h1: string, rows: HubRow[]): Promise<void> {
+async function servedPins(check: Check, base: string, label: string, path: string, h1: string, rows: HubRow[]): Promise<void> {
   const res = await fetch(`${base}${path}`, { headers: { 'user-agent': GOOGLEBOT }, redirect: 'manual', signal: AbortSignal.timeout(30_000) })
   const html = await res.text()
   check(`${label}: 200 to Googlebot, no redirect`, res.status === 200, `${res.status}`)
@@ -155,28 +147,43 @@ async function servedPins(label: string, path: string, h1: string, rows: HubRow[
   check(`${label}: sampled row links answer 200 (${sample.length})`, codes.every((c) => c.endsWith(':200')), codes.join(' '))
 }
 
-async function main(): Promise<void> {
+/** Pure half always; served half when `base` is given (test:api passes its BASE). */
+export async function seoHubsPins(check: Check, base?: string): Promise<void> {
   // Same venue read the page makes, so the live groups (stock perps, macro perps) compare like for like.
   const warm = await warmHlPerps()
-  check('venue universe read (the stock and macro perps need it)', warm)
+  check('seo/hubs: venue universe read (the stock and macro perps need it)', warm)
   const stocks = stockHubRows()
   const groups = perpHubGroups()
   const perps = perpHubRows(groups)
-  console.log(`source: ${stocks.length} stocks (${stocks.filter((r) => r.twin).length} with a perp), ${perps.length} perps (${groups.map((g) => `${g.id} ${g.rows.length}`).join(', ')})`)
-  purePins(stocks, perps)
-  if (!pure) {
-    const up = await fetch(`${base}/stocks`, { signal: AbortSignal.timeout(30_000) }).then((r) => r.ok, () => false)
-    if (!up) check(`served: a server answers at ${base} (start \`next start -p 4611\`, or BASE=…; --pure skips)`, false)
-    else {
-      await servedPins('/stocks', STOCKS_HUB_PATH, STOCKS_HUB_H1, stocks)
-      await servedPins('/perps', PERPS_HUB_PATH, PERPS_HUB_H1, perps)
-    }
+  console.log(`seo/hubs source: ${stocks.length} stocks (${stocks.filter((r) => r.twin).length} with a perp), ${perps.length} perps (${groups.map((g) => `${g.id} ${g.rows.length}`).join(', ')})`)
+  purePins((name, ok, extra) => check(`seo/hubs: ${name}`, ok, extra), stocks, perps)
+  if (!base) return
+  const up = await fetch(`${base}/stocks`, { signal: AbortSignal.timeout(30_000) }).then((r) => r.ok, () => false)
+  if (!up) check(`seo/hubs served: a server answers at ${base} (start \`next start -p 4611\`, or BASE=…; --pure skips)`, false)
+  else {
+    await servedPins(check, base, 'seo/hubs /stocks', STOCKS_HUB_PATH, STOCKS_HUB_H1, stocks)
+    await servedPins(check, base, 'seo/hubs /perps', PERPS_HUB_PATH, PERPS_HUB_H1, perps)
   }
-  console.log(failed ? `\n${failed} of ${n} failed` : `\nall ${n} hubs pins green${pure ? ' (pure half only)' : ''}`)
-  process.exit(failed ? 1 : 0)
 }
 
-main().catch((e) => {
-  console.error(e)
-  process.exit(1)
-})
+if (process.argv[1]?.endsWith('seo-hubs-pins.ts')) {
+  const pure = process.argv.includes('--pure')
+  const base = (process.env.BASE ?? 'http://localhost:4611').replace(/\/+$/, '')
+  let n = 0
+  let failed = 0
+  const check: Check = (name, ok, extra = '') => {
+    n++
+    if (!ok) failed++
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? ` — ${extra}` : ''}`)
+  }
+  seoHubsPins(check, pure ? undefined : base).then(
+    () => {
+      console.log(failed ? `\n${failed} of ${n} failed` : `\nall ${n} hubs pins green${pure ? ' (pure half only)' : ''}`)
+      process.exit(failed ? 1 : 0)
+    },
+    (e) => {
+      console.error(e)
+      process.exit(1)
+    },
+  )
+}

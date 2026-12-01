@@ -7,6 +7,8 @@
 //                                                                     #   8 asset pages in headless Chrome with zero page errors
 //   BASE=… npx tsx scripts/seo-fix-pins.ts --rounds=3                 # the full cold proof (3 cold loads a page)
 //   BASE=… npx tsx scripts/seo-fix-pins.ts --no-drive                 # served HTML only (no Chrome, no idle waits)
+//   ASSET_SEO_LIVE_TTL_MS=30000 BASE=… npm run drive:seo-cold         # = --rounds=3 (~15 min of idle waits). Kept OUT of
+//                                                                     #   test:api, which runs the --no-drive half against its BASE
 //
 // M1 is a race that only a COLD server shows: the page awaits the live price
 // (lib/asset-seo-live) under loading.tsx, so anything the page writes streams

@@ -146,7 +146,7 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
     subject = `${name} (${symbol})`
     rows.push({ id: 'market', label: 'Market', text: `${symbol} (${name}) is listed on Robinhood Chain as a stock token. The token trades around the clock. It is a token, not a share.` })
     rows.push({ id: 'hours', label: 'Hours', text: stockHoursLine() })
-    rows.push({ id: 'where', label: 'Trades on', text: 'Robinhood Chain. Buys and sells fill at market and settle in USDG. The token has no perp, lending market or resting order book.' })
+    rows.push({ id: 'where', label: 'Trades on', text: 'Robinhood Chain. Buys and sells fill at market against an on-chain pool and settle in USDG; there is no resting order book.' })
     rows.push({ id: 'feed', label: 'Chart feed', text: `${STOCK_TAPE} (market data, weekdays only), the print the on-chain token tracks. If that feed is down the chart reads Yahoo Finance and says so. ${frames}` })
     rows.push({ id: 'act', label: 'To act', text: `${ACT_OPEN} To buy or sell, connect a wallet. Pantessa builds the swap and checks it, and your wallet signs. ${ACT_CLOSE}` })
     rows.push({ id: 'fee', label: 'Fee', text: `Pantessa’s fee on a swap is ${SWAP_FEE_PCT}, shown before you sign.` })

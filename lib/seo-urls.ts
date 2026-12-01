@@ -39,8 +39,9 @@ const LIST_MIN_SYMBOLS = 3
 const LIST_LIMIT = 200
 /** A person's watchlist is theirs to share (the same rule creator links
  *  follow). It stays out of the sitemap until the owner of the site says
- *  otherwise; the fences below are ready for that day. */
-export const LISTS_IN_SITEMAP: boolean = false
+ *  otherwise; the fences below are ready for that day. Not exported: the
+ *  module's one export is indexableUrls (scripts/seo-crawl-pins.ts pins both). */
+const LISTS_IN_SITEMAP: boolean = false
 
 /**
  * Every URL the site asks a crawler to index, absolute, in sitemap shape.

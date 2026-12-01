@@ -15,15 +15,10 @@ import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '../lib/page-meta'
 import { SITE_URL } from '../lib/site-url'
 
 const ROOT = join(__dirname, '..')
-let pass = 0
-let fail = 0
-let skip = 0
-const check = (name: string, ok: boolean, extra = '') => {
-  if (ok) pass++
-  else fail++
-  console.log(`${ok ? '✅' : '❌'} ${name}${extra ? ` — ${extra}` : ''}`)
-}
+type Check = (name: string, ok: boolean, extra?: string) => void
 
+/** Pure + source half (no server). test:api and `npm run pins:seo` run it. */
+export function seoMetaPins(check: Check): void {
 // ── 1. The helper ──────────────────────────────────────────────────────────
 {
   const m = pageMeta({ path: '/markets', title: 'T', description: 'D' })
@@ -56,6 +51,7 @@ check(`source: ${THROUGH_HELPER.length} route files import lib/page-meta`, missi
 const dashLayout = readFileSync(join(ROOT, 'app/dashboard/layout.tsx'), 'utf8')
 check("source: app/dashboard/layout.tsx is a server file (no 'use client'), so its metadata applies", !/^'use client'/m.test(dashLayout))
 check('source: /live no longer leads with Dune in its metadata', !/Dune/.test(readFileSync(join(ROOT, 'app/live/page.tsx'), 'utf8').split('const BASE')[0].split('const TITLE')[1] ?? ''))
+}
 
 // ── 3. Served, as Googlebot ────────────────────────────────────────────────
 const PUBLIC = [
@@ -76,8 +72,8 @@ const head = (html: string) => html.slice(0, html.indexOf('</head>') > 0 ? html.
 const tag = (h: string, re: RegExp) => decode(re.exec(h)?.[1] ?? '')
 
 type Row = { path: string; status: number; title: string; description: string; canonical: string; ogUrl: string; robots: string }
-async function read(path: string): Promise<Row> {
-  const res = await fetch(`${process.env.BASE}${path}`, { headers: { 'user-agent': UA }, redirect: 'manual' })
+async function read(base: string, path: string): Promise<Row> {
+  const res = await fetch(`${base}${path}`, { headers: { 'user-agent': UA }, redirect: 'manual' })
   const h = head(await res.text())
   return {
     path,
@@ -90,10 +86,12 @@ async function read(path: string): Promise<Row> {
   }
 }
 
-async function served() {
+/** Served half, as Googlebot against a `next start` at `base`. Returns how many data-backed routes were skipped. */
+export async function seoMetaServedPins(check: Check, base: string): Promise<number> {
+  let skip = 0
   const rows: Row[] = []
   for (const path of [...PUBLIC, ...PUBLIC_DATA]) {
-    const r = await read(path)
+    const r = await read(base, path)
     if (r.status === 404 && (PUBLIC_DATA.includes(path) || path === '/agents' || path === '/roster')) {
       skip++
       console.log(`⏭️  ${path}: 404 here (no row in this database, or the flag is off) — not counted`)
@@ -109,7 +107,7 @@ async function served() {
     )
   }
   for (const path of PRIVATE) {
-    const r = await read(path)
+    const r = await read(base, path)
     rows.push(r)
     check(`served ${path}: noindex (${r.robots || '-'})`, /noindex/.test(r.robots), `status=${r.status}`)
   }
@@ -117,11 +115,23 @@ async function served() {
   const dup = titles.filter((t, i) => titles.indexOf(t) !== i)
   check('served: no two indexable routes share a title', dup.length === 0, dup.join(' | '))
   if (process.env.ROWS_OUT) (await import('node:fs')).writeFileSync(process.env.ROWS_OUT, JSON.stringify(rows, null, 1))
+  return skip
 }
 
-;(async () => {
-  if (process.env.BASE) await served()
-  else console.log('(BASE unset: served pins skipped)')
-  console.log(`\npins:seo-meta ${pass} passed / ${fail} failed${skip ? ` / ${skip} skipped` : ''}`)
-  process.exit(fail ? 1 : 0)
-})()
+if (process.argv[1]?.endsWith('seo-meta-pins.ts')) {
+  let pass = 0
+  let fail = 0
+  const check: Check = (name, ok, extra = '') => {
+    if (ok) pass++
+    else fail++
+    console.log(`${ok ? '✅' : '❌'} ${name}${extra ? ` — ${extra}` : ''}`)
+  }
+  ;(async () => {
+    seoMetaPins(check)
+    let skip = 0
+    if (process.env.BASE) skip = await seoMetaServedPins(check, process.env.BASE)
+    else console.log('(BASE unset: served pins skipped)')
+    console.log(`\npins:seo-meta ${pass} passed / ${fail} failed${skip ? ` / ${skip} skipped` : ''}`)
+    process.exit(fail ? 1 : 0)
+  })()
+}

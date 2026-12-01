@@ -27,6 +27,8 @@ import { MARKETS_HREF } from '@/lib/markets'
  * have that we don't, and the risks we say out loud. Zero JS. */
 
 const TITLE = 'Pantessa vs TradingView: free alerts and watchlists'
+/** The visible headline keeps their name out (rule 7: never set larger than body copy); the <title> may name them. */
+const H1 = 'Every line on a charting subscription’s pricing page. Free.'
 const DESCRIPTION = `TradingView meters charts per tab, indicators, alerts and watchlists. Pantessa meters none of it and earns ${SWAP_FEE_PCT} when a chart becomes a trade.`
 
 export const metadata: Metadata = pageMeta({ path: '/compare', title: TITLE, description: DESCRIPTION })
@@ -51,7 +53,7 @@ export default function ComparePage() {
           <p className="cmp__eyebrow mono">
             Markets <span>·</span> a comparison <span>·</span> as of {TV_PRICING_AS_OF_LABEL}
           </p>
-          <h1 className="cmp__h1">{TITLE}</h1>
+          <h1 className="cmp__h1">{H1}</h1>
           <p className="cmp__lede">
             A charting subscription sells the view: every tier on TradingView&rsquo;s pricing page is a cap on
             looking. Pantessa sells the trade — we earn {SWAP_FEE_PCT} when a chart becomes a signed

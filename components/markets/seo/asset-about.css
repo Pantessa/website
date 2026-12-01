@@ -35,5 +35,7 @@
   .aseo__link { min-height: 44px; align-items: center; }
   /* A link inside a sentence is still a thing a thumb presses. */
   .aseo__trail a, .aseo__twin-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  /* The twin link keeps its own line (desktop's display: block): inline, its note ran on with no space ("NVDA perpA separate market"). */
+  .aseo__twin-link { display: flex; }
   .aseo__trail ol { align-items: center; }
 }
