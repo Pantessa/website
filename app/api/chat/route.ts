@@ -2389,7 +2389,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         const built = await buildTransferArtifact(transferAsk, walletAddress)
         if ('problem' in built) {
           nativeTrace({ type: 'note', level: 'info', label: `transfer not buildable: ${built.problem.slice(0, 160)}` })
-          return NextResponse.json({ reply: `💸 ${built.problem}` })
+          return NextResponse.json({ reply: `💸 ${built.problem}`, buildPath: 'native-transfer' })
         }
         if (built.blocked) {
           nativeTrace({ type: 'note', level: 'warn', label: `transfer REFUSED: ${(built.refusal ?? 'a safety check failed.').slice(0, 200)}` })
