@@ -24259,7 +24259,8 @@ async function main() {
     check(
       'markets/msg: /t/AAPL — <title> says stock token + 24/7 + Pantessa, canonical is /t/AAPL, JSON-LD is a Dataset + breadcrumbs (never FinancialProduct)',
       // RE-PINNED 2026-11-30 (squad seo, assets): the name and ticker lead, "stock token" says what trades, and the brand is the short one.
-      /<title>Apple \(AAPL\) stock token: 24\/7 price chart \| Pantessa<\/title>/.test(aapl) &&
+      // RE-PINNED 2026-12-01 (seo/qa): seo/fix S1 put "24/7" on the token, not the chart (the feed prints weekdays only).
+      /<title>Apple \(AAPL\) 24\/7 stock token: price chart \| Pantessa<\/title>/.test(aapl) &&
         /rel="canonical" href="[^"]+\/t\/AAPL"/.test(aapl) &&
         /"@type":"Dataset"/.test(aapl) && /"@type":"BreadcrumbList"/.test(aapl) && !/FinancialProduct/.test(aapl),
     )
