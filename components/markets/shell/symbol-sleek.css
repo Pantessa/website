@@ -117,13 +117,9 @@
 
 .mkt-frame.mkt-frame--sym .mkt-railticket { margin: 0; padding: 16px 16px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
 .mkt-frame.mkt-frame--sym .mkt-railticket__k { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; }
-.mkt-frame.mkt-frame--sym .mkt-railticket__sub { font-size: 10px; letter-spacing: 0.12em; }
 .mkt-frame.mkt-frame--sym .mkt-railticket__fold { border-radius: 0; border-color: transparent; }
 .mkt-frame.mkt-frame--sym .mkt-railticket__fold:hover { border-color: var(--line-2); }
 .mkt-frame.mkt-frame--sym .mkt-railticket > .mkt-ticket { margin-top: 12px; }
-.mkt-frame.mkt-frame--sym .mkt-railticket__say { margin-top: 14px; padding-top: 12px; gap: 0; }
-.mkt-frame.mkt-frame--sym .mkt-railticket__in { height: 38px; border-radius: 0; border-right: 0; }
-.mkt-frame.mkt-frame--sym .mkt-railticket__go { width: 38px; height: 38px; border-radius: 0; }
 
 /* ── Phone ───────────────────────────────────────────────────────────── */
 

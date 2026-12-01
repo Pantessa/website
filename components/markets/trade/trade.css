@@ -285,7 +285,7 @@
 .mkt-ticket__check input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
 .mkt-ticket__go { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding-top: 2px; min-width: 0; }
 .mkt-ticket__say { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.mkt-ticket__sentence { margin: 0; font-size: 13px; color: var(--fg); line-height: 1.4; overflow-wrap: anywhere; }
+.mkt-ticket__say:empty { display: none; }
 .mkt-ticket__problem { margin: 0; font-size: 12px; color: var(--sell); line-height: 1.4; overflow-wrap: anywhere; }
 .mkt-ticket__quote { margin: 0; font-size: 10.5px; color: var(--muted); letter-spacing: 0.02em; line-height: 1.4; overflow-wrap: anywhere; }
 .mkt-ticket__sent { margin: 0; font-size: 11.5px; color: var(--accent); line-height: 1.4; }
@@ -300,6 +300,7 @@
   .mkt-ticket__size { grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) auto; }
   .mkt-ticket__presets { justify-content: flex-end; }
   .mkt-ticket__row .mkt-ticket__presets { justify-content: flex-start; }
+  .mkt-ticket__row--limit > .mkt-ticket__dist { order: 1; }
 }
 /* Narrow (a phone, the Trade tab's card at 375): the button takes the row,
    the available line gets its own line and may wrap. */
@@ -309,6 +310,14 @@
   .mkt-ticket__in { font-size: 18px; }
   /* The available line takes its own line here, so the × keeps the corner. */
   .mkt-ticket__x { margin-left: auto; }
+  /* The limit row is a two-line form: label and distance, then the price
+     box with its nudges on its right. It wrapped as loose pieces before. */
+  .mkt-ticket__row--limit { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 0; }
+  .mkt-ticket__row--limit > .mkt-ticket__rk { grid-area: 1 / 1; }
+  .mkt-ticket__row--limit > .mkt-ticket__dist { grid-area: 1 / 2; justify-self: end; }
+  .mkt-ticket__row--limit > .mkt-ticket__px { grid-area: 2 / 1; min-width: 0; align-self: stretch; }
+  .mkt-ticket__row--limit > .mkt-ticket__px input { width: 100%; min-width: 0; }
+  .mkt-ticket__row--limit > .mkt-ticket__presets { grid-area: 2 / 2; flex-wrap: nowrap; align-items: stretch; margin-left: -1px; }
 }
 /* A column seat (the header's right column from 2026-10-07, the Trade tab's
    order card beside the composer): the box and the presets share a line,
@@ -404,10 +413,9 @@
 .mkt-ticket__px { border-radius: 0; }
 .mkt-ticket__px:focus-within { border-color: var(--fg); }
 .mkt-ticket__px input { font-family: var(--font-mono); }
-/* The sentence it will send, then the one button. */
+/* A problem or the live quote when there is one, then the one button. */
 .mkt-ticket__go { gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .mkt-ticket__say { flex: 1 1 100%; gap: 4px; }
-.mkt-ticket__sentence { font-size: 13.5px; color: var(--fg); }
 .mkt-ticket__quote { font-size: 11px; }
 .mkt-ticket__send {
   --sk-cut: 8px;
