@@ -238,7 +238,7 @@ function simulateLadderInner(message: string): Outcome {
 
   const sw = parseSwapIntent(message)
   const xcEarly = detectCrossChain(message)
-  if (sw.isSwap || xcEarly.crossChain) {
+  if ((sw.isSwap || xcEarly.crossChain) && !nearMissLayer.claims(message, { selectedChainId: null })) {
     const xc = xcEarly
     const foreign = !xc.crossChain && xc.chains.length === 1 && !NATIVE_CHAINS.has(xc.chains[0])
     if (xc.crossChain || foreign) {
@@ -260,7 +260,10 @@ function simulateLadderInner(message: string): Outcome {
 
   // The core-action net: the route's last native stop before the planner. It
   // answers with a named problem and (when it can) chips the ladder builds.
-  if (nearMissLayer.claims(message, { selectedChainId: null })) return { gate: 'core-near-miss', kind: 'clarify', chips: true }
+  // `chips` stays unset on purpose: the net never builds, so a sentence only
+  // it claims does not "build natively" and must never become a chip
+  // (buildsNatively is what turns a quoted sentence into one).
+  if (nearMissLayer.claims(message, { selectedChainId: null })) return { gate: 'core-near-miss', kind: 'clarify' }
 
   return { gate: 'planner', kind: 'planner' }
 }

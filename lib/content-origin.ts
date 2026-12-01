@@ -30,6 +30,7 @@
 
 import type { GuardrailReport } from '@/lib/tx-guardrails'
 import { ENS_NAME_RE, sendReaderClaims } from '@/lib/transfer-grammar'
+import { sendShaped } from '@/lib/core-actions/detect'
 
 export const RAW_ADDRESS_RE = /0x[0-9a-fA-F]{40}/
 // The send reader's own name pattern (one definition, lib/transfer-grammar),
@@ -61,6 +62,9 @@ export function outboundToThirdParty(ask: string): OutboundVerdict {
   // address form it accepts, single or multi) is outbound: the fence asks
   // the reader instead of keeping its own lists (review M3, 2026-12-01).
   if (sendReaderClaims(a)) reasons.push('transfer-target')
+  // And whatever the loose shape detector calls a send (the near-miss net's
+  // sentences: "withdraw 5 USDC to 0x…") is held the same way.
+  if (sendShaped(a)) reasons.push('transfer-target')
   if (NFT_SELL_VERB_RE.test(a) && NFT_MARKER_RE.test(a)) reasons.push('nft-sale')
   return { outbound: reasons.length > 0, reasons: [...new Set(reasons)] }
 }

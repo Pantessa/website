@@ -2454,7 +2454,12 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     // The gate opens for swap-shaped asks AND bare cross-chain moves —
     // "bridge 5 USDC from base to arbitrum" has no swap verb, but leaving it
     // to the planner is exactly the venue-freelancing #423 forbids.
-    if (swapIntent.isSwap || detectCrossChain(message).crossChain) {
+    // A core-shaped sentence that reached this line was not built by a strict
+    // grammar ("send 5 USDC on base to 0x… on arbitrum", "withdraw … on Base
+    // mainnet to 0x…"). Two chain words must not hand it to the cross-chain
+    // reader, which would take the recipient for the token to buy: it goes
+    // on to the core-action net below, which asks which was meant.
+    if ((swapIntent.isSwap || detectCrossChain(message).crossChain) && !isCoreActionAsk(message, { selectedChainId })) {
       // The native venue layer (Uniswap/CoW) builds on the registry chains
       // (Base default; Ethereum/Arbitrum/Robinhood via the chain picker or a
       // chain named in the message). A TRUE cross-chain ask ("from base to
