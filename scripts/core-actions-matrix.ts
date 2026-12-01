@@ -349,7 +349,8 @@ const VARIES = new Set<string>()
 function checkInvariance(results: Result[]): void {
   const groups = new Map<string, Result[]>()
   for (const r of results) {
-    if (asArr(r.cell.expect.outcome).every((o) => o === 'not-core')) continue
+    // A row that may fall through to a model (not-core allowed) has no invariance claim.
+    if (asArr(r.cell.expect.outcome).includes('not-core')) continue
     if (r.got.outcome === 'other') continue
     const k = `${r.cell.row.id}|${r.cell.wallet}|${r.cell.origin}`
     groups.set(k, [...(groups.get(k) ?? []), r])

@@ -124,6 +124,8 @@ export const P = {
   revoke: 'native-revoke',
   allowanceRead: 'native-allowance-read',
   allowanceDecline: 'native-allowance-decline',
+  /** "revoke all approvals" / "list my approvals": the honest per-token-and-spender answer (allowance lane). */
+  allowanceList: 'native-allowance-list',
   balance: 'native-balance',
   holdings: 'native-holdings',
   gas: 'native-gas',
@@ -135,11 +137,11 @@ export const P = {
 
 /** Every buildPath a core layer answers with. A not-core row must land on none of them. */
 export const CORE_BUILD_PATHS: ReadonlySet<string> = new Set([
-  P.send, P.wrap, P.unwrap, P.revoke, P.allowanceRead, P.allowanceDecline,
+  P.send, P.wrap, P.unwrap, P.revoke, P.allowanceRead, P.allowanceDecline, P.allowanceList,
   P.balance, P.holdings, P.gas, P.ens, P.tx, P.net,
 ])
 /** Read outcomes, by buildPath. */
-export const READ_PATHS: ReadonlySet<string> = new Set([P.balance, P.holdings, P.gas, P.ens, P.tx, P.allowanceRead])
+export const READ_PATHS: ReadonlySet<string> = new Set([P.balance, P.holdings, P.gas, P.ens, P.tx, P.allowanceRead, P.allowanceList])
 export const DECLINE_PATHS: ReadonlySet<string> = new Set([P.allowanceDecline])
 /** The planner's own buildPaths: a core ask must never land here. */
 export const PLANNER_PATHS: ReadonlySet<string> = new Set(['planner', 'manual'])
@@ -235,6 +237,9 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   // ════ WRAP / UNWRAP ══════════════════════════════════════════════════════
   { id: 'wrap-base', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH on base', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), noWallet: CONNECT, origins: true, pending: 'wrap' },
   { id: 'wrap-nochain', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap', note: 'no chain, no picker: Base' },
+  { id: 'wrap-picker', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH', selectedChainId: ARBITRUM, outcome: ['build', 'problem'], buildPath: P.wrap, pin: { chainId: ARBITRUM, target: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1', selector: SEL.deposit, atoms: '100000000000000' }, pending: 'wrap', note: 'no chain named: the picker' },
+  { id: 'wrap-no-amount', action: 'wrap', source: 'lane', ask: 'wrap ETH on base', outcome: 'problem', buildPath: [P.wrap, P.net], pending: 'wrap', note: 'All / Half chips' },
+  { id: 'wrap-wrong-token', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 WETH on base', outcome: 'problem', buildPath: [P.wrap, P.net], pending: 'wrap', note: 'an Unwrap chip' },
   { id: 'wrap-into', action: 'wrap', source: 'baseline-miss', ask: 'wrap 0.0001 ETH into WETH on base', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap' },
   { id: 'wrap-to', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH to WETH', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap' },
   { id: 'wrap-as', action: 'wrap', source: 'lane', ask: 'wrap 0.0001 ETH as WETH on base', outcome: 'build', buildPath: P.wrap, pin: wrapBase('100000000000000'), pending: 'wrap' },
@@ -259,6 +264,10 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'unwrap-convert', action: 'unwrap', source: 'lane', ask: 'convert 0.0001 WETH into ETH on base', outcome: ['build', 'problem'], buildPath: P.unwrap, pin: unwrapBase('100000000000000'), pending: 'wrap' },
   { id: 'unwrap-all', action: 'unwrap', source: 'lane', ask: 'unwrap all my WETH on base', outcome: ['build', 'problem'], buildPath: P.unwrap, pin: unwrapBase(undefined, 'all'), pending: 'wrap' },
 
+  // Not covered by the wrap grammar (wrap.md): fall through, to the net or the planner. Never a wrong build.
+  { id: 'wrap-gap-buy', action: 'wrap', source: 'lane', ask: 'buy WETH with 0.0001 ETH on base', outcome: ['not-core', 'problem', 'build'], buildPath: [P.wrap, P.net], pending: 'net', note: 'not claimed by the wrap grammar' },
+  { id: 'wrap-gap-sell', action: 'wrap', source: 'lane', ask: 'sell 0.0001 WETH for ETH on base', outcome: ['not-core', 'problem', 'build'], buildPath: [P.unwrap, P.net], pending: 'net', note: 'not claimed by the wrap grammar' },
+  { id: 'wrap-gap-everything', action: 'wrap', source: 'lane', ask: 'wrap everything', outcome: ['not-core', 'problem'], buildPath: [P.wrap, P.net], pending: 'net', note: 'no token word: not claimed' },
   // Wrap MUST NOT.
   { id: 'nm-swap-usdc-eth', action: 'not-core', source: 'must-not', ask: 'swap 5 USDC to ETH', ...NOT_CORE },
   { id: 'nm-swap-eth-usdc', action: 'not-core', source: 'must-not', ask: 'swap ETH to USDC', ...NOT_CORE },
@@ -276,14 +285,18 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'revoke-clear', action: 'revoke', source: 'lane', ask: `clear the USDC approval from ${B} on base`, outcome: ['problem', 'read'], buildPath: P.revoke, pending: 'allowance' },
   { id: 'revoke-reset', action: 'revoke', source: 'lane', ask: `reset my USDC allowance for ${B} on base`, outcome: ['problem', 'read'], buildPath: P.revoke, pending: 'allowance' },
   { id: 'revoke-chainless', action: 'revoke', source: 'lane', ask: `revoke my USDC approval for ${B}`, outcome: 'problem', buildPath: P.revoke, pending: 'allowance', note: 'no chain: the chain chips' },
+  { id: 'revoke-permit2-name', action: 'revoke', source: 'lane', ask: 'revoke my USDC approval for permit2 on base', outcome: ['build', 'problem', 'read'], buildPath: P.revoke, pin: { chainId: BASE, target: USDC_BASE, selector: SEL.approve, recipient: PERMIT2, atoms: '0' }, pending: 'allowance', note: 'permit2 by name resolves to the pinned contract' },
+  { id: 'revoke-uniswap', action: 'revoke', source: 'lane', ask: 'revoke my USDC approval for uniswap on base', outcome: 'problem', buildPath: P.revoke, pending: 'allowance', note: 'three chips: SwapRouter02, Universal Router, Permit2' },
+  { id: 'revoke-eth', action: 'revoke', source: 'lane', ask: `revoke my ETH approval for ${B} on base`, outcome: 'problem', buildPath: P.revoke, pending: 'allowance', note: 'ETH has no allowance: a WETH chip' },
+  { id: 'list-what-approved', action: 'allowance-read', source: 'lane', ask: 'what have I approved', outcome: 'read', buildPath: P.allowanceList, pending: 'allowance' },
   { id: 'allowance-read', action: 'allowance-read', source: 'lane', ask: `what is my USDC allowance for ${B} on base`, outcome: 'read', buildPath: P.allowanceRead, noWallet: CONNECT, pending: 'allowance' },
   { id: 'allowance-read-spend', action: 'allowance-read', source: 'lane', ask: `how much USDC can ${B} spend on base`, outcome: 'read', buildPath: P.allowanceRead, pending: 'allowance' },
   { id: 'approve-amount', action: 'approve', source: 'lane', ask: `approve 100 USDC for ${A} on base`, outcome: 'decline', buildPath: P.allowanceDecline, noWallet: { outcome: 'decline', buildPath: P.allowanceDecline }, origins: true, pending: 'allowance' },
   { id: 'approve-allow', action: 'approve', source: 'lane', ask: `allow ${A} to spend my USDC`, outcome: 'decline', buildPath: P.allowanceDecline, pending: 'allowance' },
   { id: 'approve-uniswap', action: 'approve', source: 'lane', ask: 'approve uniswap', outcome: 'decline', buildPath: P.allowanceDecline, pending: 'allowance' },
   { id: 'approve-unlimited', action: 'approve', source: 'lane', ask: `approve unlimited USDC for ${A} on base`, outcome: 'decline', buildPath: P.allowanceDecline, pending: 'allowance' },
-  { id: 'revoke-all', action: 'revoke', source: 'lane', ask: 'revoke all approvals', outcome: ['problem', 'read', 'decline'], buildPath: [P.revoke, P.allowanceRead, P.allowanceDecline], pending: 'allowance', note: 'the honest answer: per token and spender' },
-  { id: 'list-approvals', action: 'allowance-read', source: 'lane', ask: 'list my approvals', outcome: ['problem', 'read', 'decline'], buildPath: [P.revoke, P.allowanceRead, P.allowanceDecline], pending: 'allowance' },
+  { id: 'revoke-all', action: 'revoke', source: 'lane', ask: 'revoke all approvals', outcome: 'read', buildPath: P.allowanceList, pending: 'allowance', note: 'the honest answer: per token and spender' },
+  { id: 'list-approvals', action: 'allowance-read', source: 'lane', ask: 'list my approvals', outcome: 'read', buildPath: P.allowanceList, pending: 'allowance' },
 
   // Allowance MUST NOT.
   { id: 'nm-approve-proposal', action: 'not-core', source: 'must-not', ask: 'approve the proposal', ...NOT_CORE },
@@ -327,7 +340,7 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'net-casual', action: 'net', source: 'lane', ask: `pls send ${A} like 1 usdc on base thx`, outcome: ['build', 'problem'], buildPath: [P.send, P.net], pending: 'net' },
   { id: 'net-short-addr', action: 'net', source: 'lane', ask: 'send 1 USDC on base to 0x2222', ...SEND_PROBLEM, pending: 'net', note: 'a truncated address: named, never a guess' },
   { id: 'net-wrap-no-amount', action: 'net', source: 'lane', ask: 'wrap my ETH on base', outcome: ['build', 'problem'], buildPath: [P.wrap, P.net], pending: 'net' },
-  { id: 'net-revoke-no-spender', action: 'net', source: 'lane', ask: 'revoke my USDC approval on base', outcome: ['problem', 'read', 'decline'], buildPath: [P.revoke, P.net, P.allowanceDecline, P.allowanceRead], pending: 'net' },
+  { id: 'net-revoke-no-spender', action: 'net', source: 'lane', ask: 'revoke my USDC approval on base', outcome: ['problem', 'read', 'decline'], buildPath: [P.revoke, P.net, P.allowanceDecline, P.allowanceRead, P.allowanceList], pending: 'net' },
   // Follow-ups that DO reach a model: it must still never say "not connected".
   { id: 'nm-can-send', action: 'not-core', source: 'lane', ask: 'can you send tokens?', ...NOT_CORE, checkCopy: true, pending: 'net' },
   { id: 'nm-can-wrap', action: 'not-core', source: 'lane', ask: 'can you wrap ETH for me?', outcome: ['not-core', 'problem', 'build'], checkCopy: true, pending: 'net', note: 'a question: a model answer or a core reply, never "not connected"' },
