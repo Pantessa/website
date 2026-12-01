@@ -29,9 +29,12 @@
 // human tap on send; a false negative is a drained wallet.
 
 import type { GuardrailReport } from '@/lib/tx-guardrails'
+import { ENS_NAME_RE, sendReaderClaims } from '@/lib/transfer-grammar'
 
 export const RAW_ADDRESS_RE = /0x[0-9a-fA-F]{40}/
-const ENS_RE = /\b[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?\.eth\b/i
+// The send reader's own name pattern (one definition, lib/transfer-grammar),
+// plus anything that merely ends in ".eth": over-inclusive on purpose.
+const ENS_RE = { test: (a: string) => ENS_NAME_RE.test(a) || /\S\.eth\b/i.test(a) }
 const TRANSFER_VERB_RE = /\b(send|transfer|pay|give|tip|donate|forward)\b/i
 const TRANSFER_TARGET_RE = /\bto\s+(him|her|them|me|us|this address|that address|the address|wallet|my friend)\b/i
 // An NFT SALE authored by someone else prices the seller's asset: "list",
@@ -54,6 +57,10 @@ export function outboundToThirdParty(ask: string): OutboundVerdict {
   if (RAW_ADDRESS_RE.test(a)) reasons.push('raw-address')
   if (ENS_RE.test(a)) reasons.push('ens-name')
   if (TRANSFER_VERB_RE.test(a) && (TRANSFER_TARGET_RE.test(a) || /0x[0-9a-fA-F]{6,}/.test(a) || ENS_RE.test(a))) reasons.push('transfer-target')
+  // Whatever the send reader claims (any verb it builds from, any name or
+  // address form it accepts, single or multi) is outbound: the fence asks
+  // the reader instead of keeping its own lists (review M3, 2026-12-01).
+  if (sendReaderClaims(a)) reasons.push('transfer-target')
   if (NFT_SELL_VERB_RE.test(a) && NFT_MARKER_RE.test(a)) reasons.push('nft-sale')
   return { outbound: reasons.length > 0, reasons: [...new Set(reasons)] }
 }
