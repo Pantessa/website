@@ -488,11 +488,12 @@ export function CreateAccountModal({
                   aria-label={p.label}
                   title={!oauthOk ? oauthRefusedCopy(escape) : cdpTimedOut && !isInitialized ? 'Unavailable right now — the sign-in provider is unreachable. Connect a wallet instead.' : p.label}
                 >
-                  {/* Visible label, not glyph-only: with a single provider the
-                      icon-row design read as a wide empty button with a "G"
-                      in it (375px stranger drill, squad 2026-08-18). */}
-                  {p.id === 'google' && <GoogleGlyph />}
-                  {p.id === 'apple' && <AppleGlyph />} {p.label}
+                  {/* Two providers sit side by side as logos alone (Nate,
+                      2026-11-30); the name stays on aria-label and title. A
+                      LONE provider keeps its words: by itself the logo read as
+                      a wide empty button (375px stranger drill, 2026-08-18). */}
+                  {p.id === 'google' ? <GoogleGlyph /> : <AppleGlyph />}
+                  {OAUTH_PROVIDERS.length === 1 && <span>{p.label}</span>}
                 </button>
               ))}
               {starting && !error && (
@@ -604,10 +605,10 @@ export function CreateAccountModal({
 }
 
 /** Apple's mark, one path in the text colour (Apple's button rules: a plain
- *  black or white logo beside "Continue with Apple"), sized like the G. */
+ *  black or white logo), sized like the G. */
 function AppleGlyph() {
   return (
-    <svg width={18} height={18} viewBox="3 2.5 18 19.5" aria-hidden="true" focusable="false" className="ca__appleglyph">
+    <svg width={20} height={20} viewBox="3 2.5 18 19.5" aria-hidden="true" focusable="false" className="ca__appleglyph">
       <path
         fill="currentColor"
         d="M16.37 12.73c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.2 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.66-2.14.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.34-3.53ZM14.18 6.27c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23Z"
@@ -619,7 +620,7 @@ function AppleGlyph() {
 /** The official multi-color Google "G" mark — the OAuth button is now icon-only. */
 function GoogleGlyph() {
   return (
-    <svg width={18} height={18} viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+    <svg width={20} height={20} viewBox="0 0 18 18" aria-hidden="true" focusable="false">
       <path
         fill="#4285F4"
         d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615Z"
