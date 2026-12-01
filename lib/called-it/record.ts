@@ -169,6 +169,9 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
   if (!finished.length && !hasCalls) {
     let canScan = deps.scansAvailable()
     let reason: string | undefined
+    // The doors an allowance refusal offers (pricing, a sign-in, a plotted handle) ride with the look, so it is never a dead end.
+    let next: { label: string; href: string }[] | undefined
+    let pay: { answers: number; have: number } | undefined
     if (!canScan) reason = 'Scans are not switched on on this server. One pasted post still works.'
     else if (row?.isProtected) {
       canScan = false
@@ -180,13 +183,15 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
           // A scan the wallet can pay for is still a scan that can run: the button stays, and the reason names the price.
           if (a.over !== 'pay') canScan = false
           reason = a.reason
+          next = a.next
+          pay = a.pay
         }
       } catch {
         /* the scan route will word it */
       }
     }
     if (canScan && scan?.status === 'failed' && scan.note) reason = `The last scan did not finish (${scan.note.replace(/^Stopped: /, '').replace(/\.$/, '')}). It can run again.`
-    return { http: 200, body: reason ? { status: 'unscanned', handle, symbol, canScan, reason } : { status: 'unscanned', handle, symbol, canScan } }
+    return { http: 200, body: reason ? { status: 'unscanned', handle, symbol, canScan, reason, ...(next?.length ? { next } : {}), ...(pay ? { pay } : {}) } : { status: 'unscanned', handle, symbol, canScan } }
   }
 
   let candles: Candle[] | null

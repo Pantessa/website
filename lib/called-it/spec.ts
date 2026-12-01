@@ -188,8 +188,12 @@ export interface CalledRecord {
 export type RecordResponse =
   /** `unlabeled` (lane JUDGE, round 2): cached posts in the window still waiting for a label; present only when > 0. Another scan request finishes them for free. */
   | { status: 'ready'; record: CalledRecord; unlabeled?: number }
-  /** Nobody has scanned this handle on this symbol. `canScan` false carries the reason. */
-  | { status: 'unscanned'; handle: string; symbol: string; canScan: boolean; reason?: string }
+  /**
+   * Nobody has scanned this handle on this symbol. `canScan` false carries the reason. When the reason is an allowance
+   * (the free scan is used, a sign-in is needed, the price), `next` carries the same doors a refused scan would offer
+   * and `pay` the price the wallet can pay, so a look that cannot scan is never a dead end (squad scan-gtm, 2026-12-01).
+   */
+  | { status: 'unscanned'; handle: string; symbol: string; canScan: boolean; reason?: string; next?: { label: string; href: string }[]; pay?: { answers: number; have: number } }
   | { status: 'scanning'; handle: string; symbol: string; scanId: string; progress: string }
   /**
    * A named refusal. Never a bare one: `next` always offers somewhere to go. `pay` (2026-11-16): the scan can run for
