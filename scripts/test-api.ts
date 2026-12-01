@@ -9196,6 +9196,13 @@ async function main() {
       const p = parseSwapIntent(ask)
       check(`swap intent: fiat spend clause is stripped + flagged — "${ask}"`, p.isSwap && !p.problem && p.buyToken === 'AAPL' && !p.sellToken && p.viaCard === true)
     }
+    // (2b) "buy with card $30 worth of APPL" (prod 2026-12-01): the clause
+    //     BEFORE the amount. No grammar read it, the intent net re-worded it
+    //     without the card, and the answer planned bridges out of the wallet.
+    for (const ask of ['buy with card $30 worth of APPL', 'buy with my credit card $30 of APPL', 'buy by card $30 of APPL']) {
+      const p = parseSwapIntent(ask)
+      check(`swap intent: a fiat clause ahead of the amount is stripped + flagged — "${ask}"`, p.isSwap && !p.problem && p.buyToken === 'APPL' && !p.sellToken && p.sellAmountUsd === '30' && p.viaCard === true, JSON.stringify(p))
+    }
     const spendEth = parseSwapIntent('buy $12 of AAPL using ETH')
     check('swap intent: a token spend clause ("using ETH") still names the sell token', spendEth.isSwap && spendEth.sellToken === 'ETH' && !spendEth.viaCard)
     // (3) Arrows — our own card titles print "USDG → TSLA"; retyped, the buy
@@ -15931,6 +15938,13 @@ async function main() {
   check(
     'swap clarify: share-count buy → dollar preset chips that round-trip',
     !!cc2 && cc2.options.length >= 2 && cc2.options.every((o) => { const r = parseSwapIntent(o.resume); return r.isSwap && !r.problem && r.buyToken === 'AAPL' && !!r.sellAmountUsd }),
+  )
+  const cc2card = swapClarify(parseSwapIntent('buy 5 shares of AAPL with a card'))
+  check(
+    'swap clarify: a card ask keeps its card through the size pick (every preset resumes a card buy; a plain ask never gains the clause)',
+    !!cc2card && cc2card.options.length >= 2 && cc2card.options.every((o) => { const r = parseSwapIntent(o.resume); return r.isSwap && !r.problem && r.buyToken === 'AAPL' && !!r.sellAmountUsd && r.viaCard === true }) &&
+      !!cc2 && cc2.options.every((o) => !/card/i.test(o.resume)),
+    JSON.stringify(cc2card?.options),
   )
   const cc3 = swapClarify(parseSwapIntent('sell $50 of USDC'), { targets: ['ETH', 'CBETH'] })
   check(
@@ -27032,6 +27046,20 @@ async function main() {
             : aaplCard.clarify?.options?.[0]?.resume === 'Buy $50 of AAPL' && /isn't open here/.test(String(aaplCard.reply)) && ethCardTurn.clarify?.options?.[0]?.resume === 'Buy $50 of ETH on Ethereum'),
         `door=${doorOpen} ${JSON.stringify({ aapl: aaplCard, eth: ethCardTurn }).slice(0, 700)}`,
       )
+      // The card survives a ticker question (prod 2026-12-01: "buy with card
+      // $30 worth of APPL" → the AAPL chip resumed a plain buy and the next
+      // answer was "Fund it from another chain?"). The chip is pressed here
+      // the way the client presses it: its resume is the next message.
+      const typoCard = await cardChat('buy with card $30 worth of APPL')
+      const aaplPick = typoCard.clarify?.options?.find((o) => /^AAPL\b/.test(o.label))
+      const picked = aaplPick ? await cardChat(aaplPick.resume) : null
+      check(
+        'card buy (route): "buy with card $30 worth of APPL" asks the ticker with chips that still say the card, and the AAPL pick answers the card turn (never the funding plan, never a build)',
+        typoCard.buildPath === 'native-swap-pairing' && !!aaplPick && parseSwapIntent(aaplPick.resume).viaCard === true && parseSwapIntent(aaplPick.resume).buyToken === 'AAPL' &&
+          !!picked && picked.buildPath === 'native-card-buy' && !(picked.orderRequest || picked.txRequest || picked.txChain || picked.jobId) &&
+          (doorOpen ? !!picked.clarify?.options?.[0]?.fund : /isn't open here/.test(String(picked.reply))),
+        `door=${doorOpen} ${JSON.stringify({ typo: typoCard, picked }).slice(0, 700)}`,
+      )
     }
 
     // The position API — public by address, read-only, exits are sentences.
@@ -31100,6 +31128,15 @@ async function main() {
     const deadChips = netAsks.flatMap((a) => rescueIntent(a, buildsNatively)?.chips ?? []).filter((c) => !buildsNatively(c.resume))
     check('intent net: every chip it offers is a sentence the native ladder builds (a chip is never a second dead end)', deadChips.length === 0, deadChips.map((c) => c.resume).join(' | '))
     check('intent net: a named venue wins — "put 0.1 eth into lido" offers the Lido stake, never a lending chip', (rescueIntent('put 0.1 eth into lido', buildsNatively)?.chips ?? []).every((c) => c.venue === 'lido'))
+    // How the user said they'd pay rides the reading (prod 2026-12-01: the
+    // net read "buy with card $30 worth of APPL" as "Buy $30 of APPL").
+    const cardReads = ['card buy $30 of apple', 'use my debit card to get $20 of ETH', 'i want to buy some apple shares with apple pay'].map((a) => rescueIntent(a, buildsNatively)?.chips ?? [])
+    check(
+      'intent net: a buy the ask pays for by card is read as a card buy (every chip parses back to `viaCard`); an ask that names no card never gains the clause',
+      cardReads.every((chips) => chips.length > 0 && chips.every((c) => parseSwapIntent(c.resume).viaCard === true)) &&
+        ['$10 of AAPL please', 'I want to buy some apple shares', 'ape $20 into PEPE'].every((a) => (rescueIntent(a, buildsNatively)?.chips ?? []).every((c) => !/card/i.test(c.resume))),
+      JSON.stringify(cardReads.map((chips) => chips.map((c) => c.resume))),
+    )
     const guarded = ['I want a 2x long $12 of HYPE with a 5% stop', 'short $25 of BTC 2x with a 4% stop loss', 'long $20 of ETH 3x and set a 10% take profit'].map((a) => rescueIntent(a, buildsNatively)?.chips ?? [])
     check('intent net: a long that names a stop is offered WHOLE (the long + stop job) — the bare long that drops the stop is never a chip', guarded.every((c) => c.length === 1 && /, then protect my [A-Z]+ (?:long|short) with a \d+% (?:stop|take profit)$/.test(c[0].resume) && simulateLadder(c[0].resume).gate === 'jobs'), JSON.stringify(guarded.map((c) => c.map((x) => x.resume))))
     check('intent net: unverifiable readings are dropped (verify = never → no chips, the planner keeps the turn)', rescueIntent('stake 0.05 ETH', () => false) === null)

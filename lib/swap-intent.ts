@@ -273,7 +273,17 @@ const PRICE_TRIGGER_SELL_RE = new RegExp(
 // typo-tolerantly against the fiat vocabulary; a clause whose words are all
 // tokens ("using ETH") is left alone.
 const FIAT_WORDS = ['credit', 'debit', 'card', 'cash', 'fiat', 'bank', 'apple', 'google', 'pay', 'paypal', 'venmo', 'stripe', 'onramp', 'ramp', 'account', 'transfer', 'wire']
-const FIAT_CLAUSE_RE = /\s+(?:with|using|via|by|from|through)\s+((?:(?:my|a|the|an)\s+)?[a-zA-Z-]{2,12}(?:\s+[a-zA-Z-]{2,12}){0,2})(?=\s*(?:[,.!?]|$|\s+(?:on|to|for|then|and)\b))/i
+//
+// "buy with card $30 worth of APPL" (prod 2026-12-01): the clause sits BEFORE
+// the amount. The lookahead only knew a clause that ended the sentence, so no
+// grammar read the ask, the intent net re-worded it as "Buy $30 of APPL" and
+// the card was gone by the time the funding plan answered. A clause followed
+// by the amount is the same clause.
+const FIAT_CLAUSE_RE = /\s+(?:with|using|via|by|from|through)\s+((?:(?:my|a|the|an)\s+)?[a-zA-Z-]{2,12}(?:\s+[a-zA-Z-]{2,12}){0,2})(?=\s*(?:[,.!?]|$|\s+(?:on|to|for|then|and)\b|\s+[$€£]?\d))/i
+/** What a chip appends so a card ask is still a card ask after a clarify
+ *  (a ticker pick, a size pick, the intent net's reading). It round-trips
+ *  stripFiatSpend back to `viaCard`. */
+export const CARD_CLAUSE = ' with a card'
 const fiatish = (w: string) => FIAT_WORDS.some((f) => w === f || (w.length >= 4 && wordDistance(w, f) <= (w.length >= 6 ? 2 : 1)))
 function stripFiatSpend(text: string): { text: string; viaCard: boolean } {
   const m = text.match(FIAT_CLAUSE_RE)
@@ -522,7 +532,9 @@ export function swapClarify(intent: SwapIntent, opts: { targets?: string[] } = {
     return {
       reply: `Buys are sized by what you spend — pick an amount for ${buy}, or say one (“buy $20 of ${buy}”).`,
       question: `How much ${buy}?`,
-      options: PRESET_USD.map((usd) => ({ label: `$${usd}`, resume: `Buy $${usd} of ${buy}` })),
+      // A card ask keeps its card: the size pick answers "how much", not
+      // "from which money".
+      options: PRESET_USD.map((usd) => ({ label: `$${usd}`, resume: `Buy $${usd} of ${buy}${intent.viaCard ? CARD_CLAUSE : ''}` })),
     }
   }
   // Amount known, buy side missing, and the sell side is the chain's own
