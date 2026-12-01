@@ -235,6 +235,20 @@ export function boughtText(b: RowBasis, now: number = Date.now()): string {
   return `${b.buys} buys since ${buyDateText(b.firstBuyAt, now)}, avg ${priceText(b.avgPriceUsd)}`
 }
 
+/** The row's short date half: "Bought Sep 18", or "Since Jul 15" for
+ *  several buys (the count is in boughtText, which the hover carries: the
+ *  asset column has room for about fourteen characters). */
+export function boughtWhenText(b: RowBasis, now: number = Date.now()): string {
+  if (b.kind === 'transferred') return 'Transferred in'
+  return `${b.buys <= 1 ? 'Bought' : 'Since'} ${buyDateText(b.firstBuyAt, now)}`
+}
+
+/** The row's short price half: "at $500.05" or "avg $325.10". */
+export function boughtPriceText(b: RowBasis): string | null {
+  if (b.kind === 'transferred') return null
+  return `${b.buys <= 1 ? 'at' : 'avg'} ${priceText(b.avgPriceUsd)}`
+}
+
 /** "+$3.12" / "−$0.48": a real minus sign, cents always. */
 export function signedUsdText(n: number): string {
   const abs = Math.abs(n)

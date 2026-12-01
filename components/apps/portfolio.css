@@ -88,6 +88,9 @@
 .apgp-tr .apgp-c-val { font-size: var(--fs-base); }
 /* Gain or loss since bought: under the value, in the market's colours
    (green and red belong to the market; never the brand's violet). */
+/* What was paid per unit, under the amount (it finishes the asset's
+   "Bought Sep 18" line: "at $500.05"). */
+.apgp-paid { display: block; margin-top: 3px; font-size: var(--fs-xs); color: var(--muted-2); white-space: nowrap; }
 .apgp-pnl { display: block; margin-top: 3px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 .apgp-pnl--pos { color: var(--up); }
 .apgp-pnl--neg { color: var(--sell); }
@@ -106,6 +109,8 @@
 .apgp-tfoot > :only-child { margin-left: auto; }
 
 @container (max-width: 620px) {
+  /* The value column is 84px here: the gain keeps its percent only. */
+  .apgp-pnl__usd { display: none; }
   .apgp-thead, .apgp-tr { grid-template-columns: minmax(0, 1fr) 84px 200px; }
   .apgp-c-amt, .apgp-c-spark { display: none !important; }
   .apgp-band { padding-left: 0; }

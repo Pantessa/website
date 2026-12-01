@@ -6,7 +6,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { boughtText, buyDateText, costBasisOf, pnlTone, priceText, rowBasisOf, signedPctText, signedUsdText, tilePnlOf, type BasisLeg, type BasisRules } from '../lib/cost-basis'
+import { boughtPriceText, boughtText, boughtWhenText, buyDateText, costBasisOf, pnlTone, priceText, rowBasisOf, signedPctText, signedUsdText, tilePnlOf, type BasisLeg, type BasisRules } from '../lib/cost-basis'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -133,6 +133,8 @@ export function costBasisPins(check: Check) {
     const many = rowBasisOf(costBasisOf([...buy(T0, AAPL, 0.04, 12), ...buy(T0 + DAY, AAPL, 0.04, 14)], RULES).get(AAPL), 0.08, 330)!
     p('several buys read as a count and an average', boughtText(many, now) === '2 buys since Sep 18, avg $325.00', boughtText(many, now))
     p('a transfer reads as one', boughtText({ kind: 'transferred' }, now) === 'Transferred in')
+    p('the row splits the line: the date by the asset, the price by the amount', boughtWhenText(one, now) === 'Bought Sep 18' && boughtPriceText(one) === 'at $500.00' && boughtWhenText(many, now) === 'Since Sep 18' && boughtPriceText(many) === 'avg $325.00')
+    p('a transfer has a date half and no price half', boughtWhenText({ kind: 'transferred' }, now) === 'Transferred in' && boughtPriceText({ kind: 'transferred' }) === null)
     p('a gain wears a plus, a loss a real minus', signedUsdText(3.124) === '+$3.12' && signedUsdText(-0.48) === '−$0.48' && signedUsdText(-1234.4) === '−$1,234')
     p('a gain under half a cent is flat, with no sign', signedUsdText(0.004) === '$0.00' && signedUsdText(-0.004) === '$0.00' && pnlTone(0.004) === null)
     p('percent keeps one place', signedPctText(6.34) === '+6.3%' && signedPctText(-1.25) === '−1.3%' && signedPctText(0.04) === '0.0%')

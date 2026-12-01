@@ -37,7 +37,7 @@ import {
   spellCount,
   usdText,
 } from '@/lib/apps-portfolio'
-import { boughtText, pnlTone, signedPctText, signedUsdText, type RowBasis } from '@/lib/cost-basis'
+import { boughtPriceText, boughtText, boughtWhenText, pnlTone, signedPctText, signedUsdText, type RowBasis } from '@/lib/cost-basis'
 import type { ActivityTile, HoldingRow, HoldingsTile, SplashTile, SuggestedPrompt } from '@/lib/splash/types'
 import { cleanServerName } from '@/lib/utils'
 import type { AppSectionProps, SectionModule } from './types'
@@ -115,7 +115,7 @@ export function RowBand({ actions, info, onAsk }: { actions: SuggestedPrompt[]; 
 /** Why a row's gain may cover less than the whole balance, for the hover. */
 function basisTitle(b: RowBasis): string {
   if (b.kind === 'transferred') return 'This arrived by transfer, so the chain shows no price paid.'
-  const paid = `You paid ${usdText(b.costUsd)}, read from your own buys on this chain.`
+  const paid = `${boughtText(b)}. You paid ${usdText(b.costUsd)}, read from your own buys on this chain.`
   return b.partial ? `${paid} Part of this balance arrived by transfer and is left out of the gain.` : paid
 }
 
@@ -125,7 +125,8 @@ function RowPnl({ basis }: { basis?: RowBasis }) {
   const tone = pnlTone(basis.pnlUsd)
   return (
     <span className={tone ? `apgp-pnl apgp-pnl--${tone}` : 'apgp-pnl'} data-apgp-pnl={tone ?? 'flat'} title={basisTitle(basis)}>
-      {signedUsdText(basis.pnlUsd)} · {signedPctText(basis.pnlPct)}
+      <span className="apgp-pnl__usd">{signedUsdText(basis.pnlUsd)} · </span>
+      {signedPctText(basis.pnlPct)}
     </span>
   )
 }
@@ -164,14 +165,17 @@ export function HoldingsTable({ tile, onAsk, total }: { tile: HoldingsTile; onAs
                   <span className="apgp-asset__sym">{h.symbol}</span>
                   {h.basis ? (
                     <span className="apgp-tag" data-apgp-basis={h.basis.kind} title={basisTitle(h.basis)}>
-                      {boughtText(h.basis)}
+                      {boughtWhenText(h.basis)}
                     </span>
                   ) : (
                     (h.chain || !multichain) && <span className="apgp-tag">{h.chain ?? tile.chain}</span>
                   )}
                 </span>
               </span>
-              <span className="apgp-c-amt apgp-num apgp-muted">{balanceText(h.balance)}</span>
+              <span className="apgp-c-amt apgp-num apgp-muted">
+                {balanceText(h.balance)}
+                {h.basis && boughtPriceText(h.basis) && <span className="apgp-paid">{boughtPriceText(h.basis)}</span>}
+              </span>
               <span className="apgp-c-spark">
                 <Sparkline symbol={h.symbol} width={72} height={22} />
                 <Delta24 symbol={h.symbol} className="apgp-delta" />
