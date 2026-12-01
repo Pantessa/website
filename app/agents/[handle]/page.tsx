@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Footer from '@/components/Footer'
@@ -37,12 +38,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     rec.signedTurns > 0
       ? `${name} brokered ${rec.intents} intent${rec.intents === 1 ? '' : 's'} through Pantessa's guarded desk — ${rec.signedTurns} signed, ${fmtUsd(rec.moneyMovedUsd)} moved, every transaction guard-checked and signed by a human. A public, non-custodial track record.`
       : `${name} is brokering intents through Pantessa's guarded desk. Public, non-custodial track record — every transaction guard-checked, only a human signs.`
-  return {
-    title,
-    description,
-    openGraph: { title, description, type: 'profile' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
+  return pageMeta({ path: `/agents/${encodeURIComponent(rec.handle)}`, title: clip(title, TITLE_MAX), description: clip(description, DESCRIPTION_MAX), type: 'profile' })
 }
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {

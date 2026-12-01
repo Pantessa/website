@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { DESCRIPTION_MAX, TITLE_MAX, clip, pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import LiveSurface from '@/components/live/LiveSurface'
 import MarketsShell from '@/components/markets/shell/MarketsShell'
@@ -23,16 +24,11 @@ import '@/components/live/flyover.css'
 // with three.js, loaded lazily by that view alone. This page only reads which
 // rows can be acted on.
 
-const TITLE = 'Live feed — every print is a button'
+const TITLE = 'Live trade feed: perp and DEX fills · Pantessa'
 const DESCRIPTION =
-  'Hyperliquid, Lighter and DEX fills as they land through Dune\'s real-time feed: notional per second by taker flow, the largest print, the hot market, the taker split, and the tape. Every row offers the sentence that does the same — your wallet signs it.'
+  'Hyperliquid, Lighter and DEX fills as they land: flow per second, the largest print, the hot market and the tape. Every row offers the trade to sign.'
 
-const BASE: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'Pantessa', type: 'website' },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
-}
+const BASE: Metadata = pageMeta({ path: '/live', title: TITLE, description: DESCRIPTION })
 
 // A shared pick unfurls as ITS card (GTM squad 2026-10-13, lane CARD): when
 // `?t=` names a market, og:image + twitter:image are app/api/og/live drawn for
@@ -49,8 +45,9 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const description = shareDescription(share.view, share.markets, share.since)
   const image = { url: cardUrlFor(share), width: 1200, height: 630, alt: cardAlt(share.view, share.markets), type: 'image/png' }
   return {
-    title,
-    description,
+    title: clip(title, TITLE_MAX),
+    description: clip(description, DESCRIPTION_MAX),
+    alternates: BASE.alternates,
     openGraph: { title, description, siteName: 'Pantessa', type: 'website', images: [image] },
     twitter: { card: 'summary_large_image', title, description, images: [{ url: image.url, alt: image.alt, width: image.width, height: image.height, type: image.type }] },
   }

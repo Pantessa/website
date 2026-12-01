@@ -194,10 +194,11 @@ export async function frontDoorPins(check: Check): Promise<void> {
       /data-story-top/.test(story) && /<Link href=\{MARKETS_HREF\}/.test(story) && story.indexOf('data-story-top') < story.indexOf('<MoversStrip />') &&
       ['<LinksHero />', '<VenueBand />', '<MarketMapTeaser />', '<HonestyStrip />', '<MarketsBand />', '<StoryTour data={tour} read={read} />', '<ShareBand />', '<LinkEconomy />', '<EmbedAnywhere />', '<MobileCtaBar />'].every((k, i, all) => story.includes(k) && (i === 0 || story.indexOf(all[i - 1]) < story.indexOf(k))),
   )
-  const sitemap = code('app/sitemap.ts')
+  // RE-PINNED 2026-11-30 (seo/crawl): the list moved to lib/seo-urls, and /markets (its own page since 2026-11-19, self-canonical) is listed.
+  const sitemap = code('lib/seo-urls.ts')
   check(
-    'front door: the sitemap lists `/` (hourly, priority 1) and /story, and never /markets (a crawler is not handed a 308)',
-    /\{ url: SITE, changeFrequency: 'hourly', priority: 1 \}/.test(sitemap) && /url: `\$\{SITE\}\/story`/.test(sitemap) && !/\$\{SITE\}\/markets`/.test(sitemap),
+    'front door: the sitemap lists `/` (hourly, priority 1), /story and /markets',
+    /page\('\/', 'hourly', 1\)/.test(sitemap) && /page\('\/story'/.test(sitemap) && /page\('\/markets'/.test(sitemap),
   )
   // RE-PINNED 2026-11-30 (called-prime cards): the root card prints the page's own headline (HERO_LINE, broken in two by heroLines), no longer a hand-typed copy of it.
   const rootOg = src('app/opengraph-image.tsx')
@@ -318,8 +319,8 @@ export async function frontDoorHttpPins(check: Check, base: string): Promise<voi
   )
   const smap = await text('/sitemap.xml')
   check(
-    'front door (served): the sitemap lists `/` and /story and never /markets (its DB-backed rows fail soft; the static entries are the pin)',
-    /<loc>https?:\/\/[^<]+<\/loc>/.test(smap) && /\/story<\/loc>/.test(smap) && !/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap),
+    'front door (served): the sitemap lists `/`, /story and /markets (its DB-backed rows fail soft; the static entries are the pin)', // RE-PINNED 2026-11-30 (seo/crawl)
+    /<loc>https?:\/\/[^<]+<\/loc>/.test(smap) && /\/story<\/loc>/.test(smap) && /<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap),
     `story=${/\/story<\/loc>/.test(smap)} markets=${/<loc>https?:\/\/[^/<]+\/markets<\/loc>/.test(smap)}`,
   )
   const aapl = await text('/t/AAPL')

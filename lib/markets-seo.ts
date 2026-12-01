@@ -11,8 +11,9 @@
 //      feed) + a BreadcrumbList. NOT FinancialProduct: Pantessa is not the
 //      issuer of AAPL or ETH, and claiming an offer we don't make is exactly
 //      the kind of structured lie that gets a domain flagged;
-//    · a stock title says 24/7 and Robinhood Chain — that is what trades
-//      here — and the description names the tape;
+//    · a stock title calls the TOKEN 24/7 (it trades around the clock; the
+//      chart's feed prints on weekdays only, so "24/7" never describes the
+//      chart) and the description names Robinhood Chain;
 //    · a look-only index (US10Y, VIX… lib/charts) is titled as a chart and
 //      described as delayed data nothing here trades. It gets the breadcrumb
 //      and NO Dataset: the series is someone else's index, read through an
@@ -20,22 +21,57 @@
 //  Server-safe and client-safe (pure; no fetch, no env beyond SITE_URL).
 // ─────────────────────────────────────────────────────────────────────────
 
-import { chartPairFor, normalizeChartSymbol, pairTicker, type Candle, type ChartPair } from '@/lib/charts'
+import { chartPairFor, isChartOnlyPair, normalizeChartSymbol, pairTicker, type Candle, type ChartPair, type ChartSource } from '@/lib/charts'
 import { macroName } from '@/lib/macro'
 import { ROBINHOOD_TICKER_NAMES, perpTwinCompany } from '@/lib/robinhood-tickers'
-import { FEATURED, MARKETS_HREF, marketSections, symbolStanding, type MarketSectionId } from '@/lib/markets'
+import { COIN_NAMES, FEATURED, MARKETS_HREF, marketSections, symbolStanding, type MarketSectionId } from '@/lib/markets'
 import { SITE_URL } from '@/lib/site-url'
 import { TAPE_FOOTNOTE } from '@/lib/markets-copy'
 
-/** Display names for the coins we chart (symbol when unknown — never guess). */
-const COIN_NAMES: Record<string, string> = {
-  ETH: 'Ether', BTC: 'Bitcoin', SOL: 'Solana', DOGE: 'Dogecoin', XRP: 'XRP', ADA: 'Cardano',
-  AVAX: 'Avalanche', DOT: 'Polkadot', ATOM: 'Cosmos', NEAR: 'NEAR', LINK: 'Chainlink',
-  UNI: 'Uniswap', AAVE: 'Aave', LDO: 'Lido DAO', CRV: 'Curve', COMP: 'Compound', MKR: 'Maker',
-  SNX: 'Synthetix', MORPHO: 'Morpho', ARB: 'Arbitrum', OP: 'Optimism', POL: 'Polygon',
-  SUI: 'Sui', APT: 'Aptos', INJ: 'Injective', TIA: 'Celestia', FIL: 'Filecoin', ONDO: 'Ondo',
-  ENA: 'Ethena', PEPE: 'Pepe', SHIB: 'Shiba Inu', WLD: 'Worldcoin', JTO: 'Jito', JUP: 'Jupiter',
-  AERO: 'Aerodrome', EIGEN: 'EigenLayer', HYPE: 'Hyperliquid', SYRUP: 'Maple', FARTCOIN: 'Fartcoin',
+// Coin names are lib/markets COIN_NAMES: the name in the <title> is the name
+// the page's H1 prints (this file kept its own map until 2026-11-30, and the
+// title said "Ether" over an H1 that said "Ethereum").
+
+/** The words every asset title ends on. Short on purpose: the name and the
+ *  ticker lead, and a title has about 60 characters before a result page
+ *  cuts it. */
+export const ASSET_TITLE_BRAND = 'Pantessa'
+/** A result page shows about this much of a title, and of a description. */
+export const ASSET_TITLE_MAX = 60
+export const ASSET_DESCRIPTION_MAX = 155
+
+/** The first candidate that fits; the last one when none does (candidates run from the fullest to the shortest). */
+function firstThatFits(candidates: readonly string[], max: number): string {
+  return candidates.find((c) => c.length <= max) ?? candidates[candidates.length - 1]
+}
+
+// ── Hubs ────────────────────────────────────────────────────────────────────
+// A family's list page, the middle step of the breadcrumb (Markets → Stocks →
+// NVDA). The routes are being built (squad seo, round 2); until they answer,
+// ASSET_HUBS_LIVE stays false and every asset page's trail is Markets → SYM.
+// Flip the one constant when /stocks and /perps are merged: the visible trail
+// and the BreadcrumbList read it together, so neither can name a page that
+// does not exist.
+export const ASSET_HUBS_LIVE = true
+export const ASSET_HUB_PATHS: Readonly<Record<ChartSource, string>> = {
+  robinhood: '/stocks',
+  hyperliquid: '/perps',
+  coinbase: MARKETS_HREF,
+  index: MARKETS_HREF,
+}
+/** The hub's name in the trail: the word the hub page's own breadcrumb uses (app/stocks, app/perps). */
+const ASSET_HUB_NAMES: Readonly<Record<ChartSource, string>> = {
+  robinhood: 'Stocks',
+  hyperliquid: 'Perps',
+  coinbase: 'Markets',
+  index: 'Markets',
+}
+/** The hub an asset page sits under, or null while the hubs are not live (or the family's hub IS the markets index). */
+export function assetHubFor(pair: ChartPair | null | undefined, live: boolean = ASSET_HUBS_LIVE): { name: string; path: string; url: string } | null {
+  if (!live || !pair) return null
+  const path = ASSET_HUB_PATHS[pair.source]
+  if (path === MARKETS_HREF) return null
+  return { name: ASSET_HUB_NAMES[pair.source], path, url: `${SITE_URL}${path}` }
 }
 
 /** The index's absolute URL for the breadcrumb trail — `/` since the front
@@ -61,16 +97,22 @@ export interface SymbolSeo {
   ogAlt: string
   /** Serialized JSON-LD (Dataset + BreadcrumbList) — chartless symbols get breadcrumbs only. */
   jsonLd: string
+  /** The same nodes, unserialized: lib/asset-seo adds the WebPage and the
+   *  visible Q&A to them for the page's one script tag. */
+  ld: Record<string, unknown>[]
+  /** The breadcrumb trail as the page prints it (the JSON-LD's own list, in order). */
+  trail: { name: string; url: string }[]
 }
 
 const FEED_LINE: Record<ChartPair['source'], string> = {
-  robinhood: 'Robinhood’s 24/7 market-data tape — the print the on-chain token tracks',
+  robinhood: 'Robinhood’s extended-hours market-data tape (weekdays) — the print the on-chain token tracks',
   coinbase: 'Coinbase spot',
   hyperliquid: 'Hyperliquid perps',
   index: 'delayed index data',
 }
 
-export function symbolPageSeo(symbolRaw: string): SymbolSeo {
+/** `opts.hubs` overrides ASSET_HUBS_LIVE (the pins read the trail both ways; pages pass nothing). */
+export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}): SymbolSeo {
   const norm = normalizeChartSymbol(symbolRaw)
   const pair = chartPairFor(norm)
   const symbol = pair?.symbol ?? norm
@@ -86,37 +128,91 @@ export function symbolPageSeo(symbolRaw: string): SymbolSeo {
     title = `${symbol || 'Token'} — Pantessa Markets`
     description = `No live chart for ${symbol || 'this token'} yet. You can still trade it from one sentence in chat — guarded, signed only by your wallet.`
   } else if (pair.source === 'index') {
+    // An index is titled as a chart: no "price", no "live", no "trade" (the data is delayed and nothing here fills it).
     title = `${symbol} chart — ${name} | Pantessa Markets`
-    description = `${name} (${symbol}) on a full chart: 15-minute to daily candles, drawing tools and alerts. Index data, delayed up to 15 minutes. It is here to read — nothing on Pantessa trades an index.`
+    description = firstThatFits(
+      [
+        `${name} (${symbol}) on a full chart with drawing tools and alerts. Index data, delayed up to 15 minutes. It is here to read: nothing here trades an index.`,
+        `${name} (${symbol}) on a full chart. Index data, delayed up to 15 minutes. It is here to read: nothing here trades an index.`,
+        `${symbol} on a full chart. Index data, delayed up to 15 minutes. It is here to read: nothing here trades an index.`,
+      ],
+      ASSET_DESCRIPTION_MAX,
+    )
   } else if (pair.source === 'robinhood') {
-    title = `${symbol} 24/7 — trade ${name} on Robinhood Chain | Pantessa Markets`
-    description = `Live ${symbol} chart from ${FEED_LINE.robinhood}. Buy or sell ${name} from the chart — guarded transactions, signed only by your wallet. Unlimited watchlists and alerts, free.`
+    // A stock token: the name and the ticker lead, then what it is ("stock
+    // token", never "stock" alone: the token is not the share), price, chart.
+    // "24/7" is said of the TOKEN ("24/7 stock token", "trades 24/7"), never
+    // of the chart: the chart's feed prints on weekdays only (review S1/M2).
+    const lead = `${name} (${symbol})`
+    title = firstThatFits(
+      [
+        `${lead} 24/7 stock token: price chart | ${ASSET_TITLE_BRAND}`,
+        `${lead} 24/7 stock token: price chart`,
+        `${lead} 24/7 stock token chart`,
+        `${symbol} 24/7 stock token: price chart | ${ASSET_TITLE_BRAND}`,
+      ],
+      ASSET_TITLE_MAX,
+    )
+    description = firstThatFits(
+      [
+        `${lead} stock token on Robinhood Chain, which trades 24/7: price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${lead} stock token on Robinhood Chain, which trades 24/7: price chart. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${lead} stock token on Robinhood Chain: price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
+        `${symbol} stock token on Robinhood Chain: price chart and free alerts. Buy or sell from the chart; your wallet signs. Access is regional.`,
+      ],
+      ASSET_DESCRIPTION_MAX,
+    )
   } else if (pair.source === 'hyperliquid') {
-    // A stock's perp twin (`ANTPERP`) is titled by its share: "ANT perps".
+    // A perp leads with "<TICKER> perp", the words a perp is searched by. A
+    // stock's perp twin (`ANTPERP`) is called by its share: "ANT perp".
     const tk = pairTicker(pair)
-    title = `${tk} perps live chart — long or short from the chart | Pantessa Markets`
-    description = `Live ${tk} / USD candles from ${FEED_LINE.hyperliquid}. Open a sized long or short with a stop from the chart — guarded, signed only by your wallet.`
+    const named = name !== tk && name !== symbol && name !== 'Hyperliquid'
+    title = firstThatFits(
+      [
+        ...(named ? [`${tk} perp: ${name} live price chart on Hyperliquid | ${ASSET_TITLE_BRAND}`, `${tk} perp: ${name} price chart on Hyperliquid`] : []),
+        `${tk} perp: live price chart on Hyperliquid | ${ASSET_TITLE_BRAND}`,
+      ],
+      ASSET_TITLE_MAX,
+    )
+    const lead = named ? `${name} (${tk}) perp` : `${tk} perp`
+    // A builder market the order layer does not build on is a chart to read (lib/charts isChartOnlyPair).
+    const act = isChartOnlyPair(pair) ? 'The chart is live; Pantessa places no orders on this market yet.' : 'Go long or short from the chart; your wallet signs.'
+    description = firstThatFits(
+      [`Live ${lead} price chart from Hyperliquid, with free alerts and drawing tools. ${act}`, `Live ${lead} price chart from Hyperliquid. ${act}`, `Live ${tk} perp price chart from Hyperliquid. ${act}`],
+      ASSET_DESCRIPTION_MAX,
+    )
   } else {
-    title = `${symbol} live chart — trade ${name} from the chart | Pantessa Markets`
-    description = `Live ${symbol} / USD candles from ${FEED_LINE.coinbase}. Swap or protect ${name} from the chart — one sentence, guarded, your wallet signs.`
+    const lead = name !== symbol ? `${name} (${symbol})` : symbol
+    title = firstThatFits([`${lead} price and live chart | ${ASSET_TITLE_BRAND}`, `${lead} price and live chart`, `${symbol} price and live chart | ${ASSET_TITLE_BRAND}`], ASSET_TITLE_MAX)
+    description = firstThatFits(
+      [
+        `Live ${lead} price chart from Coinbase spot, with free alerts and drawing tools. Act from the chart: Pantessa builds the trade and your wallet signs.`,
+        `Live ${lead} price chart from Coinbase spot, with free alerts. Act from the chart: Pantessa builds the trade and your wallet signs.`,
+        `Live ${lead} price chart from Coinbase spot. Act from the chart: Pantessa builds the trade and your wallet signs.`,
+        `Live ${symbol} price chart from Coinbase spot. Act from the chart: Pantessa builds the trade and your wallet signs.`,
+      ],
+      ASSET_DESCRIPTION_MAX,
+    )
   }
 
+  // The trail: Markets → (the family's hub, once it is live) → the symbol.
+  const hub = assetHubFor(pair, opts.hubs ?? ASSET_HUBS_LIVE)
+  const trail = [{ name: 'Markets', url: MARKETS_URL }, ...(hub ? [{ name: hub.name, url: hub.url }] : []), { name: symbol, url: canonical }]
   const crumbs = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Markets', item: MARKETS_URL },
-      { '@type': 'ListItem', position: 2, name: symbol, item: canonical },
-    ],
+    itemListElement: trail.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })),
   }
+  // The frames the feed serves (lib/charts tfsForSource): a stock's tape starts at 15 minutes, a coin's and a perp's at the 10-second print frame.
+  const frames = pair?.source === 'robinhood' ? '15-minute to daily' : '10-second to daily'
   const dataset = pair && pair.source !== 'index'
     ? {
         '@context': 'https://schema.org',
         '@type': 'Dataset',
         name: `${symbol} / USD candles`,
-        description: `Live OHLCV candles for ${name} (${symbol}) from ${FEED_LINE[pair.source]}, 15-minute to daily. ${TAPE_FOOTNOTE}.`,
+        description: `Live OHLCV candles for ${name} (${symbol}) from ${FEED_LINE[pair.source]}, ${frames}. ${TAPE_FOOTNOTE}.`,
         url: canonical,
-        keywords: [symbol, name, 'live chart', pair.source === 'robinhood' ? 'tokenized stock' : pair.source === 'hyperliquid' ? 'perpetual' : 'spot', 'Robinhood Chain', 'Pantessa Markets'],
+        keywords: [symbol, name, 'live chart', ...(pair.source === 'robinhood' ? ['stock token', 'Robinhood Chain'] : pair.source === 'hyperliquid' ? ['perpetual', 'Hyperliquid'] : ['spot']), 'Pantessa Markets'],
         variableMeasured: ['open', 'high', 'low', 'close', 'volume'],
         isAccessibleForFree: true,
         creator: { '@type': 'Organization', name: 'Pantessa', url: SITE_URL },
@@ -127,6 +223,7 @@ export function symbolPageSeo(symbolRaw: string): SymbolSeo {
         },
       }
     : null
+  const ld: Record<string, unknown>[] = dataset ? [dataset, crumbs] : [crumbs]
   return {
     symbol,
     pair,
@@ -135,7 +232,9 @@ export function symbolPageSeo(symbolRaw: string): SymbolSeo {
     description,
     canonical,
     ogAlt: pair ? (pair.source === 'index' ? `${symbol} chart — ${name} on Pantessa Markets` : `${symbol} live chart — ${name} on Pantessa Markets`) : `${symbol} on Pantessa Markets`,
-    jsonLd: JSON.stringify(dataset ? [dataset, crumbs] : [crumbs]),
+    jsonLd: JSON.stringify(ld),
+    ld,
+    trail,
   }
 }
 

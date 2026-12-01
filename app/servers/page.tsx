@@ -1,49 +1,15 @@
-'use client'
+import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
+import { SITE_CARD } from '@/lib/og-defaults'
+import ServersPage from './servers-page'
 
-import { Suspense } from 'react'
-import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
-import { Plus } from 'lucide-react'
-import ServerDirectory from '@/components/ServerDirectory'
-import ActiveServerBar from '@/components/ActiveServerBar'
-import ShortlistBar from '@/components/ShortlistBar'
-import Footer from '@/components/Footer'
+// The directory itself is a client page (servers-page.tsx); this server file
+// exists only so the route can carry its own metadata (lib/page-meta).
+export const metadata: Metadata = pageMeta({
+  path: '/servers',
+  title: 'MCP server directory — free MCPs first · Pantessa',
+  description: 'A directory of MCP servers: the free working set first, the paid x402 catalog behind a switch. Add your own MCP in one step.',
+  images: SITE_CARD,
+})
 
-/** /servers — the MCP directory, free-first: the free working set is the
- * default view, the paid x402 catalog sits behind the flip. A ?category=
- * param deep-links a paid-catalog filter. Bring-your-own lives at
- * /servers/add. */
-function Directory() {
-  const category = useSearchParams().get('category') ?? undefined
-  return <ServerDirectory initialCategory={category} />
-}
-
-export default function ServersPage() {
-  return (
-    <>
-      <main className="x-main x-main--fluid">
-        <section className="srvpage">
-          <div className="srvpage__head">
-            <div>
-              <span className="srvpage__eyebrow mono">THE DIRECTORY</span>
-              <h1 className="srvpage__h1">
-                Free MCPs first.
-                <br />
-                Bring your <em className="hero__em">own</em>.
-              </h1>
-            </div>
-            <Link href="/servers/add" className="btn btn--ghost srvpage__add">
-              <Plus width={16} height={16} /> Add your MCP
-            </Link>
-          </div>
-          <ShortlistBar />
-          <Suspense fallback={null}>
-            <Directory />
-          </Suspense>
-        </section>
-      </main>
-      <Footer />
-      <ActiveServerBar />
-    </>
-  )
-}
+export default ServersPage

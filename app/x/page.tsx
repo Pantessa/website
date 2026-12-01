@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import HandleDoor from '@/components/called/HandleDoor'
 import VerifyWithX from '@/components/called/VerifyWithX'
@@ -32,17 +33,11 @@ import '@/components/called/called-record.css'
 export const runtime = 'nodejs'
 export const revalidate = 60
 
-const TITLE = 'Called it: an X handle’s market calls, pinned on the chart · Pantessa'
-const DESCRIPTION = 'Type an X handle. Every post where the account took a side on a market is pinned to the day it was posted and judged by what the price did next. Plot anyone, or sign in with X and plot yourself, verified.'
+const TITLE = 'Crypto calls track record for any X account · Pantessa'
+const DESCRIPTION = 'Type an X handle. Each post that took a side on a market is pinned to its day and judged by what the price did next. Plot anyone, or verify yourself.'
 const IMAGE = { url: '/api/og/called', width: 1200, height: 630, alt: 'Called it on Pantessa: an X handle’s market calls, pinned on the chart.', type: 'image/png' }
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: '/x' },
-  openGraph: { title: TITLE, description: DESCRIPTION, url: '/x', siteName: 'Pantessa', type: 'website', images: [IMAGE] },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: [{ url: IMAGE.url, alt: IMAGE.alt, width: IMAGE.width, height: IMAGE.height, type: IMAGE.type }] },
-}
+export const metadata: Metadata = pageMeta({ path: '/x', title: TITLE, description: DESCRIPTION, images: [IMAGE] })
 
 const LIST_ROWS = 12
 /** A phone shows this many scanned accounts before "Show all" (two columns show four, a desk six: the sheet's rules). A fold that would hide fewer than three is never drawn: the sheet shows them all instead. */

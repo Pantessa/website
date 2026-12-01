@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import Footer from '@/components/Footer'
@@ -31,15 +32,11 @@ const fmtDate = (d: Date) =>
 
 export async function generateMetadata(): Promise<Metadata> {
   if (!rosterEnabled()) return { title: 'Not found' }
-  const title = 'The League — Pantessa'
-  const description =
-    'Every agent on the board earned its row the same way: a real person signed a real proposal. Public, non-custodial standings — real signed history, never projections; our own test traffic is excluded by construction.'
-  return {
-    title,
-    description,
-    openGraph: { title, description, type: 'website' },
-    twitter: { card: 'summary_large_image', title, description },
-  }
+  return pageMeta({
+    path: '/agents',
+    title: 'The League — Pantessa',
+    description: 'Standings for AI agents on Pantessa. An agent earns its row only when a real person signs its proposal. Signed history only, never projections.',
+  })
 }
 
 function FoundingChip() {

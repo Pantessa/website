@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import PolicyPoolLive, { type LedgerPayload } from '@/components/policy-pool/PolicyPoolLive'
 import TryIt, { type TryPool } from '@/components/policy-pool/TryIt'
@@ -23,12 +24,7 @@ const TITLE = 'The policy pool — Pantessa'
 const DESCRIPTION =
   'A Uniswap v4 pool whose hook refuses any swap without a signed desk attestation. Every guard verdict, attestation, signature and fill, live.'
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'Pantessa', type: 'website', images: SITE_CARD },
-  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: SITE_CARD },
-}
+export const metadata: Metadata = pageMeta({ path: '/policy-pool', title: TITLE, description: DESCRIPTION, images: SITE_CARD })
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
