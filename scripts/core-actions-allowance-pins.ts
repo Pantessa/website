@@ -14,7 +14,12 @@ import {
   runAllowanceTurn,
   type AllowanceAsk,
   type AllowanceDeps,
+  type ReadFail,
+  classifyReadError,
+  spendsViaPermit2,
 } from '../lib/core-actions/allowance'
+import { refusalNextSteps } from '../lib/refusal-next-step'
+import { buildsNatively } from './ask-ladder'
 import type { CoreTurnBody, CoreTurnCtx } from '../lib/core-actions/types'
 import type { ContentOrigin } from '../lib/content-origin'
 import { chainById } from '../lib/chains'
@@ -39,7 +44,7 @@ const UNLIMITED = BigInt(2) ** BigInt(256) - BigInt(1)
 const FORBIDDEN = /not connected|isn't connected|don't have a .{0,30}capabilit|no .{0,20}agent/i
 const NEW_COPY_BANNED = /—|yeetful/i
 
-function fakeDeps(over: Partial<{ allowance: bigint | null; frozen: boolean }> = {}): AllowanceDeps & { reads: string[] } {
+function fakeDeps(over: Partial<{ allowance: bigint | ReadFail; frozen: boolean }> = {}): AllowanceDeps & { reads: string[] } {
   const reads: string[] = []
   return {
     reads,
@@ -158,7 +163,7 @@ async function main() {
   {
     const body = await turn(`approve unlimited USDC for ${S} on base`)
     const sentences = (body?.reply ?? '').replace(/\("[^"]*"\)/g, '').split(/(?<=[.!?])\s+/).filter((x) => x.trim())
-    check('decline: two short sentences, with the next step (an example trade)', sentences.length === 2 && /Swap 5 USDC to ETH on Base/.test(body?.reply ?? ''), body?.reply)
+    check('decline: two short sentences, with the next step (ask for the trade), and no quoted example a chip could build', sentences.length === 2 && /ask for the trade itself/.test(body?.reply ?? '') && !/["\u201c]/.test(body?.reply ?? ''), body?.reply)
   }
 
   // ── 4. List / revoke all ───────────────────────────────────────────────
@@ -261,18 +266,28 @@ async function main() {
   // Already zero → say so, build nothing.
   {
     const body = await turn(`revoke my USDC approval for ${S} on base`, { deps: fakeDeps({ allowance: BigInt(0) }) })
-    check('revoke: allowance already 0 → says so, nothing built', body?.buildPath === 'native-revoke' && !body.txRequest && /already 0/.test(body.reply), JSON.stringify(body))
+    check('revoke: allowance 0 → "no direct allowance", nothing built, never "can\'t spend"', body?.buildPath === 'native-revoke' && !body.txRequest && /no direct USDC allowance/.test(body.reply) && /Nothing to revoke/.test(body.reply) && !/can't spend/.test(body.reply), JSON.stringify(body))
   }
   // Read failed → named problem, no build.
   {
-    const body = await turn(`revoke my USDC approval for ${S} on base`, { deps: fakeDeps({ allowance: null }) })
-    check("revoke: the allowance read failed → named problem, no build", body?.buildPath === 'native-revoke' && !body.txRequest && /couldn't read/.test(body.reply), JSON.stringify(body))
+    const body = await turn(`revoke my USDC approval for ${S} on base`, { deps: fakeDeps({ allowance: { fail: 'transient' } }) })
+    check("revoke: a transport failure → named problem, ask again, no build", body?.buildPath === 'native-revoke' && !body.txRequest && /couldn't read/.test(body.reply) && /Ask again/.test(body.reply), JSON.stringify(body))
+    const nc = await turn(`revoke ${S2} allowance for ${S} on base`, { deps: fakeDeps({ allowance: { fail: 'not-contract' } }) })
+    check('revoke: a token address with no code is named as such, never "ask again"', !!nc && !nc.txRequest && /no contract code/.test(nc.reply) && !/again|in a moment|just now|couldn't read/i.test(nc.reply), JSON.stringify(nc))
+    const nf = await turn(`revoke ${S2} allowance for ${S} on base`, { deps: fakeDeps({ allowance: { fail: 'no-function' } }) })
+    check('revoke: a contract with no allowance() is named as such, never "ask again"', !!nf && !nf.txRequest && /does not answer allowance\(\)/.test(nf.reply) && !/again|in a moment|just now|couldn't read/i.test(nf.reply), JSON.stringify(nf))
+    check('classifyReadError: revert / zero data are permanent, transport is transient',
+      classifyReadError({ name: 'ContractFunctionExecutionError', cause: { name: 'ContractFunctionZeroDataError' } }) === 'no-function' &&
+      classifyReadError({ name: 'ContractFunctionExecutionError', cause: { name: 'ContractFunctionRevertedError' } }) === 'no-function' &&
+      classifyReadError({ name: 'ContractFunctionExecutionError', cause: { name: 'HttpRequestError' } }) === 'transient' &&
+      classifyReadError(new Error('The request took too long to respond.')) === 'transient')
   }
   // Kill switch.
   {
     const body = await turn(`revoke my USDC approval for ${S} on base`, { deps: fakeDeps({ frozen: true }) })
     const g = body?.guardrails as { ok: boolean; policyBlock?: { host: string } } | undefined
-    check('revoke: a frozen account (kill switch) refuses, nothing built, policyBlock names the allowance host', !!body && body.blocked === true && !body.txRequest && g?.ok === false && g.policyBlock?.host === ALLOWANCE_POLICY_HOST, JSON.stringify(body))
+    const pol = (body?.guardrails as { checks: { id: string; level: string; note: string }[] } | undefined)?.checks.find((c) => c.id === 'policy')
+    check('revoke: a frozen account may still revoke (kill switch is a warning, no policyBlock)', !!body && !body.blocked && !!body.txRequest && g?.ok === true && !g.policyBlock && pol?.level === 'warn' && /kill switch is on/.test(pol.note) && ALLOWANCE_POLICY_HOST === 'allowance.yeetful.com', JSON.stringify(body))
   }
   // No wallet → the connect door with the ask held.
   for (const ask of [`revoke my USDC approval for ${S} on base`, `what is my USDC allowance for ${S} on base`]) {
@@ -283,7 +298,7 @@ async function main() {
   // Unknown token, zero-address spender.
   {
     const b1 = await turn(`revoke my ZZZQ approval for ${S} on base`)
-    check('revoke: an unresolvable token is a named problem', b1?.buildPath === 'native-revoke' && !b1.txRequest && /don't know the token "ZZZQ"/.test(b1.reply), JSON.stringify(b1))
+    check('revoke: an unresolvable token is a named problem', b1?.buildPath === 'native-revoke' && !b1.txRequest && /can't find a token called ZZZQ/.test(b1.reply), JSON.stringify(b1))
     const b2 = await turn(`revoke my USDC approval for 0x0000000000000000000000000000000000000000 on base`)
     check('revoke: the zero-address spender is a named problem', !!b2 && !b2.txRequest && /zero address/.test(b2.reply), JSON.stringify(b2))
   }
@@ -311,7 +326,7 @@ async function main() {
     const b = await turn(`revoke approval for ${S} on base`)
     check('revoke, no token: token chips on that chain that round-trip', !b?.txRequest && roundTrips(chipsOf(b), 'revoke') && chipsOf(b).some((c) => c.label === 'USDC'), JSON.stringify(b))
     const n = await turn(`revoke approval for ${S}`)
-    check('revoke, no token and no chain: a named problem with an example sentence', !n?.txRequest && /for example "Revoke USDC allowance for 0x/.test(n?.reply ?? ''), JSON.stringify(n))
+    check('revoke, no token and no chain: a named problem asking for both, no example with slots the user did not type', !n?.txRequest && /Which token, and on which chain\?/.test(n?.reply ?? '') && !/USDC|Base/.test(n?.reply ?? ''), JSON.stringify(n))
   }
   {
     const b = await turn('revoke my USDC approval')
@@ -353,7 +368,7 @@ async function main() {
   {
     const b = await turn(`what is my USDC allowance for ${S} on base`, { deps: fakeDeps({ allowance: BigInt(7_250_000) }) })
     const chips = chipsOf(b)
-    check('read: the live number (7.25 USDC), the chain, "read on-chain just now"', b?.buildPath === 'native-allowance-read' && /is 7\.25 USDC, read on-chain just now/.test(b.reply) && /on Base/.test(b.reply) && !b.txRequest, JSON.stringify(b))
+    check('read: the live number (7.25 USDC), the chain, "read live on-chain"', b?.buildPath === 'native-allowance-read' && /is 7\.25 USDC, read live on-chain/.test(b.reply) && /on Base/.test(b.reply) && !b.txRequest, JSON.stringify(b))
     check('read > 0: one revoke chip that round-trips to the same token, spender and chain', chips.length === 1 && (() => {
       const a = full(parseAllowanceAsk(chips[0].resume))
       return a?.kind === 'revoke' && a.token === 'USDC' && a.spender === S && a.chainId === 8453
@@ -361,8 +376,8 @@ async function main() {
     const u = await turn(`how much USDC can ${S} spend on base`, { deps: fakeDeps({ allowance: UNLIMITED }) })
     check('read: an unlimited allowance says "unlimited"', /unlimited USDC/.test(u?.reply ?? ''), u?.reply)
     const z = await turn(`can ${S} spend my USDC on base`, { deps: fakeDeps({ allowance: BigInt(0) }) })
-    check('read = 0: says 0, no chip', /is 0, read on-chain just now/.test(z?.reply ?? '') && chipsOf(z).length === 0, JSON.stringify(z))
-    const f = await turn(`what is my USDC allowance for ${S} on base`, { deps: fakeDeps({ allowance: null }) })
+    check('read = 0: "no direct allowance", never "can\'t spend", no chip for a direct spender', /no direct USDC allowance/.test(z?.reply ?? '') && !/can't spend/.test(z?.reply ?? '') && chipsOf(z).length === 0, JSON.stringify(z))
+    const f = await turn(`what is my USDC allowance for ${S} on base`, { deps: fakeDeps({ allowance: { fail: 'transient' } }) })
     check('read failed: named problem, never a guessed number', /couldn't read/.test(f?.reply ?? '') && /guess/.test(f?.reply ?? ''), f?.reply)
     const raw = await turn(`what is my ${T} allowance for ${S} on base`, { origin: 'link' })
     check('read with a raw-address token on a link origin answers (a read grants nothing)', raw?.buildPath === 'native-allowance-read' && /USDC/.test(raw.reply), JSON.stringify(raw))
@@ -390,6 +405,85 @@ async function main() {
     for (const [name, tx] of cases) check(`guard refuses ${name}`, guardRevokeTx(tx, exp).length > 0, JSON.stringify(guardRevokeTx(tx, exp)))
   }
   check('formatAllowance: 2^255 and above is unlimited', formatAllowance(BigInt(2) ** BigInt(255), 6, 'USDC') === 'unlimited USDC' && formatAllowance(BigInt(1_500_000), 6, 'USDC') === '1.5 USDC')
+
+  // ── 11. Round 2 (review S4, S5, S6, S2) ───────────────────────────────
+  // S6: billing and plan sentences are not ERC-20 allowance asks.
+  for (const ask of [
+    'set my spending limit to $50 a day',
+    'increase my daily spend limit',
+    'raise my allowance',
+    'give me access to plus',
+    'grant access',
+    'remove spending limit',
+    'cancel my spending cap',
+    'revoke permissions',
+  ]) check(`S6 not claimed: "${ask}"`, !allowanceLayer.claims(ask) && parseAllowanceAsk(ask) === null, JSON.stringify(parseAllowanceAsk(ask)))
+
+  // S5: whole sentence. Leftover words are a named problem, never a partial build.
+  for (const [ask, re] of [
+    [`revoke USDC allowance for ${S} on base and arbitrum`, /not these words: and arbitrum/],
+    [`revoke USDC allowance for ${S} on base, then set it to unlimited`, /not these words: then unlimited/],
+    [`revoke my USDC approval for ${S} on base and send 5 USDC to ${S2}`, null],
+    [`what is my USDC allowance for ${S} on base and my DAI balance`, null],
+  ] as [string, RegExp | null][]) {
+    const b = await turn(ask)
+    check(`S5 no partial build: "${ask}"`, !b || (!b.txRequest && (re ? re.test(b.reply) : true)), JSON.stringify(b))
+  }
+  {
+    const ask = `revoke ${S} approval on ${S2} on base`
+    const a = full(parseAllowanceAsk(ask))
+    const deps = fakeDeps()
+    const b = await turn(ask, { deps })
+    const chips = chipsOf(b)
+    check('S5 two addresses, no ticker: asks which is the token, reads nothing, builds nothing', !!a && !!a.problem && a.token === null && !b?.txRequest && deps.reads.length === 0 && /two addresses and no token symbol/.test(b?.reply ?? ''), JSON.stringify(b))
+    check('S5 two addresses: two chips, each the canonical shape, each parses to that token and spender', chips.length === 2 &&
+      chips.every((c, i) => {
+        const x = full(parseAllowanceAsk(c.resume))
+        const [tok, sp] = i === 0 ? [S, S2] : [S2, S]
+        return x?.kind === 'revoke' && x.token === tok && x.spender === sp && x.chainId === 8453 && !x.problem
+      }), JSON.stringify(chips))
+    const nochain = await turn(`revoke ${S} approval on ${S2}`)
+    check('S5 two addresses, no chain: named problem, no chips (the chain was not typed)', !nochain?.txRequest && chipsOf(nochain).length === 0, JSON.stringify(nochain))
+  }
+
+  // S4: Permit2 routers and non-registry tokens.
+  {
+    const UR = '0x6ff5693b99212da76ad316178a184ab56d299b43'
+    check('spendsViaPermit2: the Base Universal Router yes, SwapRouter02 no', spendsViaPermit2(UR, 8453) && !spendsViaPermit2(S, 8453))
+    const z = await turn(`what is my USDC allowance for ${UR} on base`, { deps: fakeDeps({ allowance: BigInt(0) }) })
+    check('S4 read 0 on the Universal Router: no direct allowance + one Permit2 line + a Permit2 read chip', /no direct USDC allowance/.test(z?.reply ?? '') && /allowance that matters for it is the one you gave Permit2/.test(z?.reply ?? '') && chipsOf(z).length === 1 && full(parseAllowanceAsk(chipsOf(z)[0].resume))?.app === 'permit2', JSON.stringify(z))
+    const rz = await turn(`revoke my USDC approval for ${UR} on base`, { deps: fakeDeps({ allowance: BigInt(0) }) })
+    check('S4 revoke 0 on the Universal Router: nothing built, Permit2 named', !rz?.txRequest && /Permit2/.test(rz?.reply ?? ''), JSON.stringify(rz))
+    const nr = await turn(`revoke ${S2} allowance for ${S} on base`)
+    const g = nr?.guardrails as { checks: { id: string; note: string }[] } | undefined
+    check('S4 a non-registry token: the reply prints its contract address', (nr?.reply ?? '').toLowerCase().includes(S2.toLowerCase()), nr?.reply)
+    check('S4 a non-registry token is never called "pinned"', !!g && !g.checks.some((c) => /pinned/.test(c.note)) && !/pinned/.test(nr?.reply ?? ''), JSON.stringify(g))
+    const reg = await turn(`revoke my USDC approval for ${S} on base`)
+    check('S4 a registry token keeps the short label (no contract address in the reply)', !(reg?.reply ?? '').toLowerCase().includes(USDC_BASE), reg?.reply)
+  }
+
+  // S2: no reply quotes a sentence the ladder builds (the route would make it a chip).
+  {
+    const replyAsks = [
+      ...declines, ...lists.map((l) => l[0]),
+      'revoke my USDC approval', `revoke approval for ${S}`, `revoke approval for ${S} on base`, `revoke my USDC approval for ${S}`,
+      'revoke my USDC approval for uniswap', 'revoke approval for uniswap on base', `revoke my ETH approval for ${S} on base`,
+      `revoke my USDC approval for ${S} on polygon`, `revoke USDC allowance for ${S} on base and arbitrum`, `revoke ${S} approval on ${S2} on base`,
+      `what is my USDC allowance for ${S} on base`, `revoke my USDC approval for ${S} on base`, `revoke my ZZZQ approval for ${S} on base`,
+    ]
+    for (const ask of replyAsks) {
+      for (const deps of [fakeDeps(), fakeDeps({ allowance: BigInt(0) }), fakeDeps({ allowance: { fail: 'no-function' } })]) {
+        const b = await turn(ask, { deps })
+        if (!b) continue
+        const chips = refusalNextSteps(ask, b.reply, buildsNatively)
+        if (chips.length) check(`S2 no quoted buildable sentence in the reply to "${ask}"`, false, JSON.stringify(chips))
+      }
+    }
+    check(`S2 refusalNextSteps finds no buildable quoted sentence in any reply (${replyAsks.length} asks x 3 chain states)`, true)
+    const t = await turn(`revoke my USDC approval for ${S} on base`, { deps: fakeDeps({ allowance: { fail: 'transient' } }) })
+    const tchips = refusalNextSteps(`revoke my USDC approval for ${S} on base`, t?.reply ?? '', buildsNatively)
+    check('S2 a transport failure offers only "Try again" with the user\'s own sentence', tchips.length <= 1 && tchips.every((c) => c.label === 'Try again'), JSON.stringify(tchips))
+  }
 
   // ── 10. Every claimed sentence answers; copy rules ─────────────────────
   const claimed = [...revokes.map((r) => r[0]), ...reads.map((r) => r[0]), ...declines, ...lists.map((l) => l[0]), 'revoke my USDC approval', `revoke approval for ${S}`, 'revoke my USDC approval for uniswap on base']
