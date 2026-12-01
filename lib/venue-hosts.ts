@@ -48,4 +48,5 @@ export const VENUE_HOST_LABELS: Record<string, string> = {
   // recipient is exactly what a curated allowlist should get to gate — the
   // SpendPolicyFix card offers the allow when a curated account blocks it.
   'transfer.yeetful.com': "Pantessa's native token sends",
+  'allowance.yeetful.com': "Pantessa's native allowance revokes",
 }
