@@ -24,10 +24,50 @@
 
 import { composeMcps, isCrossChainAsk } from '@/lib/intent-links'
 import { moneyShaped } from '@/lib/ask-failure-shape'
+import { chainMentions } from '@/lib/chain-lexicon'
+import { asksAboutOwnWallet, parseChainReadAsk } from '@/lib/own-wallet-read'
+
+/**
+ * A CORE CHAIN ACTION (squad chain-actions, 2026-12-01): a send to an address
+ * or ENS name on one chain, a wrap or unwrap, an allowance revoke/read, or a
+ * wallet/chain read. Pantessa builds or answers these itself, so they light
+ * NO app: the share /p/1Mx4fBSTKL0g showed "Added NEAR Intents for this ask"
+ * on a same-chain send because an ask that came in through a page (the ask
+ * door, a parked ?prompt=, any chip) takes askAppSlugs, and composeMcps adds
+ * NEAR Intents to EVERY sentence as the funding companion.
+ *
+ * A SHAPE check, deliberately: this file ships in the client bundle, and the
+ * strict grammars (lib/transfer-exec, lib/core-actions) import the RPC and DB
+ * layers. The route's own core layers still decide what builds; this only
+ * decides which apps a sentence lights. It errs toward "not core" (a
+ * bridge, a second chain, a compound "then", an NFT keeps its apps).
+ */
+export function coreChainActionShape(ask: string): boolean {
+  const a = ask.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim()
+  if (!a) return false
+  if (parseChainReadAsk(a)) return true
+  if (/\b(?:then|after that|afterwards)\b|;/.test(a)) return false
+  // "on Base mainnet" names ONE chain; chainMentions would also read Ethereum.
+  const oneChain = (s: string) => chainMentions(s.replace(/\b(base|arbitrum|arb|optimism|op|robinhood|arc|ethereum|eth)\s+(?:mainnet|network|chain|one)\b/g, '$1')).length <= 1
+  const recipient = /\b0x[0-9a-f]{40}\b|\b(?:[a-z0-9-]+\.)+eth\b/.test(a)
+  if (/^(?:please\s+)?(?:send|transfer|pay|tip|move|give|wire|forward)\b/.test(a) && recipient) {
+    return oneChain(a) && !/\b(?:nfts?|#\d+|token id)\b/.test(a)
+  }
+  if (/^(?:please\s+)?(?:wrap|unwrap)\b/.test(a) && /\bw?eth\b/.test(a)) return oneChain(a)
+  if (/\b(?:swap|convert|turn|trade|exchange)\b/.test(a) && (/\beth\b.*\b(?:to|for|into|as)\s+weth\b/.test(a) || /\bweth\b.*\b(?:to|for|into|as)\s+eth\b/.test(a))) return oneChain(a)
+  if (/^(?:revoke|remove|cancel|clear|reset)\b.*\b(?:approvals?|allowances?)\b/.test(a)) return true
+  if (/\ballowance\b/.test(a) && /\b0x[0-9a-f]{40}\b/.test(a)) return true
+  return false
+}
+
+/** The first-party wallet tool: the planner's reader for the own-wallet long
+ *  tail no core layer answers ("did my last tx go through"). */
+export const WALLET_APP_SLUG = 'yeetful-tool-wallet'
 
 /** The slugs a chip's ask runs with — composeMcps without the link cap (a
  *  link carries ≤4; a chip only ADDS to a set that's already there). */
 export function askAppSlugs(ask: string): string[] {
+  if (coreChainActionShape(ask)) return []
   return composeMcps(ask, Infinity)
 }
 
@@ -50,7 +90,11 @@ export function askAppSlugs(ask: string): string[] {
  * The embed never reaches this: its set is its host's.
  */
 export function typedAskAppSlugs(ask: string): string[] {
-  if (!moneyShaped(ask)) return []
+  if (coreChainActionShape(ask)) return []
+  // An own-wallet read no core layer answers goes to the planner, which can
+  // only read the wallet through the first-party wallet tool: light it.
+  // (An NFT gallery ask is the NFT layer's, which reads the chain itself.)
+  if (!moneyShaped(ask)) return asksAboutOwnWallet(ask) && !/\bnfts?\b/i.test(ask) ? [WALLET_APP_SLUG] : []
   const slugs = askAppSlugs(ask)
   return isCrossChainAsk(ask) ? slugs : slugs.filter((s) => !NEAR_APP_SLUGS.has(s))
 }
@@ -144,6 +188,8 @@ const APP_FAMILIES: ReadonlyArray<{ slugs: readonly string[]; recognizes: (r: Ap
   // crossChainAgentOf also accepts "cross-chain" anywhere in a description;
   // the resolver only lights a row that IS NEAR Intents.
   { slugs: ['near-intents-mcp-yeetful', 'near-intents-free', 'near-intents'], recognizes: (r) => /\bnear[\s-]?intents\b/i.test(`${r.slug} ${r.name}`) },
+  // The wallet tool: the fleet row is `yeetful-tool-wallet`, named "Pantessa wallet".
+  { slugs: [WALLET_APP_SLUG], recognizes: (r) => /yeetful-tool-wallet|(?:yeetful|pantessa)\s*wallet/i.test(`${r.slug} ${r.name}`) },
 ]
 
 function resolveOne<T extends AppRow>(slug: string, rows: readonly T[]): T | null {

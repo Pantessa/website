@@ -5,6 +5,7 @@
 // untrusted input.
 
 import { englishAsk } from './ask-lingua'
+import { SEND_VERBS, sendReaderClaims } from './transfer-grammar'
 
 export const ASK_MAX = 400
 
@@ -188,7 +189,13 @@ export function isTransferShaped(ask: string): boolean {
   // read into English first, so the belt knows every verb the grammar builds
   // a transfer from — `tip` and `donate` included (pre-gtm FINISH).
   const a = englishAsk(ask).toLowerCase()
-  return /\b(send|transfer|pay|give|tip|donate)\b/.test(a) && (/0x[0-9a-fA-F]{6,}/.test(ask) || /\b[a-z0-9-]+\.eth\b/.test(a) || /\bto\s+(him|her|them|me|this address|wallet)\b/.test(a))
+  // Anything the send reader claims, in the words typed or read into
+  // English, is transfer-shaped: the belt asks the reader, so a verb or a
+  // name form the reader learns can never slip past it (review M3).
+  if (sendReaderClaims(ask) || sendReaderClaims(englishAsk(ask))) return true
+  // Every verb the reader builds from (one list) plus donate, and anything
+  // that ends in ".eth": over-inclusive on purpose.
+  return new RegExp(`\\b(?:${SEND_VERBS}|donate)\\b`).test(a) && (/0x[0-9a-fA-F]{6,}/.test(ask) || /\S\.eth\b/.test(a) || /\bto\s+(him|her|them|me|this address|wallet)\b/.test(a))
 }
 
 /** Mint-time redirect validation: https only, no credentials, no localhost.
