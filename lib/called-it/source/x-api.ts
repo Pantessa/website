@@ -216,6 +216,8 @@ export class XApiSource implements XSource {
   lastProfileMiss: 'unknown' | 'protected' | 'suspended' | null = null
   /** Why the last search() stopped before the window did (review R4d). */
   lastStop: XSearchStop = null
+  /** When this instance last asked X for a search page (ms). The gap between pages is kept ACROSS searches. */
+  #lastPageAt: number | null = null
 
   constructor(opts: XApiOptions) {
     this.#bearer = opts.bearer
@@ -270,7 +272,6 @@ export class XApiSource implements XSource {
     const byId = new Map<string, XPost>()
     let readCount = 0
     let truncated = false
-    let first = true
     let authorId: string | null = null
     const settle = (): XSearchResult => {
       const costUsd = Math.round((readCount * X_POST_COST_USD + this.#unbilledUsd) * 1e6) / 1e6
@@ -288,7 +289,13 @@ export class XApiSource implements XSource {
           this.lastStop = 'cap'
           break outer
         }
-        if (!first && this.#gap > 0) await new Promise((r) => setTimeout(r, this.#gap))
+        // One search request a second per app. The gap is kept from this instance's LAST page, whichever search asked
+        // for it (squad scan-gtm): a scan's second search used to start right after the first one's last page, the
+        // likeliest rate limit there is.
+        if (this.#lastPageAt !== null && this.#gap > 0) {
+          const wait = this.#gap - (this.#now() - this.#lastPageAt)
+          if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, this.#gap)))
+        }
         // The scan's time budget (review R4e): no page is asked for once it has passed, and none outlives it.
         const timeLeft = deadline - this.#now()
         if (timeLeft <= 0) {
@@ -296,7 +303,7 @@ export class XApiSource implements XSource {
           this.lastStop = 'deadline'
           break outer
         }
-        first = false
+        this.#lastPageAt = this.#now()
         const url = searchUrl({ query: queries[qi], fromMs: q.fromMs, toMs: q.toMs, maxResults: left, sinceId: q.sinceId, nextToken: next, nowMs: this.#now() })
         let page: { res: Response; body: unknown }
         try {

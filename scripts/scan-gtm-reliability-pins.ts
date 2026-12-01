@@ -11,12 +11,12 @@ import { join } from 'node:path'
 import * as Scan from '@/lib/called-it/scan'
 import * as Market from '@/lib/called-it/market'
 import * as XApi from '@/lib/called-it/source/x-api'
-import { runScan, failNote, type ScanDeps } from '@/lib/called-it/scan'
+import { addPost, runScan, failNote, type AddDeps, type ScanDeps } from '@/lib/called-it/scan'
 import { XApiSource } from '@/lib/called-it/source/x-api'
 import { labelPosts, type LabelResult } from '@/lib/called-it/classify'
 import { readRecord, type RecordDeps } from '@/lib/called-it/record'
 import { scanAllowance } from '@/lib/called-it/budget'
-import { JUDGE_DAYS, TWITTER_EPOCH_MS, X_POST_COST_USD, X_USER_COST_USD, type XPost, type XProfile, type XSearchResult, type XSource } from '@/lib/called-it/spec'
+import { JUDGE_DAYS, TWITTER_EPOCH_MS, X_POST_COST_USD, X_USER_COST_USD, type PostRead, type XPost, type XProfile, type XSearchResult, type XSource } from '@/lib/called-it/spec'
 import type { Candle } from '@/lib/charts'
 
 // The real limits, whatever the env file says: one free scan a day for a signed-in visitor, fake mode off, and a free
@@ -46,6 +46,9 @@ async function awake<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 const J = (v: unknown, n = 260) => JSON.stringify(v)?.slice(0, n) ?? 'undefined'
+/** Exports this lane added, read loosely so the file still runs (red) against the tree before them. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const SX = Scan as unknown as Record<string, any>
 
 function idAt(ms: number, n: number): string {
   return ((BigInt(Math.floor(ms) - TWITTER_EPOCH_MS) << BigInt(22)) | BigInt(n & 0x3fffff)).toString()
@@ -106,7 +109,7 @@ function xTweet(daysAgo: number, n: number, text = `post ${n} $BTC`) {
   const ms = Math.floor((Date.now() - daysAgo * DAY_MS) / 1000) * 1000
   return { id: idAt(ms, ++postSeq), text, created_at: new Date(ms).toISOString(), author_id: '9300', public_metrics: { like_count: n, reply_count: 0, retweet_count: 0 } }
 }
-const realX = (answer: Parameters<typeof fakeX>[0], timeoutMs?: number) => new XApiSource({ bearer: 'PINSECRET-reliability-never-sent', fetch: fakeX(answer).fetch, pageGapMs: 0, ...(timeoutMs ? { timeoutMs } : {}) })
+const realX = (answer: Parameters<typeof fakeX>[0], pageGapMs = 0) => new XApiSource({ bearer: 'PINSECRET-reliability-never-sent', fetch: fakeX(answer).fetch, pageGapMs })
 
 // ── Pure ────────────────────────────────────────────────────────────────
 
@@ -528,6 +531,107 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       check('8 the chart feed does not answer: the scan waits (503, "Nothing was spent") instead of spending on a record that could not be drawn', !!down && down.kind === 'refused' && down.http === 503 && x.profiles === 0 && (await rowsOf(h)).length === 0, J(down))
       const ok = M.historyFor ? await run(h, req, deps(x, history(400))) : null
       check('8 enough history: the same scan runs', !!ok && ok.kind === 'done' && x.profiles === 1, J(ok))
+    }
+
+    // ── From the abuse lane's read (requests.md): the fixes that were this lane's ──
+    {
+      // a request that cannot scan is told no BEFORE the one lock every scan's money passes through
+      let opens = 0
+      const counting = { ...Store, openScan: (r: Parameters<typeof Store.openScan>[0]) => (opens++, Store.openScan(r)) } as unknown as ScanDeps['store']
+      const no = { ok: false as const, over: 'requester' as const, reason: 'You have used today\'s free scan.', next: [{ label: 'Open a handle that is already plotted', href: '/x' }] }
+      const offer = { ...no, over: 'pay' as const, pay: { answers: 100, have: 150 } }
+      const h = H('pre')
+      const x = scripted({ posts: three(h) })
+      const out = await run(h, who(), { ...deps(x), store: counting, allowance: async () => no })
+      const out2 = await run(h, who(), { ...deps(x), store: counting, allowance: async () => offer })
+      const before = opens
+      const out3 = await run(h, who(), { ...deps(x), store: counting, allowance: async () => { throw new Error('the look failed') } })
+      check('abuse (the lock): a request that cannot scan (free scan used; the price not accepted) is refused with the same words and doors WITHOUT queueing on the scan lock or opening a row; a look that throws decides nothing and the locked count still does', out.kind === 'refused' && out.http === 429 && out.body.next.length > 0 && out2.kind === 'refused' && out2.http === 402 && out2.body.pay?.answers === 100 && before === 0 && x.profiles === 1 && out3.kind === 'done' && opens === 1, `${J(out)} ${J(out2)} opens=${before}/${opens}`)
+      // the real look, for a visitor whose free scan is used
+      const req = who()
+      await run(H('pr1'), req, deps(scripted({ posts: [] })))
+      opens = 0
+      const used = await run(H('pr2'), req, { ...deps(scripted({})), store: counting, allowance: scanAllowance })
+      check('abuse (the lock): with the real allowance, a signed-in visitor whose free scan is used is told so (429, somewhere to go) and never reaches the lock', used.kind === 'refused' && used.http === 429 && /used today's free scan/.test(used.body.reason) && used.body.next.length > 0 && opens === 0, J(used))
+
+      // X fails on the SECOND search of a market proxy: the first search's posts are kept
+      const hp = H('ph2')
+      const reqP = who()
+      let searches = 0
+      const outP = await run(hp, reqP, deps(realX((u) => (u.includes('/users/') ? { status: 200, body: xUser(hp) } : ++searches === 1 ? { status: 200, body: { data: [xTweet(40, 1, 'Buying $BTC here'), xTweet(41, 2)], meta: {} } } : { status: 429 }))))
+      const rowP = (await rowsOf(hp))[0]
+      check('abuse (two searches): when X fails on the market-word search of BTC, the posts the first search read (and X billed) are kept: the scan ends done and truncated with 2 posts; it used to end failed with nothing kept, and the retry paid for the same posts again', searches === 2 && outP.kind === 'done' && rowP?.status === 'done' && rowP.postsRead === 2 && rowP.truncated === true && (await Store.postsFor(hp, 0)).length === 2 && (await Store.scansToday(reqP)) === 1, `${searches} ${J(outP)} ${J(rowP)}`)
+      // the page gap is kept between the two searches
+      {
+        const at: number[] = []
+        const src = new XApiSource({ bearer: 'PINSECRET-reliability-never-sent', pageGapMs: 250, fetch: (async () => (at.push(Date.now()), new Response(JSON.stringify({ data: [], meta: {} }), { status: 200 }))) as typeof fetch })
+        await src.search({ handle: 'somebody', terms: ['$BTC'], fromMs: 0, toMs: Date.now(), cap: 100 })
+        await src.search({ handle: 'somebody', terms: ['bitcoin'], fromMs: 0, toMs: Date.now(), cap: 100 })
+        check('abuse (two searches): the one-request-a-second gap is kept from the first search\'s last page to the second search\'s first (it used to start at once, the likeliest rate limit there is)', at.length === 2 && at[1] - at[0] >= 230, `${at[1] - at[0]}ms`)
+      }
+
+      // a PAID scan that read no post gives the answers back
+      const hz = H('pz0')
+      const owner = wallet()
+      await grant(owner, 100)
+      const outZ = await withEnv({ XCALLS_FREE_SCANS: '0' }, () => run(hz, `w:${owner}`, deps(scripted({ posts: [] })), { owner, pay: true }))
+      const rowZ = (await rowsOf(hz))[0]
+      check('abuse (paid, nothing found): a scan paid with answers that read no post at all gives the 100 back (the record still stands: scanned, no calls) and its row says so', outZ.kind === 'done' && (await bal(owner)) === 100 && rowZ?.status === 'done' && rowZ.answersCharged === 0 && /Found 0 calls in 0 posts\. Its 100 answers were returned\./.test(rowZ.note ?? ''), `bal=${await bal(owner)} ${J(rowZ)}`)
+
+      // a metered scan takes back what a labeler failure settled as "not a call"; a free finish never does
+      const hu = H('unp')
+      const mine = three(hu)
+      await Store.saveProfile(profileOf(hu))
+      await Store.savePosts(mine)
+      await Store.saveLabels(mine.map((p) => ({ postId: p.id, symbol: 'BTC', stance: 'none' as const, conviction: 0 as const, quote: null, origin: 'scan' as const, model: Scan.UNPARSED_MODEL })))
+      await prisma.xScan.create({ data: { id: `xs_zzpinrl${TAG}unp`, handle: hu, symbol: 'BTC', status: 'done', provider: 'x-api', isInternal: false, requestedBy: 'x:1', postsRead: 3, windowFrom: new Date(Date.now() - 365 * DAY_MS), windowTo: new Date(Date.now() - 2 * 3_600_000), startedAt: new Date(Date.now() - 2 * 3_600_000), finishedAt: new Date(Date.now() - 2 * 3_600_000) } })
+      const free = await run(hu, who(), deps(scripted({})))
+      const afterFree = (await Store.labelsFor(hu, 'BTC')).filter((l) => l.stance !== 'none').length
+      await prisma.xScan.update({ where: { id: `xs_zzpinrl${TAG}unp` }, data: { finishedAt: new Date(Date.now() - 25 * 3_600_000), startedAt: new Date(Date.now() - 25 * 3_600_000), windowTo: new Date(Date.now() - 25 * 3_600_000) } })
+      const metered = await run(hu, who(), deps(scripted({ posts: [] })))
+      const afterScan = (await Store.labelsFor(hu, 'BTC')).filter((l) => l.stance !== 'none').length
+      check('abuse (labels lost for good): posts a labeler outage settled as "not a call" are labeled again by the next METERED scan (2 real calls come back); a free look or finish never relabels them', free.kind === 'done' && afterFree === 0 && metered.kind === 'done' && afterScan === 2, `${afterFree}/${afterScan} ${J(metered)}`)
+
+      // the free scan is counted per connection
+      const ip = `${TAG}${Date.now().toString(16)}`.replace(/[^0-9a-f]/g, 'a').padEnd(16, '0').slice(0, 16)
+      await withEnv({ XCALLS_FREE_SCANS_PER_IP: '2' }, async () => {
+        const go = (k: string, more: Partial<Parameters<typeof runScan>[0]> = {}, d?: ScanDeps) => run(H(k), who(), d ?? deps(scripted({ posts: [] })), { ipHash: ip, ...more })
+        const failed = await go('ip0', {}, deps(realX(() => ({ status: 503 }))))
+        const a = await go('ip1')
+        const b = await go('ip2')
+        const c = await go('ip3')
+        const other = await go('ip4', { ipHash: `${ip.slice(0, 15)}${ip.endsWith('1') ? '2' : '1'}` })
+        const none = await go('ip5', { ipHash: null })
+        const rowA = (await rowsOf(H('ip1')))[0]
+        check('abuse (free scans per connection): three fresh identities from one connection get 2 free scans (the limit here), the third is refused in words with somewhere to go; a scan that failed is not counted; another connection, and a request with no connection (localhost), are untouched', failed.kind === 'refused' && a.kind === 'done' && b.kind === 'done' && c.kind === 'refused' && c.http === 429 && /This connection has started today's 2 free scans\. Free scans come back at 00:00 UTC/.test(c.body.reason) && c.body.next.length > 0 && (await rowsOf(H('ip3'))).length === 0 && other.kind === 'done' && none.kind === 'done' && rowA?.ipHash === ip, `${[failed, a, b, c, other, none].map((o) => (o.kind === 'refused' ? o.http : o.kind))} ${J(c)}`)
+        const owner2 = wallet()
+        await grant(owner2, 150)
+        const offer2 = await go('ip6', { owner: owner2 }, deps(scripted({ posts: three(H('ip6')) })))
+        const paid2 = await run(H('ip6'), `w:${owner2}`, deps(scripted({ posts: three(H('ip6')) })), { ipHash: ip, owner: owner2, pay: true })
+        check('abuse (free scans per connection): past the connection\'s share a wallet with answers is offered the price (402, nothing spent), and saying pay runs the scan for 100 answers', offer2.kind === 'refused' && offer2.http === 402 && offer2.body.pay?.answers === 100 && /This connection has started today's 2 free scans\. This scan costs 100 answers/.test(offer2.body.reason) && paid2.kind === 'done' && (await bal(owner2)) === 50, `${J(offer2)} ${J(paid2)} bal=${await bal(owner2)}`)
+      })
+      check('abuse (free scans per connection): the limit is 3 a day unless XCALLS_FREE_SCANS_PER_IP says otherwise, and the scan route hands in a salted hash of the address, never the address', SX.FREE_SCANS_PER_CONNECTION === 3 && SX.freeScansPerConnection?.({}) === 3 && SX.freeScansPerConnection?.({ XCALLS_FREE_SCANS_PER_IP: '5' }) === 5 && /ipHash: ip \? hashIp\(ip\) : null/.test(src('app/api/x/scan/route.ts')))
+
+      // pasted posts: a site-wide ceiling
+      const ha = H('add')
+      const pasted = post(ha, 20, 1, 'Buying $BTC again')
+      let reads = 0
+      let models = 0
+      const addDeps: AddDeps = {
+        store: Store as unknown as AddDeps['store'],
+        read: async (): Promise<PostRead> => (reads++, { ok: true, post: { ...pasted, source: 'syndication' }, profile: profileOf(ha) }),
+        label: async (posts) => (models++, { labels: posts.map((p) => ({ postId: p.id, label: { stance: 'bull' as const, conviction: 2 as const, quote: 'Buying' } })), unlabeled: [], model: 'pin-model' }),
+        now: Date.now,
+        market: async (raw) => ({ ok: true, symbol: String(raw).toUpperCase() }),
+      }
+      const reqA = `ip:zzpinrl${TAG}`
+      const paste = () => addPost({ handle: ha, symbol: 'BTC', url: `https://x.com/${ha}/status/${pasted.id}`, requester: reqA }, addDeps)
+      const resting = await withEnv({ XCALLS_ADDS_DAILY_CAP: '0' }, paste)
+      const idle = [reads, models]
+      const added = await withEnv({ XCALLS_ADDS_DAILY_CAP: '1000000' }, paste)
+      const seen = await Store.addsCount(reqA)
+      await prisma.xCall.deleteMany({ where: { addedBy: reqA } })
+      check('abuse (pasted posts): past the site-wide daily ceiling a paste is refused in words (429) before X is read or the model is called; under it the paste is labeled; the count is everybody\'s pastes today', resting.kind === 'refused' && resting.http === 429 && /Pasted posts are resting for today/.test(resting.body.reason) && resting.body.next.length > 0 && idle[0] === 0 && idle[1] === 0 && added.kind === 'added' && models === 1 && seen.today === 1 && seen.todayAll >= 1 && SX.ADDS_DAILY_CAP === 600 && SX.addsDailyCap?.({ XCALLS_ADDS_DAILY_CAP: '50' }) === 50, `${J(resting)} ${J(added)} ${J(seen)}`)
     }
   } finally {
     for (const o of owners) await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: o } }).catch(() => undefined)

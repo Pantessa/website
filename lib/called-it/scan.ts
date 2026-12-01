@@ -50,6 +50,30 @@ export { requesterOf, isInternalRun } from './budget'
 export type { Allowance } from './budget'
 
 const DAY_MS = 86_400_000
+
+/**
+ * FREE scans one CONNECTION may start in a UTC day, whoever asks (squad scan-gtm, the coordinator's number; env
+ * XCALLS_FREE_SCANS_PER_IP, 0 to 999). An identity costs nothing to mint (a fresh wallet per scan; verify with X,
+ * sign out, sign in with a wallet), so one free scan per identity was as many free scans as somebody cared to take,
+ * and seven of them spend the whole free pool for the day. Three, not one: an address is often a household or an
+ * office. A scan paid with answers is never counted here.
+ */
+export const FREE_SCANS_PER_CONNECTION = 3
+export function freeScansPerConnection(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.XCALLS_FREE_SCANS_PER_IP
+  return raw !== undefined && /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : FREE_SCANS_PER_CONNECTION
+}
+
+/**
+ * The most pasted posts the whole site labels in a UTC day (the coordinator's number; env XCALLS_ADDS_DAILY_CAP).
+ * Each paste is a house-paid model call capped only per identity, and identities are free: this is the ceiling.
+ */
+export const ADDS_DAILY_CAP = 600
+export function addsDailyCap(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.XCALLS_ADDS_DAILY_CAP
+  return raw !== undefined && /^\d{1,6}$/.test(raw.trim()) ? Number(raw.trim()) : ADDS_DAILY_CAP
+}
+
 /** A `running` row older than this is a dead scan (its process ended); a new one may start. Same as the store's SCAN_JOIN_MS. */
 export const RUNNING_STALE_MS = 2 * 60 * 1000
 /** How long a scan may work inside one request. The route's maxDuration is 60 s; the rest is room to save and answer. */
@@ -101,6 +125,8 @@ export interface ScanInput {
   owner?: string | null
   /** The request said to spend answers. Without it a scan that needs them is refused with the offer. */
   pay?: boolean
+  /** A salted hash of the connection that asked (lib/turn-limits hashIp). Absent or null (localhost, the harness): not counted per connection. */
+  ipHash?: string | null
 }
 
 type Refused = Extract<RecordResponse, { status: 'refused' }>
@@ -196,11 +222,18 @@ export function scanMayLabel(post: { source?: string | null }): boolean {
   return post.source !== 'syndication'
 }
 
-async function unlabeledIn(store: StoreApi, handle: string, symbol: string, fromMs: number): Promise<{ todo: XPost[]; have: StoredLabel[]; failedOnce: Set<string> }> {
+/**
+ * `retrySettled` (squad scan-gtm): a METERED scan (a new row, counted or paid) also takes back the posts a labeler
+ * failure settled as "not a call" (model `unparsed`). Two bad minutes at the model provider used to turn real calls
+ * into `none` for good, since nothing ever asked again. The free finish never does this (review R11b stands: a free
+ * ask cannot buy relabels for ever); the retries are bounded by scans, one free a day or 100 answers each.
+ */
+async function unlabeledIn(store: StoreApi, handle: string, symbol: string, fromMs: number, opts: { retrySettled?: boolean } = {}): Promise<{ todo: XPost[]; have: StoredLabel[]; failedOnce: Set<string> }> {
   const [all, posts] = await Promise.all([store.labelsFor(handle, symbol), store.postsFor(handle, fromMs)])
   // A post that failed to parse once is still to label (one more try, in a later request).
   const failedOnce = new Set(all.filter((l) => l.model === UNPARSED_ONCE_MODEL).map((l) => l.postId))
-  const have = all.filter((l) => !failedOnce.has(l.postId))
+  const again = new Set(opts.retrySettled ? all.filter((l) => l.model === UNPARSED_MODEL && l.origin === 'scan').map((l) => l.postId) : [])
+  const have = all.filter((l) => !failedOnce.has(l.postId) && !again.has(l.postId))
   const labeled = new Set(have.map((l) => l.postId))
   return { todo: posts.filter((p) => scanMayLabel(p) && !labeled.has(p.id)), have, failedOnce }
 }
@@ -284,6 +317,19 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   if (known?.missingAt && nowMs - known.missingAt < MISS_REMEMBER_MS) return refused(404, `There is no X account named @${handle}. Check the spelling.`, another)
   if (known?.isProtected && known.readAt && nowMs - known.readAt < MISS_REMEMBER_MS) return refused(403, `@${handle}'s posts are protected, so they cannot be read. Only posts X shows to everyone can be plotted.`, another)
 
+  // THE CHEAP NO BEFORE THE LOCK (squad scan-gtm): a request that cannot scan at all (signed out, the free scan used
+  // and no answers, the offer not yet accepted) used to queue on the ONE lock every scan's money passes through, only
+  // to be told no; enough of them at once and a real visitor's scan timed out waiting. The unlocked look answers
+  // them here. A request that looks admissible goes on, and the locked count below still has the last word. A look
+  // that throws decides nothing.
+  let early: Allowance | null = null
+  try {
+    early = await deps.allowance(requester, nowMs, { handle, symbol })
+  } catch {
+    early = null
+  }
+  if (early && !early.ok && !(early.pay && input.pay === true)) return refused(early.pay ? 402 : 429, early.reason, early.next, early.pay)
+
   // TOO LITTLE PRICE HISTORY TO JUDGE A CALL (squad scan-gtm): said before a row opens, so nothing is read from X,
   // nothing is spent and the requester's free scan is not counted. A paste still works (it costs no scan).
   if (deps.history) {
@@ -318,7 +364,20 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     // A scan of this handle and market that finished while this request was on its way answers for it (the store
     // looks again under the lock): one press, one scan, one charge.
     freshAfterMs: nowMs - RESCAN_AFTER_MS,
-    decide: (c) => allowanceFor({ requester, ...c, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap() }),
+    ipHash: input.ipHash ?? null,
+    decide: (c) => {
+      const ask = { requester, ...c, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap() }
+      const a = allowanceFor(ask)
+      // THE FREE SCAN IS ALSO COUNTED PER CONNECTION. A free scan from a connection that has had its share is decided
+      // as if this requester's own free scan were used: the paid lane, with its price and its doors, or a refusal.
+      // (The arithmetic is lib/called-it/budget allowanceFor's; the first sentence says what is really over.)
+      const perIp = freeScansPerConnection()
+      if (!a.ok || (a.charge ?? 0) > 0 || !input.ipHash || (c.ipScansToday ?? 0) < perIp) return a
+      const b = allowanceFor({ ...ask, scansToday: Number.MAX_SAFE_INTEGER })
+      if (b.ok) return b
+      const mine = `This connection has started today's ${perIp} free scan${perIp === 1 ? '' : 's'}.`
+      return { ...b, reason: b.pay ? `${mine} This scan costs ${b.pay.answers} answers, and you have ${b.pay.have.toLocaleString('en-US')}. Nothing is spent until you say so.` : `${mine} Free scans come back at 00:00 UTC. Records already scanned still open, and one post can be pasted by its link.` }
+    },
   })
   if (opened.kind === 'joined') return { kind: 'joined', scan: opened.scan }
   if (opened.kind === 'fresh') return { kind: 'done', scanId: opened.scan.id, unlabeled: 0 }
@@ -381,17 +440,21 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     // What this scan covered goes on its row (review R8): the record says how far back it read, never the chart's window.
     await store.updateScan(scan.id, { postsRead, costUsd: cost() || found.costUsd, note: readNote, truncated: found.truncated, oldestPostAt: found.oldestPostAt })
 
-    const { todo, have, failedOnce } = await unlabeledIn(store, handle, symbol, windowFrom)
+    const { todo, have, failedOnce } = await unlabeledIn(store, handle, symbol, windowFrom, { retrySettled: true })
     if (todo.length) await store.updateScan(scan.id, { note: `Labeling ${plural(todo.length, 'post')}` })
     const { rows, unlabeled } = await labelAndSave(deps, todo, symbol, deadlineMs, failedOnce)
     const calls = [...have, ...rows].filter(isCallLabel).length
+    // A PAID scan that read no post at all gives its answers back (squad scan-gtm): the account never wrote about this
+    // market, the house paid X one profile read, and a visitor should not pay 100 answers to learn that. The record
+    // still stands (a scanned record with no calls), and the day's lookup limit bounds how often it can be asked.
+    const returned = postsRead === 0 && /were returned/.test(await giveBack())
     await store.updateScan(scan.id, {
       status: 'done',
       finished: true,
       postsRead,
       costUsd: cost() || found.costUsd,
       callsFound: calls,
-      note: doneNote({ calls, postsRead, labeled: have.length + rows.length, toLabel: have.length + todo.length, unlabeled }),
+      note: doneNote({ calls, postsRead, labeled: have.length + rows.length, toLabel: have.length + todo.length, unlabeled }) + (returned ? ` Its ${opened.charged} answers were returned.` : ''),
     })
     return { kind: 'done', scanId: scan.id, unlabeled }
   } catch (err) {
@@ -469,7 +532,20 @@ export async function searchInPhases(source: XSource, q: { handle: string; symbo
       break
     }
     const query: XSearchQueryTimed = { handle: q.handle, terms, fromMs: q.fromMs, toMs: q.toMs, cap: left, deadlineMs: q.deadlineMs }
-    const r = await source.search(query)
+    let r: Awaited<ReturnType<XSource['search']>>
+    try {
+      r = await source.search(query)
+    } catch (e) {
+      // A LATER PHASE THAT FAILS KEEPS WHAT THE EARLIER ONES READ (squad scan-gtm). X failing on the market-word
+      // search's first page used to throw away every post the asset-word search had read and X had billed: the row
+      // ended failed with nothing kept, and the retry paid for the same posts again. It is a partial read, like X
+      // stopping on a later page: marked truncated, the coverage what the first phase reached.
+      if (readCount === 0) throw e
+      truncated = true
+      stoppedByX = true
+      if (completeFrom === null) completeFrom = byId.size ? Math.min(...[...byId.values()].map((p) => p.postedAt)) : q.toMs
+      break
+    }
     readCount += r.readCount
     costUsd += r.costUsd
     for (const p of r.posts) byId.set(p.id, p)
@@ -562,7 +638,12 @@ export async function addPost(input: { handle: string; symbol: string; url: unkn
   if (already) return { kind: 'added', postId: ref.id, label: { stance: already.stance, conviction: already.conviction, quote: already.quote } }
 
   // A cheap look before the read (so a requester over the limit does not make us read X either); the locked count below decides.
-  const decide = (c: { today: number; lastMinute: number }) => addAllowanceFor({ requester, ...c, handle, symbol })
+  // THE SITE-WIDE CEILING (squad scan-gtm): past ADDS_DAILY_CAP pasted posts in a UTC day, from everybody, no more are
+  // labeled until 00:00 UTC. Decided before the per-requester arithmetic, in the cheap look and again under the lock.
+  const decide = (c: { today: number; lastMinute: number; todayAll?: number }): ReturnType<typeof addAllowanceFor> =>
+    (c.todayAll ?? 0) >= addsDailyCap()
+      ? { ok: false, over: 'day', reason: 'Pasted posts are resting for today: the site has labeled as many as it does in a day. They come back at 00:00 UTC. Records already scanned still open.', next: [] }
+      : addAllowanceFor({ requester, ...c, handle, symbol })
   const early = decide(await deps.store.addsCount(requester, deps.now()))
   if (!early.ok) return no(429, early.reason, [...back, ...early.next])
 

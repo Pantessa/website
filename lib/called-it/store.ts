@@ -313,12 +313,14 @@ export async function saveLabels(labels: readonly SaveLabel[]): Promise<void> {
 
 // ── Pasted posts: the meter (review R2b) ─────────────────────────────────
 
-/** Rows this requester pasted since 00:00 UTC, and in the last minute (`none` labels included: each was a model call). */
-export async function addsCount(requester: Requester, nowMs: number = Date.now()): Promise<{ today: number; lastMinute: number }> {
-  const rows = await prisma.$queryRaw<{ today: number; minute: number }[]>`
-    SELECT count(*)::int AS today, count(*) FILTER (WHERE labeled_at >= ${new Date(nowMs - 60_000)})::int AS minute
-    FROM x_calls WHERE added_by = ${requester} AND labeled_at >= ${utcDayStart(nowMs)}`
-  return { today: rows[0]?.today ?? 0, lastMinute: rows[0]?.minute ?? 0 }
+/** Rows this requester pasted since 00:00 UTC, and in the last minute (`none` labels included: each was a model call); and `todayAll`, everybody's. */
+export async function addsCount(requester: Requester, nowMs: number = Date.now()): Promise<{ today: number; lastMinute: number; todayAll: number }> {
+  const rows = await prisma.$queryRaw<{ today: number; minute: number; today_all: number }[]>`
+    SELECT count(*) FILTER (WHERE added_by = ${requester})::int AS today,
+      count(*) FILTER (WHERE added_by = ${requester} AND labeled_at >= ${new Date(nowMs - 60_000)})::int AS minute,
+      count(*)::int AS today_all
+    FROM x_calls WHERE added_by IS NOT NULL AND labeled_at >= ${utcDayStart(nowMs)}`
+  return { today: rows[0]?.today ?? 0, lastMinute: rows[0]?.minute ?? 0, todayAll: rows[0]?.today_all ?? 0 }
 }
 
 /** The placeholder a paste holds while its one model call runs. Never a call: stance none. */
@@ -332,7 +334,7 @@ export const ADD_PENDING_MODEL = 'pending'
  * label then replaces. A row already there for the post and symbol is answered
  * as `exists` and nothing is reserved (somebody else is labeling it, or did).
  */
-export async function reserveAdd<T extends { ok: boolean }>(r: { postId: string; symbol: string; requester: Requester; nowMs?: number; decide: (c: { today: number; lastMinute: number }) => T }): Promise<{ kind: 'reserved' } | { kind: 'over'; allowance: T } | { kind: 'exists'; label: StoredLabel }> {
+export async function reserveAdd<T extends { ok: boolean }>(r: { postId: string; symbol: string; requester: Requester; nowMs?: number; decide: (c: { today: number; lastMinute: number; todayAll: number }) => T }): Promise<{ kind: 'reserved' } | { kind: 'over'; allowance: T } | { kind: 'exists'; label: StoredLabel }> {
   const nowMs = r.nowMs ?? Date.now()
   const symbol = sym(r.symbol)
   return prisma.$transaction(async (tx) => {
@@ -343,10 +345,15 @@ export async function reserveAdd<T extends { ok: boolean }>(r: { postId: string;
       const conviction = stance === 'none' ? 0 : have.conviction === 1 || have.conviction === 2 || have.conviction === 3 ? have.conviction : 0
       return { kind: 'exists' as const, label: { postId: have.postId, symbol: have.symbol, stance, conviction, quote: have.quote, target: have.target ?? null, model: have.model, origin: have.origin === 'added' ? 'added' : 'scan' } }
     }
-    const c = await tx.$queryRaw<{ today: number; minute: number }[]>`
-      SELECT count(*)::int AS today, count(*) FILTER (WHERE labeled_at >= ${new Date(nowMs - 60_000)})::int AS minute
-      FROM x_calls WHERE added_by = ${r.requester} AND labeled_at >= ${utcDayStart(nowMs)}`
-    const allowance = r.decide({ today: c[0]?.today ?? 0, lastMinute: c[0]?.minute ?? 0 })
+    // `todayAll` (squad scan-gtm): every pasted post today, whoever pasted it. Each one is a house-paid model call and an
+    // identity is free to mint, so the per-requester count alone was no ceiling. Read here beside the requester's own
+    // counts; the lock is the requester's, so a burst from many requesters can pass the ceiling by a few, never by much.
+    const c = await tx.$queryRaw<{ today: number; minute: number; today_all: number }[]>`
+      SELECT count(*) FILTER (WHERE added_by = ${r.requester})::int AS today,
+        count(*) FILTER (WHERE added_by = ${r.requester} AND labeled_at >= ${new Date(nowMs - 60_000)})::int AS minute,
+        count(*)::int AS today_all
+      FROM x_calls WHERE added_by IS NOT NULL AND labeled_at >= ${utcDayStart(nowMs)}`
+    const allowance = r.decide({ today: c[0]?.today ?? 0, lastMinute: c[0]?.minute ?? 0, todayAll: c[0]?.today_all ?? 0 })
     if (!allowance.ok) return { kind: 'over' as const, allowance }
     await tx.xCall.create({ data: { postId: r.postId, symbol, stance: 'none', conviction: 0, quote: null, model: ADD_PENDING_MODEL, origin: 'added', addedBy: r.requester, labeledAt: new Date(nowMs) } })
     return { kind: 'reserved' as const }
@@ -477,6 +484,12 @@ export interface ScanCounts {
   answers: number
   /** This requester's rows today, any status: each one cost a profile read (review R4c). */
   lookupsToday: number
+  /**
+   * FREE scans started from this CONNECTION today, whoever asked (squad scan-gtm), counted by the scansToday rules.
+   * An identity is free to mint (a fresh wallet, an X sign-in then a wallet), so the free scan is also counted per
+   * connection. 0 when the caller named no connection (localhost, the harness).
+   */
+  ipScansToday: number
 }
 
 /** The one advisory lock every scan's money passes through (review R3). */
@@ -504,6 +517,8 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
   nowMs?: number
   /** The wallet session that may pay with answers, and its plan's monthly allowance. Its balance is read, and debited, inside this transaction. */
   payer?: { owner: string; allowance: number } | null
+  /** A salted hash of the connection (lib/turn-limits hashIp), written on the row and counted for `ipScansToday`. Never the address. */
+  ipHash?: string | null
   /**
    * A finished scan of this handle and symbol that ended at or after this moment (ms) answers `fresh`: nothing opens,
    * nothing is charged (squad scan-gtm). The caller looked for a fresh scan BEFORE it queued on the lock; a second
@@ -531,7 +546,8 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
     }
     const day = utcDayStart(nowMs)
     const who = payer?.owner ?? ''
-    const c = await tx.$queryRaw<{ spent: number | null; paid_spent: number | null; scans: number; paid_scans: number; lookups: number }[]>`
+    const ip = typeof row.ipHash === 'string' && /^[0-9a-f]{8,64}$/.test(row.ipHash) ? row.ipHash : ''
+    const c = await tx.$queryRaw<{ spent: number | null; paid_spent: number | null; scans: number; paid_scans: number; lookups: number; ip_scans: number }[]>`
       SELECT
         (SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END) FROM x_scans WHERE started_at >= ${day} AND answers_charged = 0)::float8 AS spent,
         (SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END) FROM x_scans WHERE started_at >= ${day} AND answers_charged > 0)::float8 AS paid_spent,
@@ -539,10 +555,12 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
            AND (status IN ('running', 'done') OR (status = 'failed' AND posts_read > 0)) AND (${fake} = false OR is_internal = false))::int AS scans,
         (SELECT count(*) FROM x_scans WHERE ${who} <> '' AND paid_by = ${who} AND started_at >= ${day} AND answers_charged > 0)::int AS paid_scans,
         (SELECT count(*) FROM x_scans WHERE requested_by = ${row.requestedBy} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER}
-           AND (${fake} = false OR is_internal = false))::int AS lookups`
+           AND (${fake} = false OR is_internal = false))::int AS lookups,
+        (SELECT count(*) FROM x_scans WHERE ${ip} <> '' AND ip_hash = ${ip} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER} AND answers_charged = 0
+           AND (status IN ('running', 'done') OR (status = 'failed' AND posts_read > 0)) AND (${fake} = false OR is_internal = false))::int AS ip_scans`
     // The payer's balance is read under the same lock that serializes every scan, so two paid scans cannot both spend the last answers.
     const funds = payer ? await ledgerAnswers(tx, payer.owner, payer.allowance) : { planLeft: 0, bank: 0 }
-    const allowance = row.decide({ spentTodayUsd: c[0]?.spent ?? 0, scansToday: c[0]?.scans ?? 0, lookupsToday: c[0]?.lookups ?? 0, paidSpentTodayUsd: c[0]?.paid_spent ?? 0, paidScansToday: c[0]?.paid_scans ?? 0, answers: funds.planLeft + funds.bank })
+    const allowance = row.decide({ spentTodayUsd: c[0]?.spent ?? 0, scansToday: c[0]?.scans ?? 0, lookupsToday: c[0]?.lookups ?? 0, paidSpentTodayUsd: c[0]?.paid_spent ?? 0, paidScansToday: c[0]?.paid_scans ?? 0, answers: funds.planLeft + funds.bank, ipScansToday: c[0]?.ip_scans ?? 0 })
     if (!allowance.ok) return { kind: 'refused' as const, allowance }
     const id = scanId()
     const charge = Math.max(0, Math.floor(allowance.charge ?? 0))
@@ -555,7 +573,7 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
       if (split.bank > 0) await tx.creditLedgerEntry.create({ data: { ownerAddress: payer.owner, delta: -split.bank, reason, pool: 'bank' } })
     }
     const created = await tx.xScan.create({
-      data: { id, handle, symbol, status: 'running', provider: row.provider, requestedBy: row.requestedBy, isInternal: row.isInternal, windowFrom: new Date(row.windowFrom), windowTo: new Date(row.windowTo), note: 'Starting', startedAt: now, reservedUsd: Math.max(0, row.reserveUsd), answersCharged: charge, paidBy: charge > 0 ? payer!.owner : null },
+      data: { id, handle, symbol, status: 'running', provider: row.provider, requestedBy: row.requestedBy, isInternal: row.isInternal, windowFrom: new Date(row.windowFrom), windowTo: new Date(row.windowTo), note: 'Starting', startedAt: now, reservedUsd: Math.max(0, row.reserveUsd), answersCharged: charge, paidBy: charge > 0 ? payer!.owner : null, ipHash: ip || null },
     })
     return { kind: 'opened' as const, scan: scanRow(created), charged: charge }
     // Requests queue on the lock: give them room to wait (Prisma's defaults are 2 s to get a connection, 5 s to finish).

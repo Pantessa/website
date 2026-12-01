@@ -10,6 +10,7 @@ import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { marketFor } from '@/lib/called-it/market'
 import { payerOf } from '@/lib/called-it/budget'
 import { normalizeHandle } from '@/lib/called-it/spec'
+import { clientIpFrom, hashIp } from '@/lib/turn-limits'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -50,7 +51,9 @@ export async function POST(req: Request) {
 
   let outcome
   try {
-    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner: await payerOf(), pay: body.pay === true })
+    // The connection, as a salted hash (never the address): the free scan is counted per connection as well as per identity.
+    const ip = clientIpFrom(req.headers)
+    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner: await payerOf(), pay: body.pay === true, ipHash: ip ? hashIp(ip) : null })
   } catch {
     // runScan finishes its own row whatever fails after it opens; a throw here is from BEFORE a row opened (the store
     // did not answer), so nothing was read, spent or counted.
