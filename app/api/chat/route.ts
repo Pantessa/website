@@ -3,7 +3,7 @@ import { asksAboutOwnWallet, OWN_WALLET_SIGN_IN_REPLY } from '@/lib/own-wallet-r
 import { fenceToolOutput, toolOutputNonce, toolOutputRule } from '@/lib/tool-output-fence'
 import { contentOriginOf, hardenReportForOrigin, isThirdPartyOrigin, outboundToThirdParty, rawAddressTokenRefusal, type ContentOrigin } from '@/lib/content-origin'
 import { attachFundsSnapshot, classifyTurn, moneyShaped, recordAskFailure } from '@/lib/ask-failure'
-import { recordTurnExpectations } from '@/lib/link-receipt-verify'
+import { builtTxsOf, observeChainHeads, recordTurnExpectations } from '@/lib/link-receipt-verify'
 import { PLAN_TICKET_REFUSAL, signPlanTicket, verifyPlanTicket } from '@/lib/plan-ticket'
 import { erc20Abi, formatEther, formatUnits, getAddress, isAddress, parseEther, parseUnits } from 'viem'
 import { openseaEnabled, openseaSlugOf } from '@/lib/opensea'
@@ -25,7 +25,7 @@ import {
 import type { McpServer } from '@/lib/store'
 import { voteRequestFromToolResult, friendlyVoteError, type VoteRequest } from '@/lib/snapshot-vote'
 import { parseVoteIntent, resolveVoteReference, type VoteIntent } from '@/lib/vote-intent'
-import { crossChainAgentOf, detectCrossChain, parseSwapIntent, parseSwapFollowUp, pickSwapVenue, swapClarify, swapWorkingContext, type SwapIntent } from '@/lib/swap-intent'
+import { CARD_CLAUSE, crossChainAgentOf, detectCrossChain, parseSwapIntent, parseSwapFollowUp, pickSwapVenue, swapClarify, swapWorkingContext, type SwapIntent } from '@/lib/swap-intent'
 import { chainById, chainByKey, primaryStable, publicClientFor, sanitizeChainId, DEFAULT_CHAIN_ID, APP_CHAINS, gasIsStable, STABLE_GAS_RESERVE } from '@/lib/chains'
 import { usdPerToken, usdToTokenAmount } from '@/lib/usd-probe'
 import { parseRobinhoodBridge, buildRobinhoodBridge } from '@/lib/robinhood-bridge'
@@ -528,9 +528,15 @@ export async function POST(req: NextRequest) {
     // S-2 (2026-09-08): EVERY wallet-bound build records — a first-party
     // chat / keyed-embed sign verifies against its own build the same way
     // (key CHAT_EXPECTATION_SLUG), so money follows the receipt everywhere.
+    // RECEIPT BINDING (2026-11-04): the row carries the keccak256 of the EXACT
+    // calldata built, the build moment and the chain head this server saw —
+    // both captured BEFORE the response goes out, so an honest signature is
+    // always later than both; only the write itself waits for `after`.
     if (typeof reqBody.walletAddress === 'string') {
       const artifactData = (await res.clone().json().catch(() => null)) as Record<string, unknown> | null
-      after(() => recordTurnExpectations(reqBody, artifactData))
+      const recordedAt = new Date()
+      const heads = await observeChainHeads(builtTxsOf(artifactData).map((t) => t.chainId))
+      after(() => recordTurnExpectations(reqBody, artifactData, { recordedAt, heads }))
     }
     // Every refusal carries a next step (POLISH/DEADENDS 2026-10-13,
     // lib/refusal-next-step): a money ask answered with words and nothing to
@@ -5118,7 +5124,11 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
           // A whole-holding sell restates as one ("sell all my APPL" → the
           // paired ticker) — SELL_ALL_RE round-trips it, sized at build.
           if (intent.sellAll) return `sell all my ${sell} for ${buy} on robinhood chain`
-          if (intent.sellAmountUsd && side === 'buyToken') return `buy $${intent.sellAmountUsd} of ${buy} on robinhood chain`
+          // A card ask keeps its card through the ticker pick (prod
+          // 2026-12-01: "buy with card $30 worth of APPL" → the AAPL chip
+          // resumed a plain buy, and the funding plan offered bridges from
+          // the wallet: the money the user had said not to use).
+          if (intent.sellAmountUsd && side === 'buyToken') return `buy $${intent.sellAmountUsd} of ${buy} on robinhood chain${intent.viaCard ? CARD_CLAUSE : ''}`
           if (intent.sellAmountUsd) return `swap $${intent.sellAmountUsd} worth of ${sell} for ${buy} on robinhood chain`
           return `swap ${intent.sellAmountHuman} ${sell} for ${buy} on robinhood chain`
         }

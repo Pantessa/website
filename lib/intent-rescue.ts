@@ -29,6 +29,7 @@
 import { normalizeWorth } from '@/lib/chain-lexicon'
 import { chartSymbolByName } from '@/lib/charts'
 import { englishAsk } from '@/lib/ask-lingua'
+import { CARD_CLAUSE } from '@/lib/swap-intent'
 
 export interface RescueChip {
   label: string
@@ -60,6 +61,9 @@ interface Slots {
   question?: boolean
   /** "0.01 eth to usdc" — the token after `to`/`for` when it is not a chain. */
   toToken?: string
+  /** The ask names a card or bank as the money ("card buy $30 of apple",
+   *  "use my debit card to get $20 of ETH"). A spot buy reading keeps it. */
+  card?: boolean
   venues: Set<string>
   verbs: Set<string>
 }
@@ -107,6 +111,8 @@ const STOP = new Set([
   // Wave 2 (pre-gtm 2026-10-06): "sell everything" composed "Sell all my EVERYTHING"; "buy the dip" would have
   // bought a token called DIP. Quantity words, slang objects and foreign prepositions are never tickers.
   'everything', 'anything', 'nothing', 'dip', 'dips', 'top', 'bottom', 'bag', 'bags', 'moon', 'rip', 'pls', 'plz', 'thanks', 'thx', 'asap', 'today', 'tomorrow',
+  // How a buy is paid for is never the thing bought ("card buy $30 aapl").
+  'card', 'credit', 'debit', 'bank',
   'de', 'di', 'von', 'para', 'por', 'pour', 'fur', 'für', 'el', 'la', 'le', 'les', 'der', 'die', 'das', 'un', 'una', 'une', 'eine', 'ein', 'y', 'et', 'und',
 ])
 
@@ -130,6 +136,10 @@ function readSlots(raw: string): Slots {
   // "$20" and "20$" — the trailing form is a real typo, not a curiosity.
   const usd = [...m.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s?\$/g)].map((d) => Number((d[1] ?? d[2]).replace(/,/g, '')))
   if (new Set(usd).size === 1 && usd[0] > 0) s.usd = usd[0]
+  // How the user said they'd pay. The reading must not drop it (prod
+  // 2026-12-01: "buy with card $30 worth of APPL" was read as "Buy $30 of
+  // APPL", and the answer planned bridges out of the wallet instead).
+  s.card = /\b(?:(?:credit|debit)\s+card|card|apple\s+pay|google\s+pay)\b|\b(?:with|by|using|via|from|through)\s+(?:my\s+|a\s+|the\s+)?bank\b/.test(m)
 
   const lev = m.match(/(?<![\w$.])(\d{1,3})\s?x\b/) ?? m.match(/\bx\s?(\d{1,3})\b/) ?? m.match(/\b(\d{1,3})\s+times\b/)
   if (lev && s.verbs.has('perp')) s.leverage = Number(lev[1])
@@ -287,16 +297,19 @@ function compose(s: Slots): RescueChip[] {
   // the venue and (for a short wallet) the funding plan.
   if (tok && !s.side && !s.verbs.has('stake') && !lidoNamed && !s.verbs.has('protect')) {
     const chain = s.onChain ? ` on ${s.onChain}` : ''
+    // A buy the user said to pay for by card stays a card buy: the swap
+    // layer answers that sentence with the checkout (lib/card-buy).
+    const card = s.card ? CARD_CLAUSE : ''
     if (s.verbs.has('sell') && amt(s, tok)) add('swap', `Sell ${amt(s, tok)}${chain}`)
     // A price with the thing it buys and no verb at all ("$10 of AAPL
     // please") is a buy — a verb list can never cover "no verb".
-    else if ((s.verbs.has('buy') || s.verbs.size === 0) && s.usd !== undefined && !stable) add('swap', `Buy $${s.usd} of ${up(tok)}${chain}`)
+    else if ((s.verbs.has('buy') || s.verbs.size === 0) && s.usd !== undefined && !stable) add('swap', `Buy $${s.usd} of ${up(tok)}${chain}${card}`)
     // An UNSIZED buy ("I want to buy some apple shares", "buy tesla stock"):
     // the swap grammar sizes buys by what you spend, so the net offers the
     // same preset dollars the swap layer's own clarify does — each a
     // complete ask the ladder builds (2026-09-24; it fell to the planner).
     else if (s.verbs.has('buy') && s.usd === undefined && s.units === undefined && !stable && !s.verbs.has('swap') && !s.verbs.has('sell') && !s.verbs.has('bridge'))
-      for (const usd of UNSIZED_BUY_USD) add('swap', `Buy $${usd} of ${up(tok)}${chain}`)
+      for (const usd of UNSIZED_BUY_USD) add('swap', `Buy $${usd} of ${up(tok)}${chain}${card}`)
     // An unsized sell of something held ("sell my apple shares") is the
     // swap layer's whole-holding sell; `verify` keeps it only if it builds.
     else if (s.verbs.has('sell') && s.usd === undefined && s.units === undefined && !stable) add('swap', `Sell all my ${up(tok)}${chain}`)
