@@ -36,6 +36,7 @@
 //     Wraps (value stays in the wallet) and revokes (the allowance lane's own
 //     rule: any origin may revoke) keep their chips.
 import { isThirdPartyOrigin, type ContentOrigin } from '@/lib/content-origin'
+import { parseCrossChainSwap } from '@/lib/cross-chain-swap'
 import { compileJobAsk, splitJobSegments } from '@/lib/jobs'
 import { mentionsNft } from '@/lib/nft-layer'
 import { parseMultiSendSegments, parseTransferSegment } from '@/lib/transfer-exec'
@@ -102,13 +103,22 @@ export interface StrictGrammars {
   parseMultiSend: typeof parseMultiSendSegments
   wrapClaims: (message: string, opts?: { selectedChainId?: number | null }) => boolean
   allowanceClaims: (message: string, opts?: { selectedChainId?: number | null }) => boolean
+  /** Does the bridge grammar read `sentence` as exactly this move, delivered to `recipient`? */
+  crossChainReads: (sentence: string, want: { amount: string; token: string; from: string; to: string; recipient: string }) => boolean
 }
 
-const LIVE_GRAMMARS: StrictGrammars = {
+export const LIVE_GRAMMARS: StrictGrammars = {
   parseSend: (m, o) => parseTransferSegment(m, o),
   parseMultiSend: (m) => parseMultiSendSegments(m),
   wrapClaims: (m, o) => wrapLayer.claims(m, o),
   allowanceClaims: (m, o) => allowanceLayer.claims(m, o),
+  crossChainReads: (sentence, want) => {
+    const x = parseCrossChainSwap(sentence)
+    return (
+      !!x && !('problem' in x) && Number(x.amount) === Number(want.amount) && x.originToken.toUpperCase() === want.token && x.destinationToken.toUpperCase() === want.token &&
+      x.originChain === want.from && x.destinationChain === want.to && typeof x.recipient === 'string' && x.recipient.toLowerCase() === want.recipient.toLowerCase()
+    )
+  },
 }
 
 export interface NetChip {
@@ -139,6 +149,17 @@ const pct = (bps: number) => `${Number((bps / 100).toFixed(2))}%`
 const originLine = (origin: ContentOrigin) =>
   `This ask came from ${origin === 'link' ? 'a link' : 'the page hosting this chat'}, not from you, so there is no button for a send here. If you mean it, type the send yourself.`
 const NO_APP = 'Pantessa builds this itself: no app needs to be connected.'
+// HOW A REPLY NAMES THE NEXT STEP. The POST wrapper turns every double-quoted
+// sentence in a reply that the ladder builds into a live chip
+// (lib/refusal-next-step). An example like 'Send 5 USDC on Base to name.eth'
+// in quotes would become a button that sends an amount, a token and a chain
+// the user never typed, to a real name. So a reply here never quotes a
+// sentence: the order is described in plain words that cannot parse, and the
+// user's own fragments are shown in single quotes. Pinned.
+const SEND_ORDER = 'Say it in this order: send, the amount, the token, the chain, then the 0x address or .eth name.'
+const WRAP_ORDER = (direction: 'wrap' | 'unwrap') => `Say it in this order: ${direction}, the amount, ${direction === 'wrap' ? 'ETH' : 'WETH'}, then the chain.`
+const REVOKE_ORDER = "Say it in this order: revoke, the token, the word allowance, the spender's 0x address, then the chain."
+const READ_ORDER = "Ask it in this order: my allowance, the token, the spender's 0x address, then the chain."
 
 /** How an amount reads in a label, in front of a token. */
 function amountWords(a: AmountSlot, token: string | null): string {
@@ -167,15 +188,20 @@ function sendSentences(a: AmountSlot, token: string | null, chainKey: string, to
 
 const SEGMENT_CORE_KEYS = new Set(['amountHuman', 'token', 'to', 'chainId', 'chainName'])
 
-/** Does the strict grammar read `resume` back as exactly this send? */
-function sendReadsBack(resume: string, want: { amount: AmountSlot; token: string | null; chainId: number; to: string }, g: StrictGrammars): boolean {
+/** Does the strict grammar read `resume` back as exactly this send? Returns
+ *  the token it read (for a bare "$5", the chain's stable), or null. */
+function sendReadsBack(resume: string, want: { amount: AmountSlot; token: string | null; chainId: number; to: string }, g: StrictGrammars): string | null {
   const seg = quiet(() => g.parseSend(resume, { fallbackChainId: null }), null)
-  if (!seg || 'problem' in seg) return false
-  if (seg.to !== want.to || seg.chainId !== want.chainId) return false
+  if (!seg || 'problem' in seg) return null
   const token = String(seg.token ?? '').toUpperCase()
+  return amountReadsBack(seg as unknown as Record<string, unknown>, token, want) ? token : null
+}
+
+function amountReadsBack(seg: Record<string, unknown>, token: string, want: { amount: AmountSlot; token: string | null; chainId: number; to: string }): boolean {
+  if (seg.to !== want.to || seg.chainId !== want.chainId) return false
   if (want.token ? token !== want.token : !STABLES.test(token)) return false
   const human = String(seg.amountHuman ?? '')
-  const others = Object.entries(seg as unknown as Record<string, unknown>).filter(([k, v]) => !SEGMENT_CORE_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number') && v !== '')
+  const others = Object.entries(seg).filter(([k, v]) => !SEGMENT_CORE_KEYS.has(k) && (typeof v === 'string' || typeof v === 'number') && v !== '')
   const otherIs = (...targets: number[]) => others.some(([, v]) => targets.includes(Number(v)))
   const a = want.amount
   if (a.kind === 'token') return /^\d/.test(human) && Number(human) === Number(a.value)
@@ -195,8 +221,11 @@ function sendReadsBack(resume: string, want: { amount: AmountSlot; token: string
 function sendChip(leg: SendLeg, chain: ChainSlot, to: RecipientSlot, g: StrictGrammars): NetChip | null {
   if (chain.id === null) return null
   for (const resume of sendSentences(leg.amount, leg.token, chain.key, to.raw)) {
-    if (sendReadsBack(resume, { amount: leg.amount, token: leg.token, chainId: chain.id, to: to.raw }, g)) {
-      return { label: `Send ${amountWords(leg.amount, leg.token)} on ${chain.name} to ${shortTo(to)}`, resume }
+    const token = sendReadsBack(resume, { amount: leg.amount, token: leg.token, chainId: chain.id, to: to.raw }, g)
+    if (token) {
+      // A bare "$5" is the chain's stable: the label says which, and how many.
+      const amount = leg.token ? amountWords(leg.amount, leg.token) : `$${leg.amount.value} (${leg.amount.value} ${token})`
+      return { label: `Send ${amount} on ${chain.name} to ${shortTo(to)}`, resume }
     }
   }
   return null
@@ -243,7 +272,7 @@ function badRecipient(r: RecipientSlot): NetAnswer | null {
           : 'it has characters that are not hex'
     return {
       problem: 'recipient-malformed',
-      text: `I read a send, but "${r.raw.slice(0, 12)}${r.raw.length > 12 ? '…' : ''}" is not a full address: ${why}. Paste the whole address (0x and 40 characters) or an ENS name, and I build the send. Nothing was built.`,
+      text: `I read a send, but '${r.raw.slice(0, 12)}${r.raw.length > 12 ? '…' : ''}' is not a full address: ${why}. Paste the whole address (0x and 40 characters) or an ENS name, and I build the send. Nothing was built.`,
       chips: [],
     }
   }
@@ -257,7 +286,7 @@ function badRecipient(r: RecipientSlot): NetAnswer | null {
   if (r.kind === 'handle') {
     return {
       problem: 'recipient-handle',
-      text: `${r.raw} is a Pantessa handle, not a payable address. Tokens need a 0x address or an ENS name, like "Send 5 USDC on Base to name.eth". To hand ${r.raw} something to sign instead, make the ask a link addressed to them from /links.`,
+      text: `${r.raw} is a Pantessa handle, not a payable address. Tokens need a 0x address or an ENS name. To hand ${r.raw} something to sign instead, make the ask a link addressed to them from /links.`,
       chips: [],
     }
   }
@@ -274,14 +303,13 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
   const bareTokens = shape.legs.filter((l) => l.amount.kind === 'none' && l.token).map((l) => l.token as string)
   const what = sized.length ? list(sized.map((l) => amountWords(l.amount, l.token))) : bareTokens.length ? list(bareTokens) : ''
   const namedChain = shape.chains.length === 1 ? shape.chains[0] : null
-  const exampleChain = namedChain?.id ? namedChain.name : 'Base'
 
   // Distinct payable recipients, compared as typed apart from case.
   const payable = shape.recipients.filter((r, i, all) => all.findIndex((x) => x.raw.toLowerCase() === r.raw.toLowerCase()) === i)
   if (payable.length === 0) {
     return {
       problem: 'recipient-missing',
-      text: `I read a send${what ? ` of ${what}` : ''}, but no address to send it to. Add a 0x address or an ENS name, like "Send ${sized.length === 1 && sized[0].amount.kind !== 'vague' && sized[0].amount.kind !== 'unreadable' ? amountWords(sized[0].amount, sized[0].token) : '5 USDC'} on ${exampleChain} to name.eth". ${NO_APP}`,
+      text: `I read a send${what ? ` of ${what}` : ''}, but no address to send it to. Add the 0x address or the .eth name it should go to${namedChain ? '' : ', and the chain'}. ${NO_APP}`,
       chips: [],
     }
   }
@@ -303,7 +331,7 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
     const all = chips.length === Math.min(payable.length, 4)
     return {
       problem: 'recipients-many',
-      text: `I read ${payable.length} recipients. One send goes to one address, so I build these one at a time.${all ? ' Tap each one and I build it for your wallet to sign.' : ` Say each on its own, like "Send 5 USDC on ${exampleChain} to 0x…".`}${third ? ` ${originLine(ctx.contentOrigin)}` : ''}`,
+      text: `I read ${payable.length} recipients. One send goes to one address, so I build these one at a time.${all ? ' Tap each one and I build it for your wallet to sign.' : ' Say each send on its own, with its own amount.'}${third ? ` ${originLine(ctx.contentOrigin)}` : ''}`,
       ...(all ? { question: 'Which send first?' } : {}),
       chips: all ? chips : [],
     }
@@ -315,7 +343,7 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
     const token = bareTokens.length === 1 ? bareTokens[0] : null
     return {
       problem: 'amount-missing',
-      text: `I read a send${token ? ` of ${token}` : ''} to ${toFull}, but not how much${token ? '' : ' or of which token'}. Say the amount${token ? '' : ' and the token'}, like "Send ${token === 'ETH' ? '0.01 ETH' : token ? `5 ${token}` : '5 USDC'} on ${exampleChain} to ${shortTo(to)}".`,
+      text: `I read a send${token ? ` of ${token}` : ''} to ${toFull}, but not how much${token ? '' : ' or of which token'}. ${SEND_ORDER}`,
       chips: [],
     }
   }
@@ -323,7 +351,7 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
   if (unreadable) {
     return {
       problem: 'amount-unreadable',
-      text: `I read a send to ${toFull}, but I could not read the amount "${unreadable.amount.raw.trim().slice(0, 24)}". Write it as a plain number greater than zero, with a dot for decimals, like 1.5 or 1000.`,
+      text: `I read a send to ${toFull}, but I could not read the amount '${unreadable.amount.raw.trim().slice(0, 24)}'. Write it as a plain number greater than zero, with a dot for decimals, like 1.5 or 1000.`,
       chips: [],
     }
   }
@@ -331,7 +359,7 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
   if (vague) {
     return {
       problem: 'amount-vague',
-      text: `I read a send${vague.token ? ` of ${vague.token}` : ''} to ${toFull}, but "${vague.amount.raw.trim()}" is not an amount I can build. Say how much, like "Send ${vague.token === 'ETH' ? '0.01 ETH' : `5 ${vague.token ?? 'USDC'}`} on ${exampleChain} to ${shortTo(to)}".`,
+      text: `I read a send${vague.token ? ` of ${vague.token}` : ''} to ${toFull}, but '${vague.amount.raw.trim()}' is not an amount I can build. Say how much, as a number.`,
       chips: [],
     }
   }
@@ -339,21 +367,21 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
   if (tokenless && sized.length > 1) {
     return {
       problem: 'slots-ambiguous',
-      text: `I read a send to ${toFull} with more than one amount (${what}), and I cannot tell which one you mean. One send moves one amount of one token. Say it like "Send 5 USDC on ${exampleChain} to ${shortTo(to)}".`,
+      text: `I read a send to ${toFull} with more than one amount (${what}), and I cannot tell which one you mean. One send moves one amount of one token. ${SEND_ORDER}`,
       chips: [],
     }
   }
   if (tokenless) {
     return {
       problem: 'token-missing',
-      text: `I read a send of ${amountWords(tokenless.amount, null)} to ${toFull}, but not which token. Name it, like "Send ${tokenless.amount.kind === 'token' ? tokenless.amount.value : 'all my'} USDC on ${exampleChain} to ${shortTo(to)}".`,
+      text: `I read a send of ${amountWords(tokenless.amount, null)} to ${toFull}, but not which token. Name the token right after the amount.`,
       chips: [],
     }
   }
   if (bareTokens.length > 0) {
     return {
       problem: 'slots-ambiguous',
-      text: `I read a send to ${toFull} with ${what} and also ${list(bareTokens)}, and I cannot tell which one you mean. One send moves one amount of one token. Say it like "Send 5 USDC on ${exampleChain} to ${shortTo(to)}".`,
+      text: `I read a send to ${toFull} with ${what} and also ${list(bareTokens)}, and I cannot tell which one you mean. One send moves one amount of one token. ${SEND_ORDER}`,
       chips: [],
     }
   }
@@ -368,7 +396,7 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
       problem: chip ? 'held-origin' : 'parts-unbuildable',
       text: chip
         ? `I read that as one send with ${sized.length} parts: ${chip.label}. ${originLine(ctx.contentOrigin)}`
-        : `I read ${sized.length} amounts going to ${toFull}: ${what}. To build them as one send, each part names its own chain, like "Send 5 USDC on Base and 2 USDC on Arbitrum to ${shortTo(to)}". Or say one send at a time.`,
+        : `I read ${sized.length} amounts going to ${toFull}: ${what}. To build them as one send, each part names its own chain. Or say one send at a time.`,
       chips: [],
     }
   }
@@ -395,7 +423,7 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
           ? `I cannot size a share of your balance from this wording. Say the amount in ${leg.token} and I build it.`
           : to.kind === 'ens' && to.raw.split('.').length > 2
             ? `I could not use the name ${to.raw} from this wording. Use its 0x address and I build it.`
-            : `I could not turn that into a send I can build. Say it like "Send 5 USDC on ${exampleChain} to ${shortTo(to)}".`
+            : `I could not turn that into a send I can build. ${SEND_ORDER}`
     return { problem: 'unbuildable', text: `I read a send of ${reading}${where}. ${hint} Nothing was built. ${NO_APP}`, chips: [] }
   }
   if (third) {
@@ -408,6 +436,21 @@ export function sendAnswer(shape: SendShape, ctx: NetCtx, g: StrictGrammars = LI
       text: `I read that as a send: **${chips[0].chip.label}**. The full recipient is ${toFull}.${whyChain} Tap it and I build it for your wallet to sign. Nothing is built yet.`,
       question: 'Build this send?',
       chips: [chips[0].chip],
+    }
+  }
+  if (shape.route) {
+    // "5 USDC on base to 0x… on arbitrum": a send on one of the two chains, or
+    // a move across them delivered to that address. Never guessed. The
+    // cross-chain sentence is named only if the bridge grammar reads it back
+    // as exactly this move (it checks the address's checksum, for one).
+    const { from, to: dest } = shape.route
+    const cross = leg.amount.kind === 'token' && leg.amount.value && leg.token && to.kind === 'address' ? `Swap ${leg.amount.value} ${leg.token} from ${from.key} to ${dest.key}, deliver to ${to.raw}` : null
+    const crossReads = !!cross && quiet(() => g.crossChainReads(cross, { amount: leg.amount.value as string, token: leg.token as string, from: from.key, to: dest.key, recipient: to.raw }), false)
+    return {
+      problem: 'route-or-send',
+      text: `I read ${reading}, and two chains: ${from.name} and ${dest.name}. A send leaves and arrives on the same chain, so tell me which one. If you meant to move it from ${from.name} to ${dest.name} and have it arrive at that address, that is a cross-chain move${crossReads ? `. Say it this way: ${cross}` : ', not a send: ask for it as a swap from one chain to the other'}.`,
+      question: 'A send on which chain?',
+      chips: chips.slice(0, 2).map((x) => x.chip),
     }
   }
   const named = shape.chains.length >= 2
@@ -442,8 +485,8 @@ export function wrapAnswer(shape: WrapShape, ctx: NetCtx, g: StrictGrammars = LI
   const direction = flipped ? (shape.direction === 'wrap' ? 'unwrap' : 'wrap') : shape.direction
   const [from, into] = direction === 'wrap' ? ['ETH', 'WETH'] : ['WETH', 'ETH']
   const doing = direction === 'wrap' ? 'a wrap of ETH into WETH' : 'an unwrap of WETH back into ETH'
-  const example = [`${direction === 'wrap' ? 'Wrap' : 'Unwrap'} 0.05 ${from} on Base`].filter(claims)[0]
-  const sayIt = example ? ` Say it like "${example}".` : ''
+  const layerReads = claims(`${direction === 'wrap' ? 'Wrap' : 'Unwrap'} 0.05 ${from} on Base`)
+  const sayIt = ` ${WRAP_ORDER(direction)}`
   const flipLine = flipped ? (shape.token === 'WETH' ? 'WETH is already wrapped ETH, so I read this as turning it back into ETH. ' : 'ETH is not wrapped yet, so I read this as wrapping it into WETH. ') : ''
 
   const unsupported = shape.chains.find((c) => c.id === null)
@@ -451,13 +494,13 @@ export function wrapAnswer(shape: WrapShape, ctx: NetCtx, g: StrictGrammars = LI
     return { problem: 'chain-unsupported', text: `${flipLine}I read ${doing} on ${unsupported.name}. That is not a chain I build on, so nothing was built. Name one of ${list(REGISTRY_CHAINS.map((c) => c.name))}.`, chips: [] }
   }
   if (shape.amount.kind === 'none' || shape.amount.kind === 'vague' || shape.amount.kind === 'unreadable') {
-    const why = shape.amount.kind === 'none' ? 'but not how much' : shape.amount.kind === 'vague' ? `but "${shape.amount.raw.trim()}" is not an amount I can build` : `but I could not read the amount "${shape.amount.raw.trim().slice(0, 24)}"`
-    return { problem: 'amount-missing', text: `${flipLine}I read ${doing}, ${why}. Say it again with how much ${from}.${sayIt}${example ? ` ${NO_APP}` : ''}`, chips: [] }
+    const why = shape.amount.kind === 'none' ? 'but not how much' : shape.amount.kind === 'vague' ? `but '${shape.amount.raw.trim()}' is not an amount I can build` : `but I could not read the amount '${shape.amount.raw.trim().slice(0, 24)}'`
+    return { problem: 'amount-missing', text: `${flipLine}I read ${doing}, ${why}.${sayIt}${layerReads ? ` ${NO_APP}` : ''}`, chips: [] }
   }
   const chain = shape.chains[0] ?? chainSlotById(ctx.selectedChainId)
   const chip = [...wrapSentences(direction, shape.amount, chain), ...(shape.chains.length === 0 ? wrapSentences(direction, shape.amount, null) : [])].find((c) => claims(c.resume))
   if (!chip) {
-    return { problem: 'unbuildable', text: `${flipLine}I read ${doing}, but could not build it from this wording. Nothing was built.${sayIt || ' Try the amount, the token and the chain, in that order.'}${example ? ` ${NO_APP}` : ''}`, chips: [] }
+    return { problem: 'unbuildable', text: `${flipLine}I read ${doing}, but could not build it from this wording. Nothing was built.${sayIt}${layerReads ? ` ${NO_APP}` : ''}`, chips: [] }
   }
   return {
     problem: 'one-reading',
@@ -471,16 +514,16 @@ export function wrapAnswer(shape: WrapShape, ctx: NetCtx, g: StrictGrammars = LI
 
 export function allowanceAnswer(shape: AllowanceShape, ctx: NetCtx, g: StrictGrammars = LIVE_GRAMMARS): NetAnswer {
   const claims = (s: string) => quiet(() => g.allowanceClaims(s, { selectedChainId: ctx.selectedChainId }), false)
-  const revokeExample = ['Revoke USDC allowance for 0x… on Base'][0]
+  const order = shape.op === 'read' ? READ_ORDER : REVOKE_ORDER
   if (shape.op === 'approve') {
     return {
       problem: 'approve-declined',
-      text: `I read a request to approve a spender. Pantessa does not build an approval on its own: when a swap, a supply or another trade needs one, the exact approval is a step of that trade and you sign it there. So ask for the trade itself. To check or clear an allowance you already gave, say "${revokeExample}".`,
+      text: `I read a request to approve a spender. Pantessa does not build an approval on its own: when a swap, a supply or another trade needs one, the exact approval is a step of that trade and you sign it there. So ask for the trade itself. I can read or clear an allowance you already gave. ${REVOKE_ORDER}`,
       chips: [],
     }
   }
   const doing = shape.op === 'revoke' ? 'a request to clear a token allowance' : 'a question about a token allowance'
-  const need = `I need three things: the token, the spender's 0x address and the chain, like "${shape.op === 'revoke' ? revokeExample : 'What is my USDC allowance for 0x… on Base'}".`
+  const need = `I need three things: the token, the spender's 0x address and the chain. ${order}`
   const spender = shape.spender
   if (spender && spender.kind !== 'address') {
     const why = spender.kind === 'secret' ? 'what stands where the spender should be is 64 hex characters, which is a transaction hash or a key, not an address' : spender.kind === 'ens' || spender.kind === 'other-name' ? `the spender is written as a name (${spender.raw}), and I need the contract's 0x address` : 'the spender is not a full address (0x and 40 characters)'
@@ -510,7 +553,7 @@ export function allowanceAnswer(shape: AllowanceShape, ctx: NetCtx, g: StrictGra
   }
   const chips = shape.tokens.slice(0, 4).flatMap((t) => chains.map((c) => sentence(t, c))).filter((c): c is NetChip => c !== null).slice(0, 4)
   if (chips.length === 0) {
-    return { problem: 'unbuildable', text: `I read ${doing}: ${list(shape.tokens)} for the spender ${spender.raw}. I could not build it from this wording. Nothing was built. Try the token, the spender's address and the chain, in that order.`, chips: [] }
+    return { problem: 'unbuildable', text: `I read ${doing}: ${list(shape.tokens)} for the spender ${spender.raw}. I could not build it from this wording. Nothing was built. ${order}`, chips: [] }
   }
   if (chips.length === 1) {
     return {

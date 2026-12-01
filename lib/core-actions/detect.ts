@@ -83,6 +83,9 @@ export interface SendShape {
   chains: ChainSlot[]
   /** "… 5 USDC each" beside several recipients. */
   each: boolean
+  /** Two chains around one amount and one recipient: "on base to 0x… on
+   *  arbitrum". Leave `from`, arrive on `to`. Null for an ordinary send. */
+  route: { from: ChainSlot; to: ChainSlot } | null
 }
 
 export interface WrapShape {
@@ -235,7 +238,9 @@ const QUESTION_RE = /^(?:what|whats|what's|how|why|when|which|who|whose|where|sh
 const READ_LEAD_RE = /^(?:track|watch|monitor|check|look|find|see|view|get|fetch|search|analy[sz]e|trace|verify|confirm|cancel|undo|reverse|revert|speed\s+up|describe|decode|simulate|estimate|quote|price)\b/i
 const NEGATION_RE = /\b(?:don'?t|do\s+not|never|didn'?t|did\s+not|can'?t|cannot|couldn'?t|won'?t|wouldn'?t|shouldn'?t|not\s+to)\b/i
 const PAST_RE = /\b(?:sent|transferred|paid|pending|stuck|failed|went\s+through|go(?:ne)?\s+through|arrived?|received?|refunded|by\s+mistake|accidentally|wrong\s+address|scam(?:med)?|hacked|stolen|drained|lost)\b/i
-const SCHEDULED_RE = /\b(?:when|once|after|before|unless|until|every|each\s+(?:day|week|month|year)|daily|weekly|monthly|tomorrow|tonight|later|schedule[ds]?|recurring|automatically)\b/i
+const SCHEDULED_RE = /\b(?:if|when|once|after|before|unless|until|every|each\s+(?:day|week|month|year)|daily|weekly|monthly|tomorrow|tonight|later|schedule[ds]?|recurring|automatically)\b/i
+/** A sentence ABOUT an action: an example, a hypothetical, a rehearsal. Never the action. */
+const HYPOTHETICAL_RE = /\b(?:examples?|e\.g|eg|for\s+instance|such\s+as|pretend|imagine|suppose|supposing|hypothetical(?:ly)?|what\s+if|test|dry[\s-]?run|simulat\w+|fake|mock|demo|sample|meaning|means)\b/i
 /** Own fence, beside the NFT layer's gate that the server binding also asks. */
 const NFT_RE = /\bnfts?\b|\bopensea\b|#\d+|\bcollectibles?\b|\bpfp\b/i
 const VENUE_RE = /\b(?:aave|morpho|lido|hyperliquid|hl|compound|spark|pendle|eigenlayer|uniswap|cow\s?swap|polymarket|vault|pool|perps?|perpetuals?|margin|collateral|position|staking|savings\s+account)\b/i
@@ -549,13 +554,31 @@ function detectSend(p: Prepared): SendShape | null {
   const norm = normalizeWorth(normalizeArrows(rest))
   const { legs: rawLegs, work } = readLegs(norm, /[a-z]/.test(norm))
   const { chains, toChain } = readChains(work)
-  // A destination chain, or a "from A … B" route, is a bridge.
+  // A destination chain is a bridge.
   if (toChain) return null
-  if (chains.length >= 2 && /\bfrom\b/i.test(work)) return null
   const legs: SendLeg[] = rawLegs.map((l) => ({ amount: l.amount, token: l.token, chain: chainAfter(work, l.end) }))
   const sized = rawLegs.filter((l) => l.amount.kind !== 'none')
+  // Two chains around one amount ("5 USDC on base to 0x… on arbitrum", "from
+  // base to 0x… on arbitrum") read as a ROUTE: leave one chain, arrive at the
+  // address on the other. That is not a plain send, and it is not safe to
+  // leave to the bridge grammar either: with a bare "to 0x…" it reads the
+  // address as the token to buy. So the shape is kept, marked, and the reply
+  // asks which the user meant. Two chains are NOT a route when each part
+  // names its own ("5 USDC on base and 1 ETH on arbitrum") or the sentence
+  // offers them as a choice ("on base or arbitrum").
+  let route: SendShape['route'] = null
+  if (chains.length >= 2) {
+    const eachPartNamesItsChain = sized.length >= 2 && legs.filter((l) => l.amount.kind !== 'none').every((l) => l.chain !== null)
+    if (!eachPartNamesItsChain && !/\bor\b/i.test(work)) {
+      if (recipients.length === 0 || chains.length !== 2) return null
+      const fromWord = dropChainSuffixes(work).match(/\bfrom\s+(?:the\s+)?([a-z]{2,14})\b/i)?.[1]
+      const fromKey = fromWord ? canonicalChainWord(fromWord) : null
+      const origin = chains.find((c) => c.key === fromKey) ?? chains[0]
+      route = { from: origin, to: chains.find((c) => c !== origin) as ChainSlot }
+    }
+  }
   const each = /\beach\b|\bapiece\b/i.test(rest)
-  const shape: SendShape = { kind: 'send', form: p.form, verb, recipients, legs, chains, each }
+  const shape: SendShape = { kind: 'send', form: p.form, verb, recipients, legs, chains, each, route }
 
   if (recipients.length > 0) {
     // A how-to is a send only when it names how much ("can you send 5 USDC to 0x…").
@@ -629,7 +652,7 @@ function detectWrap(p: Prepared): WrapShape | null {
 
 // ── Allowances ───────────────────────────────────────────────────────────────
 
-const ALLOW_NOUN_RE = /\b(?:allowances?|approvals?|spend(?:ing)?\s+(?:cap|limit|permission)s?|permissions?\s+to\s+(?:spend|move|use|pull)|token\s+permissions?)\b/i
+const ALLOW_NOUN_RE = /\b(?:allowances?|approvals?|permissions?\s+to\s+(?:spend|move|use|pull)|token\s+permissions?)\b/i
 const REVOKE_VERB_RE = /\b(?:revoke|unapprove|disapprove|deauthori[sz]e|rescind)\b/i
 const CLEAR_VERB_RE = /\b(?:remove|cancel|clear|reset|delete|zero(?:\s+out)?|kill|end|undo)\b/i
 const APPROVE_VERB_RE = /\b(?:approve|authori[sz]e)\b/i
@@ -638,9 +661,11 @@ const SPEND_WORD_RE = /\b(?:spend|spending|spender)\b/i
 /** Every verb that can open an allowance ask (the reads included). */
 const ALLOWANCE_VERBS = String.raw`revoke|unapprove|disapprove|deauthori[sz]e|rescind|remove|cancel|clear|reset|delete|zero|kill|end|undo|approve|authori[sz]e|allow|permit|grant|let|give|increase|raise|set|change|update|check|show|see|view|read|get|list`
 const SPENDER_NAME_RE = /\b(permit2|universal\s+router|uniswap|1inch|paraswap|sushi(?:swap)?|curve|cow\s?swap|0x\s+protocol|router)\b/i
-/** Approvals and allowances that are not token allowances. */
+/** Approvals and allowances that are not token allowances: governance, the
+ *  plan and its answers, and Pantessa's OWN spend limit ("set my spending limit
+ *  to $50 a day" is the account's policy, not an ERC-20 allowance). */
 const ALLOWANCE_NOT_RE =
-  /\b(?:proposals?|votes?|voting|snapshot|governance|dao|delegat\w+|guardian|agent|session|api\s+key|autopilot|dca|orders?|listings?|offers?|bids?|kyc|daily|weekly|monthly|answers?|plan|plus|subscription|quota|billing|transaction|tx|signature|request|pull\s+request|loan|budget|pocket\s+money)\b/i
+  /\b(?:proposals?|votes?|voting|snapshot|governance|dao|delegat\w+|guardian|agent|session|api\s+key|autopilot|dca|orders?|listings?|offers?|bids?|kyc|daily|weekly|monthly|answers?|plan|plus|subscription|quota|billing|transaction|tx|signature|request|pull\s+request|loan|budget|pocket\s+money|spend(?:ing)?\s+(?:limit|cap|policy)s?|spend\s+policy|limits?|kill\s+switch|account)\b/i
 
 function detectAllowance(p: Prepared): AllowanceShape | null {
   // "send 5 USDC to 0x… and approve it" is not an allowance ask.
@@ -695,13 +720,24 @@ const CORE_WORD_RE = new RegExp(
 export function detectCoreShape(message: string): CoreShape | null {
   if (typeof message !== 'string' || !CORE_WORD_RE.test(message)) return null
   const p = prepare(message)
-  if (!p || NFT_RE.test(p.text)) return null
+  if (!p || NFT_RE.test(p.text) || HYPOTHETICAL_RE.test(p.text)) return null
   try {
     // Allowance first: "give 0x… permission to move my USDC" carries two send verbs.
     return detectAllowance(p) ?? detectWrap(p) ?? detectSend(p)
   } catch {
     return null
   }
+}
+
+/**
+ * Is this sentence send-shaped: would a reading of it move value to someone
+ * the sentence names? For the origin fences (lib/content-origin, the /i belt in
+ * lib/intent-links): a sentence this is true for must be HELD on a link or an
+ * embed until the visitor presses send, whatever verb or name form it uses.
+ * Pure and client-safe, like the rest of this file.
+ */
+export function sendShaped(message: string): boolean {
+  return detectCoreShape(message)?.kind === 'send'
 }
 
 /** Registry chain by id, as a slot (the chain picker's selection). */

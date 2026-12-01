@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CORE_ACTION_LAYERS, isCoreActionAsk as indexIsCoreActionAsk, runCoreNearMiss } from '../lib/core-actions'
 import { bindNativeOwner, canonNumber, detectCoreShape, isCoreActionAsk, nativeOwnerBound, nativeOwnerOf, type CoreShape, type SendShape } from '../lib/core-actions/detect'
-import { CORE_NET_BUILD_PATH, nearMissLayer, netAnswer, netBody, strictOwner, type NetCtx, type StrictGrammars } from '../lib/core-actions/near-miss'
+import { CORE_NET_BUILD_PATH, LIVE_GRAMMARS, nearMissLayer, netAnswer, netBody, strictOwner, type NetCtx, type StrictGrammars } from '../lib/core-actions/near-miss'
 import type { ContentOrigin } from '../lib/content-origin'
 import { CORE_ACTIONS_PLAN_RULE, plannerPrompt, type PlannableEndpoint } from '../lib/endpoint-planner'
 import { PROMPT_CACHE_BREAK } from '../lib/prompt-cache-break'
@@ -84,7 +84,7 @@ const NOT_THE_NETS = [
   ...MUST_NOT,
   "what's my ETH balance", 'gas price on base', 'resolve vitalik.eth', `who is ${A}`, `status of tx ${HEX64}`, `did ${HEX64} go through`,
   // bridges and venue moves
-  'send 5 USDC to arbitrum', 'move my ETH to base', 'send eth to base', 'transfer 5 usdc base -> arbitrum', `send 5 USDC from base to ${A} on arbitrum`, `bridge 5 USDC to ${A} on arbitrum`,
+  'send 5 USDC to arbitrum', 'move my ETH to base', 'send eth to base', 'transfer 5 usdc base -> arbitrum', `bridge 5 USDC to ${A} on arbitrum`, 'send 5 USDC from base on arbitrum to bob',
   'send 5 USDC to hyperliquid', 'transfer 100 USDC to spot', 'deposit 5 USDC', 'withdraw 5 usdc', 'move 5 USDC', 'send 5 USDC to robinhood', 'send 5 usdc to solana', 'send 5 USDC to my base wallet',
   `withdraw 5 USDC from aave to ${A}`, `deposit 5 USDC into the pool ${A}`, 'withdraw from hyperliquid', 'deposit to hyperliquid 50 usdc', 'send all my ETH to arbitrum', 'send half my eth to optimism',
   // compound asks
@@ -119,7 +119,7 @@ const NOT_CONNECTED_RE = /not connected|isn't connected|don't have a .{0,30}capa
 const ctxOf = (message: string, origin: ContentOrigin = 'first-party', selectedChainId: number | null = null) => ({ message, selectedChainId, contentOrigin: origin, trace: () => {} })
 
 /** A grammar that reads nothing: the strictest possible future. */
-const DEAF: StrictGrammars = { parseSend: () => null, parseMultiSend: () => null, wrapClaims: () => false, allowanceClaims: () => false }
+const DEAF: StrictGrammars = { parseSend: () => null, parseMultiSend: () => null, wrapClaims: () => false, allowanceClaims: () => false, crossChainReads: () => false }
 const CHAIN_IDS: Record<string, [number, string]> = { base: [8453, 'Base'], ethereum: [1, 'Ethereum'], arbitrum: [42161, 'Arbitrum'], optimism: [10, 'Optimism'], robinhood: [4663, 'Robinhood Chain'], arc: [5042, 'Arc'] }
 /** The grammar the send lane is building: dollars and shares ride in fields of their own. */
 const WIDE: StrictGrammars = {
@@ -135,6 +135,7 @@ const WIDE: StrictGrammars = {
   parseMultiSend: (m) => parseMultiSendSegments(m),
   wrapClaims: (m) => /^(?:Wrap|Unwrap) (?:\d+(?:\.\d+)?|all my|half my|\$\d+(?:\.\d+)? of|\d+(?:\.\d+)?% of my) W?ETH(?: on [A-Z][A-Za-z ]+)?$/.test(m),
   allowanceClaims: (m) => /^(?:Revoke [A-Z]+ allowance for 0x[0-9a-fA-F]{40} on [A-Z][A-Za-z ]+|What is my [A-Z]+ allowance for 0x[0-9a-fA-F]{40} on [A-Z][A-Za-z ]+)$/.test(m),
+  crossChainReads: LIVE_GRAMMARS.crossChainReads,
 }
 /** Grammars that MISREAD the canonical sentence. None may earn a chip. */
 const withSend = (parseSend: StrictGrammars['parseSend']): StrictGrammars => ({ ...WIDE, parseSend })
@@ -229,7 +230,7 @@ export function coreActionsNetPins(check: Check): void {
     const core = MUST_NOT.filter((s) => isCoreActionAsk(s))
     check(`precision: every lane's README "MUST NOT claim" sentence stays out of isCoreActionAsk (${MUST_NOT.length}): the Auto-Router and the apps-follow-the-ask rule keep them`, core.length === 0, core.join(' | '))
     const compound = `swap 5 USDC to ETH on base then send 0.001 ETH on base to ${A}`
-    check('precision: a compound ask whose tail IS a strict send belongs to the jobs compiler, not to the core actions', strictSend(compound) !== null && nativeOwnerOf(compound) === 'other' && !isCoreActionAsk(compound) && !nearMissLayer.claims(compound))
+    check('precision: a compound ask whose tail is a complete send belongs to the jobs compiler, not to the core actions (it needs its apps)', nativeOwnerOf(compound) === 'other' && !isCoreActionAsk(compound) && !nearMissLayer.claims(compound) && simulateLadder(compound).gate === 'jobs')
     const multi = `send all my USDC on arbitrum and 5 USDC on base to ${A}`
     check('precision: a multi-clause send compiles as a job and is still a core send', nativeOwnerOf(multi) === 'core' && isCoreActionAsk(multi) && !nearMissLayer.claims(multi))
     check('precision: junk never throws', [null, undefined, 42, {}, '', ' ', 'x'.repeat(5000), '\u0001\u0001', '$$$', '0x', '))(('].every((v) => detectCoreShape(v as never) === null && !isCoreActionAsk(v as never)))
