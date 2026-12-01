@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
 
   const row = await prisma.subscription.findUnique({ where: { ownerAddress: addr.toLowerCase() } }).catch(() => null)
   if (!row?.stripeCustomerId) {
-    return NextResponse.json({ error: 'No billing account yet — upgrade to a paid plan first.' }, { status: 400 })
+    return NextResponse.json({ error: 'No billing account yet. It opens with your first paid plan.' }, { status: 400 })
   }
 
   const session = await stripe.billingPortal.sessions.create({

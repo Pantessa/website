@@ -4,6 +4,7 @@ import { getSessionAddress } from '@/lib/auth'
 import prisma from '@/lib/db'
 import { getStripe, billingOrigin } from '@/lib/stripe'
 import { ANSWER_PACK, PLAN_BY_ID, isBillingInterval, isPlanId, planChargeUsd, stripeProductFor } from '@/lib/plans'
+import { checkoutReturn } from '@/lib/pricing-return'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -46,6 +47,10 @@ export async function POST(req: NextRequest) {
     // ONE-TIME: a pack of answers that never expire. The webhook grants them
     // on `checkout.session.completed`, idempotent on the session id.
     const packProduct = process.env.STRIPE_PRODUCT_PACK
+    // THE WAY BACK (squad scan-gtm): a visitor who came from a limit returns to
+    // it. `back` is whatever the browser sent, so it is validated HERE; an
+    // unsafe one is ignored on both legs and appears nowhere else.
+    const packReturn = checkoutReturn(body.back, 'pack', '/dashboard/plan?pack=1')
     params = (customerId) => ({
       mode: 'payment',
       ...(customerId ? { customer: customerId } : {}),
@@ -58,13 +63,13 @@ export async function POST(req: NextRequest) {
             unit_amount: ANSWER_PACK.priceUsd * 100,
             ...(packProduct
               ? { product: packProduct }
-              : { product_data: { name: `Pantessa — ${ANSWER_PACK.answers.toLocaleString('en-US')} answers`, description: 'House-model answers that never expire.' } }),
+              : { product_data: { name: `Pantessa: ${ANSWER_PACK.answers.toLocaleString('en-US')} answers`, description: 'AI answers for chat and Called it scans. They never expire.' } }),
           },
         },
       ],
       metadata: { ownerAddress: owner, pack: String(ANSWER_PACK.answers) },
-      success_url: `${origin}/dashboard/plan?pack=1`,
-      cancel_url: `${origin}/pricing`,
+      success_url: `${origin}${packReturn.success}`,
+      cancel_url: `${origin}${packReturn.cancel}`,
     })
   } else {
     const planId = body.plan
@@ -86,10 +91,11 @@ export async function POST(req: NextRequest) {
         : {
             product_data: {
               name: `Pantessa ${plan.name}`,
-              description: `${plan.credits.toLocaleString('en-US')} house answers a month — ${plan.tagline}`,
+              description: `${plan.credits.toLocaleString('en-US')} AI answers each month, for chat and Called it scans.`,
             },
           }),
     }
+    const planReturn = checkoutReturn(body.back, plan.id, '/dashboard/plan?upgraded=1')
     params = (customerId) => ({
       mode: 'subscription',
       ...(customerId ? { customer: customerId } : {}),
@@ -97,8 +103,8 @@ export async function POST(req: NextRequest) {
       line_items: [{ quantity: 1, price_data: priceData }],
       metadata: { ownerAddress: owner, plan: plan.id },
       subscription_data: { metadata: { ownerAddress: owner, plan: plan.id } },
-      success_url: `${origin}/dashboard/plan?upgraded=1`,
-      cancel_url: `${origin}/pricing`,
+      success_url: `${origin}${planReturn.success}`,
+      cancel_url: `${origin}${planReturn.cancel}`,
     })
   }
 
