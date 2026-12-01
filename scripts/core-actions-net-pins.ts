@@ -32,7 +32,12 @@ import { buildsNatively, simulateLadder } from './ask-ladder'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
-const A = '0x49c2aBcD00000000000000000000000000001234'
+/** A valid address. All lower case carries no EIP-55 checksum, so every reader takes it. */
+const A = '0x49c2abcd00000000000000000000000000001234'
+/** The same address with two letters capitalised: mixed case whose EIP-55 checksum does not match.
+ *  The strict send reader refuses it by name (lane send, round 2). Round 1 of these pins used it as
+ *  the everyday fixture, which is why ten chip pins went red when that refusal landed. */
+const BAD_CHECKSUM = '0x49c2aBcD00000000000000000000000000001234'
 const B = '0x1111111111111111111111111111111111111111'
 const HEX64 = `0x${'ab'.repeat(32)}`
 /** A real, checksummed address (the bridge grammar checks the checksum). */
@@ -406,10 +411,20 @@ export function coreActionsNetPins(check: Check): void {
     // A send with two chains and one recipient (lane send leaves it; the bridge grammar reads the address as a token).
     const route = answer(`send 5 USDC on base to ${V} on arbitrum`, FIRST, WIDE)
     const routeFrom = answer(`send 5 usdc from arbitrum to ${V} on base`, FIRST, WIDE)
-    const routeBad = answer(`send 5 USDC on base to ${A} on arbitrum`, FIRST, WIDE)
+    const routeBad = answer(`send 5 USDC on base to ${BAD_CHECKSUM} on arbitrum`, FIRST, WIDE)
     check('two chains around one send is a question, never a guess: a send on either chain as chips, and the cross-chain move named in the bridge grammar\'s own words when it reads it back',
       route.problem === 'route-or-send' && route.chips.length === 2 && route.chips[0].resume === `send 5 USDC on base to ${V}` && route.chips[1].resume === `send 5 USDC on arbitrum to ${V}` && route.text.includes(`Swap 5 USDC from base to arbitrum, deliver to ${V}`) &&
-        routeFrom.text.includes(`Swap 5 USDC from arbitrum to base, deliver to ${V}`) && routeBad.problem === 'route-or-send' && !routeBad.text.includes('deliver to'), route.text)
+        routeFrom.text.includes(`Swap 5 USDC from arbitrum to base, deliver to ${V}`) && routeBad.chips.length === 0 && !routeBad.text.includes('deliver to'), route.text)
+    // A recipient the strict reader refuses: no chip, and the reason is the reader's own.
+    const bad = answer(`withdraw 5 USDC on base to ${BAD_CHECKSUM}`)
+    const strictSays = parseTransferSegment(`send 5 USDC on base to ${BAD_CHECKSUM}`, { fallbackChainId: null })
+    check('an address whose checksum does not match gets no chip, and the reply carries the strict reader\'s own named problem (asked for, not copied)',
+      !!strictSays && 'problem' in strictSays && bad.problem === 'strict-problem' && bad.chips.length === 0 && bad.text.includes(strictSays.problem) && bad.text.includes(BAD_CHECKSUM) && !/["“”]/.test(bad.text), bad.text)
+    const chipForBad = [`withdraw 5 USDC on base to ${BAD_CHECKSUM}`, `withdraw 5 USDC to ${BAD_CHECKSUM}`, `shoot ${BAD_CHECKSUM} half my ETH on base`, `refund ${BAD_CHECKSUM} and ${V} 5 USDC each on base`]
+      .flatMap((x) => [answer(x), answer(x, { selectedChainId: 8453, contentOrigin: 'first-party' })]).filter((a) => a.chips.some((c) => c.resume.includes(BAD_CHECKSUM)))
+    check('no chip ever carries a recipient the strict reader refuses, with or without a picked chain', chipForBad.length === 0)
+    const quotes = netAnswer(detectCoreShape(`withdraw 5 USDC on base to ${A}`) as CoreShape, FIRST, { ...DEAF, parseSend: () => ({ problem: 'Say it like "send 5 USDC on Base to name.eth".' }) })
+    check('a strict problem that quotes a sentence is not relayed (the POST wrapper would turn the quote into a chip)', quotes.problem === 'unbuildable' && !/["“”]/.test(quotes.text))
     // The ETH pair, bought and sold.
     const pair = (s: string) => chipsOf(netBody(detectCoreShape(s) as CoreShape, FIRST, WIDE) as Record<string, unknown>).map((c) => c.resume)
     check('"buy WETH with 0.1 ETH" and "sell 0.1 WETH for ETH" are a wrap and an unwrap, never a swap of a token for itself', JSON.stringify([pair('buy WETH with 0.1 ETH on base'), pair('sell 0.1 WETH for ETH')]) === JSON.stringify([['Wrap 0.1 ETH on Base'], ['Unwrap 0.1 WETH']]))
