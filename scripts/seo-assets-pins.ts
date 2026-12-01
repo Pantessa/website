@@ -470,8 +470,8 @@ export async function seoAssetsServedPins(check: Check, base: string): Promise<v
     /<title>([^<]*)<\/title>/.exec(unknownHtml)?.[1],
   )
   check(
-    'seo/assets (served 404): a segment too long to be a symbol prints no symbol (title "Not found | Pantessa", "We don’t list that symbol.")',
-    !/id="__next_error__"/.test(tooLongHtml) && /<title>Not found \| Pantessa<\/title>/.test(tooLongHtml) && /We don’t list (?:<!-- -->)?that symbol/.test(tooLongHtml) && !/ABCDEFGHIJKLMNOP/.test(tooLongHtml.replace(/"(?:c|q|f|b|i)":[^]*$/, '')),
+    'seo/assets (served 404): a segment too long to be a symbol prints no symbol in the page (the router\'s own URL in the script payload aside; title "Not found | Pantessa", "We don’t list that symbol.")',
+    !/id="__next_error__"/.test(tooLongHtml) && /<title>Not found \| Pantessa<\/title>/.test(tooLongHtml) && /We don’t list (?:<!-- -->)?that symbol/.test(tooLongHtml) && !/ABCDEFGHIJKLMNOP/.test(tooLongHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')),
     /<title>([^<]*)<\/title>/.exec(tooLongHtml)?.[1],
   )
   const usdc = await get('/t/USDC')
