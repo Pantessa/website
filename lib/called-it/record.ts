@@ -55,6 +55,8 @@ export interface RecordDeps {
   market?: (raw: unknown) => Promise<MarketDoor>
   /** Circulating supply for market-cap targets (lib/called-it/supply). Absent: market-cap targets are not priced. */
   supply?: (symbol: string, lastClose: number) => Promise<number | null>
+  /** Is there a database to keep records in at all? Absent: the server has a DATABASE_URL. Decides what a failed read says (see readRecord). */
+  storeConfigured?: () => boolean
   now: () => number
 }
 
@@ -72,6 +74,10 @@ export function parsePins(raw: unknown): string[] {
   return list.filter((id): id is string => typeof id === 'string' && POST_ID_RE.test(id)).slice(0, 16)
 }
 
+/** The store did not answer this read: a 503 with somewhere to go, never "nothing here". */
+const recordNotLoaded = (handle: string, symbol: string): RecordAnswer => ({ http: 503, body: { status: 'refused', reason: 'The record did not load. Try again in a moment.', next: scanNext(handle, symbol) } })
+/** A server with no DATABASE_URL keeps no records (a bare local checkout). */
+const storeConfigured = (): boolean => !!process.env.DATABASE_URL
 const chartRefused = (symbol: string): RecordAnswer => ({ http: 503, body: { status: 'refused', reason: `The chart for ${symbol} did not answer. Try again in a moment.`, next: [{ label: `Open ${symbol}`, href: `/t/${encodeURIComponent(symbol)}` }] } })
 const noChart = (symbol: string): RecordAnswer => ({ http: 404, body: { status: 'refused', reason: `${symbol} has no chart here, so there is nothing to pin a post to.`, next: [{ label: 'Markets', href: '/' }] } })
 
@@ -150,6 +156,10 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
     // Each read runs inside its own async call, so a store that throws at once rejects instead of stranding the others.
     ;[row, scan, labels, finished] = await Promise.all([(async () => deps.store.getHandle(handle))(), (async () => deps.store.latestScan(handle, symbol))(), (async () => deps.store.labelsFor(handle, symbol))(), (async () => deps.store.finishedScans(handle, symbol))()])
   } catch {
+    // Two different things (squad scan-gtm, QA's drive): a server with no database keeps no records, and says so;
+    // a database that did not answer THIS read is a hiccup, and "records are not kept" would tell a stranger the
+    // feature does not exist. That one is a named refusal with a way on, the same words the posts read uses below.
+    if ((deps.storeConfigured ?? storeConfigured)()) return recordNotLoaded(handle, symbol)
     return { http: 200, body: { status: 'unscanned', handle, symbol, canScan: false, reason: 'Records are not kept on this server yet, so nothing has been plotted here.' } }
   }
 
@@ -205,9 +215,11 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
   const fromMs = candles[0].t * 1000
   let cached: Awaited<ReturnType<StoreApi['postsFor']>>
   try {
-    cached = await deps.store.postsFor(handle, fromMs)
+    // From the chart's first bar, or from where the scans began when that is earlier (a young market): a call the scan
+    // found from before the first close cannot be pinned, and the record says how many there are instead of losing them.
+    cached = await deps.store.postsFor(handle, Math.min(fromMs, ...finished.map((f) => f.windowFrom)))
   } catch {
-    return { http: 503, body: { status: 'refused', reason: 'The record did not load. Try again in a moment.', next: scanNext(handle, symbol) } }
+    return recordNotLoaded(handle, symbol)
   }
   const byPost = new Map(usable.map((l) => [l.postId, l]))
   // A post that failed to parse once is still to label (review R11b): the UI offers to finish it.

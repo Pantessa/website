@@ -364,6 +364,34 @@ export async function scanGtmQualityPinsRecord(check: Check): Promise<void> {
     !!rec && rec.calls.length === 2 && rec.calls[0].quote === 'Higher $ETH soon' && rec.calls[1].quote === 'Opened $ETH call spread' && !/ethereum:native/.test(json) && rec.words.headline.startsWith(`@${handle} on ETH, posts since 6 Aug 2026: 2 calls`) && rec.words.partial === 'Partial record: only posts since 6 Aug 2026 were read.',
     json.slice(0, 400),
   )
+  // A young market, through the same door: the store is asked for posts from where the SCAN began, not from the chart's first bar.
+  const early = [p(utc(2026, 6, 1, 15), 3, 'Loading up before this lists'), p(utc(2026, 11, 10, 15), 4, 'This one goes higher from here'), p(utc(2026, 11, 20, 15), 5, 'The bottom is in on this one')]
+  const quotes = ['Loading up before this lists', 'goes higher from here', 'The bottom is in']
+  const thinStore = {
+    ...(store as unknown as Record<string, unknown>),
+    postsFor: async (_h: string, fromMs: number) => early.filter((x) => x.postedAt >= fromMs),
+    labelsFor: async () => early.map((x, k) => ({ postId: x.id, symbol: 'ANT', stance: 'bull' as const, conviction: 2 as const, quote: quotes[k], target: null, model: 'claude-haiku-5-5', origin: 'scan' as const })),
+    finishedScans: async () => [{ id: 'xs_double', windowFrom: now - 365 * DAY, windowTo: now - 4000, finishedAt: now - 4000, postsRead: 3, truncated: false, oldestPostAt: null }],
+  } as unknown as RecordDeps['store']
+  const thinAnswer = await readRecord({ handle, symbol: 'ANT' }, { ...deps, store: thinStore, candles: async () => stockDays(utc(2026, 11, 19), utc(2026, 11, 30)), market: async () => ({ ok: true, symbol: 'ANT' }) as never })
+  const thinRec = thinAnswer.body.status === 'ready' ? thinAnswer.body.record : null
+  check(
+    'quality 4 (the read door): on a seven-candle market the record still learns of the calls posted before the first close (2 here), says so, and shows the one it can pin as too early to say',
+    !!thinRec && thinRec.unpinned === 2 && thinRec.calls.length === 1 && thinRec.tally.open === 1 && /2 calls posted before 19 Nov 2026 are not on this record/.test(thinRec.words.history ?? '') && /no call here can be judged before 19 Dec 2026/.test(thinRec.words.coverage ?? ''),
+    JSON.stringify(thinAnswer.body).slice(0, 300),
+  )
+  // A store that did not answer is not a server with no records (QA's drive: a dropped connection read "Records are not kept on this server yet").
+  const boom = async () => {
+    throw new Error('connection dropped')
+  }
+  const down = { getHandle: boom, postsFor: boom, labelsFor: boom, latestScan: boom, finishedScans: boom } as unknown as RecordDeps['store']
+  const hiccup = await readRecord({ handle, symbol: 'ETH' }, { ...deps, store: down, storeConfigured: () => true })
+  const bare = await readRecord({ handle, symbol: 'ETH' }, { ...deps, store: down, storeConfigured: () => false })
+  check(
+    'quality (QA): a record read the database did not answer is a named refusal with a way on (503, "The record did not load. Try again in a moment."), never "Records are not kept"; only a server with no database says that',
+    hiccup.http === 503 && hiccup.body.status === 'refused' && hiccup.body.reason === 'The record did not load. Try again in a moment.' && hiccup.body.next.length > 0 && bare.http === 200 && bare.body.status === 'unscanned' && bare.body.canScan === false && /not kept on this server/.test(bare.body.reason ?? ''),
+    `${JSON.stringify(hiccup.body).slice(0, 160)} | ${JSON.stringify(bare.body).slice(0, 160)}`,
+  )
 }
 
 if (process.argv[1]?.endsWith('scan-gtm-quality-pins.ts')) {
