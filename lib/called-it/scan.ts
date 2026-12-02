@@ -55,6 +55,13 @@ const DAY_MS = 86_400_000
 // of the arithmetic, so the look (lib/called-it/record) and the press read one rule. Re-exported for callers here.
 export { ADDS_DAILY_CAP, FREE_SCANS_PER_CONNECTION, addsDailyCap, freeScansPerConnection } from './budget'
 
+/** An account X said does not exist, remembered for MISS_REMEMBER_MS: the press (404) and the look (lib/called-it/record) say it alike. */
+export function missingRemembered(known: { missingAt: number | null } | null | undefined, nowMs: number): boolean {
+  return !!known?.missingAt && nowMs - known.missingAt < MISS_REMEMBER_MS
+}
+export const missingWords = (handle: string): string => `There is no X account named @${handle}. Check the spelling.`
+export const MISSING_NEXT: { label: string; href: string }[] = [{ label: 'Plot another handle', href: '/x' }]
+
 /** A `running` row older than this is a dead scan (its process ended); a new one may start. Same as the store's SCAN_JOIN_MS. */
 export const RUNNING_STALE_MS = 2 * 60 * 1000
 /** How long a scan may work inside one request. The route's maxDuration is 60 s; the rest is room to save and answer. */
@@ -294,8 +301,8 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   if (!source) return refused(503, 'Scans are not switched on on this server, so no new posts can be read. Records already plotted still open, and one pasted post still works.', next)
 
   // What we already know about the account answers for a day, before X is asked again (review R4b).
-  const another = [{ label: 'Plot another handle', href: '/x' }]
-  if (known?.missingAt && nowMs - known.missingAt < MISS_REMEMBER_MS) return refused(404, `There is no X account named @${handle}. Check the spelling.`, another)
+  const another = MISSING_NEXT
+  if (missingRemembered(known, nowMs)) return refused(404, missingWords(handle), another)
   if (known?.isProtected && known.readAt && nowMs - known.readAt < MISS_REMEMBER_MS) return refused(403, `@${handle}'s posts are protected, so they cannot be read. Only posts X shows to everyone can be plotted.`, another)
 
   // THE CHEAP NO BEFORE THE LOCK (squad scan-gtm): a request that cannot scan at all (signed out, the free scan used

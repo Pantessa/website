@@ -14,7 +14,7 @@ import * as Store from './store'
 import { refreshGone, scansAvailable } from './source'
 import { scanAllowance } from './budget'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts, fixtureServed } from './fixture'
-import { RUNNING_STALE_MS, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
+import { MISSING_NEXT, RUNNING_STALE_MS, missingRemembered, missingWords, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
 import { marketFor, thinHistory, type MarketDoor } from './market'
 import { takenDown } from './takedown'
 import { circulatingSupply } from './supply'
@@ -188,6 +188,11 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
     else if (row?.isProtected) {
       canScan = false
       reason = `@${handle}'s posts are protected, so they cannot be read.`
+    } else if (missingRemembered(row, nowMs)) {
+      // X said there is no such account, and the press answers that from memory for a day: the look says it first.
+      canScan = false
+      reason = missingWords(handle)
+      next = MISSING_NEXT
     } else if (q.requester && deps.allowance) {
       try {
         const a = await deps.allowance(q.requester, nowMs, { handle, symbol, ...(q.ipHash ? { ipHash: q.ipHash } : {}) })

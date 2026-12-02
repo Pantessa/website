@@ -18,6 +18,7 @@ import { labelPosts, type LabelResult } from '@/lib/called-it/classify'
 import { readRecord, type RecordDeps } from '@/lib/called-it/record'
 import { scanAllowance } from '@/lib/called-it/budget'
 import * as Conn from '@/lib/called-it/connection'
+import * as NP from '@/lib/called-it/next-path'
 import { JUDGE_DAYS, TWITTER_EPOCH_MS, X_POST_COST_USD, X_USER_COST_USD, type PostRead, type XPost, type XProfile, type XSearchResult, type XSource } from '@/lib/called-it/spec'
 import type { Candle } from '@/lib/charts'
 
@@ -194,6 +195,13 @@ export async function reliabilityPinsAsync(check: Check): Promise<void> {
   const feedNull = await lookOn(async () => null)
   const noPricing = (b: typeof thinLook) => b.status === 'unscanned' && !(b.next ?? []).some((n) => /pricing/.test(n.href)) && !b.pay
   check('8 look: on a market with too little price history the record says canScan false BEFORE the press, in the press\'s own sentence, with no pricing door and no price (paying does not add history), even for a wallet that could pay', thinLook.status === 'unscanned' && thinLook.canScan === false && thinLook.reason === few.reason && noPricing(thinLook) && thinPaid.status === 'unscanned' && thinPaid.canScan === false && thinPaid.reason === few.reason && noPricing(thinPaid), J([thinLook, thinPaid], 700))
+  // A missing account, remembered for a day (review round 2, D): the look says what the press (404) says.
+  const gone = (missingAt: number) => ({ ...(empty as object), getHandle: async () => ({ handle: 'somebody_new', missingAt, isProtected: false, readAt: missingAt, hiddenAt: null, xUserId: null }) }) as unknown as RecordDeps['store']
+  const lookGone = async (missingAt: number) => (await readRecord({ handle: 'somebody_new', symbol: 'ANT', requester: 'x:1' }, { store: gone(missingAt), candles: async () => bars(400), scansAvailable: () => true, allowance: async () => ({ ok: true as const, scansLeft: 1, postCap: 150, usdLeft: 10 }), market: async () => ({ ok: true, symbol: 'ANT' }), now: Date.now })).body
+  const fresh = await lookGone(Date.now() - 3_600_000)
+  const stale = await lookGone(Date.now() - 25 * 3_600_000)
+  const pressWords = /refused\(404, missingWords\(handle\), another\)/.test(src('lib/called-it/scan.ts'))
+  check('missing account: X said @somebody_new does not exist an hour ago, so the look says canScan false in the press\'s 404 words with a way on; a day later the Scan button is back', fresh.status === 'unscanned' && fresh.canScan === false && fresh.reason === SX.missingWords?.('somebody_new') && (fresh.next ?? []).length > 0 && stale.status === 'unscanned' && stale.canScan === true && pressWords, J([fresh, stale], 500))
   check('8 look: enough history keeps the Scan button; a candle read that failed (threw or answered nothing) never turns it off', fullLook.status === 'unscanned' && fullLook.canScan === true && feedThrew.status === 'unscanned' && feedThrew.canScan === true && feedNull.status === 'unscanned' && feedNull.canScan === true, J([fullLook, feedThrew, feedNull], 500))
 }
 
@@ -687,6 +695,8 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
         const l4 = await lookAt(H('ld'), `w:${owner3}`, ip, owner3)
         const p4 = await run(H('ld'), `w:${owner3}`, deps(scripted({ posts: [] })), { ipHash: ip, owner: owner3 })
         check('look = press (connection limit, with answers): the paid scan is still offered, on the look and on the press: the button stays, the price is named, nothing is spent', agree(l4, p4) && p4.kind === 'refused' && p4.http === 402 && l4.status === 'unscanned' && l4.canScan === true && l4.pay?.answers === 100 && /^This connection has started today's 2 free scans\. This scan costs 100 answers/.test(l4.reason ?? '') && (await bal(owner3)) === 150, `${J(l4, 600)} ${J(p4, 600)} bal=${await bal(owner3)}`)
+        const pl = (b: Look) => NP.paidLook(b as Parameters<typeof NP.paidLook>[0])?.kind
+        check('look = press (back from pricing, review round 2, D): "today\'s free scan is still here" is never said when the connection\'s free scans are used; a wallet with the answers is offered the price', pl(l3) !== 'free' && pl(l4) === 'offer' && pl(l1) === 'free', `${pl(l1)} ${pl(l3)} ${pl(l4)}`)
         const [l5, p5] = await withEnv({ XCALLS_ADDS_DAILY_CAP: '0' }, async () => [await lookAt(H('le'), r1, ipF), await run(H('le'), r1, deps(scripted({ posts: [] }), { allowance: scanAllowance }), { ipHash: ipF })] as const)
         const pasteDoor = (n: { href: string }[] | undefined) => (n ?? []).some((d) => /\?x=/.test(d.href))
         check('look = press (pasted posts resting site-wide): no door offers a paste the paste press would refuse, and the words stop promising one; under the ceiling the paste door is there', agree(l5, p5) && l5.status === 'unscanned' && !pasteDoor(l5.next) && !/past(e|ed)/i.test(l5.reason ?? '') && l2.status === 'unscanned' && pasteDoor(l2.next), `${J(l5, 600)} ${J(p5, 600)}`)
