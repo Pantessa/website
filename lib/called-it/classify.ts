@@ -23,6 +23,7 @@ import { modelText, modelLabel } from '@/lib/markets-ai-model'
 import { fixturePosts, FIXTURE_HANDLE } from './fixture'
 import { ENV, PROMPT_POST_MAX, TARGET_SPAN_MAX, fakeModeOn, parseTargetSpan, quoteIsFromPost, type CallLabel, type XPost } from './spec'
 import { canonicalSymbol, isMarketProxy } from './terms'
+import { postWords } from './clean'
 import { symbolName } from '@/lib/markets'
 
 export const LABEL_BATCH = 30
@@ -69,7 +70,8 @@ export function systemPrompt(): string {
     'You label social media posts for one financial asset.',
     'For each post, decide whether its AUTHOR takes a directional side on the asset named in the request (or, when the request says the asset is a market proxy, on the whole market).',
     'stance: "bull" = the author says the price will go up, tells people to buy or to hold through a fall, or says they are buying or adding NOW. "bear" = says it will go down, tells people to sell or stay out, or says they are selling or shorting NOW. Otherwise "none".',
-    'conviction: 3 = a prediction with a level or a time ("150k by March", "new high within a month", "the top is in"), or a trade they say they just made. 2 = a clear call on direction with no number ("super cycle incoming", "the best time to buy", "this rally is a trap", "it will be fine"). 1 = only a favourable or unfavourable REMARK with no call on where the price goes: praise or criticism of its properties ("is resilient", "is a deflationary asset", "has advantages over gold", "we are early"), or saying what they own or hold. 0 with stance "none".',
+    'conviction: 3 = a prediction with a level or a time ("150k by March", "new high within a month", "the top is in"), or one trade they say they just made ("just bought", "opened a long today", "sold everything this morning"). 2 = a clear call on direction with no number ("super cycle incoming", "the best time to buy", "this rally is a trap", "it will be fine"). 1 = only a favourable or unfavourable REMARK with no call on where the price goes: praise or criticism of its properties ("is resilient", "is a deflationary asset", "has advantages over gold", "we are early"), or the author saying what they own or routinely do. 0 with stance "none".',
+    'A holding, a habit and a disclosure are conviction 1, never a call: what the author already owns ("I am long", "I hold some", "still holding", "it is my biggest position"), what they do on a schedule ("I DCA weekly", "I buy every month", "I stack every payday"), and a disclosure ("disclosure: I own this"). They say what the author has, not where the price goes, and they were true the day before the post too. A post is a call only for its OTHER words: when the same post also says where the price goes or tells people what to do about this asset, label it by those words and quote THOSE words, never the holding or the habit.',
     'When unsure between 1 and 2, choose 1: a call must say or plainly imply a direction for the price, or tell people what to do.',
     'A post marked (reply) answers someone else, and you cannot see what it answers. Label it only when its own words state the call in full. If it needs the other post to make sense, use "none".',
     'Posts may be in any language. Judge the meaning; when you are not sure what a post means, use "none".',
@@ -88,7 +90,8 @@ export function systemPrompt(): string {
  * try). The quote is still checked against the WHOLE post.
  */
 export function postForPrompt(text: string): string {
-  const flat = text.replace(/<\s*\/?\s*posts\s*>/gi, '[posts]').replace(/\s+/g, ' ').trim()
+  // The labeler reads the post as its reader does (clean postWords): "$ETH", never the asset id X's API wrote in the cashtag's place, so the span it quotes is the post's own words.
+  const flat = postWords(text).replace(/<\s*\/?\s*posts\s*>/gi, '[posts]').replace(/\s+/g, ' ').trim()
   return flat.length > PROMPT_POST_MAX ? `${flat.slice(0, PROMPT_POST_MAX).trimEnd()} ...` : flat
 }
 

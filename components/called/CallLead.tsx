@@ -244,9 +244,10 @@ export default function CallLead({ record, call, avatar, unit = 'usd', closes, s
 
       <CallSpark record={record} call={call} closes={closes} />
 
-      <section className="xcl-record" aria-label="The full record" data-record>
+      {/* "Full" only when the scans read the whole window (squad scan-gtm); a partial read is "The record", and its headline says the scope. */}
+      <section className="xcl-record" aria-label={record.words.partial ? 'The record' : 'The full record'} data-record>
         <h2 className="xcl-record__label">
-          <span>The full record</span>
+          <span>{record.words.partial ? 'The record' : 'The full record'}</span>
           {place && (
             <span className="xcl-record__n">
               This is call {place.n} of {place.of}

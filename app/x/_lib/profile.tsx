@@ -24,7 +24,7 @@ import VerdictTile from '@/components/sleek/VerdictTile'
 import { CREATOR_FEE_SPLIT, LINK_FEE_PCT } from '@/lib/fees'
 import { LINKS_STUDIO_HREF } from '@/lib/links-href'
 import { callHref, type BoardEntry } from '@/lib/called-it/gtm'
-import { DELETED_NOTE, VERDICT_WORDS, chartHref, fmtDay, recordHref } from '@/lib/called-it/spec'
+import { DELETED_NOTE, VERDICT_WORDS, chartHref, fmtDay, headlineScope, recordHref } from '@/lib/called-it/spec'
 import { cleanLine, headlineParts } from '@/lib/called-it/card-layout'
 import type { SharePost } from '@/lib/share-posts'
 import { agoWords } from './plotted'
@@ -45,7 +45,7 @@ export const PROFILE_MARKETS_SHOWN = 2
 export function ProfileSum({ line, entries }: { line: string; entries: readonly BoardEntry[] }) {
   const parts = headlineParts(line)
   const tally = sumTally(entries)
-  const rate = rateSentence(tally)
+  const rate = rateSentence(tally, headlineScope(line))
   if (!parts) {
     return (
       <section className="xpf-sum" aria-label="The tally" data-xpf="sum">
@@ -170,7 +170,7 @@ function Spark({ entry }: { entry: BoardEntry }) {
 
 function MarketTile({ entry, now }: { entry: BoardEntry; now: number }) {
   const parts = headlineParts(entry.headline)
-  const rate = rateSentence(entry.tally)
+  const rate = rateSentence(entry.tally, headlineScope(entry.headline))
   return (
     <li className="xpf-mkt" data-symbol={entry.symbol}>
      <div className="xpf-mkt__card sk-card">
