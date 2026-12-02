@@ -15,9 +15,11 @@
 // lane AUTH's button, mounted as it is). Enter plots.
 import { useEffect, useId, useRef, useState } from 'react'
 import { AtSign, X } from 'lucide-react'
+import ScanDoors from '@/components/called/ScanDoors'
 import VerifyWithX from '@/components/called/VerifyWithX'
 import { chipsPastCap } from '@/app/x/_lib/rail-cap'
 import { chartHref, normalizeHandle, recordHref, type CalledSide } from '@/lib/called-it/spec'
+import { withComesBack } from '@/lib/called-it/next-path'
 import { PLOT_INTENT_KEY, plotIntentValue, plotStatus, plottedFrom, useCalled, useXViewer } from '@/lib/called-it/use-record'
 import './called-chart.css'
 
@@ -55,6 +57,9 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   const [value, setValue] = useState(initialHandle ? `@${initialHandle}` : '')
   const [side, setSide] = useState<CalledSide>(sideProp)
   const [market, setMarket] = useState(symbol ?? initialMarket ?? 'BTC')
+  // The visitor chose the market themself: the page they are on names it, or they typed in the market field. A market the
+  // door merely opened on (BTC) is not a choice, and a scan is not spent on it without a second press.
+  const [marketChosen, setMarketChosen] = useState(false)
   const [plotted, setPlotted] = useState<Suggestion[]>([])
   // The account this browser proved with X, if any: "Plot yourself" is then one tap. It is a shortcut to that
   // handle's plot and claims nothing: whether a plot is verified is the record's to say.
@@ -105,12 +110,13 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     }
   }, [variant, plotted.length])
 
-  const go = (h: string, s: CalledSide, on: string) => {
+  const go = (h: string, s: CalledSide, on: string, sure = !!symbol || marketChosen) => {
     if (onPlot) return onPlot(h, s)
     if (variant === 'page') {
-      // The press IS the ask: the record's page scans a handle nobody has scanned without a second button (ScanNow reads this once).
+      // The press IS the ask: the record's page scans a handle nobody has scanned without a second button (ScanNow reads this
+      // once). Only when the market was the visitor's choice: on the door's default market the page asks first (`sure` false).
       try {
-        window.sessionStorage.setItem(PLOT_INTENT_KEY, plotIntentValue(h, on, Date.now()))
+        window.sessionStorage.setItem(PLOT_INTENT_KEY, plotIntentValue(h, on, Date.now(), sure))
       } catch {
         /* no session storage: the page offers the Scan button */
       }
@@ -164,7 +170,10 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
         {!symbol && (
           <label className="xcc-door__on">
             <span>on</span>
-            <input className="xcc-door__market mono" value={market} onChange={(e) => setMarket(e.target.value.toUpperCase())} aria-label="Market" aria-invalid={!marketOk || undefined} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} size={6} maxLength={24} />
+            <input className="xcc-door__market mono" value={market} onChange={(e) => {
+                setMarket(e.target.value.toUpperCase())
+                setMarketChosen(true)
+              }} aria-label="Market" aria-invalid={!marketOk || undefined} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} size={6} maxLength={24} />
           </label>
         )}
         {/* The kit's button: the accent fill once there is a handle to plot, quiet (and still live) before. */}
@@ -237,6 +246,8 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
   const progress = useCalled((s) => s.progress)
   const status = plotStatus({ plot, symbol: plot ? symbol : null, phase, response, record, scanning, progress })
   const noteKey = plot ? `${plot.handle}|${plot.side}|${status.kind}` : ''
+  // The scan cannot run as a plain press: it was refused, the look says it cannot start, or it has a price on it.
+  const blocked = !!plot && (status.kind === 'refused' || (status.kind === 'unscanned' && (!status.canScan || !!status.pay)))
   const [dismissed, setDismissed] = useState('')
   const [open, setOpen] = useState(false)
   const seatRef = useRef<HTMLSpanElement | null>(null)
@@ -278,16 +289,34 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
         <AtSign className="xcc-open__icon" aria-hidden />
         <span className="xcc-open__label">{plot ? plot.handle : 'Plot a handle'}</span>
         {plot && status.pill && (
-          <span className="xcc-open__state" aria-live="polite">
+          // A partial read's scope rides with the bare count: on hover, and for a screen reader (the band under the chart says it in words).
+          <span className="xcc-open__state" aria-live="polite" title={status.scope ? `${status.pill}, ${status.scope}` : undefined} data-scope={status.scope || undefined}>
             {status.pill}
+            {status.scope ? <span className="xch-sr">, {status.scope}</span> : null}
           </span>
         )}
       </button>
       {plot && !open && status.line && dismissed !== noteKey && (
         <div className="xcc-note" role="status" data-called-note={status.kind}>
-          <p className="xcc-note__line">{status.line}</p>
+          {/* "At 00:00 UTC" is also said in the visitor's terms ("in about 3 hours"); the note is drawn in the browser, after the look. */}
+          <p className="xcc-note__line">{blocked ? withComesBack(status.line, Date.now()) : status.line}</p>
+          {/* A scan that cannot run is never a dead end: ONE primary door that fits the visitor (pricing with the way back to
+              this chart and handle, a sign-in, or the price the wallet can pay), and the quieter ones under it. */}
+          {blocked && (
+            <ScanDoors
+              handle={plot.handle}
+              symbol={symbol}
+              side={plot.side}
+              place="chart"
+              next={status.next}
+              pay={status.pay}
+              busy={scanning}
+              onPay={() => void useCalled.getState().scan({ pay: true })}
+              onIdentity={() => useCalled.getState().retry()}
+            />
+          )}
           <div className="xcc-note__acts">
-            {status.kind === 'unscanned' && status.canScan && (
+            {status.kind === 'unscanned' && status.canScan && !status.pay && (
               <button type="button" className="xcc-btn xcc-btn--go" onClick={() => void useCalled.getState().scan()} data-journey="called_scan_note">
                 Scan @{plot.handle}
               </button>
@@ -295,6 +324,20 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
             {status.kind === 'failed' && (
               <button type="button" className="xcc-btn" onClick={() => useCalled.getState().retry()}>
                 Try again
+              </button>
+            )}
+            {/* The scan cannot run, and one post can still be pinned by its link: the form is in the strip under this chart. */}
+            {blocked && !status.pay && (
+              <button
+                type="button"
+                className="xcc-link"
+                onClick={() => {
+                  setDismissed(noteKey)
+                  document.querySelector<HTMLElement>('section.xcc')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                }}
+                data-journey="called_note_paste"
+              >
+                Paste one of their posts
               </button>
             )}
             {status.kind === 'empty' && (
@@ -309,11 +352,12 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
                 Add a post by its link
               </button>
             )}
-            {status.next.map((n) => (
-              <a key={n.href} className="xcc-link" href={n.href}>
-                {n.label}
-              </a>
-            ))}
+            {!blocked &&
+              status.next.map((n) => (
+                <a key={n.href} className="xcc-link" href={n.href}>
+                  {n.label}
+                </a>
+              ))}
             {status.kind !== 'scanning' && (
               <button type="button" className="xcc-link" onClick={() => setDismissed(noteKey)}>
                 Dismiss

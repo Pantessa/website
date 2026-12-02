@@ -23,6 +23,7 @@ import { readTokens } from '@/components/markets/chart/chart-tokens'
 import { VERDICT_GLYPH, createCalledPins, type CalledInks, type CalledPinsController } from '@/lib/tv/called-pins'
 import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse } from './spec'
 import { CALL_PARAM, parseCallParam } from './gtm'
+import { SCAN_MARK_KEY, recordScope, scanMarkHeld, scanMarkValue } from './next-path'
 
 // ── The plot and its address (pure) ─────────────────────────────────────
 
@@ -132,16 +133,20 @@ export function asRecordResponse(body: unknown): RecordResponse | null {
     const unlabeled = typeof b.unlabeled === 'number' && Number.isInteger(b.unlabeled) && b.unlabeled > 0 ? b.unlabeled : 0
     return unlabeled ? { status: 'ready', record: r as CalledRecord, unlabeled } : { status: 'ready', record: r as CalledRecord }
   }
+  // The doors and the price a refusal carries: read the same way on a refused scan and on a look that cannot scan.
+  const next = Array.isArray(b.next) ? (b.next as unknown[]).flatMap((n) => (n && typeof (n as { label?: unknown }).label === 'string' && typeof (n as { href?: unknown }).href === 'string' ? [{ label: (n as { label: string }).label, href: (n as { href: string }).href }] : [])) : []
+  const p = b.pay as { answers?: unknown; have?: unknown } | undefined
+  const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 1_000_000_000
+  const pay = p && whole(p.answers) && whole(p.have) ? { answers: p.answers, have: p.have } : null
   if (b.status === 'refused') {
     if (typeof b.reason !== 'string') return null
-    const next = Array.isArray(b.next) ? (b.next as unknown[]).flatMap((n) => (n && typeof (n as { label?: unknown }).label === 'string' && typeof (n as { href?: unknown }).href === 'string' ? [{ label: (n as { label: string }).label, href: (n as { href: string }).href }] : [])) : []
-    const p = b.pay as { answers?: unknown; have?: unknown } | undefined
-    const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 1_000_000_000
-    return p && whole(p.answers) && whole(p.have) ? { status: 'refused', reason: b.reason, next, pay: { answers: p.answers, have: p.have } } : { status: 'refused', reason: b.reason, next }
+    return pay ? { status: 'refused', reason: b.reason, next, pay } : { status: 'refused', reason: b.reason, next }
   }
   if (typeof b.handle !== 'string' || typeof b.symbol !== 'string') return null
   if (b.status === 'scanning') return { status: 'scanning', handle: b.handle, symbol: b.symbol, scanId: typeof b.scanId === 'string' ? b.scanId : '', progress: typeof b.progress === 'string' ? b.progress : '' }
-  return { status: 'unscanned', handle: b.handle, symbol: b.symbol, canScan: b.canScan === true, ...(typeof b.reason === 'string' ? { reason: b.reason } : {}) }
+  // A look that cannot scan carries the refusal's doors, so it is never a dead end (squad scan-gtm). They ride only with a reason.
+  const why = typeof b.reason === 'string' ? b.reason : null
+  return { status: 'unscanned', handle: b.handle, symbol: b.symbol, canScan: b.canScan === true, ...(why ? { reason: why } : {}), ...(why && next.length ? { next } : {}), ...(why && pay ? { pay } : {}) }
 }
 
 /**
@@ -247,19 +252,34 @@ export type CalledPhase = 'idle' | 'loading' | 'settled' | 'failed'
 export const PLOT_INTENT_KEY = 'pantessa.called.plot'
 export const PLOT_INTENT_MS = 2 * 60 * 1000
 
-export function plotIntentValue(handle: string, symbol: string, nowMs: number): string {
-  return JSON.stringify({ k: `${handle.toLowerCase()}|${symbol.toUpperCase()}`, at: nowMs })
+/**
+ * `sure` false: the visitor pressed Plot without choosing the market (the door opened on its default). With one free scan
+ * a day, a scan on a market nobody picked is a trap: that mark never scans by itself, the page asks first (squad scan-gtm).
+ */
+export function plotIntentValue(handle: string, symbol: string, nowMs: number, sure = true): string {
+  return JSON.stringify({ k: `${handle.toLowerCase()}|${symbol.toUpperCase()}`, at: nowMs, ...(sure ? {} : { ask: true }) })
+}
+
+function plotIntentOf(raw: string | null | undefined, handle: string, symbol: string, nowMs: number): { ask: boolean } | null {
+  if (!raw || raw.length > 200) return null
+  try {
+    const v = JSON.parse(raw) as { k?: unknown; at?: unknown; ask?: unknown }
+    if (v.k !== `${handle.toLowerCase()}|${symbol.toUpperCase()}` || typeof v.at !== 'number' || nowMs - v.at < 0 || nowMs - v.at > PLOT_INTENT_MS) return null
+    return { ask: v.ask === true }
+  } catch {
+    return null
+  }
+}
+
+/** The visitor just pressed Plot for this handle on a market they did NOT choose: the page asks before it scans. */
+export function plotIntentAsks(raw: string | null | undefined, handle: string, symbol: string, nowMs: number): boolean {
+  return plotIntentOf(raw, handle, symbol, nowMs)?.ask === true
 }
 
 /** The stored mark is for this handle and market and is fresh. Anything else (absent, malformed, another handle, old, from the future) is no mark. */
 export function plotIntentMatches(raw: string | null | undefined, handle: string, symbol: string, nowMs: number): boolean {
-  if (!raw || raw.length > 200) return false
-  try {
-    const v = JSON.parse(raw) as { k?: unknown; at?: unknown }
-    return v.k === `${handle.toLowerCase()}|${symbol.toUpperCase()}` && typeof v.at === 'number' && nowMs - v.at >= 0 && nowMs - v.at <= PLOT_INTENT_MS
-  } catch {
-    return false
-  }
+  // A mark that asks is not a mark to scan on: the scan waits for a press.
+  return plotIntentOf(raw, handle, symbol, nowMs)?.ask === false
 }
 
 // ── What the door says about the plot (pure; pinned) ────────────────────
@@ -279,14 +299,20 @@ export interface PlotStatus {
   line: string
   /** The note offers the Scan button (a plot opened from an address is never scanned without a press). */
   canScan: boolean
-  /** Somewhere to go, from a refusal. */
+  /** Somewhere to go, from a refusal or from a look that cannot scan. Paths on this site only. */
   next: { label: string; href: string }[]
+  /** The scan can run for that many answers and the wallet has them. Spent only by a press that says so. */
+  pay: { answers: number; have: number } | null
+  /** A partial read's scope ("posts since 6 Aug 2026"), said where the pill prints a bare count. Null for a whole read. */
+  scope?: string | null
 }
+
+const safeNexts = (next: readonly { label: string; href: string }[] | undefined): { label: string; href: string }[] => (next ?? []).map((n) => ({ label: n.label, href: safeNextHref(n.href) ?? '' })).filter((n) => n.href)
 
 const countOf = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 export function plotStatus(s: { plot: Pick<Plot, 'handle'> | null; symbol: string | null; phase: CalledPhase; response: RecordResponse | null; record: CalledRecord | null; scanning: boolean; progress: string }): PlotStatus {
-  const none: PlotStatus = { kind: 'idle', pill: '', line: '', canScan: false, next: [] }
+  const none: PlotStatus = { kind: 'idle', pill: '', line: '', canScan: false, next: [], pay: null }
   if (!s.plot || !s.symbol) return none
   const who = `@${s.plot.handle}`
   const r = s.response
@@ -300,12 +326,17 @@ export function plotStatus(s: { plot: Pick<Plot, 'handle'> | null; symbol: strin
     const rec = s.record
     if (!rec.scanned) return { ...none, kind: 'pasted', pill: `${rec.added} added` }
     if (rec.calls.length === 0) return { ...none, kind: 'empty', pill: 'no calls', line: `No calls by ${who} on ${rec.symbol}. ${rec.words.coverage ?? ''} A call is a post that says where the price goes or tells people what to do.`.replace(/\s+/g, ' ') }
-    return { ...none, kind: 'ready', pill: countOf(rec.tally.total, 'call') }
+    // A partial read says its scope beside the count (the pill's line under it carries the headline's words).
+    return { ...none, kind: 'ready', pill: countOf(rec.tally.total, 'call'), scope: recordScope(rec.words.headline) }
   }
   if (s.phase === 'loading' || s.phase === 'idle') return { ...none, kind: 'loading', pill: 'loading' }
   if (s.phase === 'failed' || !r) return { ...none, kind: 'failed', pill: 'no answer', line: `The record for ${who} did not load.` }
-  if (r.status === 'unscanned') return { ...none, kind: 'unscanned', pill: 'not scanned', canScan: r.canScan, line: r.canScan ? `Nobody has scanned ${who} on ${s.symbol} yet. A scan reads their posts about it from the last year.` : (r.reason ?? `Nobody has scanned ${who} on ${s.symbol} yet, and scans are not available here.`) }
-  if (r.status === 'refused') return { ...none, kind: 'refused', pill: 'not plotted', line: r.reason, next: r.next.map((n) => ({ label: n.label, href: safeNextHref(n.href) ?? '' })).filter((n) => n.href) }
+  if (r.status === 'unscanned') {
+    // A scan the wallet can pay for is still a scan that can run: the line names the price, and the button says it too.
+    const line = r.pay && r.reason ? r.reason : r.canScan ? `Nobody has scanned ${who} on ${s.symbol} yet. A scan reads their posts about it from the last year.` : (r.reason ?? `Nobody has scanned ${who} on ${s.symbol} yet, and scans are not available here.`)
+    return { ...none, kind: 'unscanned', pill: 'not scanned', canScan: r.canScan, line, next: r.canScan && !r.pay ? [] : safeNexts(r.next), pay: r.pay ?? null }
+  }
+  if (r.status === 'refused') return { ...none, kind: 'refused', pill: 'not plotted', line: r.reason, next: safeNexts(r.next), pay: r.pay ?? null }
   return { ...none, kind: 'loading', pill: 'loading' }
 }
 
@@ -339,6 +370,8 @@ interface CalledState {
   note: string | null
   /** The last scan was refused with a price the wallet can pay (spec RecordResponse `pay`): the note offers it. */
   payOffer: { answers: number; have: number } | null
+  /** The doors that refusal offered (pricing, a sign-in, a plotted handle), kept with the note so it is never a dead end. */
+  noteNext: { label: string; href: string }[]
   /** The address has been read on this page (nothing is mirrored before that). */
   opened: boolean
   /** A call the address names, waiting for the record to answer (opened once, then cleared). */
@@ -390,6 +423,52 @@ async function getJson(url: string, init?: RequestInit): Promise<{ status: numbe
     return { status: res.status, body }
   } finally {
     clearTimeout(timer)
+  }
+}
+
+// ── One scan per intent, in this browser ────────────────────────────────
+// A scan's request runs for up to a minute. While it does, a second press on
+// any scan button for the same handle and market (the chart's note, the strip,
+// the record page's three buttons, another tab) must not start a second one.
+// This tab keeps the scans it has in flight; a mark in localStorage tells the
+// browser's other tabs (lib/called-it/next-path scanMark*, pure and pinned).
+
+const TAB_ID = Math.random().toString(36).slice(2, 10)
+const inFlight = new Set<string>()
+const flightKey = (handle: string, symbol: string) => `${handle.toLowerCase()}|${symbol.toUpperCase()}`
+
+/** Take the scan of this handle and market. False: this browser already has it in flight, so the press starts nothing. */
+export function beginScan(handle: string, symbol: string): boolean {
+  const key = flightKey(handle, symbol)
+  if (inFlight.has(key)) return false
+  try {
+    if (scanMarkHeld(window.localStorage.getItem(SCAN_MARK_KEY), handle, symbol, Date.now(), TAB_ID)) return false
+    window.localStorage.setItem(SCAN_MARK_KEY, scanMarkValue(handle, symbol, Date.now(), TAB_ID))
+  } catch {
+    /* no storage: this tab's own guard still holds */
+  }
+  inFlight.add(key)
+  return true
+}
+
+/** The scan's request has answered (or failed): the next press is a new ask. */
+export function endScan(handle: string, symbol: string): void {
+  inFlight.delete(flightKey(handle, symbol))
+  try {
+    // Only this tab's own mark is taken away.
+    const raw = window.localStorage.getItem(SCAN_MARK_KEY)
+    if (scanMarkHeld(raw, handle, symbol, Date.now()) && !scanMarkHeld(raw, handle, symbol, Date.now(), TAB_ID)) window.localStorage.removeItem(SCAN_MARK_KEY)
+  } catch {
+    /* no storage */
+  }
+}
+
+/** Another tab's mark turned out to stand for nothing (the record says no scan is running): drop it. */
+export function clearScanMark(handle: string, symbol: string): void {
+  try {
+    if (scanMarkHeld(window.localStorage.getItem(SCAN_MARK_KEY), handle, symbol, Date.now())) window.localStorage.removeItem(SCAN_MARK_KEY)
+  } catch {
+    /* no storage */
   }
 }
 
@@ -473,13 +552,14 @@ export const useCalled = create<CalledState>((set, get) => {
   const load = (plot: Plot, opts: { fit?: boolean; keep?: boolean; byHand?: boolean } = {}) => {
     const my = ++seq
     stopPoll()
-    set((s) => ({ plot, phase: 'loading', scanning: false, progress: '', note: null, focusId: null, focusBy: null, ...(opts.keep && s.record && s.record.handle === plot.handle ? {} : { record: null, response: null, unlabeled: 0 }) }))
+    set((s) => ({ plot, phase: 'loading', scanning: false, progress: '', note: null, payOffer: null, noteNext: [], focusId: null, focusBy: null, ...(opts.keep && s.record && s.record.handle === plot.handle ? {} : { record: null, response: null, unlabeled: 0 }) }))
     void read(my, { fit: opts.fit }).then(() => {
       // The door's press IS the ask: a handle nobody has scanned is scanned now, not after a second button under the
       // chart. A plot opened from an address (a shared link, a reload) never scans without a press: `open` passes no byHand.
       if (!opts.byHand || my !== seq) return
+      // A scan that would cost answers is never started without a press on its own button.
       const r = get().response
-      if (r?.status === 'unscanned' && r.canScan) void get().scan()
+      if (r?.status === 'unscanned' && r.canScan && !r.pay) void get().scan()
     })
   }
 
@@ -500,6 +580,7 @@ export const useCalled = create<CalledState>((set, get) => {
     advanced: false,
     note: null,
     payOffer: null,
+    noteNext: [],
     opened: false,
     pendingCall: null,
     linkedCall: null,
@@ -584,12 +665,24 @@ export const useCalled = create<CalledState>((set, get) => {
     async scan(opts) {
       const { plot, symbol, scanning } = get()
       if (!plot || !symbol || scanning) return
+      // ONE scan per intent: a press while this browser already has this scan in flight (another button on the page,
+      // another tab) starts nothing. It reads the record instead: a scan that is running is followed to its end.
+      if (!beginScan(plot.handle, symbol)) {
+        const mine = ++seq
+        stopPoll()
+        const still = await read(mine, { fresh: true })
+        const now = get().response
+        if (mine !== seq || still || (now && now.status !== 'unscanned')) return
+        // Nothing is running after all (the other press was refused, or its tab closed): this press is the ask.
+        clearScanMark(plot.handle, symbol)
+        if (!beginScan(plot.handle, symbol)) return
+      }
       const my = ++seq
       stopPoll()
       // A first scan shows its progress in place of the record; "Finish" (a record is already up) keeps the record on screen.
       if (get().record) set({ scanning: true })
       else set({ scanning: true, phase: 'settled', response: { status: 'scanning', handle: plot.handle, symbol, scanId: '', progress: '' } })
-      set({ payOffer: null })
+      set({ payOffer: null, noteNext: [] })
       // The scan runs inside this request; its own progress note is read beside it.
       let polls = 0
       const tick = () => {
@@ -603,6 +696,7 @@ export const useCalled = create<CalledState>((set, get) => {
       tick()
       try {
         const { status, body } = await getJson('/api/x/scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: plot.handle, sym: symbol, side: plot.side, ...(opts?.pay ? { pay: true } : {}) }) })
+        endScan(plot.handle, symbol)
         if (my !== seq) return
         stopPoll()
         const answer = asRecordResponse(body)
@@ -610,9 +704,10 @@ export const useCalled = create<CalledState>((set, get) => {
         set({ scanning: false })
         const had = get().record
         if (answer && !(answer.status === 'scanning' && !answer.scanId) && !(had && answer.status !== 'ready')) settle(my, answer, { fit: !had })
-        else if (had) set({ note: answer?.status === 'refused' ? answer.reason : 'The rest could not be labeled just now. The record on screen stands.', payOffer: answer?.status === 'refused' ? (answer.pay ?? null) : null })
+        else if (had) set({ note: answer?.status === 'refused' ? answer.reason : 'The rest could not be labeled just now. The record on screen stands.', payOffer: answer?.status === 'refused' ? (answer.pay ?? null) : null, noteNext: answer?.status === 'refused' ? safeNexts(answer.next) : [] })
         else settle(my, { status: 'refused', reason: status === 404 ? 'Scans are not on this server yet. One post can still be added by its link.' : 'The scan did not finish. Nothing was plotted. Try again in a moment.', next: [] })
       } catch {
+        endScan(plot.handle, symbol)
         if (my !== seq) return
         stopPoll()
         set({ scanning: false })
