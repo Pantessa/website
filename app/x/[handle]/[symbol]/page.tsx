@@ -13,7 +13,7 @@ import ScoreBar from '@/components/sleek/ScoreBar'
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { getXIdentity } from '@/lib/called-it/x-auth'
 import { ADDED_MARK, RESCAN_AFTER_MS, SCAN_ANSWER_PRICE, SCAN_WINDOW_DAYS, VERDICT_WORDS, chartHref, recordHref, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
-import { scannedAgoWords } from '@/lib/called-it/next-path'
+import { recordScope, scannedAgoWords } from '@/lib/called-it/next-path'
 import { CALL_PARAM, bestCallOf, callHref, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
 import { callDescription, callHeadline, calledImageHref, cleanLine, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
 import { calledCallPost, calledPost, myCalledCallPost, myCalledPost } from '@/lib/share-posts'
@@ -383,7 +383,7 @@ export default async function RecordPage(props: Props) {
   const refresh = sinceScan > RESCAN_AFTER_MS && (
     <div className="xcc-refresh" data-refresh>
       <p className="xcc-refresh__line">
-        Last scanned {scannedAgoWords(sinceScan)}. A new scan reads what @{record.handle} has posted about {record.symbol} since then and adds it to this record. It counts as a scan: free if today&rsquo;s free one is left, {SCAN_ANSWER_PRICE} answers if not. Nothing is spent until you say so.
+        Last scanned {scannedAgoWords(sinceScan)}. A new scan reads what @{record.handle} has posted about {record.symbol} since then and adds it to this record. It counts as a new scan: it needs a sign-in, it is free if today&rsquo;s free scan is left, and it costs {SCAN_ANSWER_PRICE} answers if not. Nothing is spent until you say so.
       </p>
       <ScanNow handle={record.handle} symbol={record.symbol} label="Check for new posts" variant="refresh" />
     </div>
@@ -573,7 +573,7 @@ export default async function RecordPage(props: Props) {
                 <h2 className="xrc-share__title">{call ? (mine ? 'Share your call' : 'Share this call') : pasteOnly ? 'Share these posts' : mine ? 'Share your record' : 'Share this record'}</h2>
                 {call ? (
                   <>
-                    <p className="xrc-share__lede">The post and the card carry this call and the full record: {record.scanned ? 'every call the scan found, hits and misses.' : 'no scan has run, so they state no tally.'}</p>
+                    <p className="xrc-share__lede">The post and the card carry this call and {recordScope(record.words.headline) ? `the record (${recordScope(record.words.headline)})` : 'the full record'}: {record.scanned ? 'every call the scan found, hits and misses.' : 'no scan has run, so they state no tally.'}</p>
                     {/* What unfurls on X, shown before it is posted: the same image the link's card draws. */}
                     <a href={imageHref} className="xcl-card" target="_blank" rel="noopener" data-journey="called_call_card" aria-label="The card this link unfurls as: open the image">
                       {/* eslint-disable-next-line @next/next/no-img-element -- our own image route; next/image would re-encode a picture meant to be saved as it unfurls */}
@@ -587,7 +587,7 @@ export default async function RecordPage(props: Props) {
                 {call && (
                   <p className="xrc-note">
                     <Link href={`${recordHref(record.handle, record.symbol)}#share`} prefetch={false} data-journey="called_call_share_record">
-                      Share the whole record instead
+                      {recordScope(record.words.headline) ? 'Share the record instead' : 'Share the whole record instead'}
                     </Link>
                   </p>
                 )}

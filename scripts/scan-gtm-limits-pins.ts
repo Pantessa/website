@@ -6,7 +6,9 @@
 // Pure: no server, no database, no network. Each check names what a visitor
 // sees. The modules are read as namespaces, so on a tree without these fixes
 // every check is red by itself instead of the file failing to load.
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as Budget from '@/lib/called-it/budget'
 import * as NP from '@/lib/called-it/next-path'
@@ -45,10 +47,12 @@ const np = NP as unknown as {
   withComesBack?: (reason: string, now: number) => string
   paidFromSearch?: (s: string) => string | null
   withoutPaidParam?: (p: string, s: string, h?: string) => string
-  paidArrivedWords?: (p: string) => string
+  paidLook?: (a: { status: string; canScan?: boolean; next?: Next; pay?: { answers: number; have: number } } | null) => { kind: string; answers?: number; have?: number } | null
   scanMarkValue?: (h: string, s: string, now: number, tab: string) => string
   scanMarkHeld?: (raw: string | null, h: string, s: string, now: number, tab?: string) => boolean
   scannedAgoWords?: (ms: number) => string
+  recordScope?: (h: string | null | undefined) => string | null
+  countWithScope?: (n: number, h: string | null | undefined) => string
   SCAN_MARK_MS?: number
 }
 const ur = UR as unknown as {
@@ -167,12 +171,26 @@ export function scanGtmLimitsPins(check: Check): void {
   const back = backWithPaid('/t/NVDA?x=somebody', 'pack') ?? ''
   const [bp, bq = ''] = back.split('?')
   check('limits return: the address lane pricing sends the visitor back to is read here, and cleaned to exactly the place they left', np.paidFromSearch?.(`?${bq}`) === 'pack' && np.withoutPaidParam?.(bp, `?${bq}`) === '/t/NVDA?x=somebody' && np.withoutPaidParam?.('/x/somebody/NVDA', `?${PAID_PARAM}=plus`, '#record') === '/x/somebody/NVDA#record' && np.paidFromSearch?.('?paid=<script>') === null && np.paidFromSearch?.('?x=somebody') === null && np.withoutPaidParam?.('/t/BTC', '?x=a&pins=1,2') === '/t/BTC?x=a&pins=1,2')
-  check('limits return: what arrived is one plain line that names the purchase and never a count of answers', np.paidArrivedWords?.('pack') === 'Thank you. Your answer pack is paid for.' && /Plus is on/.test(np.paidArrivedWords?.('plus') ?? '') && !/\d/.test(`${np.paidArrivedWords?.('pack')}${np.paidArrivedWords?.('plus')}${np.paidArrivedWords?.('other')}`))
+  // RE-PINNED (lane abuse, requests.md, twice): `?paid=` is a key anybody can write on a link, so it proves nothing. What the
+  // page says is decided by the server's look alone: the offer only when the balance covers the price, "waiting" only where
+  // paying opens the scan, and nothing at all for a guest or a scan closed for a reason paying does not change.
+  const pricingNext = [{ label: 'x', href: pricingHref('/x/somebody/BTC') }, { label: 'Open a handle that is already plotted', href: '/x' }]
+  const lk = (a: Parameters<NonNullable<typeof np.paidLook>>[0]) => np.paidLook?.(a)?.kind
+  check('limits return: the words come from the balance, never from the key (offer only when the answers cover the price; waiting only where paying opens it; quiet for a guest or a closed scan)',
+    np.paidFromSearch?.('?paid=zzz') === null && np.paidFromSearch?.('?paid=PACK') === null && np.paidFromSearch?.('?paid=plus') === 'plus' &&
+      lk({ status: 'unscanned', canScan: false, next: pricingNext, pay: { answers: 100, have: 1000 } }) === 'offer' &&
+      lk({ status: 'unscanned', canScan: false, next: pricingNext, pay: { answers: 100, have: 50 } }) === 'waiting' &&
+      lk({ status: 'unscanned', canScan: false, next: pricingNext }) === 'waiting' &&
+      lk({ status: 'unscanned', canScan: true }) === 'free' &&
+      lk({ status: 'unscanned', canScan: false, next: [{ label: 'Sign in to scan', href: '/x/somebody/BTC#sign-in' }, ...pricingNext] }) === 'quiet' &&
+      lk({ status: 'unscanned', canScan: false, next: [{ label: 'Open a handle that is already plotted', href: '/x' }] }) === 'quiet' &&
+      lk({ status: 'refused' }) === 'quiet' && lk({ status: 'ready' }) === 'record' && np.paidLook?.(null) === null,
+  )
   const paid = code('components/called/PaidReturn.tsx')
   const calls = paid.match(/onScan\((?:true|false)\)/g) ?? []
   const presses = paid.match(/onClick=\{\(\) => onScan\((?:true|false)\)\}/g) ?? []
   check('limits return: arriving with ?paid= starts nothing. The scan is offered with its price, and every call of it is a press', calls.length === 2 && presses.length === 2 && !/useEffect\([^]*?onScan\((?:true|false)\)[^]*?\}, \[look\]\)/.test(paid) && /Nothing is spent until you say so\./.test(paid) && /costs \{phase\.answers\}/.test(paid))
-  check('limits return: answers that have not landed yet are said, checked again by the page, and never a second dead end', /not on your account yet/.test(paid) && /PAID_RECHECKS/.test(paid) && /Check again/.test(paid) && /setTimeout\(\(\) => void look\(true\), PAID_RECHECK_MS\)/.test(paid) && /replaceState\(window\.history\.state, '', clean\)/.test(paid))
+  check('limits return: no sentence asserts a payment (the key alone says only "back from pricing"); answers that have not landed are said conditionally, checked again, and never a second dead end', !/Thank you|paid for|went through|Plus is on|not on your account yet/i.test(paid) && /Back from pricing\. Checking your answers\./.test(paid) && /If you just paid/.test(paid) && /phase\.kind === 'quiet'\) return null/.test(paid) && !('paidArrivedWords' in NP) && /PAID_RECHECKS/.test(paid) && /Check again/.test(paid) && /setTimeout\(\(\) => void look\(true\), PAID_RECHECK_MS\)/.test(paid) && /replaceState\(window\.history\.state, '', clean\)/.test(paid))
   const page = code('app/x/[handle]/[symbol]/page.tsx')
   check('limits return: the record page and the chart both mount it', (page.match(/<PaidReturn /g) ?? []).length >= 2 && /<PaidReturn/.test(strip) && /PAID_SCAN_EVENT/.test(scanNow))
 
@@ -192,7 +210,75 @@ export function scanGtmLimitsPins(check: Check): void {
   check('limits copy: no em dash, no "Yeetful", no promise of profit in the new words', !/—/.test(copy.replace(/\/\*[\s\S]*?\*\//g, '')) && !/yeetful/i.test(copy) && !/profit|guarantee/i.test(copy))
 }
 
-if (process.argv[1]?.endsWith('scan-gtm-limits-pins.ts')) {
+/**
+ * Every way back this lane builds, checked against lane pricing's safeBackPath as it stands on ITS branch (an allowlist:
+ * x, t, chat, markets; no dot segment, no encoded slash), as well as against the copy on this branch. Until the lanes merge
+ * the two differ; after the merge they are one file and the second half reads the same thing twice.
+ */
+export async function limitsBackPathPins(check: Check): Promise<void> {
+  const emitted: string[] = []
+  for (const sym of ['NVDA', 'btc', 'BRK.B', 'ETH-USD']) {
+    for (const side of ['all', 'bull', 'bear'] as const) {
+      for (const place of ['chart', 'record'] as const) {
+        const p = np.scanPlacePath?.(place, 'Some_body1', sym, side)
+        if (p) emitted.push(p)
+      }
+    }
+    emitted.push(Spec.recordHref('some_body1', sym.toUpperCase()))
+  }
+  // The server's own pricing door (budget getAnswers) for a refused scan.
+  const used = attempt(() => Budget.allowanceFor({ requester: 'w:0xabc' as Spec.Requester, scansToday: 1, spentTodayUsd: 0, capUsd: 5, postCap: 150, owner: '0xabc', answers: 0, paidSpentTodayUsd: 0, paidCapUsd: 50, paidScansToday: 0, handle: 'some_body1', symbol: 'NVDA' } as Budget.AllowanceInput), null)
+  const serverBack = used && !used.ok ? (used.next ?? []).filter((n) => isPricing(n.href)).map((n) => decodeURIComponent(new URL(n.href, 'https://x.test').searchParams.get('back') ?? '')) : []
+  emitted.push(...serverBack)
+  let theirs: ((raw: unknown) => string | null) | null = null
+  let where = 'origin/scan-gtm/pricing'
+  try {
+    const src = execFileSync('git', ['show', 'origin/scan-gtm/pricing:lib/pricing-return.ts'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    const dir = mkdtempSync(join(tmpdir(), 'limits-pins-'))
+    writeFileSync(join(dir, 'pricing-return.ts'), src)
+    theirs = ((await import(join(dir, 'pricing-return.ts'))) as { safeBackPath: (raw: unknown) => string | null }).safeBackPath
+  } catch {
+    where = 'this branch (the pricing branch is merged or gone)'
+    theirs = safeBackPath
+  }
+  const bad = emitted.filter((p) => theirs!(p) !== p || safeBackPath(p) !== p)
+  check(`limits contract: every way back this lane emits (${emitted.length} paths: chart and record, every side, the server's pricing door) passes lane pricing's safeBackPath on ${where} unchanged`, emitted.length >= 25 && serverBack.length === 1 && bad.length === 0, JSON.stringify(bad))
+}
+
+/**
+ * Lane quality's request: where this lane's files print a tally without the record's headline beside it, a partial read
+ * says its scope. The rule is lane quality's spec `headlineScope`; this lane's copy is checked against ITS branch.
+ */
+export async function limitsScopePins(check: Check): Promise<void> {
+  const partial = '@somebody on ETH, posts since 6 Aug 2026: 18 calls, 9 called it, 5 missed.'
+  const whole = '@somebody on ETH: 18 calls, 9 called it, 5 missed.'
+  const samples = [partial, whole, '@somebody on BTC, some posts not read: 3 calls.', '@a on X: 1 call.', 'no colon here', '']
+  check('limits scope: a partial read says its scope beside a bare count; a whole read prints the count as before',
+    np.recordScope?.(partial) === 'posts since 6 Aug 2026' && np.recordScope?.(whole) === null && np.recordScope?.(undefined) === null &&
+      np.countWithScope?.(18, partial) === '18 calls (posts since 6 Aug 2026)' && np.countWithScope?.(1, whole) === '1 call' && np.countWithScope?.(18, whole) === '18 calls')
+  // Lane quality's spec imports its own neighbours, so its one pure function is lifted out of the source and run alone.
+  let theirs: ((h: string) => string | null) | null = (Spec as unknown as { headlineScope?: (h: string) => string | null }).headlineScope ?? null
+  if (!theirs) {
+    try {
+      const src = execFileSync('git', ['show', 'origin/scan-gtm/quality:lib/called-it/spec.ts'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      const fn = /export function headlineScope\(headline: string\): string \| null \{\n([\s\S]*?)\n\}\n/.exec(src)
+      if (fn) theirs = new Function('headline', fn[1]) as (h: string) => string | null
+    } catch {
+      theirs = null
+    }
+  }
+  check("limits scope: this lane's reading of the scope agrees with lane quality's headlineScope on every sample", !!theirs && typeof np.recordScope === 'function' && samples.every((h) => theirs!(h) === np.recordScope!(h)))
+  const splash = code('app/x/_lib/splash.tsx')
+  const page = code('app/x/[handle]/[symbol]/page.tsx')
+  const door = code('components/called/HandleDoor.tsx')
+  const ur = code('lib/called-it/use-record.ts')
+  check('limits scope: the /x tiles and the featured record print the count with its scope; the share lede and its link say "the record", not "the full record", for a partial read; the chart pill carries the scope',
+    (splash.match(/countWithScope\(summary\.tally\.total, summary\.headline\)/g) ?? []).length === 2 && !/\{summary\.tally\.total\} \{summary\.tally\.total === 1/.test(splash) &&
+      /recordScope\(record\.words\.headline\) \? `the record \(/.test(page) && /recordScope\(record\.words\.headline\) \? 'Share the record instead'/.test(page) &&
+      /scope: recordScope\(rec\.words\.headline\)/.test(ur) && /status\.scope \? <span className="xch-sr">/.test(door))
+}
+
+if (process.argv[1]?.endsWith('scan-gtm-limits-pins.ts')) void (async () => {
   let failed = 0
   let n = 0
   const check: Check = (name, ok, extra) => {
@@ -202,10 +288,12 @@ if (process.argv[1]?.endsWith('scan-gtm-limits-pins.ts')) {
   }
   try {
     scanGtmLimitsPins(check)
+    await limitsBackPathPins(check)
+    await limitsScopePins(check)
   } catch (err) {
     failed++
     console.log(`❌ the pins threw: ${(err as Error).message}`)
   }
   console.log(failed ? `\n${failed} of ${n} scan-gtm limits pins failed` : `\nall ${n} scan-gtm limits pins green`)
   process.exit(failed ? 1 : 0)
-}
+})()

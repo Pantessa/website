@@ -23,7 +23,7 @@ import { readTokens } from '@/components/markets/chart/chart-tokens'
 import { VERDICT_GLYPH, createCalledPins, type CalledInks, type CalledPinsController } from '@/lib/tv/called-pins'
 import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse } from './spec'
 import { CALL_PARAM, parseCallParam } from './gtm'
-import { SCAN_MARK_KEY, scanMarkHeld, scanMarkValue } from './next-path'
+import { SCAN_MARK_KEY, recordScope, scanMarkHeld, scanMarkValue } from './next-path'
 
 // ── The plot and its address (pure) ─────────────────────────────────────
 
@@ -303,6 +303,8 @@ export interface PlotStatus {
   next: { label: string; href: string }[]
   /** The scan can run for that many answers and the wallet has them. Spent only by a press that says so. */
   pay: { answers: number; have: number } | null
+  /** A partial read's scope ("posts since 6 Aug 2026"), said where the pill prints a bare count. Null for a whole read. */
+  scope?: string | null
 }
 
 const safeNexts = (next: readonly { label: string; href: string }[] | undefined): { label: string; href: string }[] => (next ?? []).map((n) => ({ label: n.label, href: safeNextHref(n.href) ?? '' })).filter((n) => n.href)
@@ -324,7 +326,8 @@ export function plotStatus(s: { plot: Pick<Plot, 'handle'> | null; symbol: strin
     const rec = s.record
     if (!rec.scanned) return { ...none, kind: 'pasted', pill: `${rec.added} added` }
     if (rec.calls.length === 0) return { ...none, kind: 'empty', pill: 'no calls', line: `No calls by ${who} on ${rec.symbol}. ${rec.words.coverage ?? ''} A call is a post that says where the price goes or tells people what to do.`.replace(/\s+/g, ' ') }
-    return { ...none, kind: 'ready', pill: countOf(rec.tally.total, 'call') }
+    // A partial read says its scope beside the count (the pill's line under it carries the headline's words).
+    return { ...none, kind: 'ready', pill: countOf(rec.tally.total, 'call'), scope: recordScope(rec.words.headline) }
   }
   if (s.phase === 'loading' || s.phase === 'idle') return { ...none, kind: 'loading', pill: 'loading' }
   if (s.phase === 'failed' || !r) return { ...none, kind: 'failed', pill: 'no answer', line: `The record for ${who} did not load.` }

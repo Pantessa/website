@@ -8,6 +8,7 @@
 // Server components, no script. The line is an SVG stretched over a box whose
 // height is CSS; each dot is a span placed by percentages, so nothing is
 // measured and a dot stays round. A verdict is a colour AND a word everywhere.
+import { countWithScope } from '@/lib/called-it/next-path'
 import Link from 'next/link'
 import ScoreBar from '@/components/sleek/ScoreBar'
 import { VERDICT_WORDS, chartHref } from '@/lib/called-it/spec'
@@ -64,9 +65,8 @@ export function Tile({ summary, avatar, now }: { summary: PlotSummary; avatar: s
       {/* The tally as the kit's bar (squad mobile-sleek, round 3): every verdict the scan counted, misses beside hits. */}
       <ScoreBar counts={summary.tally} words={VERDICT_WORDS} />
       <span className="xrc-tile__foot">
-        <span className="xrc-tile__total">
-          {summary.tally.total} {summary.tally.total === 1 ? 'call' : 'calls'}
-        </span>
+        {/* A partial read says its scope beside the count (lib/called-it/next-path countWithScope). */}
+        <span className="xrc-tile__total">{countWithScope(summary.tally.total, summary.headline)}</span>
         <span className="xrc-tile__when">{agoWords(summary.scannedAt, now)}</span>
       </span>
     </Link>
@@ -85,9 +85,7 @@ export function Featured({ summary, avatar }: { summary: PlotSummary; avatar: st
       <Spark summary={summary} size="hero" />
       {/* The tally as one bar (squad mobile-sleek): every verdict the scan counted has a segment, misses beside hits. */}
       <div className="xrc-feat__tally">
-        <p className="xrc-feat__total">
-          {summary.tally.total} {summary.tally.total === 1 ? 'call' : 'calls'}
-        </p>
+        <p className="xrc-feat__total">{countWithScope(summary.tally.total, summary.headline)}</p>
         <ScoreBar counts={summary.tally} words={VERDICT_WORDS} size="lg" />
       </div>
       <ul className="xrc-feat__quotes">

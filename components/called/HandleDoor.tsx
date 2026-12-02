@@ -289,8 +289,10 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
         <AtSign className="xcc-open__icon" aria-hidden />
         <span className="xcc-open__label">{plot ? plot.handle : 'Plot a handle'}</span>
         {plot && status.pill && (
-          <span className="xcc-open__state" aria-live="polite">
+          // A partial read's scope rides with the bare count: on hover, and for a screen reader (the band under the chart says it in words).
+          <span className="xcc-open__state" aria-live="polite" title={status.scope ? `${status.pill}, ${status.scope}` : undefined} data-scope={status.scope || undefined}>
             {status.pill}
+            {status.scope ? <span className="xch-sr">, {status.scope}</span> : null}
           </span>
         )}
       </button>

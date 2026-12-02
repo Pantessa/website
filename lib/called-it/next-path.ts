@@ -224,3 +224,26 @@ export function scanMarkHeld(raw: string | null | undefined, handle: string, sym
     return false
   }
 }
+
+// ── A partial read, said beside a bare count (lane quality's request) ──────
+// A scan that stopped at its post cap read the account only back to a date, and
+// the record's headline says so ("@h on ETH, posts since 6 Aug 2026: 18 calls,
+// ..."). A place that prints the COUNT without that headline prints the scope
+// beside it, so "18 calls" from a partial read never reads as the whole record.
+
+/**
+ * The scope of a partial read as the headline states it ("posts since 6 Aug 2026", "some posts not read"), or null for a
+ * whole read. The same rule as lane quality's spec `headlineScope` (lib/called-it/spec, pinned to agree with it).
+ */
+export function recordScope(headline: string | null | undefined): string | null {
+  if (typeof headline !== 'string') return null
+  const cut = headline.indexOf(': ')
+  const m = cut < 0 ? null : /, (posts since \d{1,2} [A-Z][a-z]{2} \d{4}|some posts not read)$/.exec(headline.slice(0, cut))
+  return m ? m[1] : null
+}
+
+/** "18 calls", or "18 calls (posts since 6 Aug 2026)" for a partial read. */
+export function countWithScope(total: number, headline: string | null | undefined): string {
+  const scope = recordScope(headline)
+  return `${total} ${total === 1 ? 'call' : 'calls'}${scope ? ` (${scope})` : ''}`
+}
