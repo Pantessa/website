@@ -152,6 +152,48 @@ function backPins(): void {
   const retLeaks = hostile.filter(([, raw]) => { const r = ret(raw, 'pack', '/dashboard/plan?pack=1'); return !r || r.success !== '/dashboard/plan?pack=1' || r.cancel !== '/pricing' }).map(([why]) => why)
   check('checkout: a hostile way back is ignored on both legs, never echoed', retLeaks.length === 0, retLeaks.join(' | '))
 
+  // LANE LIMITS' DOORS (squad scan-gtm, round 2): every door is pricingHref(<the place>), the place written the way
+  // limits writes it (lib/called-it/next-path scanPlacePath: handle lowercased, symbol upper-cased and URL-encoded,
+  // `side`/`call` keys when the visitor had them), and the scan surface reads `?paid=` with URLSearchParams on arrival.
+  // Written out here, not imported: the shapes are the contract, whichever branch the helper lives on.
+  const doorShapes: [string, string, string][] = [
+    [`/x/somebody/NVDA`, 'somebody', 'NVDA'],
+    [`/x/somebody/NVDA?side=bull`, 'somebody', 'NVDA'],
+    [`/x/somebody/NVDA?side=bear&call=1234567890123456789`, 'somebody', 'NVDA'],
+    [`/x/some_body/${encodeURIComponent('XYZ:TSLA')}`, 'some_body', 'XYZ:TSLA'],
+    [`/x/somebody/BRK.B`, 'somebody', 'BRK.B'],
+    [`/t/NVDA?x=somebody`, 'somebody', 'NVDA'],
+    [`/t/NVDA?x=somebody&side=bear`, 'somebody', 'NVDA'],
+    [`/t/NVDA?x=somebody&call=1234567890123456789`, 'somebody', 'NVDA'],
+    [`/t/NVDA?x=somebody&side=bull&call=1234567890123456789`, 'somebody', 'NVDA'],
+    [`/t/${encodeURIComponent('XYZ:TSLA')}?x=some_body`, 'some_body', 'XYZ:TSLA'],
+  ]
+  const doorMisses = doorShapes.filter(([path, handle, symbol]) => {
+    const href = pricingHref(path)
+    const carried = new URLSearchParams(href.split('?')[1] ?? '').get(pr.PRICING_BACK_PARAM)
+    const where = place(carried)
+    const landed = backWithPaid(carried ?? '', 'pack')
+    const q = new URLSearchParams((landed ?? '').split('?')[1] ?? '')
+    const own = new URLSearchParams(path.split('?')[1] ?? '')
+    return (
+      carried !== path || where?.kind !== 'called' || where.handle !== handle || where.symbol !== symbol ||
+      !landed || !landed.startsWith(path.split('?')[0]) || q.get(pr.PAID_PARAM) !== 'pack' || q.getAll(pr.PAID_PARAM).length !== 1 ||
+      [...own.keys()].some((k) => q.get(k) !== own.get(k)) ||
+      ret(path, 'plus', '/dashboard/plan?upgraded=1')?.success !== backWithPaid(path, 'plus') || ret(path, 'plus', '/dashboard/plan?upgraded=1')?.cancel !== href
+    )
+  }).map(([p]) => p)
+  check(
+    `limits' doors: all ${doorShapes.length} shapes lane limits writes (record and chart, with side= and call=, an encoded symbol) ride pricingHref whole, read as that handle on that market, and come back from checkout with exactly one paid= and their own keys intact`,
+    doorMisses.length === 0,
+    doorMisses.join(' | '),
+  )
+  check(
+    'limits\' doors: what a scan surface reads on arrival is "pack" or "plus" and nothing else the checkout can write',
+    ['pack', 'plus'].every((k) => new URLSearchParams(backWithPaid('/t/NVDA?x=somebody&side=bull', k)!.split('?')[1]).get(pr.PAID_PARAM) === k) &&
+      LISTED_PLANS.filter((p) => p.priceUsd > 0).every((p) => p.id === 'plus'),
+    LISTED_PLANS.map((p) => p.id).join(','),
+  )
+
   type Resume = (kind: unknown, back?: unknown) => string
   const resume = lib.resumeHref as Resume | undefined
   check(
@@ -331,6 +373,11 @@ async function servedPins(BASE: string): Promise<void> {
   check('served /pricing?back=<record>: a plain link goes back without paying', /<a[^>]+href="\/x\/pantessa_test\/BTC"[^>]*data-pricing-back/.test(back.html) || /<a[^>]+data-pricing-back[^>]*href="\/x\/pantessa_test\/BTC"/.test(back.html))
   const chart = await get(`/pricing?back=${encodeURIComponent('/t/NVDA?x=pantessa_test')}`)
   check('served /pricing?back=<chart>: the same offer, for the chart’s handle and market', /data-pricing-offer/.test(chart.html) && chart.text.includes('@pantessa_test on NVDA'))
+  const limitsChart = await get(pr.pricingHref('/t/NVDA?x=somebody&side=bear&call=1234567890123456789'))
+  check(
+    'served /pricing from lane limits\' chart door (side= and call= on it): the offer names the handle and market, and the way back keeps both keys',
+    /data-pricing-offer/.test(limitsChart.html) && limitsChart.text.includes('@somebody on NVDA') && limitsChart.html.includes('href="/t/NVDA?x=somebody&amp;side=bear&amp;call=1234567890123456789"'),
+  )
   const other = await get(`/pricing?back=${encodeURIComponent('/chat/abc')}`)
   check('served /pricing?back=<another page>: no scan offer, one line that says checkout returns to where you were', !/data-pricing-offer/.test(other.html) && /After checkout you go back to where you were/.test(other.text) && /href="\/chat\/abc"/.test(other.html))
   for (const [why, raw] of [['another site', '//evil.example/x'], ['a scheme', 'https://evil.example'], ['an API route', '/api/auth/signout'], ['a climb', '/x/../api/auth/signout'], ['markup', '/x/"><img src=x onerror=1>']] as const) {
