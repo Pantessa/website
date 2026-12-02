@@ -157,6 +157,21 @@ export async function reliabilityPinsAsync(check: Check): Promise<void> {
   const down = await M.historyFor('BTC', { count: async () => null })
   const threw = await M.historyFor('BTC', { count: async () => { throw new Error('feed down') } })
   check('8 door: 7 candles is refused 422 with the count; 400 opens; a feed that answers nothing or throws is a named 503 that says nothing was spent (the door never throws)', !few.ok && few.http === 422 && few.candles === 7 && enough.ok && !down.ok && down.http === 503 && /Nothing was spent/.test(down.reason ?? '') && !threw.ok && threw.http === 503, J([few, down], 400))
+
+  // 8 on the LOOK (fix lane, round 2): the record's `unscanned` answer asks the same door before it offers a scan.
+  const bars = (n: number): Candle[] => Array.from({ length: n }, (_, k) => ({ t: Math.floor((Date.now() - (n - 1 - k) * DAY_MS) / DAY_MS) * 86_400, o: 1, h: 1, l: 1, c: 1, v: 1 }) as Candle)
+  const empty = { getHandle: async () => null, latestScan: async () => null, labelsFor: async () => [], finishedScans: async () => [], postsFor: async () => [] } as unknown as RecordDeps['store']
+  const offer = async () => ({ ok: false as const, over: 'pay' as const, reason: 'Pay words.', next: [{ label: 'Get more scans', href: '/pricing?back=%2Fx' }, { label: 'Open a handle that is already plotted', href: '/x' }], pay: { answers: 100, have: 500 } })
+  const lookOn = async (candles: RecordDeps['candles'], allowance: RecordDeps['allowance'] = async () => ({ ok: true as const, scansLeft: 1, postCap: 150, usdLeft: 10 })) =>
+    (await readRecord({ handle: 'somebody_new', symbol: 'ANT', requester: 'x:1' }, { store: empty, candles, scansAvailable: () => true, allowance, market: async () => ({ ok: true, symbol: 'ANT' }), now: Date.now })).body
+  const thinLook = await lookOn(async () => bars(7))
+  const thinPaid = await lookOn(async () => bars(7), offer)
+  const fullLook = await lookOn(async () => bars(400))
+  const feedThrew = await lookOn(async () => { throw new Error('feed down') })
+  const feedNull = await lookOn(async () => null)
+  const noPricing = (b: typeof thinLook) => b.status === 'unscanned' && !(b.next ?? []).some((n) => /pricing/.test(n.href)) && !b.pay
+  check('8 look: on a market with too little price history the record says canScan false BEFORE the press, in the press\'s own sentence, with no pricing door and no price (paying does not add history), even for a wallet that could pay', thinLook.status === 'unscanned' && thinLook.canScan === false && thinLook.reason === few.reason && noPricing(thinLook) && thinPaid.status === 'unscanned' && thinPaid.canScan === false && thinPaid.reason === few.reason && noPricing(thinPaid), J([thinLook, thinPaid], 700))
+  check('8 look: enough history keeps the Scan button; a candle read that failed (threw or answered nothing) never turns it off', fullLook.status === 'unscanned' && fullLook.canScan === true && feedThrew.status === 'unscanned' && feedThrew.canScan === true && feedNull.status === 'unscanned' && feedNull.canScan === true, J([fullLook, feedThrew, feedNull], 500))
 }
 
 // ── Against the TEST database ───────────────────────────────────────────
@@ -619,6 +634,39 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
         const offer2 = await go('ip6', { owner: owner2 }, deps(scripted({ posts: three(H('ip6')) })))
         const paid2 = await run(H('ip6'), `w:${owner2}`, deps(scripted({ posts: three(H('ip6')) })), { ipHash: ip, owner: owner2, pay: true })
         check('abuse (free scans per connection): past the connection\'s share a wallet with answers is offered the price (402, nothing spent), and saying pay runs the scan for 100 answers', offer2.kind === 'refused' && offer2.http === 402 && offer2.body.pay?.answers === 100 && /This connection has started today's 2 free scans\. This scan costs 100 answers/.test(offer2.body.reason) && paid2.kind === 'done' && (await bal(owner2)) === 50, `${J(offer2)} ${J(paid2)} bal=${await bal(owner2)}`)
+
+        // THE LOOK AND THE PRESS AGREE (fix lane, round 2): GET /api/x/record (readRecord over the real allowance and store,
+        // with the connection) says what POST /api/x/scan then does, in the same words, with the same doors and price.
+        type Look = Awaited<ReturnType<typeof look>>
+        const lookAt = async (handle: string, requester: string, ipHash: string | null, payer: string | null = null) => {
+          const d: RecordDeps = { store: Store, candles: async () => candles, scansAvailable: () => true, allowance: (r, n, c) => scanAllowance(r, n, c, async () => payer), market: async (raw) => ({ ok: true, symbol: String(raw).toUpperCase() }), now: Date.now }
+          return (await readRecord({ handle, symbol: 'BTC', requester, ipHash }, d)).body
+        }
+        const agree = (l: Look, p: Awaited<ReturnType<typeof runScan>>): boolean => {
+          if (l.status !== 'unscanned') return false
+          if (p.kind !== 'refused') return l.canScan === true && !l.reason
+          return l.reason === p.body.reason && J(l.next ?? [], 2000) === J(p.body.next, 2000) && (l.pay?.answers ?? null) === (p.body.pay?.answers ?? null) && l.canScan === (p.http === 402)
+        }
+        const ipF = `${ip.slice(0, 14)}${ip.endsWith('f') ? 'ee' : 'ff'}`
+        const r1 = who()
+        const l1 = await lookAt(H('la'), r1, ipF)
+        const p1 = await run(H('la'), r1, deps(scripted({ posts: [] })), { ipHash: ipF })
+        const l2 = await lookAt(H('lb'), r1, ipF)
+        const p2 = await run(H('lb'), r1, deps(scripted({ posts: [] })), { ipHash: ipF })
+        check('look = press (free scan available): the record offers the free scan and the press runs it', agree(l1, p1) && p1.kind === 'done', `${J(l1)} ${J(p1)}`)
+        check('look = press (free scan used): the record says the free scan is used, in the press\'s words, with its doors, before the press', agree(l2, p2) && p2.kind === 'refused' && l2.status === 'unscanned' && !l2.canScan && /used today's free scan/.test(l2.reason ?? ''), `${J(l2, 600)} ${J(p2, 600)}`)
+        const r2 = who()
+        const l3 = await lookAt(H('lc'), r2, ip)
+        const p3 = await run(H('lc'), r2, deps(scripted({ posts: [] })), { ipHash: ip })
+        check('look = press (connection limit, no answers): a fresh identity on a connection past its share is told on the look, not shown a free Scan button; the words name the connection and when free scans come back; no sign-in door (it would not bring them back)', agree(l3, p3) && p3.kind === 'refused' && p3.http === 429 && l3.status === 'unscanned' && !l3.canScan && /^This connection has started today's 2 free scans\. Free scans come back at 00:00 UTC/.test(l3.reason ?? '') && !(l3.next ?? []).some((n) => /#/.test(n.href)) && (l3.next ?? []).length > 0, `${J(l3, 600)} ${J(p3, 600)}`)
+        const owner3 = wallet()
+        await grant(owner3, 150)
+        const l4 = await lookAt(H('ld'), `w:${owner3}`, ip, owner3)
+        const p4 = await run(H('ld'), `w:${owner3}`, deps(scripted({ posts: [] })), { ipHash: ip, owner: owner3 })
+        check('look = press (connection limit, with answers): the paid scan is still offered, on the look and on the press: the button stays, the price is named, nothing is spent', agree(l4, p4) && p4.kind === 'refused' && p4.http === 402 && l4.status === 'unscanned' && l4.canScan === true && l4.pay?.answers === 100 && /^This connection has started today's 2 free scans\. This scan costs 100 answers/.test(l4.reason ?? '') && (await bal(owner3)) === 150, `${J(l4, 600)} ${J(p4, 600)} bal=${await bal(owner3)}`)
+        const [l5, p5] = await withEnv({ XCALLS_ADDS_DAILY_CAP: '0' }, async () => [await lookAt(H('le'), r1, ipF), await run(H('le'), r1, deps(scripted({ posts: [] }), { allowance: scanAllowance }), { ipHash: ipF })] as const)
+        const pasteDoor = (n: { href: string }[] | undefined) => (n ?? []).some((d) => /\?x=/.test(d.href))
+        check('look = press (pasted posts resting site-wide): no door offers a paste the paste press would refuse, and the words stop promising one; under the ceiling the paste door is there', agree(l5, p5) && l5.status === 'unscanned' && !pasteDoor(l5.next) && !/past(e|ed)/i.test(l5.reason ?? '') && l2.status === 'unscanned' && pasteDoor(l2.next), `${J(l5, 600)} ${J(p5, 600)}`)
       })
       check('abuse (free scans per connection): the limit is 3 a day unless XCALLS_FREE_SCANS_PER_IP says otherwise, and the scan route hands in a salted hash of the address, never the address', SX.FREE_SCANS_PER_CONNECTION === 3 && SX.freeScansPerConnection?.({}) === 3 && SX.freeScansPerConnection?.({ XCALLS_FREE_SCANS_PER_IP: '5' }) === 5 && /ipHash: ip \? hashIp\(ip\) : null/.test(src('app/api/x/scan/route.ts')))
 

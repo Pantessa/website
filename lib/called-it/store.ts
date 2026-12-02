@@ -698,6 +698,18 @@ export async function scansToday(requester: Requester, nowMs: number = Date.now(
   return prisma.xScan.count({ where: { requestedBy: requester, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
 }
 
+/**
+ * FREE scans started today from one CONNECTION (a salted hash, lib/turn-limits hashIp), whoever asked, by scansToday's
+ * own rules (squad scan-gtm). The look reads it so it says what the scan's locked count (openScan `ip_scans`) will say.
+ * A hash that is not one (the caller named no connection) counts nothing.
+ */
+export async function ipScansToday(ipHash: string, nowMs: number = Date.now()): Promise<number> {
+  if (!/^[0-9a-f]{8,64}$/.test(ipHash)) return 0
+  const fake = fakeModeOn()
+  const live = new Date(nowMs - SCAN_JOIN_MS)
+  return prisma.xScan.count({ where: { ipHash, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
+}
+
 /** This requester's rows today, any status (each was a billed profile read; review R4c). */
 export async function lookupsToday(requester: Requester, nowMs: number = Date.now()): Promise<number> {
   const fake = fakeModeOn()

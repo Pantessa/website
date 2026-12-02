@@ -15,14 +15,14 @@ import { refreshGone, scansAvailable } from './source'
 import { scanAllowance } from './budget'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts, fixtureServed } from './fixture'
 import { RUNNING_STALE_MS, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
-import { marketFor, type MarketDoor } from './market'
+import { marketFor, thinHistory, type MarketDoor } from './market'
 import { takenDown } from './takedown'
 import { circulatingSupply } from './supply'
 
 export { takenDown }
 import type { FinishedScan } from './store'
 import { FAKE_LABEL_MODELS } from './classify'
-import { POST_ID_RE, buildRecord, parseTargetSpan, fakeModeOn, normalizeHandle, normalizeSide, type Coverage, type LabeledPost, type RecordResponse, type Requester, type XProfile } from './spec'
+import { POST_ID_RE, buildRecord, historyTooThin, parseTargetSpan, fakeModeOn, normalizeHandle, normalizeSide, type Coverage, type LabeledPost, type RecordResponse, type Requester, type XProfile } from './spec'
 
 const DAY_MS = 86_400_000
 
@@ -37,6 +37,8 @@ export interface RecordQuery {
   pins?: unknown
   /** Who is looking (the route passes it): decides whether `unscanned` says canScan. Pages leave it out. */
   requester?: Requester
+  /** The connection that asked, as a salted hash (lib/turn-limits hashIp); the route passes it. Null or absent: not counted. */
+  ipHash?: string | null
 }
 
 export interface RecordAnswer {
@@ -188,7 +190,7 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
       reason = `@${handle}'s posts are protected, so they cannot be read.`
     } else if (q.requester && deps.allowance) {
       try {
-        const a = await deps.allowance(q.requester, nowMs, { handle, symbol })
+        const a = await deps.allowance(q.requester, nowMs, { handle, symbol, ...(q.ipHash ? { ipHash: q.ipHash } : {}) })
         if (!a.ok) {
           // A scan the wallet can pay for is still a scan that can run: the button stays, and the reason names the price.
           if (a.over !== 'pay') canScan = false
@@ -198,6 +200,27 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
         }
       } catch {
         /* the scan route will word it */
+      }
+    }
+    // TOO LITTLE PRICE HISTORY (squad scan-gtm): the press refuses a scan on a market with fewer than MIN_HISTORY_CANDLES
+    // daily candles (lib/called-it/market historyFor), so the look says it first, in the press's own words and with its
+    // doors (no pricing: paying does not add price history). The same candles the record draws are counted. A read
+    // that failed says nothing here: the press says it, and nothing is spent.
+    if (canScan) {
+      let daily: Candle[] | null = null
+      try {
+        daily = await deps.candles(symbol)
+      } catch {
+        daily = null
+      }
+      if (daily && daily.length > 0 && historyTooThin(daily)) {
+        const thin = thinHistory(symbol, daily.length)
+        if (thin) {
+          canScan = false
+          reason = thin.reason
+          next = [...thin.next, ...scanNext(handle, symbol)]
+          pay = undefined
+        }
       }
     }
     if (canScan && scan?.status === 'failed' && scan.note) reason = `The last scan did not finish (${scan.note.replace(/^Stopped: /, '').replace(/\.$/, '')}). It can run again.`

@@ -51,28 +51,9 @@ export type { Allowance } from './budget'
 
 const DAY_MS = 86_400_000
 
-/**
- * FREE scans one CONNECTION may start in a UTC day, whoever asks (squad scan-gtm, the coordinator's number; env
- * XCALLS_FREE_SCANS_PER_IP, 0 to 999). An identity costs nothing to mint (a fresh wallet per scan; verify with X,
- * sign out, sign in with a wallet), so one free scan per identity was as many free scans as somebody cared to take,
- * and seven of them spend the whole free pool for the day. Three, not one: an address is often a household or an
- * office. A scan paid with answers is never counted here.
- */
-export const FREE_SCANS_PER_CONNECTION = 3
-export function freeScansPerConnection(env: Record<string, string | undefined> = process.env): number {
-  const raw = env.XCALLS_FREE_SCANS_PER_IP
-  return raw !== undefined && /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : FREE_SCANS_PER_CONNECTION
-}
-
-/**
- * The most pasted posts the whole site labels in a UTC day (the coordinator's number; env XCALLS_ADDS_DAILY_CAP).
- * Each paste is a house-paid model call capped only per identity, and identities are free: this is the ceiling.
- */
-export const ADDS_DAILY_CAP = 600
-export function addsDailyCap(env: Record<string, string | undefined> = process.env): number {
-  const raw = env.XCALLS_ADDS_DAILY_CAP
-  return raw !== undefined && /^\d{1,6}$/.test(raw.trim()) ? Number(raw.trim()) : ADDS_DAILY_CAP
-}
+// The two meters' numbers (free scans per connection, the site's pasted-post ceiling) live in budget.ts with the rest
+// of the arithmetic, so the look (lib/called-it/record) and the press read one rule. Re-exported for callers here.
+export { ADDS_DAILY_CAP, FREE_SCANS_PER_CONNECTION, addsDailyCap, freeScansPerConnection } from './budget'
 
 /** A `running` row older than this is a dead scan (its process ended); a new one may start. Same as the store's SCAN_JOIN_MS. */
 export const RUNNING_STALE_MS = 2 * 60 * 1000
@@ -93,7 +74,7 @@ export type StoreApi = Pick<
   refundScan?: (id: string) => Promise<number>
 }
 
-export type AllowanceFn = (requester: Requester, nowMs: number, ctx: { handle?: string; symbol?: string }) => Promise<Allowance>
+export type AllowanceFn = (requester: Requester, nowMs: number, ctx: { handle?: string; symbol?: string; ipHash?: string | null }) => Promise<Allowance>
 
 export interface ScanDeps {
   store: StoreApi
@@ -324,7 +305,7 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   // that throws decides nothing.
   let early: Allowance | null = null
   try {
-    early = await deps.allowance(requester, nowMs, { handle, symbol })
+    early = await deps.allowance(requester, nowMs, { handle, symbol, ipHash: input.ipHash ?? null })
   } catch {
     early = null
   }
@@ -365,19 +346,9 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     // looks again under the lock): one press, one scan, one charge.
     freshAfterMs: nowMs - RESCAN_AFTER_MS,
     ipHash: input.ipHash ?? null,
-    decide: (c) => {
-      const ask = { requester, ...c, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap() }
-      const a = allowanceFor(ask)
-      // THE FREE SCAN IS ALSO COUNTED PER CONNECTION. A free scan from a connection that has had its share is decided
-      // as if this requester's own free scan were used: the paid lane, with its price and its doors, or a refusal.
-      // (The arithmetic is lib/called-it/budget allowanceFor's; the first sentence says what is really over.)
-      const perIp = freeScansPerConnection()
-      if (!a.ok || (a.charge ?? 0) > 0 || !input.ipHash || (c.ipScansToday ?? 0) < perIp) return a
-      const b = allowanceFor({ ...ask, scansToday: Number.MAX_SAFE_INTEGER })
-      if (b.ok) return b
-      const mine = `This connection has started today's ${perIp} free scan${perIp === 1 ? '' : 's'}.`
-      return { ...b, reason: b.pay ? `${mine} This scan costs ${b.pay.answers} answers, and you have ${b.pay.have.toLocaleString('en-US')}. Nothing is spent until you say so.` : `${mine} Free scans come back at 00:00 UTC. Records already scanned still open, and one post can be pasted by its link.` }
-    },
+    // THE FREE SCAN IS ALSO COUNTED PER CONNECTION: lib/called-it/budget allowanceFor decides it (the look asks the same
+    // function), from the connection's count read under the lock. A request that named no connection is not counted.
+    decide: (c) => allowanceFor({ requester, ...c, ipScansToday: input.ipHash ? c.ipScansToday : null, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap(), nowMs }),
   })
   if (opened.kind === 'joined') return { kind: 'joined', scan: opened.scan }
   if (opened.kind === 'fresh') return { kind: 'done', scanId: opened.scan.id, unlabeled: 0 }
@@ -640,10 +611,8 @@ export async function addPost(input: { handle: string; symbol: string; url: unkn
   // A cheap look before the read (so a requester over the limit does not make us read X either); the locked count below decides.
   // THE SITE-WIDE CEILING (squad scan-gtm): past ADDS_DAILY_CAP pasted posts in a UTC day, from everybody, no more are
   // labeled until 00:00 UTC. Decided before the per-requester arithmetic, in the cheap look and again under the lock.
-  const decide = (c: { today: number; lastMinute: number; todayAll?: number }): ReturnType<typeof addAllowanceFor> =>
-    (c.todayAll ?? 0) >= addsDailyCap()
-      ? { ok: false, over: 'day', reason: 'Pasted posts are resting for today: the site has labeled as many as it does in a day. They come back at 00:00 UTC. Records already scanned still open.', next: [] }
-      : addAllowanceFor({ requester, ...c, handle, symbol })
+  // (The arithmetic and the words are lib/called-it/budget addAllowanceFor's.)
+  const decide = (c: { today: number; lastMinute: number; todayAll?: number }): ReturnType<typeof addAllowanceFor> => addAllowanceFor({ requester, ...c, handle, symbol, nowMs: deps.now() })
   const early = decide(await deps.store.addsCount(requester, deps.now()))
   if (!early.ok) return no(429, early.reason, [...back, ...early.next])
 
