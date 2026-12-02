@@ -369,8 +369,12 @@ export async function calledJudgePinsAsync(check: Check): Promise<void> {
     const throwing = { getHandle: boom, latestScan: boom, labelsFor: boom, postsFor: boom } as unknown as RecordDeps['store']
     const fxr = await readRecord({ handle: FIXTURE_HANDLE, symbol: 'BTC' }, { ...recordDeps(new MemStore()), store: throwing })
     check('judge record: the fixture path answers with the store down', fxr.body.status === 'ready' && fxr.body.record.calls.length === 10 && fxr.body.record.verified === null)
-    const rx = await readRecord({ handle: HANDLE, symbol: 'BTC' }, { ...recordDeps(new MemStore()), store: throwing })
-    check('judge record: a real handle with the store down is unscanned, never a 500', rx.http === 200 && rx.body.status === 'unscanned')
+    // RE-PINNED 2026-12-01 (squad scan-gtm, QA's drive): a database that did not answer is told apart from a server that has none.
+    // "Records are not kept on this server" read to a stranger as the feature not existing, on a hiccup.
+    const rx = await readRecord({ handle: HANDLE, symbol: 'BTC' }, { ...recordDeps(new MemStore()), store: throwing, storeConfigured: () => false })
+    check('judge record: a real handle on a server with no database is unscanned ("not kept on this server"), never a 500', rx.http === 200 && rx.body.status === 'unscanned' && rx.body.canScan === false && /not kept on this server/.test(rx.body.reason ?? ''))
+    const rdown = await readRecord({ handle: HANDLE, symbol: 'BTC' }, { ...recordDeps(new MemStore()), store: throwing, storeConfigured: () => true })
+    check('judge record: a real handle whose store did not answer is a named refusal with a way on (503, "did not load"), never "not kept" and never a 500', rdown.http === 503 && rdown.body.status === 'refused' && /did not load\. Try again/.test(rdown.body.reason) && rdown.body.next.length > 0 && !/not kept/.test(JSON.stringify(rdown.body)))
 
     // ── A pasted post (the reader mocked) ──
     const addStore = new MemStore()

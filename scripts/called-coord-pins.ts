@@ -185,9 +185,9 @@ export function calledCoordPins(check: Check): void {
   const sys = systemPrompt()
   const asked = userPrompt([{ text: 'Top is in.', isReply: false }, { text: '@someone agreed, more over there', isReply: true }, { text: 'plain' }], 'BTC')
   check(
-    'called-it labeler: a reply is marked in the request and the instructions say it counts only when its own words state the call in full (the labeler cannot see what it answers); a remark about the asset or about what the author holds is conviction 1, not a call; posts in any language are judged by meaning, unsure means none',
+    'called-it labeler: a reply is marked in the request and the instructions say it counts only when its own words state the call in full (the labeler cannot see what it answers); a remark about the asset or about what the author holds or routinely does is conviction 1, not a call (re-pinned by squad scan-gtm, 2026-12-01: a holding, a habit and a disclosure are named); posts in any language are judged by meaning, unsure means none',
     asked.includes('[1] Top is in.') && asked.includes('[2] (reply) @someone agreed, more over there') && asked.includes('[3] plain') && !asked.includes('[1] (reply)') &&
-      /marked \(reply\)/.test(sys) && /own words state the call in full/.test(sys) && /REMARK with no call/.test(sys) && /saying what they own or hold/.test(sys) && /any language/.test(sys) && /When unsure between 1 and 2, choose 1/.test(sys),
+      /marked \(reply\)/.test(sys) && /own words state the call in full/.test(sys) && /REMARK with no call/.test(sys) && /saying what they own or routinely do/.test(sys) && /A holding, a habit and a disclosure are conviction 1, never a call/.test(sys) && /any language/.test(sys) && /When unsure between 1 and 2, choose 1/.test(sys),
   )
   // ── What a scan may cost (2026-11-12: four real scans cost $2.22) ──
   const guestRefusal = allowanceFor({ requester: 'ip:aa', scansToday: 0, spentTodayUsd: 0, capUsd: 10, postCap: SCAN_POST_CAP, handle: 'jack', symbol: 'BTC' })
