@@ -467,6 +467,19 @@ async function main() {
             await extras('xdoor')
           }
         }
+
+        // (d) the owner's own screen, as he reported it: the chart's default look (no `chart=classic`) and /pricing with
+        // the way back to it. Shots only, plus an INFO line of what the note offers; the steps above carry the asserts.
+        if (who === 'in') {
+          await open(`/t/${SYM}?x=${HANDLE}`, 3500)
+          await waitFor(`!!document.querySelector('[data-called-note]:not([data-called-note="loading"]):not([data-called-note="scanning"])')`, 30000)
+          await ev(`document.querySelector('[data-called-note]')?.scrollIntoView({ block: 'center' })`).catch(() => {})
+          await sleep(800)
+          const ex = await ev(DOORS_JS('[data-called-note]', null))
+          info(`[${tag}] (exact) /t/${SYM}?x=${HANDLE}`, `doors ${ex.doors.map((d) => `${d.kind}:"${d.text}"${d.href ? `→${d.href}` : ''}`).join(', ') || 'none'} :: ${await shot('exact-chart')}`)
+          await open(`/pricing?back=${encodeURIComponent(`/t/${SYM}?x=${HANDLE}`)}`, 2500)
+          info(`[${tag}] (exact) /pricing?back=`, await shot('exact-pricing'))
+        }
       } catch (e) {
         step(false, `[${tag}] drive ran to the end`, String(e?.stack ?? e).split('\n').slice(0, 2).join(' | '))
       }
