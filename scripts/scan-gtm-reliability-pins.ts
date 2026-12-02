@@ -1,9 +1,10 @@
 // Pins for squad scan-gtm, lane RELIABILITY (2026-12-01): the scan's failure
 // modes. One block per case in the lane's brief; each fix has a pin that was
 // red on the tree before it.
-//   npx tsx --env-file=.env.local scripts/scan-gtm-reliability-pins.ts
-// Pure pins run anywhere. The rest run over the REAL store on the TEST
-// database (never prod), with a scripted source and labeler handed in through
+//   DATABASE_URL=<the TEST database, inline from .env.local> npx tsx scripts/scan-gtm-reliability-pins.ts
+// Never with XCALLS_FAKE on this process (the file deletes it anyway: these
+// pins read the real limits). Pure pins run anywhere. The rest run over the
+// REAL store on the TEST database (a prod host is refused), with a scripted source and labeler handed in through
 // ScanDeps: nothing here reaches X or a model. Rows use `zz_pin_rl_` handles
 // and are deleted at the end.
 import { readFileSync } from 'node:fs'
