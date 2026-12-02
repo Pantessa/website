@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { cutPMarkSvg } from '@/lib/og-marks'
 import { OG_DISPLAY, OG_MONO, brandOgFonts, ogTrack } from '@/lib/og-brand-fonts'
-import { ADDED_MARK, VERDICT_WORDS, judgedLine, moveLine, pickCalls, sinceLine, type CalledCall, type CalledRecord, type CallVerdict } from '@/lib/called-it/spec'
+import { ADDED_MARK, VERDICT_WORDS, headlineScope, judgedLine, moveLine, pickCalls, sinceLine, type CalledCall, type CalledRecord, type CallVerdict } from '@/lib/called-it/spec'
 import {
   OG_CALL,
   OG_COLUMN,
@@ -281,7 +281,9 @@ function PostCard({ box, call }: { box: OgCardBox; call: CalledCall }) {
 function marketWords(record: CalledRecord | null, handle: string | null, symbol: string | null): string {
   if (record) {
     const who = headlineParts(record.words.headline)?.who ?? record.words.headline.split(': ')[0] ?? ''
-    const rest = who.replace(/: $/, '').replace(`@${record.handle}`, '').replace(/^,?\s*/, '')
+    // The scope of a partial read ("posts since 6 Aug 2026") is printed beside the count, not in the display line.
+    const scope = headlineScope(record.words.headline)
+    const rest = who.replace(/: $/, '').replace(scope ? `, ${scope}` : '', '').replace(`@${record.handle}`, '').replace(/^,?\s*/, '')
     if (rest) return rest
   }
   return symbol ? `on ${symbol}` : handle ? 'market by market' : ''
@@ -300,6 +302,8 @@ function Scoreboard({ input, address }: { input: CalledCardInput; address: strin
   const parts = record ? headlineParts(record.words.headline) : null
   const counts = parts ? parts.counts.filter((c) => c.kind !== 'total') : []
   const total = parts?.counts.find((c) => c.kind === 'total')?.text ?? null
+  // A tally from a partial read says its scope where the count is printed: "18 CALLS · POSTS SINCE 6 AUG 2026".
+  const scope = record ? headlineScope(record.words.headline) : null
   const message =
     kind === 'generic'
       ? 'Plot any X handle on a chart. Every call pinned to the day it was posted, judged by what the price did next.'
@@ -333,7 +337,7 @@ function Scoreboard({ input, address }: { input: CalledCardInput; address: strin
 
       {record && parts && (
         <div style={{ display: 'flex', flexDirection: 'column', marginTop: 20 }}>
-          {total && <span style={{ color: SOFT, fontFamily: MONO, fontSize: 13, letterSpacing: track(13), marginBottom: 8 }}>{total.toUpperCase()}</span>}
+          {total && <span style={{ color: SOFT, fontFamily: MONO, fontSize: 13, letterSpacing: track(13), marginBottom: 8 }}>{`${total}${scope ? ` · ${scope}` : ''}`.toUpperCase()}</span>}
           <ScoreBar counts={parts.counts} width={C.w} height={10} />
           <div style={{ display: 'flex', flexWrap: 'wrap', width: C.w, marginTop: 10 }}>
             {counts.map((c) => (
@@ -519,7 +523,7 @@ function OneCallCard({ input, address }: { input: CalledCardInput; address: stri
       <div style={{ position: 'absolute', left: OG_CALL.pad, top: OG_CALL.footY - 3, width: W, display: 'flex' }}>{parts ? <ScoreBar counts={parts.counts} width={W} height={6} /> : <div style={{ display: 'flex', width: W, height: 1, marginTop: 3, background: LINE }} />}</div>
       <div style={{ position: 'absolute', left: OG_CALL.pad, top: OG_CALL.footY + 16, width: W, display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18, height: 30 }}>
-          <span style={{ color: MUTED, fontFamily: MONO, fontSize: 12.5, letterSpacing: track(12.5), whiteSpace: 'nowrap' }}>FULL RECORD</span>
+          <span style={{ color: MUTED, fontFamily: MONO, fontSize: 12.5, letterSpacing: track(12.5), whiteSpace: 'nowrap' }}>{headlineScope(record.words.headline) ? `RECORD, ${(headlineScope(record.words.headline) as string).toUpperCase()}` : 'FULL RECORD'}</span>
           {parts ? (
             parts.counts.map((c) => (
               <div key={c.kind} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

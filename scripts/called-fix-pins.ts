@@ -440,7 +440,8 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
             const row = await prisma.xScan.findFirst({ where: { handle: PAYH } })
             check('scan answers (run): saying pay runs the scan and charges exactly 100 answers to the wallet session, once', paid.kind === 'done' && (await bal()) === 50 && row?.status === 'done' && row.answersCharged === 100 && row.paidBy === owner && row.postsRead > 0, `${JSON.stringify(paid)} bal=${await bal()} row=${JSON.stringify(row)}`.slice(0, 300))
             const short = await run({ handle: `${FIX_PREFIX}w${FIX_TAG}`, symbol: 'BTC', ...who, pay: true }, mk(good()))
-            check('scan answers (run): with 50 answers left the next paid scan is refused, pointed at /pricing, and nothing is spent', short.kind === 'refused' && short.http === 429 && !short.body.pay && short.body.next.some((n) => n.href === '/pricing') && (await bal()) === 50, JSON.stringify(short).slice(0, 200))
+            // RE-PINNED (squad scan-gtm, lane limits, 2026-12-01): the pricing link carries the way back to this handle and market.
+            check('scan answers (run): with 50 answers left the next paid scan is refused, pointed at /pricing with the way back to this record, and nothing is spent', short.kind === 'refused' && short.http === 429 && !short.body.pay && short.body.next.some((n) => /^\/pricing\?back=%2Fx%2F[a-z0-9_]+%2FBTC$/.test(n.href)) && (await bal()) === 50, JSON.stringify(short).slice(0, 200))
           })
         } finally {
           await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: owner } }).catch(() => undefined)

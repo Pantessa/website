@@ -25,6 +25,9 @@ import ScoreBar from '@/components/sleek/ScoreBar'
 import VerdictTile from '@/components/sleek/VerdictTile'
 import { fmtPrice } from '@/components/CandleChart'
 import { SIDES } from '@/components/called/HandleDoor'
+import ScanDoors from '@/components/called/ScanDoors'
+import PaidReturn from '@/components/called/PaidReturn'
+import { withComesBack } from '@/lib/called-it/next-path'
 import { appScrollTop, scrollAppTo } from '@/lib/app-scroller'
 import { chartPairFor, chartUnitOf } from '@/lib/charts'
 import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, VERDICT_WORDS, judgedLine, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
@@ -277,11 +280,28 @@ export function CalledHead({ symbol, parked = false }: { symbol: string; parked?
   const followers = record?.profile.followers != null ? `${fmtCount(record.profile.followers)} followers` : null
   const parts = record ? headlineParts(record.words.headline) : null
   const tallied = !!record && record.scanned && record.tally.total > 0
+  // The scan cannot run as a plain press: it was refused, the look says it cannot start, or it has a price on it.
+  const blocked = !record && (status.kind === 'refused' || (status.kind === 'unscanned' && (!status.canScan || !!status.pay)))
   // Somebody else's record in the third person, the account's own in the first; "own" only when the record is verified
   // AND the viewer's proven X user id is the account's (lane RECORD's posts, lib/share-posts).
   const post = record ? (viewerOwns(record, viewer) ? myCalledPost(record) : calledPost(record)) : null
 
   return (
+    <>
+    {/* Back from pricing (`?paid=`): what arrived, and the scan offered again with its price. Never spent without a press. */}
+    {!parked && (
+      <PaidReturn
+        handle={plot.handle}
+        symbol={symbol}
+        busy={scanning}
+        onScan={(pay) => void scan(pay ? { pay: true } : undefined)}
+        onLook={(a) => {
+          // The answers landed after this page's own look: read it again, so the note and the strip say the same thing.
+          const r = useCalled.getState().response
+          if (a.status === 'unscanned' && (a.canScan || a.pay) && r?.status === 'unscanned' && !(r.canScan || r.pay)) useCalled.getState().retry()
+        }}
+      />
+    )}
     <section className={`xch${parked ? ' is-parked' : ''}`} data-called-head={status.kind} data-called-handle={plot.handle} data-facts={factsOpen ? 'open' : undefined} aria-label={`${who} on ${symbol}: the record`} aria-hidden={parked || undefined}>
       {/* The card's ground: the brand's cut corner, drawn behind the row (a clip on the section itself would cut the Share menu). */}
       <span className="xch__ground" aria-hidden />
@@ -357,7 +377,7 @@ export function CalledHead({ symbol, parked = false }: { symbol: string; parked?
                   ) : null}
                 </>
               ) : (
-                <span role={status.kind === 'scanning' ? 'status' : undefined}>{status.line}</span>
+                <span role={status.kind === 'scanning' ? 'status' : undefined}>{blocked ? withComesBack(status.line, Date.now()) : status.line}</span>
               )}
             </span>
             {/* A state's line is short and is shown whole; the record's standing and coverage are one clamped line on a phone. */}
@@ -370,11 +390,19 @@ export function CalledHead({ symbol, parked = false }: { symbol: string; parked?
         </div>
 
         <div className="xch__tools">
-          {!record && status.canScan ? (
+          {!record && status.canScan && !status.pay ? (
             <button type="button" className="sk-btn xch__scan" onClick={() => void scan()} disabled={scanning} aria-busy={scanning || undefined} data-journey="called_scan">
               {scanning ? 'Scanning…' : `Scan ${who} on ${symbol}`}
             </button>
           ) : null}
+          {/* The record did not load: the same retry the strip under the chart offers (the band is all a phone shows above the chart). */}
+          {!record && status.kind === 'failed' ? (
+            <button type="button" className="sk-btn xch__scan" onClick={() => useCalled.getState().retry()} data-journey="called_head_retry">
+              Try again
+            </button>
+          ) : null}
+          {/* A scan that cannot run as a plain press: the ONE door that fits the visitor sits where the Scan button sits (the strip under the chart carries the rest). */}
+          {blocked ? <ScanDoors only="primary" goClassName="sk-btn xch__scan" handle={plot.handle} symbol={symbol} side={plot.side} place="chart" next={status.next} pay={status.pay} busy={scanning} onPay={() => void scan({ pay: true })} /> : null}
           {record ? <SideToggle record={record} side={plot.side} onSide={setSide} busy={phase === 'loading'} /> : null}
           {record && post && record.calls.length > 0 ? (
             <span className="xcc-share" ref={shareRef}>
@@ -417,6 +445,7 @@ export function CalledHead({ symbol, parked = false }: { symbol: string; parked?
         </div>
       </div>
     </section>
+    </>
   )
 }
 
@@ -433,6 +462,7 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
   const focusId = useCalled((s) => s.focusId)
   const note = useCalled((s) => s.note)
   const payOffer = useCalled((s) => s.payOffer)
+  const noteNext = useCalled((s) => s.noteNext)
   const advanced = useCalled((s) => s.advanced)
   const cards = useCalled((s) => s.cards)
   // A phone shows the pinned calls (the ones the rule says mattered most) and one button for the rest: sixty rows were ten
@@ -457,6 +487,11 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
       </div>
     </header>
   )
+
+  const safeNexts = (next: readonly { label: string; href: string }[] | undefined) => (next ?? []).flatMap((n) => {
+    const href = safeNextHref(n.href)
+    return href ? [{ label: n.label, href }] : []
+  })
 
   let body: ReactNode
   if (record) {
@@ -494,16 +529,12 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
         ) : null}
         {note ? (
           <p className="xcc__line xcc__line--note" role="status">
-            {note}
-            {payOffer ? (
-              <>
-                {' '}
-                <button type="button" className="xcc-link" onClick={() => void scan({ pay: true })} disabled={scanning} data-journey="called_scan_pay">
-                  Scan for {payOffer.answers} answers
-                </button>
-              </>
-            ) : null}
+            {payOffer || noteNext.length ? withComesBack(note, Date.now()) : note}
           </p>
+        ) : null}
+        {/* A scan refused while a record is on screen (a pasted record's first scan): the same doors as everywhere. */}
+        {note && (payOffer || noteNext.length > 0) ? (
+          <ScanDoors handle={plot.handle} symbol={symbol} side={plot.side} place="chart" next={noteNext} pay={payOffer} busy={scanning} onPay={() => void scan({ pay: true })} />
         ) : null}
         {/* What the chart is showing, when it is not a card for every pin (a narrow pane holds fewer; a phone's holds none). */}
         {/* Not while a call is open: its card speaks for it, and a desktop's chart is narrow then only because the card sits beside it. */}
@@ -598,9 +629,15 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
   } else if (response?.status === 'unscanned') {
     body = (
       <>
-        {head(`Nobody has plotted ${who} on ${symbol} yet`, !response.canScan ? <p className="xcc__standing">{response.reason ?? 'Scans are not available here right now.'}</p> : undefined)}
+        {head(`Nobody has plotted ${who} on ${symbol} yet`, !response.canScan || response.pay ? <p className="xcc__standing">{withComesBack(response.reason ?? 'Scans are not available here right now.', Date.now())}</p> : undefined)}
+        {/* It cannot run as a plain press: one primary door that fits the visitor, the quieter ones under it. Never a dead end. */}
+        {!response.canScan || response.pay ? (
+          <div className="xcc__actions" data-called-doors="">
+            <ScanDoors handle={plot.handle} symbol={symbol} side={plot.side} place="chart" next={safeNexts(response.next)} pay={response.pay} busy={scanning} onPay={() => void scan({ pay: true })} onIdentity={retry} />
+          </div>
+        ) : null}
         {/* What a scan does and what it costs: every word is still here, one press away (the band above carries the short line and the button). */}
-        {response.canScan ? (
+        {response.canScan && !response.pay ? (
           <details className="xcc__how">
             <summary className="xcc__howk">What a scan reads, and what it costs</summary>
             <p className="xcc__standing">
@@ -620,24 +657,11 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
       </>
     )
   } else if (response?.status === 'refused') {
-    const next = response.next.flatMap((n) => {
-      const href = safeNextHref(n.href)
-      return href ? [{ label: n.label, href }] : []
-    })
     body = (
       <>
-        {head(`${who} on ${symbol} was not plotted`, <p className="xcc__standing">{response.reason}</p>)}
-        <div className="xcc__actions">
-          {response.pay ? (
-            <button type="button" className="xcc-btn xcc-btn--go" onClick={() => void scan({ pay: true })} disabled={scanning} aria-busy={scanning || undefined} data-journey="called_scan_pay">
-              Scan for {response.pay.answers} answers
-            </button>
-          ) : null}
-          {next.map((n) => (
-            <a key={`${n.href}:${n.label}`} className="xcc-btn" href={n.href}>
-              {n.label}
-            </a>
-          ))}
+        {head(`${who} on ${symbol} was not plotted`, <p className="xcc__standing">{withComesBack(response.reason, Date.now())}</p>)}
+        <div className="xcc__actions" data-called-doors="">
+          <ScanDoors handle={plot.handle} symbol={symbol} side={plot.side} place="chart" next={safeNexts(response.next)} pay={response.pay} busy={scanning} onPay={() => void scan({ pay: true })} onIdentity={retry} />
           <button type="button" className="xcc-btn" onClick={retry}>
             Try again
           </button>

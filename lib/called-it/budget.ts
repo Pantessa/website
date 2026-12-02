@@ -19,7 +19,9 @@
 import { getSessionAddress } from '@/lib/auth'
 import { isInternalRun as houseInternalRun } from '@/lib/internal-run'
 import { clientIpFrom, hashIp } from '@/lib/turn-limits'
-import { fakeModeOn, ADDS_PER_MINUTE, DAILY_USD_CAP, ENV, GUEST_ADDS_PER_DAY, GUEST_LOOKUPS_PER_DAY, FREE_SCANS_PER_DAY, GUEST_SCANS_PER_DAY, PAID_DAILY_USD_CAP, PAID_SCANS_PER_DAY, PROVEN_ADDS_PER_DAY, PROVEN_LOOKUPS_PER_DAY, SCAN_ANSWER_PRICE, SCAN_POST_CAP, X_POST_COST_USD, X_USER_COST_USD, chartHref, type Requester } from './spec'
+import { pricingHref } from '@/lib/pricing-return'
+import { MORE_SCANS_LABEL, SIGN_IN_HASH, SIGN_IN_TO_SCAN_LABEL, comesBackWords } from './next-path'
+import { fakeModeOn, ADDS_PER_MINUTE, DAILY_USD_CAP, ENV, GUEST_ADDS_PER_DAY, GUEST_LOOKUPS_PER_DAY, FREE_SCANS_PER_DAY, GUEST_SCANS_PER_DAY, PAID_DAILY_USD_CAP, PAID_SCANS_PER_DAY, PROVEN_ADDS_PER_DAY, PROVEN_LOOKUPS_PER_DAY, SCAN_ANSWER_PRICE, SCAN_POST_CAP, X_POST_COST_USD, X_USER_COST_USD, chartHref, recordHref, type Requester } from './spec'
 import { lookupsToday, paidScansToday, paidSpentTodayUsd, scansToday, spentTodayUsd } from './store'
 import { getXIdentity } from './x-auth'
 import { answersLeft } from '@/lib/billing'
@@ -124,9 +126,25 @@ export interface AllowanceInput {
   /** For the refusal's links. */
   handle?: string
   symbol?: string
+  /** The time of the ask. With it, "at 00:00 UTC" also says how long that is ("in about 3 hours"). */
+  nowMs?: number
 }
 
-const GET_ANSWERS = { label: 'Get answers', href: '/pricing' }
+/**
+ * The door to pricing from a scan limit. It carries the way back to this handle and market (the record's own page;
+ * a chart rewrites it to its own address, lib/called-it/next-path scanDoors), so paying never strands the visitor.
+ */
+function getAnswers(ctx: { handle?: string; symbol?: string }): { label: string; href: string } {
+  return { label: MORE_SCANS_LABEL, href: pricingHref(ctx.handle && ctx.symbol ? recordHref(ctx.handle, ctx.symbol) : null) }
+}
+
+/**
+ * The sign-in door of a refusal a sign-in opens (a guest's). A page draws it as the unified sign-in door, aimed back at
+ * this handle and market (components/called/ScanDoors); followed as a plain link it is the record's own page.
+ */
+function signInDoor(ctx: { handle?: string; symbol?: string }): { label: string; href: string } {
+  return { label: SIGN_IN_TO_SCAN_LABEL, href: `${ctx.handle && ctx.symbol ? recordHref(ctx.handle, ctx.symbol) : '/x'}${SIGN_IN_HASH}` }
+}
 
 function nextFor(ctx: { handle?: string; symbol?: string }): { label: string; href: string }[] {
   const next = [{ label: 'Open a handle that is already plotted', href: '/x' }]
@@ -151,12 +169,16 @@ export function allowanceFor(i: AllowanceInput): Allowance {
   const worst = maxScanCostUsd(i.postCap)
   const usdLeft = Math.max(0, Math.round((i.capUsd - i.spentTodayUsd) * 1e6) / 1e6)
   const lookups = proven ? PROVEN_LOOKUPS_PER_DAY : GUEST_LOOKUPS_PER_DAY
+  // When a day's allowance returns, in UTC and (when the ask's time is known) in the visitor's terms.
+  const back = comesBackWords(i.nowMs)
   if ((i.lookupsToday ?? 0) >= lookups) {
     return {
       ok: false,
       over: 'requester',
-      reason: `You have looked up ${lookups} handles on X today, misses included. Lookups come back at 00:00 UTC; handles already plotted still open.`,
-      next: nextFor(i),
+      // Paying does not open this one: no door to pricing.
+      reason: `You have looked up ${lookups} handles on X today, misses included. Lookups come back ${back}; handles already plotted still open.`,
+      // A guest's lookups are fewer than a signed-in visitor's, so a sign-in opens more of them.
+      next: proven ? nextFor(i) : [signInDoor(i), ...nextFor(i)],
     }
   }
   const freeLeft = i.scansToday < perDay
@@ -177,7 +199,8 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     : `Free scans are resting for today: the house has spent its $${i.capUsd.toFixed(2)} on them.`
   if (i.owner && have >= price && paidOpen) {
     if ((i.paidScansToday ?? 0) >= PAID_SCANS_PER_DAY) {
-      return { ok: false, over: 'requester', reason: `You have run today's ${PAID_SCANS_PER_DAY} paid scans. They come back at 00:00 UTC.`, next: nextFor(i) }
+      // Paying more does not help here either: the refusal says when it comes back and offers no pricing.
+      return { ok: false, over: 'requester', reason: `You have run today's ${PAID_SCANS_PER_DAY} paid scans. They come back ${back}.`, next: nextFor(i) }
     }
     if (i.pay) return { ok: true, scansLeft: 0, postCap: i.postCap, usdLeft: paidLeft, charge: price }
     return {
@@ -189,8 +212,9 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     }
   }
 
-  // Nothing covers it. Say which door is closed, and how to open it.
-  const back = 'at 00:00 UTC'
+  // Nothing covers it. Say which door is closed, and how to open it. Pricing is offered only where paying opens the
+  // scan (the paid lane is under its fuse): to a signed-in visitor as the way on, to a guest beside the sign-in.
+  const doors = paidOpen ? [getAnswers(i), ...nextFor(i)] : nextFor(i)
   const paidWords = !paidOpen
     ? ''
     : i.owner
@@ -205,14 +229,15 @@ export function allowanceFor(i: AllowanceInput): Allowance {
         : perDay === 0
           ? `Starting a new scan needs a sign-in: verify with X or sign in with a wallet (${freeScansPerDay()} free scan${freeScansPerDay() === 1 ? '' : 's'} a day, more for ${price} answers each). Every record already scanned opens for everyone, and one post can be pasted by its link.`
           : `You have used today's ${perDay} free scans. Verify with X or sign in with a wallet for more, or open a handle that is already plotted.`,
-      next: proven && paidOpen ? [GET_ANSWERS, ...nextFor(i)] : nextFor(i),
+      // A guest's first door is the sign-in (the free daily scan); pricing rides beside it.
+      next: proven ? doors : [signInDoor(i), ...doors],
     }
   }
   return {
     ok: false,
     over: 'house',
     reason: `${why} They come back ${back}.${paidWords} Handles already plotted still open, and a pasted post still reads.`,
-    next: proven && paidOpen ? [GET_ANSWERS, ...nextFor(i)] : nextFor(i),
+    next: doors,
   }
 }
 
@@ -240,7 +265,7 @@ export async function scanAllowance(requester: Requester, nowMs: number = Date.n
     owner ? paidScansToday(owner, nowMs) : 0,
     owner ? answersLeft(owner).then((a) => a.planLeft + a.bank) : 0,
   ])
-  return allowanceFor({ requester, scansToday: count, spentTodayUsd: spent, lookupsToday: lookups, capUsd: dailyUsdCap(), postCap: scanPostCap(), owner, answers, paidSpentTodayUsd: paidSpent, paidCapUsd: paidDailyUsdCap(), paidScansToday: paidCount, ...ctx })
+  return allowanceFor({ requester, scansToday: count, spentTodayUsd: spent, lookupsToday: lookups, capUsd: dailyUsdCap(), postCap: scanPostCap(), owner, answers, paidSpentTodayUsd: paidSpent, paidCapUsd: paidDailyUsdCap(), paidScansToday: paidCount, nowMs, ...ctx })
 }
 
 // ── Pasted posts (review R2b): each one is a house-paid model call ──────────
