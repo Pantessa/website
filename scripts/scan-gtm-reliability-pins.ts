@@ -403,7 +403,7 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const held = await bal(owner)
       await Store.latestScan(H('pd1'), 'BTC')
       const r1 = await prisma.xScan.findUnique({ where: { id: p1 } })
-      check('3 paid and killed before a post: the 100 answers go back when the dead row is settled (they used to stay spent on a scan that produced nothing), and the row says so', held === 150 && (await bal(owner)) === 250 && r1?.status === 'failed' && r1.answersCharged === 0 && r1.paidBy === null && /Its 100 answers were returned/.test(r1.note ?? ''), `held=${held} bal=${await bal(owner)} ${J(r1)}`)
+      check('3 paid and killed before a post: the 100 answers go back when the dead row is settled (they used to stay spent on a scan that produced nothing), and the row says so', held === 150 && (await bal(owner)) === 250 && r1?.status === 'failed' && r1.answersCharged === 0 && r1.paidBy === owner && /Its 100 answers were returned/.test(r1.note ?? ''), `held=${held} bal=${await bal(owner)} ${J(r1)}`)
       const p2 = await paid('pd2')
       await Store.openScan({ handle: H('pd3'), symbol: 'BTC', provider: 'x-api', requestedBy: who(), isInternal: false, windowFrom: 0, windowTo: Date.now(), reserveUsd: 0, decide: () => ({ ok: false as const }) })
       const r2 = await prisma.xScan.findUnique({ where: { id: p2 } })
@@ -692,6 +692,23 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
         check('look = press (pasted posts resting site-wide): no door offers a paste the paste press would refuse, and the words stop promising one; under the ceiling the paste door is there', agree(l5, p5) && l5.status === 'unscanned' && !pasteDoor(l5.next) && !/past(e|ed)/i.test(l5.reason ?? '') && l2.status === 'unscanned' && pasteDoor(l2.next), `${J(l5, 600)} ${J(p5, 600)}`)
       })
       check('abuse (free scans per connection): the limit is 3 a day unless XCALLS_FREE_SCANS_PER_IP says otherwise, and the scan route hands in a salted hash of the address, never the address', SX.FREE_SCANS_PER_CONNECTION === 3 && SX.freeScansPerConnection?.({}) === 3 && SX.freeScansPerConnection?.({ XCALLS_FREE_SCANS_PER_IP: '5' }) === 5 && /ipHash: ip \? hashIp\(ip\) : null/.test(src('app/api/x/scan/route.ts')))
+
+      // a refunded paid scan is never counted as a free one (review R2-L2)
+      {
+        const ownerR = wallet()
+        const ipR = `${TAG}${Date.now().toString(16)}`.replace(/[^0-9a-f]/g, 'b').padEnd(16, 'c').slice(0, 16).replace(/^(.)/, 'd')
+        const reqR = `w:${ownerR}`
+        const idR = `xs_zzpinrl${TAG}rf`
+        const before = await Store.spentTodayUsd()
+        await prisma.xScan.create({ data: { id: idR, handle: H('rf'), symbol: 'BTC', status: 'done', provider: 'x-api', isInternal: false, requestedBy: reqR, postsRead: 1, costUsd: 5000, answersCharged: 100, paidBy: ownerR, ipHash: ipR, windowFrom: new Date(Date.now() - 3_600_000), windowTo: new Date(), startedAt: new Date(), finishedAt: new Date() } })
+        const back = await Store.refundScan(idR)
+        const again = await Store.refundScan(idR)
+        const rowR = await prisma.xScan.findUnique({ where: { id: idR } })
+        const freeMine = await Store.scansToday(reqR)
+        const freeConn = await Store.ipScansToday(ipR)
+        const after = await Store.spentTodayUsd()
+        check('refund (review R2-L2): a refunded paid scan keeps who paid; it is not counted as the requester\'s free scan, the connection\'s free scan, or the free pool\'s spend; a second refund returns nothing', back === 100 && again === 0 && rowR?.answersCharged === 0 && rowR.paidBy === ownerR && freeMine === 0 && freeConn === 0 && after - before < 5000, `back=${back} again=${again} mine=${freeMine} conn=${freeConn} spent ${before}->${after} ${J(rowR)}`)
+      }
 
       // pasted posts: a site-wide ceiling
       const ha = H('add')

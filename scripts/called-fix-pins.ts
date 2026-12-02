@@ -383,7 +383,7 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
           const back = await Store.refundScan(first.scan.id)
           const again = await Store.refundScan(first.scan.id)
           const after = await prisma.xScan.findUnique({ where: { id: first.scan.id } })
-          check('scan answers: a refund returns exactly what the scan was charged, marks the row free, and a second refund returns nothing', back === 100 && again === 0 && (await bal()) === 150 && after?.answersCharged === 0 && after.paidBy === null, `back=${back} again=${again} bal=${await bal()}`)
+          check('scan answers: a refund returns exactly what the scan was charged, keeps who paid on the row (so it is never counted as a free scan), and a second refund returns nothing', back === 100 && again === 0 && (await bal()) === 150 && after?.answersCharged === 0 && after.paidBy === owner, `back=${back} again=${again} bal=${await bal()}`)
           await Store.updateScan(first.scan.id, { status: 'failed', finished: true, costUsd: 0 })
         }
         // A decision that charges with nobody to charge opens nothing.

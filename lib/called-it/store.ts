@@ -416,7 +416,7 @@ async function retireDead(tx: Prisma.TransactionClient, where: Prisma.Sql): Prom
   for (const d of dead) {
     if (d.answers_charged <= 0 || d.posts_read > 0) continue
     await tx.creditLedgerEntry.deleteMany({ where: { reason: scanChargeReason(d.id), delta: { lt: 0 } } })
-    await tx.xScan.update({ where: { id: d.id }, data: { answersCharged: 0, paidBy: null, note: `${DEAD_NOTE} Its ${d.answers_charged} answers were returned.` } })
+    await tx.xScan.update({ where: { id: d.id }, data: { answersCharged: 0, note: `${DEAD_NOTE} Its ${d.answers_charged} answers were returned.` } })
   }
   return dead.length
 }
@@ -549,14 +549,14 @@ export async function openScan<A extends { ok: boolean; charge?: number }>(row: 
     const ip = typeof row.ipHash === 'string' && /^[0-9a-f]{8,64}$/.test(row.ipHash) ? row.ipHash : ''
     const c = await tx.$queryRaw<{ spent: number | null; paid_spent: number | null; scans: number; paid_scans: number; lookups: number; ip_scans: number }[]>`
       SELECT
-        (SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END) FROM x_scans WHERE started_at >= ${day} AND answers_charged = 0)::float8 AS spent,
-        (SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END) FROM x_scans WHERE started_at >= ${day} AND answers_charged > 0)::float8 AS paid_spent,
-        (SELECT count(*) FROM x_scans WHERE requested_by = ${row.requestedBy} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER} AND answers_charged = 0
+        (SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END) FROM x_scans WHERE started_at >= ${day} AND answers_charged = 0 AND paid_by IS NULL)::float8 AS spent,
+        (SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END) FROM x_scans WHERE started_at >= ${day} AND (answers_charged > 0 OR paid_by IS NOT NULL))::float8 AS paid_spent,
+        (SELECT count(*) FROM x_scans WHERE requested_by = ${row.requestedBy} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER} AND answers_charged = 0 AND paid_by IS NULL
            AND (status IN ('running', 'done') OR (status = 'failed' AND posts_read > 0)) AND (${fake} = false OR is_internal = false))::int AS scans,
         (SELECT count(*) FROM x_scans WHERE ${who} <> '' AND paid_by = ${who} AND started_at >= ${day} AND answers_charged > 0)::int AS paid_scans,
         (SELECT count(*) FROM x_scans WHERE requested_by = ${row.requestedBy} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER}
            AND (${fake} = false OR is_internal = false))::int AS lookups,
-        (SELECT count(*) FROM x_scans WHERE ${ip} <> '' AND ip_hash = ${ip} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER} AND answers_charged = 0
+        (SELECT count(*) FROM x_scans WHERE ${ip} <> '' AND ip_hash = ${ip} AND started_at >= ${day} AND coalesce(provider, '') <> ${FINISH_PROVIDER} AND answers_charged = 0 AND paid_by IS NULL
            AND (status IN ('running', 'done') OR (status = 'failed' AND posts_read > 0)) AND (${fake} = false OR is_internal = false))::int AS ip_scans`
     // The payer's balance is read under the same lock that serializes every scan, so two paid scans cannot both spend the last answers.
     const funds = payer ? await ledgerAnswers(tx, payer.owner, payer.allowance) : { planLeft: 0, bank: 0 }
@@ -595,7 +595,8 @@ export async function refundScan(id: string): Promise<number> {
     const row = await tx.xScan.findUnique({ where: { id }, select: { answersCharged: true } })
     if (!row || row.answersCharged <= 0) return 0
     await tx.creditLedgerEntry.deleteMany({ where: { reason: scanChargeReason(id), delta: { lt: 0 } } })
-    await tx.xScan.update({ where: { id }, data: { answersCharged: 0, paidBy: null } })
+    // `paid_by` stays: a refunded scan was a paid one, and is never counted as a free scan (review R2-L2).
+    await tx.xScan.update({ where: { id }, data: { answersCharged: 0 } })
     return row.answersCharged
   })
 }
@@ -665,14 +666,14 @@ export async function updateScan(id: string, patch: ScanPatch): Promise<void> {
 /** THE FREE POOL: dollars spent since 00:00 UTC on scans nobody paid answers for, every requester together (internal runs included: the house paid for them too). A running scan counts at its reservation (review R3). */
 export async function spentTodayUsd(nowMs: number = Date.now()): Promise<number> {
   const r = await prisma.$queryRaw<{ spent: number | null }[]>`
-    SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END)::float8 AS spent FROM x_scans WHERE started_at >= ${utcDayStart(nowMs)} AND answers_charged = 0`
+    SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END)::float8 AS spent FROM x_scans WHERE started_at >= ${utcDayStart(nowMs)} AND answers_charged = 0 AND paid_by IS NULL`
   return r[0]?.spent ?? 0
 }
 
 /** Dollars spent since 00:00 UTC on scans paid with answers, counted the same way. */
 export async function paidSpentTodayUsd(nowMs: number = Date.now()): Promise<number> {
   const r = await prisma.$queryRaw<{ spent: number | null }[]>`
-    SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END)::float8 AS spent FROM x_scans WHERE started_at >= ${utcDayStart(nowMs)} AND answers_charged > 0`
+    SELECT sum(CASE WHEN status = 'running' THEN GREATEST(reserved_usd, cost_usd) ELSE cost_usd END)::float8 AS spent FROM x_scans WHERE started_at >= ${utcDayStart(nowMs)} AND (answers_charged > 0 OR paid_by IS NOT NULL)`
   return r[0]?.spent ?? 0
 }
 
@@ -695,7 +696,7 @@ export async function scansToday(requester: Requester, nowMs: number = Date.now(
   // post counted as "today's free scan" in every look until somebody started another scan. It is counted the way
   // retireDead will settle it: only when its posts were saved.
   const live = new Date(nowMs - SCAN_JOIN_MS)
-  return prisma.xScan.count({ where: { requestedBy: requester, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
+  return prisma.xScan.count({ where: { requestedBy: requester, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, paidBy: null, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
 }
 
 /**
@@ -707,7 +708,7 @@ export async function ipScansToday(ipHash: string, nowMs: number = Date.now()): 
   if (!/^[0-9a-f]{8,64}$/.test(ipHash)) return 0
   const fake = fakeModeOn()
   const live = new Date(nowMs - SCAN_JOIN_MS)
-  return prisma.xScan.count({ where: { ipHash, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
+  return prisma.xScan.count({ where: { ipHash, startedAt: { gte: utcDayStart(nowMs) }, answersCharged: 0, paidBy: null, AND: [NOT_FINISH, { OR: [{ status: 'done' }, { status: 'running', startedAt: { gte: live } }, { status: 'running', postsRead: { gt: 0 } }, { status: 'failed', postsRead: { gt: 0 } }] }], ...(fake ? { isInternal: false } : {}) } })
 }
 
 /** This requester's rows today, any status (each was a billed profile read; review R4c). */

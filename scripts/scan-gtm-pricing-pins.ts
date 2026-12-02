@@ -518,11 +518,11 @@ async function paidWalk(BASE: string): Promise<void> {
       const afterPaid = await spent()
       const rows = await prisma.xScan.findMany({ where: { handle: hb }, select: { status: true, answersCharged: true, paidBy: true, postsRead: true } })
       // RE-PINNED (squad scan-gtm round 2, after lane reliability merged): a paid scan that READ NOTHING gives its
-      // answers back (lib/called-it/store refundScan: the debit row goes, the scan row reads paidBy null, 0 charged).
+      // answers back (lib/called-it/store refundScan: the debit row goes, the scan row keeps paidBy and reads 0 charged, so it is never counted as a free scan).
       // The fake source serves posts only for the fixture handle, so this invented handle reads none and lands on
       // that branch. Either way it is ONE row, and never more than one price; a scan that read posts stays charged.
       const kept = rows.length === 1 && rows[0].paidBy === wallet && afterPaid === SCAN_ANSWER_PRICE && rows[0].answersCharged === SCAN_ANSWER_PRICE
-      const givenBack = rows.length === 1 && rows[0].postsRead === 0 && rows[0].paidBy === null && rows[0].answersCharged === 0 && afterPaid === 0
+      const givenBack = rows.length === 1 && rows[0].postsRead === 0 && rows[0].paidBy === wallet && rows[0].answersCharged === 0 && afterPaid === 0
       check(`paid scan: with the visitor’s say-so it runs on ONE scan row and costs ${SCAN_ANSWER_PRICE} answers at most once, given back when it read no posts (measured: ${afterPaid} spent, ${rows[0]?.postsRead ?? '?'} posts read)`, paid.http < 300 && (kept || givenBack), `${paid.http} ${paid.body.status ?? ''} ${paid.body.reason ?? ''} spent ${afterPaid} rows ${JSON.stringify(rows)}`)
       const again = await scan(hb, true)
       await settle(hb)
