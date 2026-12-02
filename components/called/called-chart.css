@@ -84,6 +84,9 @@
 .xcc-doors[data-skin='page'] { gap: 12px; }
 .xcc-doors[data-skin='page'] .xcc-doors__rest { font-size: var(--fs-md); gap: 4px 20px; }
 .xcc-doors[data-skin='page'] .xcc-doors__rest > .xcc-link { font-size: var(--fs-md); min-height: 44px; }
+/* Verify with X sits among the quiet doors at their size (its own sheet draws it larger elsewhere). */
+.xcc-doors__rest > .xva-inrow, .xcc-doors__rest > .xva-inrow .xva-link { font-size: var(--fs-sm); }
+.xcc-doors[data-skin='page'] .xcc-doors__rest > .xva-inrow, .xcc-doors[data-skin='page'] .xcc-doors__rest > .xva-inrow .xva-link { font-size: var(--fs-md); }
 .xcc-note .xcc-doors { margin-top: 10px; }
 .xcc-note .xcc-doors + .xcc-note__acts { margin-top: 6px; }
 .xcc-note__when { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
@@ -103,6 +106,8 @@
 @media (max-width: 767px) {
   .xcc-doors { width: 100%; }
   .xcc-doors__go, .xcc-doors__door, .xcc-doors__door > .xcc-doors__go { width: 100%; min-height: 44px; }
+  /* The record page's button sets its own 40px height: a door is a full thumb tall on a phone wherever it sits. */
+  .xcc-doors[data-skin] .xcc-doors__go, .xrc .xcc-refresh .xrc-btn { height: auto; min-height: 44px; }
   .xcc-doors__rest > .xcc-link { min-height: 44px; }
   .xcc-paid__acts > .xcc-btn { min-height: 44px; }
   .xcc-paid__x { min-height: 44px; }
@@ -280,6 +285,9 @@ a.xcc-row__x:hover { color: var(--fg); text-decoration: underline; }
   .sym .mkt-chart__bar:has(> .mkt-view) > .mkt-chart__right:not(:has(.mkt-pool)):has(.xcc-seat) > .mk-vs__open:not(.mkt-sharebtn):not(.tchart__fs),
   .sym .mkt-chart__bar > .mkt-chart__right:not(:has(.mkt-pool)):has(.xcc-seat) > .mk-vs__open:not(.mkt-sharebtn):not(.tchart__fs) { flex: 1 1 0; flex-basis: calc(50% - 4px); min-width: 0; }
   .sym .mkt-chart__bar > .mkt-chart__right:has(.xcc-seat) > .mk-vs__open { order: 5; margin-top: 8px; height: 36px; justify-content: center; }
+  /* A stock's bar carries its pool pill, and markets.css squeezed the door to 23px there: "@handle | not scanned" ran over
+     Share and Compare (lane qa, squad scan-gtm). On that bar the door takes a row of its own, under the pool pill. */
+  .sym .mkt-chart__bar:has(.xcc-seat) > .mkt-chart__right:has(.mkt-pool) > .xcc-seat:not(.mkt-sharebtn):not(.tchart__fs) { flex: 1 1 100%; min-width: 0; order: 6; margin-top: 8px; }
   .sym .mkt-chart__bar > .mkt-chart__right > .xcc-seat > .xcc-open { width: 100%; max-width: none; height: 44px; justify-content: center; position: relative; }
   .sym .mkt-chart__bar > .mkt-chart__right > .xcc-seat > .xcc-open::after { content: ''; position: absolute; inset: -4px 0; }
   .xcc-pop { top: calc(100% + 6px); left: 0; right: 0; width: auto; }

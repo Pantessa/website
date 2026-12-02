@@ -249,6 +249,12 @@ export async function limitsBackPathPins(check: Check): Promise<void> {
  * Lane quality's request: where this lane's files print a tally without the record's headline beside it, a partial read
  * says its scope. The rule is lane quality's spec `headlineScope`; this lane's copy is checked against ITS branch.
  */
+/** The confirm line on the door's default market names the market and that it spends today's free scan, before any press. */
+export function limitsAskWordsPins(check: Check): void {
+  const scanNow = code('components/called/ScanNow.tsx')
+  check("limits accident: on a market nobody picked, the page names the market and says the press uses today's free scan, before the press", /You did not pick a market, so this is \$\{symbol\}\. It uses today's free scan \(\$\{FREE_SCANS_PER_DAY\} new scan a day is free\)\./.test(scanNow) && /asks\s*\?/.test(scanNow))
+}
+
 export async function limitsScopePins(check: Check): Promise<void> {
   const partial = '@somebody on ETH, posts since 6 Aug 2026: 18 calls, 9 called it, 5 missed.'
   const whole = '@somebody on ETH: 18 calls, 9 called it, 5 missed.'
@@ -290,6 +296,7 @@ if (process.argv[1]?.endsWith('scan-gtm-limits-pins.ts')) void (async () => {
     scanGtmLimitsPins(check)
     await limitsBackPathPins(check)
     await limitsScopePins(check)
+    limitsAskWordsPins(check)
   } catch (err) {
     failed++
     console.log(`❌ the pins threw: ${(err as Error).message}`)

@@ -207,7 +207,7 @@ export default function ScanNow({ handle, symbol, label, variant = 'lead', auto 
   const cost =
     variant === 'lead' && !doors && phase.kind === 'idle' && look?.canScan
       ? asks
-        ? `Scan @${handle} on ${symbol}? You did not pick a market, so this is ${symbol}. It uses a free scan, and ${FREE_SCANS_PER_DAY} new scan a day is free.`
+        ? `Scan @${handle} on ${symbol}? You did not pick a market, so this is ${symbol}. It uses today's free scan (${FREE_SCANS_PER_DAY} new scan a day is free).`
         : `${FREE_SCANS_PER_DAY} new scan a day is free. More cost ${SCAN_ANSWER_PRICE} answers each.`
       : null
 
