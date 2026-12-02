@@ -10,12 +10,27 @@ import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { marketFor } from '@/lib/called-it/market'
 import { payerOf } from '@/lib/called-it/budget'
 import { normalizeHandle } from '@/lib/called-it/spec'
+import { clientIpFrom, hashIp } from '@/lib/turn-limits'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const json = (body: unknown, status: number) => NextResponse.json(body, { status, headers: { 'cache-control': 'no-store' } })
+
+/**
+ * The record after a scan. A read that throws here (the database blinked, the chart feed threw) used to end the
+ * request as a bare 500 with no words, AFTER the scan had run and been counted: the visitor saw an error and could
+ * not tell that their scan was safe. It answers in words instead: the scan is kept, and where to look.
+ */
+async function recordAfter(q: { handle: string; symbol: string; side: unknown; requester: Awaited<ReturnType<typeof requesterOf>> }) {
+  try {
+    const { http, body } = await readRecord(q)
+    return json(body, http)
+  } catch {
+    return json({ status: 'refused', reason: `The scan of @${q.handle} on ${q.symbol} is kept, but its record did not load just now. Open it again in a moment. Nothing more is spent.`, next: [{ label: `Open @${q.handle} on ${q.symbol}`, href: `/x/${q.handle}/${encodeURIComponent(q.symbol)}` }] }, 503)
+  }
+}
 
 export async function POST(req: Request) {
   // The time budget runs from the start of the request: the function is killed at maxDuration and nothing after that runs.
@@ -32,21 +47,21 @@ export async function POST(req: Request) {
 
   const requester = await requesterOf(req)
   // The fixture needs no scan; a market with no chart is refused before anything is read from X.
-  if (handle === FIXTURE_HANDLE) {
-    const { http, body: rec } = await readRecord({ handle, symbol: sym, side: body.side, requester })
-    return json(rec, http)
-  }
+  if (handle === FIXTURE_HANDLE) return recordAfter({ handle, symbol: sym, side: body.side, requester })
 
   let outcome
   try {
-    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner: await payerOf(), pay: body.pay === true })
+    // The connection, as a salted hash (never the address): the free scan is counted per connection as well as per identity.
+    const ip = clientIpFrom(req.headers)
+    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner: await payerOf(), pay: body.pay === true, ipHash: ip ? hashIp(ip) : null })
   } catch {
-    return json({ status: 'refused', reason: 'The scan did not start. Try again in a moment.', next: [{ label: 'See handles already plotted', href: '/x' }] }, 503)
+    // runScan finishes its own row whatever fails after it opens; a throw here is from BEFORE a row opened (the store
+    // did not answer), so nothing was read, spent or counted.
+    return json({ status: 'refused', reason: 'The scan did not start. Nothing was spent, and this was not counted as your scan. Try again in a moment.', next: [{ label: 'See handles already plotted', href: '/x' }] }, 503)
   }
   if (outcome.kind === 'refused') return json(outcome.body, outcome.http)
   if (outcome.kind === 'joined') return json({ status: 'scanning', handle, symbol: sym, scanId: outcome.scan.id, progress: outcome.scan.note ?? `Reading @${handle}'s posts` }, 202)
-  const { http, body: rec } = await readRecord({ handle, symbol: sym, side: body.side, requester })
-  return json(rec, http)
+  return recordAfter({ handle, symbol: sym, side: body.side, requester })
 }
 
 export async function GET(req: Request) {

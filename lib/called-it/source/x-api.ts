@@ -171,6 +171,18 @@ export type XSearchQueryTimed = XSearchQuery & { deadlineMs?: number }
 /** Why the last search stopped early: the cap, a deadline, or X failing after at least one page (review R4d). Null = it read the whole window. */
 export type XSearchStop = 'cap' | 'deadline' | 'rate-limited' | 'error' | null
 
+/**
+ * True when the users body says X has SUSPENDED the account (squad scan-gtm). X answers 200 with no `data` and an
+ * `errors` entry whose detail reads "User has been suspended: [name]." (the documented shape; NOT seen against the
+ * live API here). It is told apart from "no such account" so the visitor is not sent to check a spelling that is right.
+ */
+export function xUserIsSuspended(body: unknown): boolean {
+  const b = obj(body)
+  if (!b || obj(b.data)) return false
+  const errors = Array.isArray(b.errors) ? b.errors : []
+  return errors.some((e) => /\bsuspended\b/i.test(str(obj(e)?.detail) ?? ''))
+}
+
 // ── The source ────────────────────────────────────────────────────────────
 
 type Fetch = typeof fetch
@@ -200,10 +212,12 @@ export class XApiSource implements XSource {
   #unbilledUsd = 0
   /** Every dollar this instance has spent on X (profile reads + post reads). */
   spentUsd = 0
-  /** Why the last profile() answered null: `unknown` (no such account) or `protected`. */
-  lastProfileMiss: 'unknown' | 'protected' | null = null
+  /** Why the last profile() answered null: `unknown` (no such account), `protected`, or `suspended` (by X). */
+  lastProfileMiss: 'unknown' | 'protected' | 'suspended' | null = null
   /** Why the last search() stopped before the window did (review R4d). */
   lastStop: XSearchStop = null
+  /** When this instance last asked X for a search page (ms). The gap between pages is kept ACROSS searches. */
+  #lastPageAt: number | null = null
 
   constructor(opts: XApiOptions) {
     this.#bearer = opts.bearer
@@ -246,7 +260,7 @@ export class XApiSource implements XSource {
     this.#unbilledUsd += X_USER_COST_USD
     this.spentUsd += X_USER_COST_USD
     const p = mapXUser(handle, body)
-    if (!p) this.lastProfileMiss = xUserIsProtected(body) ? 'protected' : 'unknown'
+    if (!p) this.lastProfileMiss = xUserIsProtected(body) ? 'protected' : xUserIsSuspended(body) ? 'suspended' : 'unknown'
     return p
   }
 
@@ -258,7 +272,6 @@ export class XApiSource implements XSource {
     const byId = new Map<string, XPost>()
     let readCount = 0
     let truncated = false
-    let first = true
     let authorId: string | null = null
     const settle = (): XSearchResult => {
       const costUsd = Math.round((readCount * X_POST_COST_USD + this.#unbilledUsd) * 1e6) / 1e6
@@ -276,7 +289,13 @@ export class XApiSource implements XSource {
           this.lastStop = 'cap'
           break outer
         }
-        if (!first && this.#gap > 0) await new Promise((r) => setTimeout(r, this.#gap))
+        // One search request a second per app. The gap is kept from this instance's LAST page, whichever search asked
+        // for it (squad scan-gtm): a scan's second search used to start right after the first one's last page, the
+        // likeliest rate limit there is.
+        if (this.#lastPageAt !== null && this.#gap > 0) {
+          const wait = this.#gap - (this.#now() - this.#lastPageAt)
+          if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, this.#gap)))
+        }
         // The scan's time budget (review R4e): no page is asked for once it has passed, and none outlives it.
         const timeLeft = deadline - this.#now()
         if (timeLeft <= 0) {
@@ -284,7 +303,7 @@ export class XApiSource implements XSource {
           this.lastStop = 'deadline'
           break outer
         }
-        first = false
+        this.#lastPageAt = this.#now()
         const url = searchUrl({ query: queries[qi], fromMs: q.fromMs, toMs: q.toMs, maxResults: left, sinceId: q.sinceId, nextToken: next, nowMs: this.#now() })
         let page: { res: Response; body: unknown }
         try {
