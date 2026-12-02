@@ -208,11 +208,20 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
   }
   const three = (h: string) => [post(h, 40, 1, 'Buying $BTC here, calling it'), post(h, 50, 2, 'gm, $BTC is a coin'), post(h, 60, 3, 'Buying more bitcoin')]
 
+  /** One case of the brief. A throw inside it (the shared TEST database drops connections under load) is that case's red, and the next case still runs. */
+  const block = async (name: string, fn: () => Promise<void>) => {
+    try {
+      await fn()
+    } catch (e) {
+      check(`${name}: the block ran to its end`, false, String(e instanceof Error ? e.message : e).replace(/\s+/g, ' ').replace(/ep-[a-z0-9-]+\S*/g, 'the TEST database').slice(0, 300))
+      await sleep(3000)
+    }
+  }
   try {
     await clean(prisma)
 
     // ── 1. X errors, is rate-limited, is slow ──
-    {
+    await block('1. X errors, is rate-limited, is slow', async () => {
       const cases: [string, number, RegExp][] = [['5xx', 503, /X did not answer\./], ['401', 401, /refused this server's key/], ['402', 402, /credits this site reads X with are spent/], ['429', 429, /slow down/]]
       for (const [name, status, words] of cases) {
         const h = H(`e${status}`.slice(-3))
@@ -268,10 +277,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
         const rows = await rowsOf(h)
         check('1 paid + X down: a scan paid with answers that kept nothing gives all 100 back and says so, each time; nothing is charged twice', out.kind === 'refused' && /Your 100 answers were returned/.test(out.body.reason) && again.kind === 'refused' && (await bal(owner)) === 150 && rows.length === 2 && rows.every((r) => r.status === 'failed' && r.answersCharged === 0) && (await Store.paidScansToday(owner)) === 0, `${J(out)} bal=${await bal(owner)}`)
       }
-    }
+    })
 
     // ── 2. A handle that is missing, protected, suspended, or silent on the market ──
-    {
+    await block('2. A handle that is missing, protected, suspended, or silent on the market', async () => {
       const h = H('mis')
       const req = who()
       const out = await run(h, req, deps(scripted({ profile: () => null, miss: 'unknown' })))
@@ -300,10 +309,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const asked = scripted({})
       const outM = await runScan({ handle: H('mkt'), symbol: 'ZZNOPE9', requester: req, internal: false }, { ...deps(asked), market: (raw) => Market.marketFor(raw, { resolve: async () => null, byName: () => null }) })
       check('2 a market the site does not have: refused 404 in words before a row opens or X is asked', outM.kind === 'refused' && outM.http === 404 && /has no chart here/.test(outM.body.reason) && asked.profiles === 0 && (await rowsOf(H('mkt'))).length === 0, J(outM))
-    }
+    })
 
     // ── 3. A scan that dies mid-way ──
-    {
+    await block('3. A scan that dies mid-way', async () => {
       // (a) alive: the look says scanning, the day's scan is held, a second press joins
       const h = H('ded')
       const req = who()
@@ -385,10 +394,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const outD = await withEnv({ XCALLS_FREE_SCANS: '0' }, () => run(hd, `w:${ownerD}`, { ...deps(scripted({ posts: three(hd), spent: 0.025 })), store: failing }, { owner: ownerD, pay: true }))
       const rowD = (await rowsOf(hd))[0]
       check('3 our own failure between the read and the save: the row ends failed with nothing kept (0 posts, what X billed still on it), it is nobody\'s scan, and a paid one gets its answers back', outD.kind === 'refused' && outD.http === 502 && /Nothing was kept/.test(outD.body.reason) && /100 answers were returned/.test(outD.body.reason) && rowD?.status === 'failed' && rowD.postsRead === 0 && rowD.costUsd === 0.025 && rowD.answersCharged === 0 && (await bal(ownerD)) === 100 && (await Store.scansToday(`w:${ownerD}`)) === 0, `${J(outD)} ${J(rowD)}`)
-    }
+    })
 
     // ── 4. Two at once ──
-    {
+    await block('4. Two at once', async () => {
       const slow = (h: string, ms = 400) => scripted({ profile: async (x) => (await sleep(ms), profileOf(x)), posts: three(h) })
       // the same visitor presses twice
       const h = H('two')
@@ -435,10 +444,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const x6 = slow(h6)
       const pair = await Promise.all([run(h6, req6, deps(x6)), runScan({ handle: h6, symbol: 'ETH', requester: req6, internal: false }, deps(x6))])
       check('4 one free scan, two markets at once: one scan opens and the other is refused 429 with somewhere to go (the count is read under the lock)', pair.filter((o) => o.kind === 'done').length === 1 && pair.filter((o) => o.kind === 'refused' && o.http === 429 && o.body.next.length > 0).length === 1 && (await rowsOf(h6)).length === 1, `${pair.map((o) => (o.kind === 'refused' ? o.http : o.kind))}`)
-    }
+    })
 
     // ── 5. A reload mid-scan: nobody is waiting, the scan still ends, and a look follows it ──
-    {
+    await block('5. A reload mid-scan: nobody is waiting, the scan still ends, and a look follows it', async () => {
       const h = H('rld')
       const req = who()
       const going = run(h, req, deps(scripted({ profile: async (x) => (await sleep(1500), profileOf(x)), posts: three(h) })))
@@ -450,10 +459,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const end = await look(h, req)
       const endRow = mid.status === 'scanning' ? await Store.getScan(mid.scanId) : null
       check('5 a reload mid-scan: a look from a fresh page says scanning (the id and a note to poll), the scan runs to its end with nobody waiting on it, and the next look is the record', mid.status === 'scanning' && midRow?.status === 'running' && out.kind === 'done' && end.status === 'ready' && end.record.tally.total === 2 && endRow?.status === 'done' && !!endRow.finishedAt, `${J(mid)} ${J(endRow)}`)
-    }
+    })
 
     // ── 6. The labeler fails, is slow, or answers junk ──
-    {
+    await block('6. The labeler fails, is slow, or answers junk', async () => {
       // a label for a post that was never sent
       const h = H('jnk')
       const other = H('oth')
@@ -501,10 +510,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const outT = await awake(() => run(ht, who(), deps(scripted({ posts: three(ht) }), { label: hangModel }), { deadlineMs: Date.now() + 700 }))
       const took = Date.now() - t0
       check('6 a model that never answers: the call is cut off at the scan\'s deadline, the scan ends done inside its time with the posts kept to finish', outT.kind === 'done' && outT.unlabeled === 3 && took < 6_000 && (await rowsOf(ht))[0]?.status === 'done', `${took}ms ${J(outT)}`)
-    }
+    })
 
     // ── 7. No half-written public record ──
-    {
+    await block('7. No half-written public record', async () => {
       const big = (h: string) => profileOf(h, 50_000)
       const hf = H('pub')
       await run(hf, who(), deps(scripted({ profile: (x) => big(x), search: () => { throw new XApi.XApiError('unavailable', 'X did not answer (HTTP 503).', 503) } })))
@@ -516,10 +525,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       check('7 the public list: an account whose only scan failed is not listed, nor is one whose posts are read but not yet labeled; the same account with a finished, labeled scan is', (await listed(hf)) === 0 && (await listed(hu)) === 0 && (await listed(hg)) === 1, `${await listed(hf)}/${await listed(hu)}/${await listed(hg)}`)
       const seenF = await look(hf, who())
       check('7 the record of a failed scan is "not scanned" with the reason, never a record with a tally', seenF.status === 'unscanned' && /did not finish/.test(seenF.reason ?? ''), J(seenF))
-    }
+    })
 
     // ── 8. A market with almost no price history ──
-    {
+    await block('8. A market with almost no price history', async () => {
       const M = Market as unknown as { historyFor?: (s: string, o?: { count?: (s: string) => Promise<number | null> }) => Promise<Market.HistoryDoor> }
       const h = H('thn')
       const req = who()
@@ -531,10 +540,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       check('8 the chart feed does not answer: the scan waits (503, "Nothing was spent") instead of spending on a record that could not be drawn', !!down && down.kind === 'refused' && down.http === 503 && x.profiles === 0 && (await rowsOf(h)).length === 0, J(down))
       const ok = M.historyFor ? await run(h, req, deps(x, history(400))) : null
       check('8 enough history: the same scan runs', !!ok && ok.kind === 'done' && x.profiles === 1, J(ok))
-    }
+    })
 
     // ── From the abuse lane's read (requests.md): the fixes that were this lane's ──
-    {
+    await block('From the abuse lane\'s read (requests.md): the fixes that were this lane\'s', async () => {
       // a request that cannot scan is told no BEFORE the one lock every scan's money passes through
       let opens = 0
       const counting = { ...Store, openScan: (r: Parameters<typeof Store.openScan>[0]) => (opens++, Store.openScan(r)) } as unknown as ScanDeps['store']
@@ -632,7 +641,7 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       const seen = await Store.addsCount(reqA)
       await prisma.xCall.deleteMany({ where: { addedBy: reqA } })
       check('abuse (pasted posts): past the site-wide daily ceiling a paste is refused in words (429) before X is read or the model is called; under it the paste is labeled; the count is everybody\'s pastes today', resting.kind === 'refused' && resting.http === 429 && /Pasted posts are resting for today/.test(resting.body.reason) && resting.body.next.length > 0 && idle[0] === 0 && idle[1] === 0 && added.kind === 'added' && models === 1 && seen.today === 1 && seen.todayAll >= 1 && SX.ADDS_DAILY_CAP === 600 && SX.addsDailyCap?.({ XCALLS_ADDS_DAILY_CAP: '50' }) === 50, `${J(resting)} ${J(added)} ${J(seen)}`)
-    }
+    })
   } finally {
     for (const o of owners) await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: o } }).catch(() => undefined)
     const left = await clean(prisma)
