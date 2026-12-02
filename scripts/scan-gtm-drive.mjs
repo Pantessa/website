@@ -169,6 +169,8 @@ const DOORS_JS = (scopeSel, excludeSel) => `(() => {
   const ex = ${JSON.stringify(excludeSel)}
   const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.closest('[hidden],[aria-hidden="true"]') }
   const seen = new Set(); const out = []
+  // Each door is marked so the press can find it again after a scroll (the marks of an earlier read are cleared first).
+  for (const el of document.querySelectorAll('[data-drive-door]')) el.removeAttribute('data-drive-door')
   for (const s of scopes) for (const el of s.querySelectorAll('a[href], button, [role="button"]')) {
     if (seen.has(el) || !vis(el) || (ex && el.closest(ex))) continue
     seen.add(el)
@@ -181,7 +183,8 @@ const DOORS_JS = (scopeSel, excludeSel) => `(() => {
     else if ((url && url.origin === location.origin && url.pathname === '/pricing') || /\\b(pricing|plans?|get answers|buy answers|answers? pack)\\b/i.test(text)) kind = 'pricing'
     else if (/verify with x/i.test(text)) kind = 'verify-x'
     else if (/\\b(sign in|log in|sign up|create an account|connect (a |your )?wallet)\\b/i.test(text)) kind = 'signin'
-    out.push({ kind, text: text.slice(0, 60), href, w: Math.round(r.width), h: Math.round(r.height), x: r.x + r.width / 2, y: r.y + r.height / 2 })
+    el.setAttribute('data-drive-door', String(out.length))
+    out.push({ i: out.length, kind, text: text.slice(0, 60), href, w: Math.round(r.width), h: Math.round(r.height), x: r.x + r.width / 2, y: r.y + r.height / 2 })
   }
   const words = scopes.map((s) => s.innerText.replace(/\\s+/g, ' ').trim()).join(' | ').slice(0, 260)
   return { found: scopes.length, doors: out, words }
@@ -347,10 +350,12 @@ async function main() {
         step(!!door, `${label} a door that is not Dismiss (${who === 'in' ? 'pricing' : 'sign-in or pricing'})`, `${got.found ? `"${got.words}"` : `no region ${scopeSel}`} :: doors ${list} :: ${shotFile}`)
         if (!door) return
         if (size.w < 768) step(door.h >= 44, `${label} the door is a real press target, ≥44px tall`, `${door.kind} "${door.text}" ${door.w}x${door.h}`)
-        // Press it like a thumb.
+        // Press it like a thumb: scrolled into view and measured again first (as pressSel does). On a phone the note
+        // under the handle pill can sit below the fold, and a press at the unscrolled centre lands on the bottom nav.
         const before = await here()
         errors.length = 0
-        await press(door.x, door.y)
+        const pressed = await pressSel(`[data-drive-door="${door.i}"]`)
+        if (!pressed.ok) info(`${label} press`, pressed.why)
         await sleep(2500)
         await waitFor('document.readyState === "complete"', 20000)
         const after = await here()
