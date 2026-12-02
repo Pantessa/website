@@ -265,6 +265,11 @@ async function copyPins(): Promise<void> {
       'after paying: the dashboard line names the pack’s answers or the plan’s monthly answers from the constants, says they can take a moment, and says nothing for anything else',
       !!after && (after('pack') ?? '').includes(`${ANSWER_PACK.answers.toLocaleString('en-US')} answers`) && /take a moment/.test(after('pack') ?? '') && (after('plus') ?? '').includes(`${PLAN_BY_ID.plus.credits} answers`) && after('growth') === null && after('<b>') === null && broken(`${after('pack')} ${after('plus')}`).length === 0,
     )
+    check(
+      'after paying (review R2-M1): no line on Plan & usage claims a payment from the address alone (anyone can open ?pack=1 or ?upgraded=1): each says "If you just ..." and what happens then, never "Payment received" or "Thank you"',
+      !!after && [after('pack') ?? '', after('plus') ?? ''].every((t) => /^If you just /.test(t) && !/payment (was |has been )?received|thank|you (have )?paid|your payment (went|is) through/i.test(t)),
+      `${after?.('pack')} | ${after?.('plus')}`,
+    )
     check('faq: it says what a scan is and costs, what happens after paying, that the free daily answers do not pay for scans, and what a failed paid scan costs', copy.FAQ.some((f) => /scan/i.test(f.q) && f.a.includes(`${SCAN_ANSWER_PRICE} answers`)) && copy.FAQ.some((f) => /after (I|you) pay/i.test(f.q)) && /do not pay for scans/.test(all) && /answers (come|go) back/.test(all))
     check(`faq: the free daily answers are stated as they are (${TASTE.wallet} for a wallet with history, ${TASTE.freshWallet} for a new one)`, new RegExp(`\\b${TASTE.wallet} a day`).test(all) && new RegExp(`\\b${TASTE.freshWallet}\\b`).test(all))
   }

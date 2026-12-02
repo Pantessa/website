@@ -5,8 +5,9 @@
 // setting. The external twin is /pricing (same lib/plans.ts config).
 //
 // It is also where Stripe returns a buyer who had no other place to go back to
-// (/dashboard/plan?pack=1 or ?upgraded=1). The page says what was bought and
-// that it can take a moment (Stripe tells the site by webhook), then takes the
+// (/dashboard/plan?pack=1 or ?upgraded=1). The address proves no payment, so
+// the page says what happens IF one was made and that it can take a moment
+// (Stripe tells the site by webhook; the balance below is the truth), then takes the
 // key out of the address so a reload does not say it again. A buyer who came
 // from a scan limit never lands here: checkout sends them back to the scan
 // (lib/pricing-return).
