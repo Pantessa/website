@@ -19,6 +19,7 @@
 import { getSessionAddress } from '@/lib/auth'
 import { isInternalRun as houseInternalRun } from '@/lib/internal-run'
 import { clientIpFrom, hashIp } from '@/lib/turn-limits'
+import { connectionKey } from './connection'
 import { pricingHref } from '@/lib/pricing-return'
 import { MORE_SCANS_LABEL, SIGN_IN_HASH, SIGN_IN_TO_SCAN_LABEL, comesBackWords } from './next-path'
 import { fakeModeOn, ADDS_PER_MINUTE, DAILY_USD_CAP, ENV, GUEST_ADDS_PER_DAY, GUEST_LOOKUPS_PER_DAY, FREE_SCANS_PER_DAY, GUEST_SCANS_PER_DAY, PAID_DAILY_USD_CAP, PAID_SCANS_PER_DAY, PROVEN_ADDS_PER_DAY, PROVEN_LOOKUPS_PER_DAY, SCAN_ANSWER_PRICE, SCAN_POST_CAP, X_POST_COST_USD, X_USER_COST_USD, chartHref, recordHref, type Requester } from './spec'
@@ -107,7 +108,8 @@ export async function requesterOf(req: HeadersOf): Promise<Requester> {
   } catch {
     // no session
   }
-  return `ip:${hashIp(clientIpFrom(req.headers) ?? 'local')}`
+  // A guest is their connection; an IPv6 one counts as its /64 (lib/called-it/connection), as the per-connection count does.
+  return `ip:${hashIp(connectionKey(clientIpFrom(req.headers)) ?? 'local')}`
 }
 
 /** The house's "this is our own run" header (x-yf-internal-run: 1). */

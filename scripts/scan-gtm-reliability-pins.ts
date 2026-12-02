@@ -17,6 +17,7 @@ import { XApiSource } from '@/lib/called-it/source/x-api'
 import { labelPosts, type LabelResult } from '@/lib/called-it/classify'
 import { readRecord, type RecordDeps } from '@/lib/called-it/record'
 import { scanAllowance } from '@/lib/called-it/budget'
+import * as Conn from '@/lib/called-it/connection'
 import { JUDGE_DAYS, TWITTER_EPOCH_MS, X_POST_COST_USD, X_USER_COST_USD, type PostRead, type XPost, type XProfile, type XSearchResult, type XSource } from '@/lib/called-it/spec'
 import type { Candle } from '@/lib/charts'
 
@@ -115,6 +116,28 @@ const realX = (answer: Parameters<typeof fakeX>[0], pageGapMs = 0) => new XApiSo
 // ── Pure ────────────────────────────────────────────────────────────────
 
 export function reliabilityPins(check: Check): void {
+  // One connection on IPv6 is a /64 (review R2-M2): a fresh address in the same /64 is not a new connection.
+  {
+    const key = (Conn as unknown as { connectionKey?: (ip: string | null | undefined) => string | null }).connectionKey ?? (() => 'missing')
+    let threw = false
+    let junk: (string | null)[] = []
+    try {
+      junk = ['', 'not an ip', ':::', '1:2:3:4:5:6:7:8:9', '999.1.1.1', '::ffff:999.1.1.1', '[', '%'].map((j) => key(j))
+      key(undefined)
+      key(null)
+    } catch {
+      threw = true
+    }
+    const a = key('2001:db8:1:2:aaaa:bbbb:cccc:dddd')
+    const b = key('2001:0db8:0001:0002::1')
+    const c = key('2001:db8:1:3::1')
+    const route = (p: string) => /const ip = connectionKey\(clientIpFrom\(req\.headers\)\)/.test(src(p))
+    check(
+      'connection: two IPv6 addresses in one /64 are one key, two /64s are two; IPv4 is unchanged; ::ffff:a.b.c.d is that IPv4; junk never throws; the scan route, the record route and a guest\'s identity all count by it, and the shared hashIp is untouched',
+      a === b && a !== c && a === '2001:db8:1:2::/64' && key('203.0.113.7') === '203.0.113.7' && key('::ffff:203.0.113.7') === '203.0.113.7' && key('::FFFF:cb00:7107') === '203.0.113.7' && key('[2001:db8:1:2::9]') === a && key('fe80::1%en0') === 'fe80:0:0:0::/64' && !threw && junk[0] === null && junk[1] === 'not an ip' && route('app/api/x/scan/route.ts') && route('app/api/x/record/route.ts') && /hashIp\(connectionKey\(clientIpFrom\(req\.headers\)\) \?\? 'local'\)/.test(src('lib/called-it/budget.ts')) && !/connectionKey/.test(src('lib/turn-limits.ts')),
+      J([a, b, c, key('::ffff:203.0.113.7'), key('fe80::1%en0'), junk]),
+    )
+  }
   // 1. What a failed scan is called
   const dbErr = new Error('Invalid `prisma.xScan.update()` invocation: the engine could not generate a query. Tip: try Accelerate.')
   check('1 words: a database error is never told as "X asked us to slow down" (the note matched any text holding "rate")', !/slow down/.test(failNote(dbErr)) && /hit an error/.test(failNote(dbErr)), failNote(dbErr))
