@@ -16,6 +16,7 @@ import { callDescription, headlineParts, headlineTally, splitQuote } from '@/lib
 import { hitRateWords, type BoardEntry } from '@/lib/called-it/gtm'
 import { outreachKit, tallyWords, xWeight } from '@/lib/called-it/outreach'
 import { readRecord, type RecordDeps } from '@/lib/called-it/record'
+import * as Share from '@/lib/share-posts'
 import { CALLED_POST_MAX } from '@/lib/share-posts'
 import { profileLine, rateSentence } from '@/app/x/_lib/profile-rules'
 import {
@@ -403,6 +404,29 @@ export async function scanGtmQualityPinsRecord(check: Check): Promise<void> {
   )
 }
 
+/** The share words keep a partial read's scope (requests.md, quality item 3; fix lane round 2). */
+export function scanGtmQualityPinsShare(check: Check): void {
+  const standing = 'Not verified. Nobody has claimed this handle.'
+  const whole = { handle: 'somebody_new', symbol: 'ETH', side: 'all' as const, words: { headline: '@somebody_new on ETH: 18 calls, 9 called it, 5 missed.', standing } }
+  const part = { ...whole, words: { headline: '@somebody_new on ETH, posts since 6 Aug 2026: 18 calls, 9 called it, 5 missed.', standing } }
+  const call = { postId: '1', postedAt: Date.UTC(2026, 7, 10), stance: 'bull' as const, verdict: 'hit' as const, judgedPct: 24.1, origin: 'scan' as const } as unknown as Parameters<typeof Share.calledCallPost>[1]
+  const texts = (r: typeof whole) => [Share.calledPost(r).text, Share.myCalledPost(r).text, Share.calledCallPost(r, call).text, Share.myCalledCallPost(r, call).text]
+  const w = texts(whole)
+  const p = texts(part)
+  check(
+    'quality share: a record read in part keeps its scope in every share text ("(posts since 6 Aug 2026)") and is never called the "full record"; the record\'s own link line says "Record, hits and misses"',
+    p.every((t) => t.includes('18 calls, 9 called it, 5 missed (posts since 6 Aug 2026).') && !/full record/i.test(t)) && (Share as unknown as Record<string, unknown>).CALLED_RECORD_AT_LINK === 'Record, hits and misses, at the link:',
+    p.join(' | '),
+  )
+  check(
+    'quality share: a whole read says what it always said (the tally as before, "Full record" / "My full record")',
+    w.every((t) => t.includes(': 18 calls, 9 called it, 5 missed.') && !/posts since/.test(t)) && w[2].includes('Full record: 18 calls') && w[3].includes('My full record: 18 calls'),
+    w.join(' | '),
+  )
+  const board = readFileSync(join(process.cwd(), 'components/markets/community/CalledBoard.tsx'), 'utf8')
+  check('quality share: a board card with under 3 judged calls (no hit rate) still prints the scope of a partial read', /!e\.hitRate && parts && headlineScope\(e\.headline\)/.test(board))
+}
+
 if (process.argv[1]?.endsWith('scan-gtm-quality-pins.ts')) {
   ;(async () => {
     let failed = 0
@@ -413,6 +437,7 @@ if (process.argv[1]?.endsWith('scan-gtm-quality-pins.ts')) {
       if (!ok) failed++
     }
     scanGtmQualityPins(check)
+    scanGtmQualityPinsShare(check)
     await scanGtmQualityPinsRecord(check)
     console.log(failed ? `\n${failed} of ${n} scan-gtm quality pins failed` : `\nall ${n} scan-gtm quality pins green`)
     process.exit(failed ? 1 : 0)
