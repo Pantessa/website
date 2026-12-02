@@ -3,11 +3,16 @@
 // Back from pricing (squad scan-gtm, lane limits).
 //
 // A visitor who met a scan limit went to /pricing?back=<this handle and
-// market>, paid, and landed here with `?paid=pack` (or a plan id) on the
-// address (lib/pricing-return backWithPaid). This says what arrived in one
-// line, offers the scan again with its price, and takes the key out of the
-// address. THREE RULES:
+// market>, paid, and landed here with `?paid=pack` (or `plus`) on the
+// address (lib/pricing-return backWithPaid). This says what the account now
+// holds in one line, offers the scan again with its price, and takes the key
+// out of the address. FOUR RULES:
 //
+//   0. The key proves nothing: anybody can write it on a link. It only means
+//      "go and check". No sentence here says a payment happened; what is said
+//      is what the server's look shows. A visitor who is not signed in, or
+//      whose scan is closed for a reason paying does not change, sees the
+//      page's own words and doors and nothing from this.
 //   1. Answers are never spent without a press. Arriving here starts nothing:
 //      the scan is a button, and the button says what it costs.
 //   2. A payment takes a moment to land (the card processor tells the site
@@ -16,7 +21,7 @@
 //   3. The balance and the price are the server's (GET /api/x/record, the
 //      look every scan button reads). Nothing here is typed in.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { paidArrivedWords, paidFromSearch, withoutPaidParam } from '@/lib/called-it/next-path'
+import { paidFromSearch, paidLook, withoutPaidParam, type PaidLook } from '@/lib/called-it/next-path'
 import { asRecordResponse } from '@/lib/called-it/use-record'
 import type { RecordResponse } from '@/lib/called-it/spec'
 import './called-chart.css'
@@ -42,14 +47,9 @@ export const PAID_RECHECKS = 10
 
 type Phase =
   | { kind: 'checking' }
-  /** The answers are on the account and cover this scan. */
-  | { kind: 'offer'; answers: number; have: number }
-  /** A free scan is still here: this one costs no answers. */
-  | { kind: 'free' }
-  /** Paid, and the answers are not on the account yet. `auto`: the page is still asking by itself. */
+  | Exclude<PaidLook, { kind: 'waiting' }>
+  /** Answers are short and paying opens the scan. `auto`: the page is still asking by itself. */
   | { kind: 'waiting'; auto: boolean }
-  /** The record is already on the page (a refresh, or somebody scanned it meanwhile). */
-  | { kind: 'record' }
 
 export interface PaidReturnProps {
   handle: string
@@ -70,7 +70,7 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
     // The page's own button shows the scan from here on.
     setPaid(null)
   }
-  const [paid, setPaid] = useState<string | null>(null)
+  const [paid, setPaid] = useState<'pack' | 'plus' | null>(null)
   const [phase, setPhase] = useState<Phase>({ kind: 'checking' })
   const tries = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -92,10 +92,9 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
         onLookRef.current?.(answer)
         window.dispatchEvent(new CustomEvent<PaidLookDetail>(PAID_LOOK_EVENT, { detail: { handle, symbol, answer } }))
       }
-      if (answer?.status === 'ready' || answer?.status === 'scanning') return setPhase({ kind: 'record' })
-      if (answer?.status === 'unscanned' && answer.pay && answer.pay.have >= answer.pay.answers) return setPhase({ kind: 'offer', answers: answer.pay.answers, have: answer.pay.have })
-      if (answer?.status === 'unscanned' && answer.canScan) return setPhase({ kind: 'free' })
-      // Not there yet (or the look did not answer): ask again by itself for a while, then leave a button.
+      const seen = paidLook(answer)
+      if (seen && seen.kind !== 'waiting') return setPhase(seen)
+      // Answers are short (or the look did not answer): ask again by itself for a while, then leave a button.
       const more = auto && ++tries.current < PAID_RECHECKS
       setPhase({ kind: 'waiting', auto: more })
       if (more) timer.current = setTimeout(() => void look(true), PAID_RECHECK_MS)
@@ -120,21 +119,23 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
     }
   }, [look])
 
-  if (!paid) return null
+  // Nobody signed in, or the scan is closed for a reason paying does not change: the page's own words and doors say it.
+  if (!paid || phase.kind === 'quiet') return null
   const who = `@${handle}`
-  const arrived = paidArrivedWords(paid)
   const close = (
     <button type="button" className="xcc-link xcc-paid__x" onClick={() => setPaid(null)} data-journey="called_paid_close">
       Close
     </button>
   )
+  // NO SENTENCE HERE SAYS A PAYMENT HAPPENED. The key on the address is something anybody can write on a link; what is
+  // said is what the server's look shows (the balance, the price), and "if you just paid" where a payment may be landing.
   return (
     <div className={['xcc-paid', className].filter(Boolean).join(' ')} role="status" data-paid-return={phase.kind} data-paid={paid}>
-      {phase.kind === 'checking' && <p className="xcc-paid__line">{arrived} Checking your answers.</p>}
+      {phase.kind === 'checking' && <p className="xcc-paid__line">Back from pricing. Checking your answers.</p>}
       {phase.kind === 'offer' && (
         <>
           <p className="xcc-paid__line">
-            {arrived} You have <b>{phase.have.toLocaleString('en-US')} answers</b>. Scanning {who} on {symbol} costs {phase.answers}.
+            You have <b>{phase.have.toLocaleString('en-US')} answers</b>. Scanning {who} on {symbol} costs {phase.answers}.
           </p>
           <div className="xcc-paid__acts">
             <button type="button" className="xcc-btn xcc-btn--go xcc-doors__go" onClick={() => onScan(true)} disabled={busy} aria-busy={busy || undefined} data-journey="called_paid_scan">
@@ -148,7 +149,7 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
       {phase.kind === 'free' && (
         <>
           <p className="xcc-paid__line">
-            {arrived} Today&rsquo;s free scan is still here, so scanning {who} on {symbol} costs no answers.
+            Today&rsquo;s free scan is still here, so scanning {who} on {symbol} costs no answers.
           </p>
           <div className="xcc-paid__acts">
             <button type="button" className="xcc-btn xcc-btn--go xcc-doors__go" onClick={() => onScan(false)} disabled={busy} aria-busy={busy || undefined} data-journey="called_paid_scan_free">
@@ -161,7 +162,9 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
       {phase.kind === 'waiting' && (
         <>
           <p className="xcc-paid__line">
-            {arrived} The answers are not on your account yet. That can take a minute after a payment.{phase.auto ? ' This page is checking again.' : ''}
+            {phase.auto
+              ? 'If you just paid, the answers can take a minute to land. This page is checking again.'
+              : 'No new answers have arrived on this account yet. If you just paid, they can take a minute to land.'}
           </p>
           <div className="xcc-paid__acts">
             <button
@@ -188,7 +191,7 @@ export default function PaidReturn({ handle, symbol, busy = false, onScan: onSca
       {phase.kind === 'record' && (
         <>
           <p className="xcc-paid__line">
-            {arrived} {who} on {symbol} is already on this page. A new scan costs answers only when you press its button.
+            Back from pricing. {who} on {symbol} is already on this page. A new scan costs answers only when you press its button.
           </p>
           <div className="xcc-paid__acts">{close}</div>
         </>

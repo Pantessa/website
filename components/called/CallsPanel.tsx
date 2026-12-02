@@ -395,6 +395,12 @@ export function CalledHead({ symbol, parked = false }: { symbol: string; parked?
               {scanning ? 'Scanning…' : `Scan ${who} on ${symbol}`}
             </button>
           ) : null}
+          {/* The record did not load: the same retry the strip under the chart offers (the band is all a phone shows above the chart). */}
+          {!record && status.kind === 'failed' ? (
+            <button type="button" className="sk-btn xch__scan" onClick={() => useCalled.getState().retry()} data-journey="called_head_retry">
+              Try again
+            </button>
+          ) : null}
           {/* A scan that cannot run as a plain press: the ONE door that fits the visitor sits where the Scan button sits (the strip under the chart carries the rest). */}
           {blocked ? <ScanDoors only="primary" goClassName="sk-btn xch__scan" handle={plot.handle} symbol={symbol} side={plot.side} place="chart" next={status.next} pay={status.pay} busy={scanning} onPay={() => void scan({ pay: true })} /> : null}
           {record ? <SideToggle record={record} side={plot.side} onSide={setSide} busy={phase === 'loading'} /> : null}

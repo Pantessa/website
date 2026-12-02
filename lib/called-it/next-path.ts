@@ -155,10 +155,14 @@ export function scannedAgoWords(elapsedMs: number): string {
 
 // ── Back from pricing (`?paid=`) ────────────────────────────────────────
 
-/** What the address says was just paid for (`pack`, or a plan id), or null. A short lowercase word and nothing else. */
-export function paidFromSearch(search: string): string | null {
+/**
+ * The address says the visitor is back from pricing (`?paid=pack` or `?paid=plus`), or null. Anybody can put that key on
+ * a link, so it proves NOTHING: it only means "go and check". No sentence about a payment is ever built on it; the
+ * balance and the price are read from the server. Any other value is dropped silently.
+ */
+export function paidFromSearch(search: string): 'pack' | 'plus' | null {
   const v = new URLSearchParams(search).get(PAID_PARAM)
-  return v && /^[a-z0-9-]{1,24}$/.test(v) ? v : null
+  return v === 'pack' || v === 'plus' ? v : null
 }
 
 /** The address without its `paid` key, every other param kept in place. */
@@ -170,11 +174,28 @@ export function withoutPaidParam(pathname: string, search: string, hash = ''): s
   return `${pathname}${s ? `?${s}` : ''}${hash}`
 }
 
-/** One line for what arrived. It names the purchase, never a count of answers: the balance is read from the server. */
-export function paidArrivedWords(paid: string): string {
-  if (paid === 'pack') return 'Thank you. Your answer pack is paid for.'
-  if (paid === 'plus') return 'Thank you. Plus is on.'
-  return 'Thank you. Your payment went through.'
+/**
+ * What a visitor back from pricing is shown, decided from the server's look alone (never from the address):
+ *   `offer`   the account has the answers this scan costs: the price and the button;
+ *   `free`    a free scan is still here: this one costs no answers;
+ *   `waiting` the look says answers are short and that paying opens the scan (it offers pricing): a payment may still
+ *             be landing, so the page checks again;
+ *   `record`  the record is already on the page (or a scan is running);
+ *   `quiet`   anything else (nobody is signed in, or the scan is closed for a reason paying does not change): the page's
+ *             own words and doors say it, and this says nothing.
+ */
+export type PaidLook = { kind: 'offer'; answers: number; have: number } | { kind: 'free' } | { kind: 'waiting' } | { kind: 'record' } | { kind: 'quiet' }
+
+export function paidLook(answer: { status: string; canScan?: boolean; next?: readonly { label: string; href: string }[]; pay?: { answers: number; have: number } } | null): PaidLook | null {
+  if (!answer) return null
+  if (answer.status === 'ready' || answer.status === 'scanning') return { kind: 'record' }
+  if (answer.status !== 'unscanned') return { kind: 'quiet' }
+  if (answer.pay && answer.pay.answers > 0 && answer.pay.have >= answer.pay.answers) return { kind: 'offer', answers: answer.pay.answers, have: answer.pay.have }
+  if (answer.canScan) return { kind: 'free' }
+  const next = answer.next ?? []
+  // A guest is asked to sign in by the page itself; a refusal that offers no pricing is one that paying does not open.
+  if (next.some((n) => isSignInHref(n.href)) || !next.some((n) => isPricingHref(n.href))) return { kind: 'quiet' }
+  return { kind: 'waiting' }
 }
 
 // ── One scan per intent, in this browser (pure) ─────────────────────────
