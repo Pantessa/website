@@ -255,6 +255,13 @@ export function limitsAskWordsPins(check: Check): void {
   check("limits accident: on a market nobody picked, the page names the market and says the press uses today's free scan, before the press", /You did not pick a market, so this is \$\{symbol\}\. It uses today's free scan \(\$\{FREE_SCANS_PER_DAY\} new scan a day is free\)\./.test(scanNow) && /asks\s*\?/.test(scanNow))
 }
 
+/** lane qa: a record that did not load offered "Try again" in the strip but only a close X in the band over the chart (all a phone sees). */
+export function limitsRetryPins(check: Check): void {
+  const strip = code('components/called/CallsPanel.tsx')
+  const band = strip.slice(strip.indexOf('export function CalledHead'), strip.indexOf('export default function CallsPanel'))
+  check('limits band: a record that did not load offers Try again in the band over the chart as well as in the strip, and it re-reads (never a scan)', /!record && status\.kind === 'failed' \? \([\s\S]{0,200}onClick=\{\(\) => useCalled\.getState\(\)\.retry\(\)\}[\s\S]{0,120}Try again/.test(band) && !/called_head_retry[\s\S]{0,40}scan\(/.test(band))
+}
+
 export async function limitsScopePins(check: Check): Promise<void> {
   const partial = '@somebody on ETH, posts since 6 Aug 2026: 18 calls, 9 called it, 5 missed.'
   const whole = '@somebody on ETH: 18 calls, 9 called it, 5 missed.'
@@ -262,18 +269,8 @@ export async function limitsScopePins(check: Check): Promise<void> {
   check('limits scope: a partial read says its scope beside a bare count; a whole read prints the count as before',
     np.recordScope?.(partial) === 'posts since 6 Aug 2026' && np.recordScope?.(whole) === null && np.recordScope?.(undefined) === null &&
       np.countWithScope?.(18, partial) === '18 calls (posts since 6 Aug 2026)' && np.countWithScope?.(1, whole) === '1 call' && np.countWithScope?.(18, whole) === '18 calls')
-  // Lane quality's spec imports its own neighbours, so its one pure function is lifted out of the source and run alone.
-  let theirs: ((h: string) => string | null) | null = (Spec as unknown as { headlineScope?: (h: string) => string | null }).headlineScope ?? null
-  if (!theirs) {
-    try {
-      const src = execFileSync('git', ['show', 'origin/scan-gtm/quality:lib/called-it/spec.ts'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-      const fn = /export function headlineScope\(headline: string\): string \| null \{\n([\s\S]*?)\n\}\n/.exec(src)
-      if (fn) theirs = new Function('headline', fn[1]) as (h: string) => string | null
-    } catch {
-      theirs = null
-    }
-  }
-  check("limits scope: this lane's reading of the scope agrees with lane quality's headlineScope on every sample", !!theirs && typeof np.recordScope === 'function' && samples.every((h) => theirs!(h) === np.recordScope!(h)))
+  const theirs = (Spec as unknown as { headlineScope?: (h: string) => string | null }).headlineScope ?? null
+  check("limits scope: this lane's reading of the scope IS lane quality's headlineScope (one rule, one place), and agrees on every sample", !!theirs && typeof np.recordScope === 'function' && samples.every((h) => theirs!(h) === np.recordScope!(h)) && /return typeof headline === 'string' \? headlineScope\(headline\) : null/.test(read('lib/called-it/next-path.ts')))
   const splash = code('app/x/_lib/splash.tsx')
   const page = code('app/x/[handle]/[symbol]/page.tsx')
   const door = code('components/called/HandleDoor.tsx')
@@ -297,6 +294,7 @@ if (process.argv[1]?.endsWith('scan-gtm-limits-pins.ts')) void (async () => {
     await limitsBackPathPins(check)
     await limitsScopePins(check)
     limitsAskWordsPins(check)
+    limitsRetryPins(check)
   } catch (err) {
     failed++
     console.log(`❌ the pins threw: ${(err as Error).message}`)

@@ -3,9 +3,10 @@
 // of `@evil.example/` would make https://www.pantessa.com@evil.example/. A
 // next must be a path: it starts with exactly one `/`, no backslash, printable
 // ASCII; anything else becomes `/x`. The server's safeNext still checks it.
-// Pure: the client component uses it. Its one import (lib/pricing-return) is
-// pure too.
+// Pure: the client component uses it. Its imports (lib/pricing-return, and
+// ./spec, which imports only its own pure neighbours) are pure too.
 import { PAID_PARAM, pricingHref } from '@/lib/pricing-return'
+import { headlineScope } from './spec'
 
 export function safeNextProp(next: string | undefined | null): string {
   if (typeof next !== 'string') return '/x'
@@ -231,15 +232,9 @@ export function scanMarkHeld(raw: string | null | undefined, handle: string, sym
 // ..."). A place that prints the COUNT without that headline prints the scope
 // beside it, so "18 calls" from a partial read never reads as the whole record.
 
-/**
- * The scope of a partial read as the headline states it ("posts since 6 Aug 2026", "some posts not read"), or null for a
- * whole read. The same rule as lane quality's spec `headlineScope` (lib/called-it/spec, pinned to agree with it).
- */
+/** The scope of a partial read as the headline states it ("posts since 6 Aug 2026"), or null for a whole read. Lane quality's rule. */
 export function recordScope(headline: string | null | undefined): string | null {
-  if (typeof headline !== 'string') return null
-  const cut = headline.indexOf(': ')
-  const m = cut < 0 ? null : /, (posts since \d{1,2} [A-Z][a-z]{2} \d{4}|some posts not read)$/.exec(headline.slice(0, cut))
-  return m ? m[1] : null
+  return typeof headline === 'string' ? headlineScope(headline) : null
 }
 
 /** "18 calls", or "18 calls (posts since 6 Aug 2026)" for a partial read. */
