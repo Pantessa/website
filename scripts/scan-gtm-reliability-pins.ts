@@ -117,6 +117,12 @@ const realX = (answer: Parameters<typeof fakeX>[0], pageGapMs = 0) => new XApiSo
 // ── Pure ────────────────────────────────────────────────────────────────
 
 export function reliabilityPins(check: Check): void {
+  {
+    // The scan budgets 45 s inside a 60 s route; the vercel.json glob for app/api is 30 s, so the scan route names its own (review round 2, E).
+    const fns = (JSON.parse(src('vercel.json')) as { functions?: Record<string, { maxDuration?: number }> }).functions ?? {}
+    const routeMax = Number(/export const maxDuration = (\d+)/.exec(src('app/api/x/scan/route.ts'))?.[1] ?? 0)
+    check('deploy: vercel.json gives the scan route its own maxDuration, at least the route\'s own and over the scan\'s time budget', (fns['app/api/x/scan/route.ts']?.maxDuration ?? 0) >= routeMax && routeMax * 1000 > SX.SCAN_TIME_BUDGET_MS, J(fns['app/api/x/scan/route.ts']))
+  }
   // One connection on IPv6 is a /64 (review R2-M2): a fresh address in the same /64 is not a new connection.
   {
     const key = (Conn as unknown as { connectionKey?: (ip: string | null | undefined) => string | null }).connectionKey ?? (() => 'missing')
