@@ -153,6 +153,15 @@ export function scanGtmQualityPins(check: Check): void {
     const habit = post(utc(2026, 10, 27, 10), 'I DCA weekly into BTC + ETH', { conviction: 1, quote: 'I DCA weekly into BTC + ETH' })
     const rec = record([habit], everyDay(utc(2025, 10, 1), 427), now)
     check('quality 2: a habit labeled as a remark is never on a record: not shown, not counted, not a miss', rec.calls.length === 0 && rec.tally.total === 0 && rec.tally.wrong === 0)
+    // What the new rules answered on the real post (2026-12-02, two passes, same answer both times): the post is still a call,
+    // for its OTHER words ("it's time to buy"), and the record quotes those words, around ids X wrote that nobody can name.
+    const mixed = "I'm shopping for tokens to long for 12 months.\n\nThe rise of 🐻's on my timeline means it's time to buy.\n\nI'm already giga-long: $ETH , $BTC, ethereum:0xb1d1eae60eea9525032a6dcb4c1ce336a1de71be, kinetiq:native\n\nI DCA weekly into BTC + ETH."
+    const relabeled = record([post(utc(2026, 10, 27, 10), mixed, { conviction: 2, quote: "The rise of 🐻's on my timeline means it's time to buy." })], everyDay(utc(2025, 10, 1), 427), now)
+    check(
+      'quality 2: a post that holds a habit AND a call stays a call, quoted by the call\'s words (never the habit), and the ids X wrote stay in the post as written',
+      relabeled.calls.length === 1 && relabeled.calls[0].quote === "The rise of 🐻's on my timeline means it's time to buy." && !/DCA/.test(relabeled.calls[0].quote) && relabeled.calls[0].text.includes('ethereum:0xb1d1eae60eea9525032a6dcb4c1ce336a1de71be'),
+      JSON.stringify(relabeled.calls.map((c) => c.quote)),
+    )
   }
 
   // ── 3. A tally from a partial read says so wherever it is shown ─────────
