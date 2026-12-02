@@ -141,6 +141,15 @@ export function scanGtmLimitsPins(check: Check): void {
   const door = code('components/called/HandleDoor.tsx')
   const note = door.slice(door.indexOf('xcc-note'), door.indexOf('xcc-pop'))
   check("limits chart note: the note under the handle pill draws the doors for a refused scan and for a look that cannot scan (Nate's dead end: it offered only Dismiss)", /<ScanDoors/.test(note) && /place="chart"/.test(note) && /next=\{status\.next\}/.test(note) && /pay=\{status\.pay\}/.test(note) && /scan\(\{ pay: true \}\)/.test(note))
+  {
+    // The two quiet links in the chart note (the doors' "Open a handle that is already plotted" and the note's own "Paste one
+    // of their posts" / "Dismiss") are one size: the note's links used to inherit the pill's larger type.
+    const css = read('components/called/called-chart.css')
+    const size = (sel: RegExp) => (new RegExp(`${sel.source}\\s*\\{[^}]*font-size:\\s*([^;]+);`).exec(css) ?? [])[1]?.trim() ?? null
+    const doorLink = size(/\.xcc-doors__rest > \.xcc-link/)
+    const noteLink = size(/\.xcc-note__acts > \.xcc-link/)
+    check('limits chart note: the quiet links under the pill render at one size (the doors\' and the note\'s)', !!doorLink && doorLink === noteLink, `${doorLink} vs ${noteLink}`)
+  }
   const answer = UR.asRecordResponse({ status: 'unscanned', handle: 'somebody', symbol: 'NVDA', canScan: false, reason: used?.reason, next: used?.next }) as { next?: Next } | null
   const answerPay = UR.asRecordResponse({ status: 'unscanned', handle: 'somebody', symbol: 'NVDA', canScan: true, reason: rich?.reason, next: rich?.next, pay: rich?.pay }) as { pay?: { answers: number; have: number } } | null
   const answerBare = UR.asRecordResponse({ status: 'unscanned', handle: 'somebody', symbol: 'NVDA', canScan: true, next: [{ label: 'x', href: '/pricing' }], pay: { answers: 100, have: 500 } }) as { next?: Next; pay?: unknown } | null

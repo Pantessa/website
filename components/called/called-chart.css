@@ -73,6 +73,8 @@
 .xcc-note__line { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .xcc-note__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .xcc-note__acts:empty { display: none; }
+/* The note's quiet links (Paste one of their posts, Dismiss) wear the same size as the doors' quiet links above them. */
+.xcc-note__acts > .xcc-link { font-size: var(--fs-sm); line-height: 1.35; }
 
 /* The doors of a scan that cannot run (ScanDoors, squad scan-gtm): ONE primary button, the quieter doors in a row under it.
    Flat fills, hard edges; the accent is the action's. The same block sits in the chart's note, the strip and the record page. */
