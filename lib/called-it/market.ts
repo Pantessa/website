@@ -9,7 +9,7 @@
 // the page's own name redirect (`apple` → AAPL). What the resolver answers is
 // the one key: six spellings are one record, never six paid scans.
 import { chartSymbolByName, resolveChartPair, type ChartPair } from '@/lib/charts'
-import { JUDGE_DAYS } from './spec'
+import { JUDGE_DAYS, MIN_HISTORY_CANDLES } from './spec'
 
 /** What a caller may type for a market: letters and digits, 1 to 12 (the resolver's own ceiling). */
 export const MARKET_RE = /^[A-Za-z0-9]{1,12}$/
@@ -55,10 +55,10 @@ export async function marketFor(raw: unknown, opts: { resolve?: ResolveFn; byNam
 
 /**
  * The fewest daily candles a market needs before a scan may be spent on it: two judge windows, so at least a month
- * of posts can be both pinned and judged. (One number, one place: when lib/called-it/spec carries it under this
- * name, this line becomes a re-export.)
+ * of posts can be both pinned and judged. One number, one place: lib/called-it/spec carries it, and the record reads
+ * the same rule (spec historyTooThin).
  */
-export const MIN_HISTORY_CANDLES = JUDGE_DAYS * 2
+export { MIN_HISTORY_CANDLES }
 
 export type HistoryDoor =
   | { ok: true; candles: number }
