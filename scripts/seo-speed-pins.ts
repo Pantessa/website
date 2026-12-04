@@ -92,9 +92,9 @@ export function seoSpeedPins(check: Check) {
       /cancelIdleCallback\?\.\(idle\)/.test(mountCode),
   )
   check(
-    'seo/speed (chart): the engine choice still settles at mount (the ?chart=, ?view= and stored choice rules are unchanged) and the switch shows on `settled`, not on the library',
-    /setEngine\(engineFor\(\{ built: true, pref: readEnginePref\(\), search: window\.location\.search, failed: advancedFailed \}\)\)\s+setSettled\(true\)/.test(mountCode) &&
-      /offered && settled && !advancedFailed \?/.test(mountCode) &&
+    'seo/speed (chart): the engine choice still settles at mount (the ?chart= and ?view= rules are unchanged), there is no engine switch and no stored choice, and the library waits for `armed`',
+    /setEngine\(engineFor\(\{ built: true, pref: null, search: window\.location\.search, failed: advancedFailed \}\)\)/.test(mountCode) &&
+      !mountCode.includes('Classic chart') && !mountCode.includes('tvx-engine') && !mountCode.includes('ENGINE_PREF_KEY') &&
       /armed=\{armed\}/.test(mountCode),
   )
   check(

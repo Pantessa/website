@@ -169,7 +169,7 @@ export const TV_IMPORT = {
  *  lockup, rule 7). The main chart on /t is TradingView's Advanced Charts
  *  when the build ships the library (lib/tv/config engineFor); its foot reads
  *  `text` (components/markets/chart/AdvancedChart.tsx). The built-in chart
- *  ("Classic chart", and the Depth / Tape / Heatmap / Wall views) is
+ *  (the Depth / Tape / Heatmap / Wall views, and the fallback) is
  *  Lightweight Charts; its foot reads `classic`
  *  (components/markets/chart/MarketChart.tsx). Docs cite both. */
 export const CHART_ATTRIBUTION = {
