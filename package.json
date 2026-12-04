@@ -108,6 +108,7 @@
     "pins:called-home": "tsx scripts/called-home-pins.ts",
     "pins:called-fix": "tsx scripts/called-fix-pins.ts",
     "pins:called-gtm-coord": "tsx scripts/called-gtm-coord-pins.ts",
+    "pins:called-leaders": "tsx scripts/called-leaders-pins.ts",
     "pins:called-gtm-call": "tsx scripts/called-gtm-call-pins.ts",
     "pins:called-gtm-profile": "tsx scripts/called-gtm-profile-pins.ts",
     "pins:called-gtm-community": "tsx scripts/called-gtm-community-pins.ts",

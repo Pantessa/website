@@ -41,7 +41,7 @@ export function seoMetaPins(check: Check): void {
 // (app/t/** = lane assets, app/docs/** = another squad, app/layout.tsx = lane crawl.)
 const THROUGH_HELPER = [
   'app/page.tsx', 'app/story/page.tsx', 'app/markets/page.tsx', 'app/pricing/page.tsx', 'app/compare/page.tsx',
-  'app/rebrand/page.tsx', 'app/community/page.tsx', 'app/x/page.tsx', 'app/live/page.tsx', 'app/leaderboard/page.tsx',
+  'app/rebrand/page.tsx', 'app/community/page.tsx', 'app/x/page.tsx', 'app/x/leaderboard/page.tsx', 'app/live/page.tsx', 'app/leaderboard/page.tsx',
   'app/links/page.tsx', 'app/links/embed/page.tsx', 'app/analytics/page.tsx', 'app/activity/page.tsx', 'app/agents/page.tsx',
   'app/benchmarks/page.tsx', 'app/mosaic/page.tsx', 'app/roster/page.tsx', 'app/tools/page.tsx', 'app/policy-pool/page.tsx',
   'app/servers/page.tsx', 'app/servers/[slug]/page.tsx', 'app/agents/[handle]/page.tsx', 'app/i/[slug]/page.tsx',
