@@ -139,15 +139,6 @@
   .sym .tchart:not(.tchart--expanded) .mkt-chart__canvas.tvx__canvas { height: 440px; }
 }
 
-/* The engine switch (ChartMount): a quiet word beside Share. */
-.tvx-engine {
-  font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2); background: none; border: 0; padding: 4px 2px; cursor: pointer;
-  border-bottom: 1px dotted var(--line-2);
-}
-.tvx-engine:hover { color: var(--fg); border-color: var(--fg); }
-@media (hover: none) { .tvx-engine { min-height: 32px; } }
-/* A phone's bar has no room for it: the choice still works by link (?chart=classic). */
-@media (max-width: 640px) { .tvx-engine { display: none; } }
 
 /* Before the engine is decided (one frame after mount): the card keeps its shape. */
 .tvx-pending { flex: 1; min-height: 280px; border-radius: 10px; background: var(--bg); }
