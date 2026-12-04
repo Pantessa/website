@@ -154,8 +154,11 @@ export function callTweetHref(call: { id: string; symbol: string; title: string;
 }
 
 /** A plain chart share (no call published): the symbol page is the link. */
-export function chartTweetHref(symbol: string, tfLabel: string, url: string = absoluteUrl(`/t/${symbol}`)): string {
-  const text = `$${symbol} ${tfLabel} chart. Draw on it, trade from it, via ${X_MENTION}:`
+export function chartTweetHref(symbol: string, tfLabel: string, url: string = absoluteUrl(`/t/${symbol}`), handle: string | null = null): string {
+  // A chart with an account's calls plotted on it says whose calls the link opens.
+  const text = handle
+    ? `$${symbol}: @${handle}'s calls, scored on the chart. Trade from it, via ${X_MENTION}:`
+    : `$${symbol} ${tfLabel} chart. Draw on it, trade from it, via ${X_MENTION}:`
   return `https://twitter.com/intent/tweet?${new URLSearchParams({ text, url }).toString()}`
 }
 

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { Candle } from '../lib/charts'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts } from '../lib/called-it/fixture'
 import { ADDED_MARK, LABEL_CAVEAT, PICK_MAX, PIN_URL_MAX, STANDING_NOT_VERIFIED, VERDICT_WORDS, buildRecord, chartHref, recordHref, type CalledCall, type CalledRecord, type CallVerdict } from '../lib/called-it/spec'
-import { applyPins, asRecordResponse, checkPostLink, classicMarkers, cleanPins, parsePlotParams, plotStatus, plotUrl, plottedFrom, recordApiUrl, safeNextHref, samePlot, sideCounts, togglePin, viewerFrom, viewerOwns } from '../lib/called-it/use-record'
+import { applyPins, asRecordResponse, checkPostLink, classicMarkers, cleanPins, parsePlotParams, plotShareSearch, plotStatus, plotUrl, plottedFrom, recordApiUrl, safeNextHref, samePlot, sideCounts, togglePin, viewerFrom, viewerOwns } from '../lib/called-it/use-record'
 import {
   CALLED_MARK_PREFIX,
   CALLOUT_FONT_PX,
@@ -575,6 +575,23 @@ export function calledChartPins(check: Check): void {
     url === '/t/BTC?tf=4h&vs=ETH&x=jack&side=bear&pins=1997305021854646273,2011725039006646274' && plotUrl({ handle: 'jack', side: 'all', pins: [] }, '/t/BTC', '') === '/t/BTC?x=jack' && plotUrl(null, '/t/BTC', '?x=jack&side=bear&pins=1&tf=4h') === '/t/BTC?tf=4h' && plotUrl(null, '/t/BTC', '?x=jack') === '/t/BTC' && samePlot(parsePlotParams(url.slice(url.indexOf('?'))), { handle: 'jack', side: 'bear', pins: ['1997305021854646273', '2011725039006646274'] }) && plotUrl({ handle: 'jack', side: 'bull', pins: [] }, '/t/BTC', '') === chartHref('jack', 'BTC', 'bull') && samePlot(parsePlotParams(chartHref('jack', 'btc').split('?')[1] ? `?${chartHref('jack', 'btc').split('?')[1]}` : ''), { handle: 'jack', side: 'all', pins: [] }) && !samePlot(null, { handle: 'jack', side: 'all', pins: [] }) && samePlot(null, null),
     url,
   )
+  // 2026-12-04: the chart's Share dialog linked `/t/ETH?via=…` from `/t/ETH?x=dcinvestor`.
+  {
+    const s1 = plotShareSearch('?x=dcinvestor&via=c3163b5233&utm_source=x&chart=classic')
+    const s2 = plotShareSearch('?tf=4h&x=@Jack&side=bear&pins=1997305021854646273,2011725039006646274&call=1997305021854646273')
+    const share = readFileSync(new URL('../components/markets/chart/ChartShare.tsx', import.meta.url), 'utf8')
+    check(
+      'called chart share: a share of a plotted chart carries the plot (x, side, pins) and a named call, and nothing else from the address (no via, utm, engine or frame); no plot = nothing; the dialog builds every link (Copy link, Share…, Post on X) from it',
+      s1 === '?x=dcinvestor' &&
+        s2 === '?x=jack&side=bear&pins=1997305021854646273,2011725039006646274&call=1997305021854646273' &&
+        plotShareSearch('?tf=4h&via=abc&call=1997305021854646273') === '' &&
+        plotShareSearch('') === '' &&
+        /plotShareSearch\(window\.location\.search\)/.test(share) &&
+        /viewUrl\(view \?\? 'candles', board \?\? null, `\/t\/\$\{symbol\}`, shareSearch,/.test(share) &&
+        /chartTweetHref\(symbol, tfLabel, chartUrl, plotHandle\)/.test(share),
+      JSON.stringify({ s1, s2 }),
+    )
+  }
   check(
     'called chart address: the record is read once per handle and side; the pins are not in the read (toggling one costs no request)',
     recordApiUrl({ handle: 'jack', side: 'all' }, 'BTC') === '/api/x/record?handle=jack&sym=BTC' && recordApiUrl({ handle: 'jack', side: 'bear' }, 'xyz:AAPL') === '/api/x/record?handle=jack&sym=xyz%3AAAPL&side=bear',

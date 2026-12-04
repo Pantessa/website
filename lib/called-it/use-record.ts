@@ -66,6 +66,27 @@ export function plotUrl(plot: Plot | null, pathname: string, search: string): st
   return s ? `${pathname}?${s}` : pathname
 }
 
+/**
+ * What a share of the chart carries over from the page's address: the plot
+ * (`x`, `side`, `pins`) and a named call (`call`), cleaned. Nothing else: no
+ * `via` (the sharer's own goes on after), no `utm_*`, no `?chart=` engine
+ * choice. Without this the chart's Share dialog linked the bare symbol page
+ * and `/t/ETH?x=dcinvestor` went out as `/t/ETH` (2026-12-04).
+ */
+export function plotShareSearch(search: string): string {
+  const out = new URLSearchParams()
+  const plot = parsePlotParams(search)
+  if (plot) {
+    out.set('x', plot.handle)
+    if (plot.side !== 'all') out.set('side', plot.side)
+    if (plot.pins.length) out.set('pins', plot.pins.join(','))
+    const call = callFromSearch(search)
+    if (call) out.set(CALL_PARAM, call)
+  }
+  const s = out.toString().replace(/%2C/gi, ',')
+  return s ? `?${s}` : ''
+}
+
 // ── One named call in the address (squad called-gtm, lane TRADE) ────────
 //
 // `/t/<SYM>?x=<handle>&call=<postId>` (lib/called-it/gtm chartCallHref) opens

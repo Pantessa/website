@@ -31,6 +31,7 @@ import { canvasToBlob, shareFileName } from '@/lib/chart-share'
 import { autoCallTitle, callTweetHref, callUrl, chartTweetHref, fmtCallTime } from '@/lib/chart-calls'
 import { useShareVia } from '@/components/ShareActions'
 import { withVia } from '@/lib/share-posts'
+import { parsePlotParams, plotShareSearch } from '@/lib/called-it/use-record'
 import { absoluteUrl } from '@/lib/site-url'
 import { viewUrl, type BoardMode, type ChartView } from '@/lib/markets'
 import type { DepthSettings } from '@/lib/depth'
@@ -143,8 +144,19 @@ export default function ChartShare({ symbol, tf, lines, view, board, depth, capt
   // The plain chart's own address: the frame rides along, and the sharer's id
   // when a wallet is connected (a one-way hash, never the address).
   const via = useShareVia()
+  // The plot (`?x=handle&side&pins`) and a named call ride along: a share of
+  // dcinvestor's calls on ETH opens on dcinvestor's calls, not the bare chart.
+  // Read once, when the dialog opens (it mounts on the press, never at a page render).
+  const [plotSearch] = useState(() => (typeof window === 'undefined' ? '' : plotShareSearch(window.location.search)))
+  const plotHandle = useMemo(() => parsePlotParams(plotSearch)?.handle ?? null, [plotSearch])
+  const shareSearch = useMemo(() => {
+    const q = new URLSearchParams(plotSearch)
+    if (tf !== '1d') q.set('tf', tf)
+    const s = q.toString().replace(/%2C/gi, ',')
+    return s ? `?${s}` : ''
+  }, [plotSearch, tf])
   // A share from the Battlefield links to the Battlefield (and its board).
-  const chartUrl = withVia(absoluteUrl(viewUrl(view ?? 'candles', board ?? null, `/t/${symbol}`, tf === '1d' ? '' : `?tf=${tf}`, depth ?? null)), via)
+  const chartUrl = withVia(absoluteUrl(viewUrl(view ?? 'candles', board ?? null, `/t/${symbol}`, shareSearch, depth ?? null)), via)
   // A browser with a share sheet that cannot take a file (desktop Safari,
   // Firefox on Android) still shares the link.
   const [canShareLink, setCanShareLink] = useState(false)
@@ -154,7 +166,7 @@ export default function ChartShare({ symbol, tf, lines, view, board, depth, capt
 
   const nativeShare = useCallback(async () => {
     const link = call ? callUrl(call.id) : chartUrl
-    const words = call ? `$${symbol} — ${call.title}` : depth ? `$${symbol} order book on Pantessa` : `$${symbol} · ${tfLabel} on Pantessa`
+    const words = call ? `$${symbol} — ${call.title}` : depth ? `$${symbol} order book on Pantessa` : plotHandle ? `$${symbol} · @${plotHandle}'s calls on Pantessa` : `$${symbol} · ${tfLabel} on Pantessa`
     try {
       // With a picture the link goes in the text (most targets drop `url`
       // when files are attached); without one it is the share itself.
@@ -163,7 +175,7 @@ export default function ChartShare({ symbol, tf, lines, view, board, depth, capt
     } catch {
       /* dismissed */
     }
-  }, [file, canNativeShare, symbol, tfLabel, call, chartUrl])
+  }, [file, canNativeShare, symbol, tfLabel, call, chartUrl, depth, plotHandle])
 
   const copyLink = useCallback(async (url: string) => {
     try {
@@ -270,7 +282,7 @@ export default function ChartShare({ symbol, tf, lines, view, board, depth, capt
             ) : (
               <a
                 className={depth ? 'mkt-share__btn mkt-share__btn--go' : 'mkt-share__btn'}
-                href={depth ? depthTweetHref(symbol, chartUrl, depth.pct, depthRests) : chartTweetHref(symbol, tfLabel, chartUrl)}
+                href={depth ? depthTweetHref(symbol, chartUrl, depth.pct, depthRests) : chartTweetHref(symbol, tfLabel, chartUrl, plotHandle)}
                 target="_blank"
                 rel="noopener noreferrer"
                 title={depth ? 'Opens X with a link to this depth view: the card shows the book as X reads it' : 'Opens X with a link to this chart'}
