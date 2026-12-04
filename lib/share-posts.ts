@@ -19,7 +19,8 @@
 import { X_MENTION } from '@/lib/social'
 import { SITE_URL, absoluteUrl } from '@/lib/site-url'
 import { MARKETS_HREF } from '@/lib/markets'
-import { ADDED_MARK, VERDICT_WORDS, fmtDay, moveLine, type CalledCall } from '@/lib/called-it/spec'
+import { ADDED_MARK, VERDICT_WORDS, fmtDay, headlineScope, moveLine, type CalledCall } from '@/lib/called-it/spec'
+import { headlineTally } from '@/lib/called-it/card-layout'
 import { callHref } from '@/lib/called-it/gtm'
 
 /** ?via= values the door accepts (mirrors lib/share-receipts VIA_RE). */
@@ -237,11 +238,16 @@ function calledTicker(symbol: string): string {
   return /^[A-Z]{1,6}$/.test(symbol) ? `$${symbol}` : symbol
 }
 
-/** The tally half of the record's headline: "10 calls, 5 called it, 3 missed." */
+/**
+ * The tally half of the record's headline: "10 calls, 5 called it, 3 missed." A record read in part keeps its scope:
+ * "18 calls, ... (posts since 6 Aug 2026)." (lib/called-it/card-layout headlineTally). A whole read is unchanged.
+ */
 function calledTally(record: CalledPostInput): string {
-  const cut = record.words.headline.indexOf(': ')
-  return cut < 0 ? record.words.headline : record.words.headline.slice(cut + 2)
+  return headlineTally(record.words.headline)
 }
+
+/** A record read in part is never called the "full" record (its headline carries the scope). */
+const partRead = (record: CalledPostInput): boolean => !!headlineScope(record.words.headline)
 
 /** The fullest of `variants` that fits a post; the last one whatever it weighs (it is the shortest we write). */
 function fitPost(variants: string[]): string {
@@ -313,6 +319,8 @@ export type CalledCallInput = Pick<CalledCall, 'postId' | 'postedAt' | 'stance' 
 
 /** What a one-call post says when its tally would not fit. No number in it. */
 export const CALLED_FULL_AT_LINK = 'Full record, hits and misses, at the link:'
+/** The same, for a record read in part. */
+export const CALLED_RECORD_AT_LINK = 'Record, hits and misses, at the link:'
 
 function calledCallUrl(record: CalledPostInput, call: CalledCallInput): string {
   return absoluteUrl(callHref(record.handle, record.symbol.toUpperCase(), call.postId))
@@ -332,11 +340,12 @@ export function calledCallPost(record: CalledPostInput, call: CalledCallInput): 
   const close = `Plot any handle with ${X_MENTION}:`
   const added = call.origin === 'added'
   const lead = `${lean} ${ticker} ${added ? `post by @${record.handle}, ${ADDED_MARK}` : `call by @${record.handle}`}, ${fmtDay(call.postedAt)}: ${calledCallResult(call)}`
-  const full = record.scanned === false ? CALLED_NO_TALLY : `Full record${added ? ' (this post is not counted)' : ''}: ${calledTally(record)}`
+  const atLink = partRead(record) ? CALLED_RECORD_AT_LINK : CALLED_FULL_AT_LINK
+  const full = record.scanned === false ? CALLED_NO_TALLY : `${partRead(record) ? 'Record' : 'Full record'}${added ? ' (this post is not counted)' : ''}: ${calledTally(record)}`
   return {
     url: calledCallUrl(record, call),
     title: `@${record.handle} on ${record.symbol.toUpperCase()}, ${fmtDay(call.postedAt)}: ${VERDICT_WORDS[call.verdict]}.`,
-    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${short} ${close}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${short} ${CALLED_FULL_AT_LINK}`, `${lead} ${CALLED_FULL_AT_LINK}`]),
+    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${short} ${close}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${short} ${atLink}`, `${lead} ${atLink}`]),
   }
 }
 
@@ -349,10 +358,11 @@ export function myCalledCallPost(record: CalledPostInput, call: CalledCallInput)
   const close = `Plot yours with ${X_MENTION}:`
   const added = call.origin === 'added'
   const lead = `My ${lean} ${ticker} ${added ? `post, ${ADDED_MARK}` : 'call'}, ${fmtDay(call.postedAt)}: ${calledCallResult(call)}`
-  const full = record.scanned === false ? CALLED_NO_TALLY : `My full record${added ? ' (this post is not counted)' : ''}: ${calledTally(record)}`
+  const atLink = partRead(record) ? CALLED_RECORD_AT_LINK : CALLED_FULL_AT_LINK
+  const full = record.scanned === false ? CALLED_NO_TALLY : `${partRead(record) ? 'My record' : 'My full record'}${added ? ' (this post is not counted)' : ''}: ${calledTally(record)}`
   return {
     url: calledCallUrl(record, call),
     title: `@${record.handle} on ${record.symbol.toUpperCase()}, ${fmtDay(call.postedAt)}: ${VERDICT_WORDS[call.verdict]}.`,
-    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${standing}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${short} ${CALLED_FULL_AT_LINK}`, `${lead} ${CALLED_FULL_AT_LINK}`]),
+    text: fitPost([`${lead} ${full} ${standing} ${close}`, `${lead} ${full} ${standing}`, `${lead} ${full} ${short}`, `${lead} ${full}`, `${lead} ${short} ${atLink}`, `${lead} ${atLink}`]),
   }
 }

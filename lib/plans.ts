@@ -110,21 +110,27 @@ export function answersEarnedByFee(netFeeUsd: number): number {
 /** One-time purchase of banked answers that never expire. */
 export const ANSWER_PACK = { answers: 1000, priceUsd: 10 } as const
 
+/** Plus's monthly answers. One name, so the card's words and the allowance can never differ. */
+const PLUS_CREDITS = 600
+
 export const PLANS: Plan[] = [
   {
     id: 'free',
     name: 'Free',
-    tagline: 'Look, trade and automate — free forever',
+    tagline: 'Look, trade and automate, free forever',
     priceUsd: 0,
     credits: 0,
+    // What a card may say (squad scan-gtm, 2026-12-01): only what the code does.
+    // The daily answers are a ceiling (a new wallet gets TASTE.freshWallet), only
+    // swaps earn (lib/earned-answers), and nothing here offers a recurring buy.
     highlights: [
       'Unlimited charts, watchlists, alerts and technicals',
-      'Every trade, DCA, guardian and job — no caps',
-      `${TASTE.wallet} house answers a day, free`,
-      'Every trade you sign earns more answers',
-      `${FREE_SCANS_PER_DAY} Called it scan a day, free; more cost ${SCAN_ANSWER_PRICE} answers each`,
+      'Every trade, guardian and job, with no caps',
+      `Up to ${TASTE.wallet} AI answers a day in chat, free`,
+      'Swaps you sign through Uniswap earn more answers',
+      `${FREE_SCANS_PER_DAY} Called it scan a day, free. More cost ${SCAN_ANSWER_PRICE} answers each`,
       'Unlimited intent links after your first trade',
-      'Bring your own API key: unlimited answers, free',
+      'Bring your own API key: unlimited chat answers on your own bill',
     ],
   },
   {
@@ -137,15 +143,14 @@ export const PLANS: Plan[] = [
     // a house answer at $0.0003–0.0014, far under the $0.03 estimate the
     // fuses are sized on. The maxed-plan rule is held at 1.5¢ an answer — ten
     // times the measured cost — so a maxed month still never exceeds its price.
-    credits: 600,
+    credits: PLUS_CREDITS,
     popular: true,
     highlights: [
       'Everything in Free',
-      '600 house answers a month, on top of the daily free ones',
-      `Enough for ${Math.floor(600 / SCAN_ANSWER_PRICE)} extra Called it scans a month`,
+      `${PLUS_CREDITS} AI answers each month, on top of the daily free ones`,
+      `Enough for ${Math.floor(PLUS_CREDITS / SCAN_ANSWER_PRICE)} extra Called it scans a month`,
       'Market briefs and "explain this" without the hourly limit',
       'Earned and bought answers still stack, and never expire',
-      'Early access to new agents',
     ],
   },
   {

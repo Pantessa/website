@@ -237,8 +237,10 @@ export function calledRecordPins(check: Check): void {
       plotIntentMatches(mark, 'brian_armstrong', 'BTC', t + 5_000) && plotIntentMatches(mark, 'BRIAN_ARMSTRONG', 'btc', t + PLOT_INTENT_MS) &&
         !plotIntentMatches(mark, 'brian_armstrong', 'BTC', t + PLOT_INTENT_MS + 1) && !plotIntentMatches(mark, 'brian_armstrong', 'BTC', t - 1) && !plotIntentMatches(mark, 'cz_binance', 'BTC', t + 1) && !plotIntentMatches(mark, 'brian_armstrong', 'ETH', t + 1) &&
         !plotIntentMatches(null, 'a', 'BTC', t) && !plotIntentMatches('', 'a', 'BTC', t) && !plotIntentMatches('{not json', 'a', 'BTC', t) && !plotIntentMatches('"a|BTC"', 'a', 'BTC', t) && !plotIntentMatches('x'.repeat(500), 'a', 'BTC', t) &&
-        /variant === 'page'\) \{[\s\S]{0,260}sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentValue\(h, on, Date\.now\(\)\)\)/.test(door) &&
-        /removeItem\(PLOT_INTENT_KEY\)/.test(scanNow) && /if \(plotIntentMatches\(raw, handle, symbol, Date\.now\(\)\)\) void start\(\)/.test(scanNow) && /if \(!auto\) return/.test(scanNow),
+        // RE-PINNED (squad scan-gtm, lane limits, 2026-12-01): the mark also says whether the visitor chose the market (`sure`), and the
+        // page scans by itself only for a sure mark AND after a look that says the scan is free. A link still never scans on load.
+        /variant === 'page'\) \{[\s\S]{0,520}sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentValue\(h, on, Date\.now\(\), sure\)\)/.test(door) &&
+        /removeItem\(PLOT_INTENT_KEY\)/.test(scanNow) && /const pressed = auto && plotIntentMatches\(raw, handle, symbol, now\)/.test(scanNow) && /if \(pressed && l\?\.canScan && !l\.pay\) void start\(\)/.test(scanNow) && /if \(auto\) \{[\s\S]{0,160}getItem\(PLOT_INTENT_KEY\)/.test(scanNow) && (scanNow.match(/void start\(\)/g) ?? []).length === 2,
     )
     check(
       "called-it landing: a handle nobody has scanned gets a Scan button that scans ON this page (POST /api/x/scan, then the page reloads onto the record), with the live chart as a second way; a record with posts still to label finishes here too; a refusal is shown in words with only same-site links. The landing no longer sends a visitor to the chart to press a second button",

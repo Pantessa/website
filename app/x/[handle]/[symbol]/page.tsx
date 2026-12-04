@@ -6,12 +6,14 @@ import Footer from '@/components/Footer'
 import CallCard from '@/components/called/CallCard'
 import CallLead, { BestCall } from '@/components/called/CallLead'
 import RecordChart from '@/components/called/RecordChart'
+import PaidReturn from '@/components/called/PaidReturn'
 import ScanNow from '@/components/called/ScanNow'
 import ShareRow from '@/components/called/ShareRow'
 import ScoreBar from '@/components/sleek/ScoreBar'
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { getXIdentity } from '@/lib/called-it/x-auth'
-import { ADDED_MARK, SCAN_WINDOW_DAYS, VERDICT_WORDS, chartHref, recordHref, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
+import { ADDED_MARK, RESCAN_AFTER_MS, SCAN_ANSWER_PRICE, SCAN_WINDOW_DAYS, VERDICT_WORDS, chartHref, recordHref, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
+import { recordScope, scannedAgoWords } from '@/lib/called-it/next-path'
 import { CALL_PARAM, bestCallOf, callHref, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
 import { callDescription, callHeadline, calledImageHref, cleanLine, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
 import { calledCallPost, calledPost, myCalledCallPost, myCalledPost } from '@/lib/share-posts'
@@ -299,6 +301,8 @@ export default async function RecordPage(props: Props) {
                   <span className="xrc-eyebrow__ctx">{symbol}</span>
                 </Eyebrow>
                 <Who view={view} record={null} />
+                {/* Back from pricing (`?paid=`): what arrived, and the scan offered again with its price. The Scan button below runs it, on a press. */}
+                {!scanning && <PaidReturn handle={handle} symbol={symbol} />}
                 <h1 className="xrc-headline">{scanning ? `Reading @${handle}'s posts about ${symbol}.` : `Nobody has plotted @${handle} on ${symbol} yet.`}</h1>
                 {scanning ? (
                   <p className="xrc-standing" role="status">
@@ -372,6 +376,18 @@ export default async function RecordPage(props: Props) {
   const scored = record.scanned && record.tally.total > 0
   // The plain page's highlight: the hit the record is shown by. Only a call the scan found, only a hit; otherwise nothing.
   const best = call ? null : bestCallOf(record.calls)
+  // A RECORD SCANNED A WHILE AGO (squad scan-gtm): after a day a new scan reads what the account posted since, and it is
+  // charged like any scan (lib/called-it/scan RESCAN_AFTER_MS). The control says what it reads and what it costs before
+  // the press; a refusal goes through the same doors as a first scan. Inside the day a scan reads nothing new: no control.
+  const sinceScan = record.scanned && record.scannedAt ? Date.now() - record.scannedAt : 0
+  const refresh = sinceScan > RESCAN_AFTER_MS && (
+    <div className="xcc-refresh" data-refresh>
+      <p className="xcc-refresh__line">
+        Last scanned {scannedAgoWords(sinceScan)}. A new scan reads what @{record.handle} has posted about {record.symbol} since then and adds it to this record. It counts as a new scan: it needs a sign-in, it is free if today&rsquo;s free scan is left, and it costs {SCAN_ANSWER_PRICE} answers if not. Nothing is spent until you say so.
+      </p>
+      <ScanNow handle={record.handle} symbol={record.symbol} label="Check for new posts" variant="refresh" />
+    </div>
+  )
   const facts = (record.words.coverage || record.words.added || unlabeled > 0) && (
     <div className="xrc-facts">
       {record.words.coverage && <p data-coverage>{record.words.coverage}</p>}
@@ -402,6 +418,7 @@ export default async function RecordPage(props: Props) {
                     Every call @{record.handle} made on {record.symbol}
                   </h2>
                   {facts}
+                  {refresh}
                   {pasteOnly && (
                     <p className="xrc-next">
                       <ScanNow handle={record.handle} symbol={record.symbol} label={`Scan @${record.handle} on ${record.symbol}`} />
@@ -416,6 +433,7 @@ export default async function RecordPage(props: Props) {
                   <span className="xrc-eyebrow__ctx">{record.symbol}</span>
                 </Eyebrow>
                 <Who view={view} record={record} />
+                <PaidReturn handle={record.handle} symbol={record.symbol} />
                 <Headline record={record} />
                 {/* The tally as one bar: every verdict the scan counted has a segment, misses beside hits. */}
                 {scored && (
@@ -434,6 +452,7 @@ export default async function RecordPage(props: Props) {
                   {/* What was read, and what was only added: the record's own words, right under the tally. */}
                   {facts}
                 </div>
+                {refresh}
                 {pasteOnly && (
                   <p className="xrc-next">
                     <ScanNow handle={record.handle} symbol={record.symbol} label={`Scan @${record.handle} on ${record.symbol}`} auto />
@@ -554,7 +573,7 @@ export default async function RecordPage(props: Props) {
                 <h2 className="xrc-share__title">{call ? (mine ? 'Share your call' : 'Share this call') : pasteOnly ? 'Share these posts' : mine ? 'Share your record' : 'Share this record'}</h2>
                 {call ? (
                   <>
-                    <p className="xrc-share__lede">The post and the card carry this call and the full record: {record.scanned ? 'every call the scan found, hits and misses.' : 'no scan has run, so they state no tally.'}</p>
+                    <p className="xrc-share__lede">The post and the card carry this call and {recordScope(record.words.headline) ? `the record (${recordScope(record.words.headline)})` : 'the full record'}: {record.scanned ? 'every call the scan found, hits and misses.' : 'no scan has run, so they state no tally.'}</p>
                     {/* What unfurls on X, shown before it is posted: the same image the link's card draws. */}
                     <a href={imageHref} className="xcl-card" target="_blank" rel="noopener" data-journey="called_call_card" aria-label="The card this link unfurls as: open the image">
                       {/* eslint-disable-next-line @next/next/no-img-element -- our own image route; next/image would re-encode a picture meant to be saved as it unfurls */}
@@ -568,7 +587,7 @@ export default async function RecordPage(props: Props) {
                 {call && (
                   <p className="xrc-note">
                     <Link href={`${recordHref(record.handle, record.symbol)}#share`} prefetch={false} data-journey="called_call_share_record">
-                      Share the whole record instead
+                      {recordScope(record.words.headline) ? 'Share the record instead' : 'Share the whole record instead'}
                     </Link>
                   </p>
                 )}

@@ -22,7 +22,7 @@
 //   3. A row holds at most two cards, in date order. When they push apart the
 //      left card only ever moves left of its day and the right card right, so
 //      the two leaders lean away from each other.
-import { ADDED_MARK, VERDICT_WORDS, fmtDay, moveLine, type CalledCall, type CallVerdict } from './spec'
+import { ADDED_MARK, VERDICT_WORDS, fmtDay, headlineScope, moveLine, type CalledCall, type CallVerdict } from './spec'
 
 // ── Shapes ──────────────────────────────────────────────────────────────
 
@@ -470,10 +470,18 @@ export function headlineParts(headline: string): { who: string; counts: { text: 
   return { who, counts, end: '.' }
 }
 
-/** The tally half of a headline: "10 calls, 5 called it, 3 missed." (or "no calls found in this window."). */
+/**
+ * The tally half of a headline: "10 calls, 5 called it, 3 missed." (or "no calls found in this window."). A
+ * headline that carries a scope (spec headlineScope: the scans did not read the whole window) keeps it here, in
+ * brackets: "10 calls, 5 called it, 3 missed (posts since 6 Aug 2026)." A count from a partial read never travels
+ * without it.
+ */
 export function headlineTally(headline: string): string {
   const cut = headline.indexOf(': ')
-  return cut < 0 ? headline : headline.slice(cut + 2)
+  if (cut < 0) return headline
+  const tally = headline.slice(cut + 2)
+  const scope = headlineScope(headline)
+  return scope ? `${tally.replace(/\.$/, '')} (${scope}).` : tally
 }
 
 // ── Dates, prices, counts ───────────────────────────────────────────────
@@ -592,7 +600,8 @@ export function callHeadline(handle: string, symbol: string, call: Pick<CalledCa
  * words. A call never travels without them.
  */
 export function callDescription(record: { symbol: string; words: { headline: string; standing: string } }, call: Pick<CalledCall, 'priceAt' | 'verdict' | 'judgedPct'> & Partial<Pick<CalledCall, 'now' | 'target'>>, unit: 'usd' | 'level' | 'yield' = 'usd'): string {
-  return `${record.symbol} was ${fmtCallPrice(call.priceAt, unit)} that day: ${moveLine(call)}. Full record: ${headlineTally(record.words.headline)} ${record.words.standing}`
+  // "Full record" only when the scans read the whole window; a partial read is "Record", with its scope beside the counts (headlineTally).
+  return `${record.symbol} was ${fmtCallPrice(call.priceAt, unit)} that day: ${moveLine(call)}. ${headlineScope(record.words.headline) ? 'Record' : 'Full record'}: ${headlineTally(record.words.headline)} ${record.words.standing}`
 }
 
 const LEAD_MENTIONS_RE = /^(?:@[A-Za-z0-9_]{1,15}\s+)+/

@@ -6,8 +6,14 @@
 //   no label for this symbol → save the labels → finish the row with its
 //   counts, cost and a note.
 //
-// The row is never left `running`: any throw after it opens finishes it as
-// `failed` with a plain reason. A scan has a TIME BUDGET measured from the
+// The row is never left `running`: a throw BEFORE the posts are saved finishes
+// it as `failed` with a plain reason (nothing was kept: it is not the
+// requester's free scan and a paid one's answers go back); a throw AFTER they
+// are saved finishes it as `done` with the labels still to write, which the
+// next ask finishes for free (squad scan-gtm: the read was paid for and kept,
+// so nobody pays X for the same posts twice). A request that is KILLED leaves
+// the row `running`: the store retires it by the same two rules (store
+// retireDead). A scan has a TIME BUDGET measured from the
 // start of the request (SCAN_TIME_BUDGET_MS): once it is spent no new label
 // batch starts, the rest stay unlabeled, and the scan finishes as `done`
 // with "Labeled 240 of 400 posts. Open it again to finish." The next ask
@@ -22,7 +28,7 @@ import type { XSearchQueryTimed } from './source/x-api'
 import { readPostById, sourceFor } from './source'
 import { labelPosts, type LabelDeps, type LabelResult } from './classify'
 import { assetTermsFor, marketTermsFor, termsFor } from './terms'
-import { marketFor, type MarketDoor } from './market'
+import { historyFor, marketFor, type HistoryDoor, type MarketDoor } from './market'
 import { takenDown } from './takedown'
 import {
   MIN_CALL_CONVICTION,
@@ -44,6 +50,18 @@ export { requesterOf, isInternalRun } from './budget'
 export type { Allowance } from './budget'
 
 const DAY_MS = 86_400_000
+
+// The two meters' numbers (free scans per connection, the site's pasted-post ceiling) live in budget.ts with the rest
+// of the arithmetic, so the look (lib/called-it/record) and the press read one rule. Re-exported for callers here.
+export { ADDS_DAILY_CAP, FREE_SCANS_PER_CONNECTION, addsDailyCap, freeScansPerConnection } from './budget'
+
+/** An account X said does not exist, remembered for MISS_REMEMBER_MS: the press (404) and the look (lib/called-it/record) say it alike. */
+export function missingRemembered(known: { missingAt: number | null } | null | undefined, nowMs: number): boolean {
+  return !!known?.missingAt && nowMs - known.missingAt < MISS_REMEMBER_MS
+}
+export const missingWords = (handle: string): string => `There is no X account named @${handle}. Check the spelling.`
+export const MISSING_NEXT: { label: string; href: string }[] = [{ label: 'Plot another handle', href: '/x' }]
+
 /** A `running` row older than this is a dead scan (its process ended); a new one may start. Same as the store's SCAN_JOIN_MS. */
 export const RUNNING_STALE_MS = 2 * 60 * 1000
 /** How long a scan may work inside one request. The route's maxDuration is 60 s; the rest is room to save and answer. */
@@ -63,7 +81,7 @@ export type StoreApi = Pick<
   refundScan?: (id: string) => Promise<number>
 }
 
-export type AllowanceFn = (requester: Requester, nowMs: number, ctx: { handle?: string; symbol?: string }) => Promise<Allowance>
+export type AllowanceFn = (requester: Requester, nowMs: number, ctx: { handle?: string; symbol?: string; ipHash?: string | null }) => Promise<Allowance>
 
 export interface ScanDeps {
   store: StoreApi
@@ -76,6 +94,12 @@ export interface ScanDeps {
   market?: (raw: unknown) => Promise<MarketDoor>
   /** The payer's monthly plan allowance (lib/billing answersLeft). Absent: the house ledger. */
   planOf?: (owner: string) => Promise<{ allowance: number }>
+  /**
+   * The price-history door (lib/called-it/market historyFor): a market too young to judge a call is refused before a
+   * row opens, so nothing is spent and no scan is counted. Absent: no gate (the doubles in the pins); the house's
+   * scan (defaultScanDeps) always has it.
+   */
+  history?: (symbol: string) => Promise<HistoryDoor>
 }
 
 export interface ScanInput {
@@ -89,6 +113,8 @@ export interface ScanInput {
   owner?: string | null
   /** The request said to spend answers. Without it a scan that needs them is refused with the offer. */
   pay?: boolean
+  /** A salted hash of the connection that asked (lib/turn-limits hashIp). Absent or null (localhost, the harness): not counted per connection. */
+  ipHash?: string | null
 }
 
 type Refused = Extract<RecordResponse, { status: 'refused' }>
@@ -119,16 +145,30 @@ export function scanWindowFrom(nowMs: number): number {
 }
 
 export function defaultScanDeps(): ScanDeps {
-  return { store: Store, source: sourceFor(), label: labelPosts, allowance: scanAllowance, now: Date.now }
+  return { store: Store, source: sourceFor(), label: labelPosts, allowance: scanAllowance, now: Date.now, history: historyFor }
+}
+
+/** The search ran out of the scan's time before X answered one page: nothing was read (squad scan-gtm). */
+export class NothingReadInTime extends Error {
+  constructor() {
+    super('the scan ran out of time before a post was read')
+    this.name = 'NothingReadInTime'
+  }
 }
 
 /** A short, plain reason for a failed row (never a stack, never a header, never X's body). */
 export function failNote(err: unknown): string {
   const kind = err && typeof err === 'object' && 'kind' in err ? String((err as { kind: unknown }).kind) : ''
   const m = err instanceof Error ? err.message : String(err)
-  if (kind === 'rate-limited' || /rate|429/i.test(m)) return 'Stopped: X asked us to slow down. Try again later.'
+  if (err instanceof NothingReadInTime) return 'Stopped: the scan ran out of time before a post was read.'
+  // X's own errors are named by their kind. Words are matched only on an error that is NOT ours to name, and never on
+  // a bare "rate": a database error whose text held "generate" or "accelerate" used to be told as X's rate limit.
+  if (kind === 'rate-limited') return 'Stopped: X asked us to slow down. Try again later.'
   if (kind === 'unauthorized') return 'Stopped: X refused this server\'s key.'
   if (kind === 'no-credits') return 'Stopped: the credits this site reads X with are spent. Scans return when they are topped up.'
+  if (kind === 'unavailable') return /in time/i.test(m) ? 'Stopped: X did not answer in time.' : 'Stopped: X did not answer.'
+  if (kind === 'bad-request') return 'Stopped: X refused the search as it was written.'
+  if (/\brate.limit|\b429\b|too many requests/i.test(m)) return 'Stopped: X asked us to slow down. Try again later.'
   if (/timeout|timed out|abort/i.test(m)) return 'Stopped: X did not answer in time.'
   return 'Stopped: the scan hit an error before it finished.'
 }
@@ -170,11 +210,18 @@ export function scanMayLabel(post: { source?: string | null }): boolean {
   return post.source !== 'syndication'
 }
 
-async function unlabeledIn(store: StoreApi, handle: string, symbol: string, fromMs: number): Promise<{ todo: XPost[]; have: StoredLabel[]; failedOnce: Set<string> }> {
+/**
+ * `retrySettled` (squad scan-gtm): a METERED scan (a new row, counted or paid) also takes back the posts a labeler
+ * failure settled as "not a call" (model `unparsed`). Two bad minutes at the model provider used to turn real calls
+ * into `none` for good, since nothing ever asked again. The free finish never does this (review R11b stands: a free
+ * ask cannot buy relabels for ever); the retries are bounded by scans, one free a day or 100 answers each.
+ */
+async function unlabeledIn(store: StoreApi, handle: string, symbol: string, fromMs: number, opts: { retrySettled?: boolean } = {}): Promise<{ todo: XPost[]; have: StoredLabel[]; failedOnce: Set<string> }> {
   const [all, posts] = await Promise.all([store.labelsFor(handle, symbol), store.postsFor(handle, fromMs)])
   // A post that failed to parse once is still to label (one more try, in a later request).
   const failedOnce = new Set(all.filter((l) => l.model === UNPARSED_ONCE_MODEL).map((l) => l.postId))
-  const have = all.filter((l) => !failedOnce.has(l.postId))
+  const again = new Set(opts.retrySettled ? all.filter((l) => l.model === UNPARSED_MODEL && l.origin === 'scan').map((l) => l.postId) : [])
+  const have = all.filter((l) => !failedOnce.has(l.postId) && !again.has(l.postId))
   const labeled = new Set(have.map((l) => l.postId))
   return { todo: posts.filter((p) => scanMayLabel(p) && !labeled.has(p.id)), have, failedOnce }
 }
@@ -183,14 +230,21 @@ async function unlabeledIn(store: StoreApi, handle: string, symbol: string, from
 async function labelAndSave(deps: ScanDeps, todo: XPost[], symbol: string, deadlineMs: number, failedOnce: ReadonlySet<string> = new Set()): Promise<{ rows: StoredLabel[]; unlabeled: number }> {
   if (!todo.length) return { rows: [], unlabeled: 0 }
   const res = await deps.label(todo, symbol, { deadlineMs, now: deps.now })
-  const rows: StoredLabel[] = res.labels.map((l) => ({ ...l.label, postId: l.postId, symbol, origin: 'scan', model: res.model }))
+  // ONLY THE POSTS THAT WERE SENT (squad scan-gtm): a label for a post id the labeler was never given (a model that
+  // invents an id, a labeler that answers for another batch) is dropped here, whatever the labeler is; and one label
+  // a post, the first. A label is only ever saved for a post this handle wrote and this scan asked about.
+  const sent = new Set(todo.map((p) => p.id))
+  const once = new Set<string>()
+  const kept = res.labels.filter((l) => sent.has(l.postId) && !once.has(l.postId) && !!once.add(l.postId))
+  const rows: StoredLabel[] = kept.map((l) => ({ ...l.label, postId: l.postId, symbol, origin: 'scan', model: res.model }))
   // A batch that never parsed (asked twice): its posts are marked, and on the second request that fails they are
   // given `none` for good (review R11b: an account whose posts break the JSON answer cannot buy relabels forever).
-  const failed = new Set(res.failed ?? [])
+  const failed = new Set((res.failed ?? []).filter((id) => sent.has(id) && !once.has(id)))
   const marks: StoredLabel[] = [...failed].map((postId) => ({ postId, symbol, stance: 'none', conviction: 0, quote: null, origin: 'scan', model: failedOnce.has(postId) ? UNPARSED_MODEL : UNPARSED_ONCE_MODEL }))
   if (rows.length || marks.length) await deps.store.saveLabels([...rows, ...marks])
   const settled = marks.filter((m) => m.model === UNPARSED_MODEL).length
-  return { rows: [...rows, ...marks.filter((m) => m.model === UNPARSED_MODEL)], unlabeled: res.unlabeled.length - settled }
+  // What is still to label is counted from what was SENT and came back with no label, never from the labeler's own list.
+  return { rows: [...rows, ...marks.filter((m) => m.model === UNPARSED_MODEL)], unlabeled: Math.max(0, todo.length - rows.length - settled) }
 }
 
 export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps()): Promise<ScanOutcome> {
@@ -247,9 +301,29 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   if (!source) return refused(503, 'Scans are not switched on on this server, so no new posts can be read. Records already plotted still open, and one pasted post still works.', next)
 
   // What we already know about the account answers for a day, before X is asked again (review R4b).
-  const another = [{ label: 'Plot another handle', href: '/x' }]
-  if (known?.missingAt && nowMs - known.missingAt < MISS_REMEMBER_MS) return refused(404, `There is no X account named @${handle}. Check the spelling.`, another)
+  const another = MISSING_NEXT
+  if (missingRemembered(known, nowMs)) return refused(404, missingWords(handle), another)
   if (known?.isProtected && known.readAt && nowMs - known.readAt < MISS_REMEMBER_MS) return refused(403, `@${handle}'s posts are protected, so they cannot be read. Only posts X shows to everyone can be plotted.`, another)
+
+  // THE CHEAP NO BEFORE THE LOCK (squad scan-gtm): a request that cannot scan at all (signed out, the free scan used
+  // and no answers, the offer not yet accepted) used to queue on the ONE lock every scan's money passes through, only
+  // to be told no; enough of them at once and a real visitor's scan timed out waiting. The unlocked look answers
+  // them here. A request that looks admissible goes on, and the locked count below still has the last word. A look
+  // that throws decides nothing.
+  let early: Allowance | null = null
+  try {
+    early = await deps.allowance(requester, nowMs, { handle, symbol, ipHash: input.ipHash ?? null })
+  } catch {
+    early = null
+  }
+  if (early && !early.ok && !(early.pay && input.pay === true)) return refused(early.pay ? 402 : 429, early.reason, early.next, early.pay)
+
+  // TOO LITTLE PRICE HISTORY TO JUDGE A CALL (squad scan-gtm): said before a row opens, so nothing is read from X,
+  // nothing is spent and the requester's free scan is not counted. A paste still works (it costs no scan).
+  if (deps.history) {
+    const hist = await deps.history(symbol)
+    if (!hist.ok) return refused(hist.http, hist.reason, [...hist.next, ...next])
+  }
 
   // AN INCREMENTAL RE-SCAN IS PER MARKET (review R7): it reads from the end of the last FINISHED scan of THIS
   // handle on THIS symbol, an hour of overlap kept (the upsert de-duplicates), never from the handle's newest
@@ -275,24 +349,36 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     reserveUsd: maxScanCostUsd(postCap),
     nowMs,
     payer,
-    decide: (c) => allowanceFor({ requester, ...c, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap() }),
+    // A scan of this handle and market that finished while this request was on its way answers for it (the store
+    // looks again under the lock): one press, one scan, one charge.
+    freshAfterMs: nowMs - RESCAN_AFTER_MS,
+    ipHash: input.ipHash ?? null,
+    // THE FREE SCAN IS ALSO COUNTED PER CONNECTION: lib/called-it/budget allowanceFor decides it (the look asks the same
+    // function), from the connection's count read under the lock. A request that named no connection is not counted.
+    decide: (c) => allowanceFor({ requester, ...c, ipScansToday: input.ipHash ? c.ipScansToday : null, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap(), nowMs }),
   })
   if (opened.kind === 'joined') return { kind: 'joined', scan: opened.scan }
+  if (opened.kind === 'fresh') return { kind: 'done', scanId: opened.scan.id, unlabeled: 0 }
   if (opened.kind === 'refused') {
     const a = opened.allowance
     // 402: the scan can run, for answers the wallet has. Nothing was spent.
     return a.ok ? refused(429, 'Scans are resting.', next) : refused(a.pay ? 402 : 429, a.reason, a.next, a.pay)
   }
   const { scan } = opened
-  // A paid scan that read nothing gives its answers back (the account does not exist, X refused, it failed before a post).
+  // A paid scan that kept nothing gives its answers back (the account does not exist, X refused, it failed before a post was saved).
+  // Tried twice: after it the row is finished, and a finished row is not refunded by anything else. If both tries fail the
+  // visitor is told so in plain words, never "returned".
   const giveBack = async (): Promise<string> => {
     if (!opened.charged || !store.refundScan) return ''
-    try {
-      const n = await store.refundScan(scan.id)
-      return n > 0 ? ` Your ${n} answers were returned.` : ''
-    } catch {
-      return ''
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const n = await store.refundScan(scan.id)
+        return n > 0 ? ` Your ${n} answers were returned.` : ''
+      } catch {
+        /* once more */
+      }
     }
+    return ` Your ${opened.charged} answers could not be returned just now. Write to hello@pantessa.com and they will be.`
   }
 
   let postsRead = 0
@@ -303,7 +389,7 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     const profile = await source.profile(handle)
     if (!profile || profile.handle !== handle) {
       const miss = (source as { lastProfileMiss?: unknown }).lastProfileMiss
-      const reason = !profile && miss === 'protected' ? `@${handle}'s posts are protected, so they cannot be read. Only posts X shows to everyone can be plotted.` : !profile ? `There is no X account named @${handle}. Check the spelling.` : `X answered for a different account than @${handle}.`
+      const reason = !profile && miss === 'protected' ? `@${handle}'s posts are protected, so they cannot be read. Only posts X shows to everyone can be plotted.` : !profile && miss === 'suspended' ? `X has suspended @${handle}, so its posts cannot be read.` : !profile ? `There is no X account named @${handle}. Check the spelling.` : `X answered for a different account than @${handle}.`
       try {
         if (!profile && miss === 'protected') await store.markProtected(handle)
         else if (!profile) await store.markMissing(handle)
@@ -311,7 +397,8 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
         /* the refusal still stands */
       }
       await store.updateScan(scan.id, { status: 'refused', finished: true, costUsd: cost(), note: reason })
-      return refused(!profile && miss === 'protected' ? 403 : 404, reason + (await giveBack()), another)
+      // A miss is not the requester's scan (store scansToday never counts a `refused` row); it is one of the day's lookups.
+      return refused(!profile && miss === 'protected' ? 403 : 404, `${reason} This was not counted as your scan.${await giveBack()}`, another)
     }
     await store.saveProfile({ ...profile, isProtected: false })
     await store.updateScan(scan.id, { note: `Reading @${handle}'s posts about ${symbol}`, costUsd: cost() })
@@ -320,6 +407,9 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     const searchDeadline = Math.max(nowMs, deadlineMs - SEARCH_LABEL_RESERVE_MS)
     const found = await searchInPhases(source, { handle, symbol, fromMs, toMs: nowMs, cap: postCap, deadlineMs: searchDeadline })
     postsRead = found.readCount
+    // The time ran out before X answered a single page (a slow lock, a slow profile read): that is not "this account
+    // has no posts about the market". It fails as the house's, so it is not the requester's scan and can run again.
+    if (found.readCount === 0 && found.truncated && !found.stoppedByX) throw new NothingReadInTime()
     // Every post carries its author's id (review R9): X's own author_id when the search named it, else the profile X just answered.
     const own = found.posts.filter((p) => p.handle === handle && postTimeAgrees(p.id, p.postedAt)).map((p) => ({ ...p, xUserId: (p as { xUserId?: string | null }).xUserId ?? profile.xUserId }))
     await store.savePosts(own)
@@ -328,28 +418,57 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     // What this scan covered goes on its row (review R8): the record says how far back it read, never the chart's window.
     await store.updateScan(scan.id, { postsRead, costUsd: cost() || found.costUsd, note: readNote, truncated: found.truncated, oldestPostAt: found.oldestPostAt })
 
-    const { todo, have, failedOnce } = await unlabeledIn(store, handle, symbol, windowFrom)
+    const { todo, have, failedOnce } = await unlabeledIn(store, handle, symbol, windowFrom, { retrySettled: true })
     if (todo.length) await store.updateScan(scan.id, { note: `Labeling ${plural(todo.length, 'post')}` })
     const { rows, unlabeled } = await labelAndSave(deps, todo, symbol, deadlineMs, failedOnce)
     const calls = [...have, ...rows].filter(isCallLabel).length
+    // A PAID scan that read no post at all gives its answers back (squad scan-gtm): the account never wrote about this
+    // market, the house paid X one profile read, and a visitor should not pay 100 answers to learn that. The record
+    // still stands (a scanned record with no calls), and the day's lookup limit bounds how often it can be asked.
+    const returned = postsRead === 0 && /were returned/.test(await giveBack())
     await store.updateScan(scan.id, {
       status: 'done',
       finished: true,
       postsRead,
       costUsd: cost() || found.costUsd,
       callsFound: calls,
-      note: doneNote({ calls, postsRead, labeled: have.length + rows.length, toLabel: have.length + todo.length, unlabeled }),
+      note: doneNote({ calls, postsRead, labeled: have.length + rows.length, toLabel: have.length + todo.length, unlabeled }) + (returned ? ` Its ${opened.charged} answers were returned.` : ''),
     })
     return { kind: 'done', scanId: scan.id, unlabeled }
   } catch (err) {
+    if (saved) {
+      // THE READ IS KEPT (squad scan-gtm). The posts are saved and X is paid: what failed is the labeling or a write
+      // after it. The row used to end `failed`, which threw the read away twice over: the record did not open, and
+      // the next ask paid X for the same posts again (and, for a signed-in visitor, the day's free scan was gone).
+      // It ends `done` with the labels still to write; the next ask finishes them for free, like a scan that ran
+      // out of time. A paid scan keeps its charge: it got its read.
+      let left = 0
+      try {
+        const { todo, have } = await unlabeledIn(store, handle, symbol, windowFrom)
+        left = todo.length
+        const calls = have.filter(isCallLabel).length
+        await store.updateScan(scan.id, { status: 'done', finished: true, postsRead, costUsd: cost(), callsFound: calls, note: doneNote({ calls, postsRead, labeled: have.length, toLabel: have.length + todo.length, unlabeled: todo.length }) })
+        return { kind: 'done', scanId: scan.id, unlabeled: left }
+      } catch {
+        try {
+          await store.updateScan(scan.id, { status: 'done', finished: true, postsRead, costUsd: cost(), note: 'The posts were read and kept, but labeling stopped before it finished. Open it again to finish.' })
+          return { kind: 'done', scanId: scan.id, unlabeled: left }
+        } catch {
+          /* the store retires a running row with saved posts as `done` after RUNNING_STALE_MS (store retireDead) */
+        }
+      }
+      return refused(502, 'The posts were read and kept, but the record did not finish saving. Open it again in a minute or two to finish. Nothing more is spent.', next)
+    }
+    // NOTHING WAS KEPT: the house's failure or X's. The row says 0 posts (its cost is still what X billed), so it is
+    // never the requester's free scan (store scansToday) and a paid one gets its answers back, whatever was read.
     try {
       // What was spent is on the row whatever failed (review R4): the profile, and every page the source billed.
-      await store.updateScan(scan.id, { status: 'failed', finished: true, postsRead, costUsd: cost(), note: failNote(err) })
+      await store.updateScan(scan.id, { status: 'failed', finished: true, postsRead: 0, costUsd: cost(), note: failNote(err) })
     } catch {
-      /* the store retires a running row after RUNNING_STALE_MS, charged its whole reservation */
+      /* the store retires a running row after RUNNING_STALE_MS, charged its whole reservation, and refunds a paid one */
     }
-    const back = postsRead === 0 ? await giveBack() : ''
-    return refused(502, (saved ? `${failNote(err)} The posts already read are kept.` : failNote(err)) + back, next)
+    const back = await giveBack()
+    return refused(502, `${failNote(err)} Nothing was kept, so this was not counted as your scan.${back}`, next)
   }
 }
 
@@ -391,7 +510,20 @@ export async function searchInPhases(source: XSource, q: { handle: string; symbo
       break
     }
     const query: XSearchQueryTimed = { handle: q.handle, terms, fromMs: q.fromMs, toMs: q.toMs, cap: left, deadlineMs: q.deadlineMs }
-    const r = await source.search(query)
+    let r: Awaited<ReturnType<XSource['search']>>
+    try {
+      r = await source.search(query)
+    } catch (e) {
+      // A LATER PHASE THAT FAILS KEEPS WHAT THE EARLIER ONES READ (squad scan-gtm). X failing on the market-word
+      // search's first page used to throw away every post the asset-word search had read and X had billed: the row
+      // ended failed with nothing kept, and the retry paid for the same posts again. It is a partial read, like X
+      // stopping on a later page: marked truncated, the coverage what the first phase reached.
+      if (readCount === 0) throw e
+      truncated = true
+      stoppedByX = true
+      if (completeFrom === null) completeFrom = byId.size ? Math.min(...[...byId.values()].map((p) => p.postedAt)) : q.toMs
+      break
+    }
     readCount += r.readCount
     costUsd += r.costUsd
     for (const p of r.posts) byId.set(p.id, p)
@@ -484,7 +616,10 @@ export async function addPost(input: { handle: string; symbol: string; url: unkn
   if (already) return { kind: 'added', postId: ref.id, label: { stance: already.stance, conviction: already.conviction, quote: already.quote } }
 
   // A cheap look before the read (so a requester over the limit does not make us read X either); the locked count below decides.
-  const decide = (c: { today: number; lastMinute: number }) => addAllowanceFor({ requester, ...c, handle, symbol })
+  // THE SITE-WIDE CEILING (squad scan-gtm): past ADDS_DAILY_CAP pasted posts in a UTC day, from everybody, no more are
+  // labeled until 00:00 UTC. Decided before the per-requester arithmetic, in the cheap look and again under the lock.
+  // (The arithmetic and the words are lib/called-it/budget addAllowanceFor's.)
+  const decide = (c: { today: number; lastMinute: number; todayAll?: number }): ReturnType<typeof addAllowanceFor> => addAllowanceFor({ requester, ...c, handle, symbol, nowMs: deps.now() })
   const early = decide(await deps.store.addsCount(requester, deps.now()))
   if (!early.ok) return no(429, early.reason, [...back, ...early.next])
 
