@@ -13,12 +13,14 @@
 export const OWNER_WALLETS = [
   '0x5eaabd731d2bc0490c2d47e41858e9b0629455a0',
   '0x66268791b55e1f5fa585d990326519f101407257',
+  // Added by Nate, 2026-12-04.
+  '0x3f859d13bc77ca8d33fa31e46fcecce70d2e52e1',
 ] as const
 
 /** Hardcoded internal testing wallets (lowercased). These are Pantessa's own
  *  test wallets — not real external adopters. The admin dashboard flags them so
  *  a "TEST" badge (and the External-only filter) can separate our own dogfooding
- *  noise from genuine external usage. Includes the two OWNER_WALLETS above. */
+ *  noise from genuine external usage. Includes every OWNER_WALLETS entry above. */
 export const TEST_WALLETS = [
   '0x66268791b55e1f5fa585d990326519f101407257',
   '0xc6d528748da994e1601267141a77f639ac0d4ace',
@@ -36,6 +38,7 @@ export const TEST_WALLETS = [
   '0x9ab3c2631018e89d6be7416dac85b3a42ad81051',
   '0xd980fb8cda9bdab910147ee9e36ccc7c4c31f9b7',
   '0xfdcc56eef544a63b8301f5e9e7c4e17a37f32821',
+  '0x3f859d13bc77ca8d33fa31e46fcecce70d2e52e1',
 ] as const
 
 const TEST_WALLET_SET = new Set<string>(TEST_WALLETS)

@@ -17,7 +17,8 @@ import { XApiError, XApiSource, buildSearchQueries, mapXPost, mapXUser, quoteTer
 import { failNote } from '../lib/called-it/scan'
 import { FixtureSource, FIXTURE_NO_SUCH_HANDLE } from '../lib/called-it/source/fixture'
 import { FIXTURE_HANDLE, fixturePosts } from '../lib/called-it/fixture'
-import { guestScansPerDay, freeScansPerDay, scanAnswerPrice, allowanceFor, isProven, maxScanCostUsd } from '../lib/called-it/budget'
+import { guestScansPerDay, freeScansPerDay, scanAnswerPrice, allowanceFor, isProven, maxScanCostUsd, ADMIN_SCANS_LEFT } from '../lib/called-it/budget'
+import { isAdminAddress } from '../lib/admin'
 import { splitAnswerDebit } from '../lib/billing'
 
 // These pins drive guest scans over doubles. Production gives a guest none (spec GUEST_SCANS_PER_DAY = 0, pinned in called-coord-pins); the two the harness always had are set here.
@@ -193,6 +194,17 @@ export function calledSourcePins(check: Check): void {
     return freeFirst.ok && freeFirst.charge === 0 && poolSpent.ok && poolSpent.charge === 100 && !poolSpentBroke.ok && poolSpentBroke.over === 'house' && !fuse.ok && !fuse.pay && !closed.ok && !count.ok && /paid scans/.test(count.reason)
   })())
   check('called-source paid: answers come from the plan month first, then the bank; a spend the two do not cover splits to nothing', JSON.stringify(splitAnswerDebit(100, 600, 50)) === '{"plan":100,"bank":0}' && JSON.stringify(splitAnswerDebit(100, 40, 80)) === '{"plan":40,"bank":60}' && JSON.stringify(splitAnswerDebit(100, 0, 100)) === '{"plan":0,"bank":100}' && splitAnswerDebit(100, 40, 59) === null && splitAnswerDebit(0, 9, 9) === null && splitAnswerDebit(1.5, 9, 9) === null)
+  // ── Admins are unlimited (Nate, 2026-12-04) ──
+  check('called-source admin: a wallet session on the admin list scans past every daily count, the lookup cap and a spent house pool, and is never charged; a non-admin session or an admin address only CLAIMED as the requester is not', (() => {
+    const ADMIN = '0x3f859d13bc77ca8d33fa31e46fcecce70d2e52e1'
+    const worst = { ...base, requester: `w:${ADMIN}`, scansToday: 9999, lookupsToday: 9999, spentTodayUsd: 10, capUsd: 10, paidScansToday: 9999 }
+    const a = allowanceFor({ ...worst, owner: ADMIN })
+    const upper = allowanceFor({ ...worst, owner: '0x3F859d13bc77Ca8D33fA31e46FcECCe70D2E52e1', pay: true })
+    const viaX = allowanceFor({ ...worst, requester: 'x:1', owner: ADMIN })
+    const stranger = allowanceFor({ ...worst, owner: '0xabc' })
+    const claimed = allowanceFor({ ...worst, owner: null })
+    return a.ok && a.charge === 0 && a.scansLeft === ADMIN_SCANS_LEFT && upper.ok && upper.charge === 0 && viaX.ok && !stranger.ok && !claimed.ok && isAdminAddress(ADMIN)
+  })())
   check('called-source budget: every refusal is ASCII', [allowanceFor({ ...base, requester: 'ip:a', scansToday: 9 }), allowanceFor({ ...base, requester: 'x:a', scansToday: 99 }), allowanceFor({ ...base, requester: 'x:a', capUsd: 1 }), allowanceFor({ ...paid, answers: 540 }), allowanceFor({ ...paid, answers: 3 }), allowanceFor({ ...paid, answers: 99999, pay: true, paidScansToday: PAID_SCANS_PER_DAY })].every((a) => !a.ok && ASCII.test(a.reason) && a.next.every((n) => ASCII.test(n.label))))
 
   // Source wiring (read the source: env decides, fixture never on production)
