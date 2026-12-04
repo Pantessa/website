@@ -447,6 +447,7 @@ import { calledRecordPins, calledRecordPinsServed } from './called-record-pins'
 import { calledHomePins, calledHomePinsServed } from './called-home-pins'
 import { calledFixPins, calledFixPinsServed } from './called-fix-pins'
 import { calledGtmCoordPins, calledGtmCoordPinsServed } from './called-gtm-coord-pins'
+import { calledLeadersPins, calledLeadersPinsServed } from './called-leaders-pins'
 import { calledGtmCallPins, calledGtmCallPinsServed } from './called-gtm-call-pins'
 import { calledGtmProfilePins, calledGtmProfilePinsServed } from './called-gtm-profile-pins'
 import { calledGtmCommunityPins, calledGtmCommunityPinsServed } from './called-gtm-community-pins'
@@ -36447,6 +36448,8 @@ async function main() {
   // Squad called-gtm (2026-11-16): one pin file per lane.
   calledGtmCoordPins(check)
   await calledGtmCoordPinsServed(check, BASE)
+  calledLeadersPins(check)
+  await calledLeadersPinsServed(check, BASE)
   calledGtmCallPins(check)
   await calledGtmCallPinsServed(check, BASE)
   calledGtmProfilePins(check)

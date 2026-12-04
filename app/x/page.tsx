@@ -3,18 +3,25 @@ import { pageMeta } from '@/lib/page-meta'
 import Footer from '@/components/Footer'
 import HandleDoor from '@/components/called/HandleDoor'
 import VerifyWithX from '@/components/called/VerifyWithX'
+import Link from 'next/link'
 import { JUDGE_DAYS, SCAN_WINDOW_DAYS } from '@/lib/called-it/spec'
+import { LEADERBOARD_PATH, TOP_SHOWN } from '@/lib/called-it/leaders'
+import { readLeaders } from '@/lib/called-it/leaderboard'
 import { avatarDataUri } from './_lib/avatar'
 import { featuredOf, readSummaries } from './_lib/featured'
+import { LeaderList } from './_lib/leaders'
 import { readPlotted } from './_lib/plotted'
 import { Eyebrow, MethodBlock, Schematic } from './_lib/parts'
 import { Featured, Tile } from './_lib/splash'
 import '@/components/called/called-record.css'
+import '@/components/called/called-leaders.css'
 
 // /x — THE SPLASH (2026-11-12; it was lane RECORD's plain door). A hero that
 // asks the question and shows a REAL record beside the door, then the
 // accounts already scanned as tiles a visitor can open at once (no scan, no
-// cost), then how a call is judged.
+// cost), then the eight best scores with the way to the whole leaderboard
+// (2026-12-04; lib/called-it/leaders, drawn only when somebody is ranked),
+// then how a call is judged.
 //
 // FLAT (2026-11-16, Nate: "flat no drop shadows, clean elegant modern,
 // minimalist"): no card, no shadow, no gradient, no backdrop. The page is a
@@ -45,9 +52,10 @@ const TILES_SHOWN = 3
 const TILES_FOLD_MIN = 3
 
 export default async function CalledDoorPage() {
-  const list = await readPlotted({ limit: LIST_ROWS })
+  const [list, leaders] = await Promise.all([readPlotted({ limit: LIST_ROWS }), readLeaders()])
   const summaries = await readSummaries(list.rows)
-  const avatars = await Promise.all(summaries.map((s) => avatarDataUri(s.avatarUrl)))
+  const top = leaders.ranked.slice(0, TOP_SHOWN)
+  const [avatars, topAvatars] = await Promise.all([Promise.all(summaries.map((s) => avatarDataUri(s.avatarUrl))), Promise.all(top.map((r) => avatarDataUri(r.avatarUrl)))])
   const featured = featuredOf(summaries)
   const featuredAvatar = featured ? avatars[summaries.indexOf(featured)] : null
   const now = Date.now()
@@ -102,6 +110,19 @@ export default async function CalledDoorPage() {
             <p className="xrc-recent__none">{list.failed ? 'The list did not load just now. The door still works: type a handle.' : 'Nobody has scanned an account here yet. Plot one and it is the first on this list.'}</p>
           )}
         </section>
+
+        {top.length > 0 && (
+          <section className="xrc-gallery xld xld--top" aria-label="Top scores">
+            <div className="xrc-gallery__head">
+              <h2 className="xrc-gallery__title">Top scores</h2>
+              <p className="xrc-gallery__sub">The best records so far, across every market scanned. Misses count.</p>
+              <Link href={LEADERBOARD_PATH} className="xrc-go xld-top__go" prefetch={false} data-journey="called_door_leaderboard">
+                Full leaderboard
+              </Link>
+            </div>
+            <LeaderList rows={top} avatars={topAvatars} journey="called_door_leader" />
+          </section>
+        )}
 
         <section className="xrc-how" aria-label="How it works">
           <div className="xrc-gallery__head">

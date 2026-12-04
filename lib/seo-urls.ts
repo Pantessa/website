@@ -86,6 +86,7 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     // Called it: the door to plot an X handle's calls. A record's own page
     // (/x/<handle>/<SYMBOL>) is not listed (see the header).
     page('/x', 'hourly', 0.8),
+    page('/x/leaderboard', 'hourly', 0.7),
     // Docs come from the registry: a page flips `ready` and it is indexed.
     ...readyPages().map((p) => page(p.slug ? `/docs/${p.slug}` : '/docs', 'monthly', p.slug === '' ? 0.9 : 0.8)),
     page('/blog', 'weekly', 0.8),
