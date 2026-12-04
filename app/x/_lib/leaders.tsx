@@ -38,7 +38,7 @@ export function LeaderItem({ row, avatar, journey }: { row: LeaderRow; avatar: s
           <Avatar uri={avatar} name={row.name} handle={row.handle} size="sm" />
           <span className="xrc-who__text">
             <span className="xrc-who__name">
-              <bdi>{named ? cleanLine(row.name ?? '', 32) : `@${row.handle}`}</bdi>
+              <bdi className="xld-who__n">{named ? cleanLine(row.name ?? '', 32) : `@${row.handle}`}</bdi>
               {row.verified && <span className="xrc-who__verified">Verified</span>}
             </span>
             <span className="xrc-who__handle">

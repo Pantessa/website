@@ -1,5 +1,5 @@
 /* THE LEADERBOARD (2026-12-04): /x/leaderboard and the "Top scores" strip on
-   /x. Flat, like the sheet it sits on (called-record.css `.xrc--splash`):
+   /x. Flat, like the sheet it sits on (the splash block of called-record.css):
    hairlines and type, no card, no shadow, no gradient. Prefix `xld`.
 
    One row, three shapes:
@@ -29,7 +29,7 @@
 .xld-row:nth-child(-n + 3) .xld-rank { color: var(--fg); font-weight: 600; }
 .xld-list--plain .xld-row .xld-rank { color: var(--muted-2); font-weight: 400; }
 .xld-who { grid-area: who; }
-.xld-who .xrc-who__name bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xld-who__n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xld-bar { grid-area: bar; min-width: 0; }
 .xld-rate { grid-area: rate; font-family: var(--xrc-mono); font-size: var(--fs-xs); letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; }
 .xld-mkts { grid-area: mkts; justify-self: end; font-family: var(--xrc-mono); font-size: var(--fs-xs); letter-spacing: 0.1em; color: var(--muted-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -44,7 +44,7 @@
 .xld-head__title { margin: 0; font-family: var(--xrc-display); font-weight: 500; font-size: clamp(2.25rem, 1.4rem + 4vw, 4.25rem); line-height: 1; letter-spacing: -0.03em; text-wrap: balance; }
 .xld-head__lede { margin: 0; max-width: 56ch; font-size: var(--fs-lg); line-height: 1.55; color: var(--muted); }
 .xld-head__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
-.xld-head__foot .xrc-go { margin-left: 0; }
+.xld .xld-head__foot .xld-head__go { margin-left: 0; }
 .xld-head__n { font-family: var(--xrc-mono); font-size: var(--fs-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2); }
 
 .xld-note { margin: 0; max-width: 72ch; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
