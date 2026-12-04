@@ -10,6 +10,7 @@ import {
   appFamily,
   APPS_NO_WALLET_HEADLINE,
   appsViewOn,
+  arrivalAppsView,
   askPlaceholder,
   chatScopeLabel,
   densityEyebrow,
@@ -153,8 +154,11 @@ export function appsPagePins(check: Check) {
     ci.includes('const besideApps = beside === \'apps\' && !embedded && !simple && !docked') && ci.includes('const splashableServers = simple || besideApps') &&
       ci.includes('!besideApps &&\n') && ci.includes('<DockEmpty count={activeServers.length} onPick={runExample} phone={isNarrow} />') && ci.includes('<DockScope servers={activeServers} />') && ci.includes('{besideApps && <DockControls />}'))
   check('apps page (wired, arrival opens the dock): an ask handed over from another page (a hero logo, a row chip) or carried in ?prompt= opens the dock, so a closed dock never runs it unseen beside the page',
-    /const taken = takeArrivalIntent\(\)\s*if \(!taken\) return\s*setArrival\(taken\)\s*useAppsUi\.getState\(\)\.setChatOpen\(true\)/.test(ci) &&
+    /const taken = takeArrivalIntent\(\)\s*if \(!taken\) return\s*setArrival\(taken\)[\s\S]{0,400}?useAppsUi\.getState\(\)\.setChatOpen\(true\)/.test(ci) &&
       /setUrlPrompt\(\{ text, send: false, at: Date\.now\(\) \}\)\s*useAppsUi\.getState\(\)\.setChatOpen\(true\)/.test(ws))
+  check('apps page (wired, arrival lands in the apps view): on a desktop an ask handed over from another page (the /t ticket\'s Buy, a hero logo, a row chip) switches to the apps view before it runs, whatever the last visit left persisted (2026-12-04: the same Buy landed beside the apps one day and full width the next); a phone keeps its own screen',
+    appsViewOn({ narrow: false, ...arrivalAppsView() }) &&
+      /setArrival\(taken\)\s*if \(!isNarrow\) \{\s*const view = arrivalAppsView\(\)\s*setRailTab\(view\.railTab\)\s*setMainView\(view\.mainView\)\s*setMcpRailOpen\(view\.railOpen\)\s*\}\s*useAppsUi\.getState\(\)\.setChatOpen\(true\)/.test(ci))
   const rail = code('components/ChatRail.tsx')
   check('apps page (wired, drawer): while the page owns the APPS tab the drawer does not draw the same list twice; with no wallet the classic drawer stands',
     rail.includes('if (appsViewOn({ narrow: false, railTab, railOpen: mcpRailOpen, mainView })) return null') && rail.includes('<AppsRailTab />'))
