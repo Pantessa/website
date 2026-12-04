@@ -15,6 +15,11 @@
 // the request says `pay: true`: without it the refusal carries the offer.
 // Paid scans do not draw on the free pool; they have their own daily fuse.
 //
+// ADMINS ARE UNLIMITED (Nate, 2026-12-04): a wallet SESSION on the admin list
+// (lib/admin: OWNER_WALLETS + ADMIN_WALLETS) starts a scan with no daily count,
+// no lookup cap and no house pool check, and is never charged answers. The post
+// cap per scan still holds. Only the SIWE-proven wallet counts, never a claim.
+//
 // Every refusal names what is over and offers somewhere to go.
 import { getSessionAddress } from '@/lib/auth'
 import { isInternalRun as houseInternalRun } from '@/lib/internal-run'
@@ -23,6 +28,7 @@ import { fakeModeOn, ADDS_PER_MINUTE, DAILY_USD_CAP, ENV, GUEST_ADDS_PER_DAY, GU
 import { lookupsToday, paidScansToday, paidSpentTodayUsd, scansToday, spentTodayUsd } from './store'
 import { getXIdentity } from './x-auth'
 import { answersLeft } from '@/lib/billing'
+import { isAdminAddress } from '@/lib/admin'
 
 type HeadersOf = { headers: Headers }
 
@@ -144,8 +150,14 @@ export function guestScansPerDay(env: Record<string, string | undefined> = proce
   return fakeModeOn(env) ? 2 : GUEST_SCANS_PER_DAY
 }
 
-/** The allowance arithmetic, pure. A free scan when one is left and the free pool can pay for it; otherwise the paid lane. */
+/** scansLeft for an admin: no daily count applies. */
+export const ADMIN_SCANS_LEFT = Number.MAX_SAFE_INTEGER
+
+/** The allowance arithmetic, pure. An admin session always scans; else a free scan when one is left and the free pool can pay for it; otherwise the paid lane. */
 export function allowanceFor(i: AllowanceInput): Allowance {
+  if (i.owner && isAdminAddress(i.owner)) {
+    return { ok: true, scansLeft: ADMIN_SCANS_LEFT, postCap: i.postCap, usdLeft: Math.max(0, Math.round((i.capUsd - i.spentTodayUsd) * 1e6) / 1e6), charge: 0 }
+  }
   const proven = isProven(i.requester)
   const perDay = proven ? freeScansPerDay() : guestScansPerDay()
   const worst = maxScanCostUsd(i.postCap)
