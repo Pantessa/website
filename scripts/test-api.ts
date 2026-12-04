@@ -27587,9 +27587,10 @@ async function main() {
         mk.fmtCountdown(0) === '1m' && mk.fmtCountdown(360) === '6h' && mk.fmtCountdown(2850) === '1d 23h' && mk.fmtCountdown(95) === '1h 35m',
     )
     check(
-      // RE-PINNED 2026-11-09 (the read): the session strip left the index — the read's eyebrow says the bell (a browser clock, so it is not in the server HTML) and that tokens and perps trade 24/7.
-      'mk2/markets: /markets no longer server-renders the session strip (the read\'s eyebrow carries the bell and the 24/7 line), and the map view keeps the map AND renders the ledgers under it at every width',
-      !mkHtml.includes('class="mk-session"') && /class="read__eyebrow mono"/.test(mkHtml) && /tokens and perps here trade 24\/7/.test(mkHtml) &&
+      // RE-PINNED 2026-11-09 (the read): the session strip left the index — the read says the bell (a browser clock, so it is not in the server HTML) and that tokens and perps trade 24/7.
+      // RE-PINNED 2026-12-01 (the quiet header, Nate: "too in your face and crowded"): the bell and the 24/7 line left the eyebrow for the row under the tiles (.read__clock); the eyebrow keeps the kicker and the switch.
+      'mk2/markets: /markets no longer server-renders the session strip (the read carries the bell and the 24/7 line on the row under its tiles, not in its eyebrow), and the map view keeps the map AND renders the ledgers under it at every width',
+      !mkHtml.includes('class="mk-session"') && /class="read__eyebrow mono"/.test(mkHtml) && /class="read__clock mono"[\s\S]{0,200}tokens and perps here trade 24\/7/.test(mkHtml) && !/class="read__eyebrow mono"(?:(?!<\/header>)[\s\S])*read__session/.test(mkHtml) &&
         (await readFile('components/home/TheRead.tsx', 'utf8')).includes('sessionStripFor(now)') &&
         // RE-PINNED 2026-11-17 (boards-under-map): the ledgers render under the map at EVERY width now, not only under 640px.
         (await readFile('components/markets/shell/MarketsIndex.tsx', 'utf8')).includes('{sections.map((s) => <Board key={s.id} section={s} onAsk={indexAct} />)}'),
