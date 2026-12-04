@@ -52,7 +52,7 @@ export default async function CalledLeaderboardPage() {
             <h1 className="xld-head__title sk-display">Who calls it best.</h1>
             <p className="xld-head__lede">Every X account scanned on Pantessa, ranked by how its market calls went. One row per account, across every market it is scanned on. Misses count the same as hits.</p>
             <div className="xld-head__foot">
-              <Link href="/x#plot" className="xrc-go" prefetch={false} data-journey="called_leaders_plot">
+              <Link href="/x#plot" className="xrc-go xld-head__go" prefetch={false} data-journey="called_leaders_plot">
                 Plot a handle
               </Link>
               {n > 0 && <span className="xld-head__n">{n} ranked</span>}
