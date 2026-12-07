@@ -22,6 +22,12 @@
 // every write route refuses it. Minting another device (authorize, pair,
 // devices) takes the SIWE session ONLY.
 //
+// ONE EXCEPTION (2026-12-07): /api/app/chat. A phone may post a message in a
+// market's open chat as its account, and take its own message down. That is
+// words under the account's name, never money, a link, a key or a setting,
+// and the pages that hand out a token say so (READ_ONLY_PROMISE). A second
+// write for this token is a new decision, not a pattern to copy.
+//
 // The pure half (generation, hashing, normalising, PKCE) has no database and
 // is pinned directly by scripts/ios-connect-server-pins.ts.
 

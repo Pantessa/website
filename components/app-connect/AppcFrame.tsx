@@ -21,7 +21,8 @@ import type { DoorStart } from './wire'
 import './app-connect.css'
 
 /** The one sentence that says what the phone can do. Same words on both pages. */
-export const READ_ONLY_PROMISE = 'The iPhone app can read your link stats. It cannot trade or move money.'
+// Since 2026-12-07 a phone may also post in a market's open chat (/api/app/chat): the one thing it writes.
+export const READ_ONLY_PROMISE = 'The iPhone app can read your link stats and post in market chats as you. It cannot trade or move money.'
 
 export function AppcFrame({ wide = false, homeLink = false, children }: { wide?: boolean; homeLink?: boolean; children: ReactNode }) {
   return (

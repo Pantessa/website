@@ -269,6 +269,41 @@ export async function iosConnectServerPinsServed(check: Check, base: string) {
   // A yfa_ token or a yf_ key can never mint another device.
   const minted = await j(await post('/api/keys', { label: 'ios-connect pin' }, S))
   const K = { authorization: `Bearer ${minted.secret}` }
+
+  // ── The one thing a phone writes: the asset chat (/api/app/chat, 2026-12-07) ──
+  // Every write here is marked internal, so a pin's message never shows in a public room.
+  const chatLine = `pin ${Date.now().toString(36)}`
+  const chatPost = await post('/api/app/chat', { symbol: 'btc', body: `  ${chatLine}\nsecond line  `, internalRun: true }, T1)
+  const chatB = (await j(chatPost)) as { message?: { id?: string; author?: string; body?: string; at?: number }; internal?: boolean }
+  check(
+    'app chat (served): a device token posts one clean line in the room, as its own account (201)',
+    chatPost.status === 201 && chatB.message?.author === addr && chatB.message?.body === `${chatLine} second line` && typeof chatB.message?.id === 'string' && chatB.internal === true,
+    show(chatPost, chatB),
+  )
+  const chatAnon = await post('/api/app/chat', { symbol: 'BTC', body: 'gm', internalRun: true })
+  const chatKey = await post('/api/app/chat', { symbol: 'BTC', body: 'gm', internalRun: true }, K)
+  const chatSession = await post('/api/app/chat', { symbol: 'BTC', body: 'gm', internalRun: true }, S)
+  check('app chat (served): no token, a yf_ key and a site session are all 401 there (a phone token only)', chatAnon.status === 401 && chatKey.status === 401 && chatSession.status === 401, `${chatAnon.status} ${chatKey.status} ${chatSession.status}`)
+  const chatLong = await post('/api/app/chat', { symbol: 'BTC', body: 'x'.repeat(501), internalRun: true }, T1)
+  const chatEmpty = await post('/api/app/chat', { symbol: 'BTC', body: '   ', internalRun: true }, T1)
+  const chatNowhere = await post('/api/app/chat', { symbol: 'NOTAMARKETZZ', body: 'gm', internalRun: true }, T1)
+  const chatPlain = await fetch(`${base}/api/app/chat`, { method: 'POST', headers: { 'content-type': 'text/plain', ...T1 }, body: JSON.stringify({ symbol: 'BTC', body: 'gm' }) })
+  check(
+    'app chat (served): over 500 characters, an empty line and a non-JSON body are 400; an uncharted symbol is 404',
+    chatLong.status === 400 && chatEmpty.status === 400 && chatPlain.status === 400 && chatNowhere.status === 404,
+    `${chatLong.status} ${chatEmpty.status} ${chatPlain.status} ${chatNowhere.status}`,
+  )
+  const chatSiteWrite = await post('/api/symbol-chat', { symbol: 'BTC', body: 'gm', internalRun: true }, T1)
+  check("app chat (served): the site's own chat route still refuses a device token (401)", chatSiteWrite.status === 401, `${chatSiteWrite.status}`)
+  const chatDelKey = await fetch(`${base}/api/app/chat?id=${chatB.message?.id}`, { method: 'DELETE', headers: K })
+  const chatDelBad = await fetch(`${base}/api/app/chat?id=nope`, { method: 'DELETE', headers: T1 })
+  const chatDel = await fetch(`${base}/api/app/chat?id=${chatB.message?.id}`, { method: 'DELETE', headers: T1 })
+  const chatDelAgain = await fetch(`${base}/api/app/chat?id=${chatB.message?.id}`, { method: 'DELETE', headers: T1 })
+  check(
+    'app chat (served): the author takes its message down once (200, then 404); a yf_ key cannot (401); an unknown id is 404',
+    chatDel.status === 200 && chatDelAgain.status === 404 && chatDelKey.status === 401 && chatDelBad.status === 404,
+    `${chatDel.status} ${chatDelAgain.status} ${chatDelKey.status} ${chatDelBad.status}`,
+  )
   for (const [name, h] of [['device token', T1], ['yf_ key', K]] as const) {
     const a = await post('/api/app/authorize', { challenge }, h)
     const p = await post('/api/app/pair', {}, h)
@@ -295,6 +330,8 @@ export async function iosConnectServerPinsServed(check: Check, base: string) {
   const afterDel = await fetch(`${base}/api/app/me`, { headers: T2 })
   const afterDelIl = await fetch(`${base}/api/intent-links`, { headers: T2 })
   check('app (served): a removed phone\'s token gets 401 on its next request (/me and intent-links)', afterDel.status === 401 && afterDelIl.status === 401, `${afterDel.status},${afterDelIl.status}`)
+  const afterDelChat = await post('/api/app/chat', { symbol: 'BTC', body: 'gm', internalRun: true }, T2)
+  check("app chat (served): a removed phone's token cannot post (401)", afterDelChat.status === 401, `${afterDelChat.status}`)
 
   // ── Sign out from the phone ──
   const out = await fetch(`${base}/api/app/me`, { method: 'DELETE', headers: T1 })
