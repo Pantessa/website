@@ -263,6 +263,31 @@ export const SCAN_WINDOW_DAYS = 365
 /** Posts one scan may read (env XCALLS_SCAN_POST_CAP). 150 posts = $0.75. It was 400 ($2): four real scans cost $2.22, and a prolific account alone read 326 posts. The record says how far back the cap let it read. */
 export const SCAN_POST_CAP = 150
 /**
+ * THE DEEP SETTING (2026-12-07): how far back, and how many posts, a scan reads when Nate runs it by hand for an account
+ * he is about to write to (scripts/called-batch-scan.ts --deep). 800 posts = $4.01 at worst. A prolific account fills
+ * the ordinary cap in five months, and a record that short says little beside two years of price. No route and no
+ * visitor can ask for it: only a ScanInput built in a script carries `deep`.
+ */
+export const DEEP_SCAN_WINDOW_DAYS = 730
+export const DEEP_SCAN_POST_CAP = 800
+/** The outer bounds of a deep scan, whatever the command line says. */
+export const DEEP_SCAN_MAX_DAYS = 1825
+export const DEEP_SCAN_MAX_POSTS = 3000
+
+export interface DeepScan {
+  windowDays: number
+  postCap: number
+}
+
+/** A deep setting inside its bounds, or null when it is not one. Pure; pinned. */
+export function cleanDeep(d: unknown): DeepScan | null {
+  if (!d || typeof d !== 'object') return null
+  const days = Math.floor(Number((d as DeepScan).windowDays))
+  const cap = Math.floor(Number((d as DeepScan).postCap))
+  if (!Number.isFinite(days) || !Number.isFinite(cap) || days < 1 || cap < 10) return null
+  return { windowDays: Math.min(days, DEEP_SCAN_MAX_DAYS), postCap: Math.min(cap, DEEP_SCAN_MAX_POSTS) }
+}
+/**
  * THE FREE POOL: what the house spends on FREE scans in one UTC day before they rest (env XCALLS_DAILY_USD_CAP). It was
  * $10 for every scan; since scans can be paid for with answers (2026-11-16) it bounds only the free ones, so one person
  * using it up no longer stops a scan somebody is paying for.
@@ -796,7 +821,7 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
   const counted = calls.filter((c) => c.origin === 'scan')
   const added = calls.length - counted.length
   const scanned = input.scanned ?? input.scannedAt !== null
-  // The record's window is the scan's reach (a year), widened to hold an older pasted post, never past the chart's first bar.
+  // The record's window is the scan's reach (a year), widened to hold an older call (a pasted post, or one a deep scan read), never past the chart's first bar.
   // (A stock's daily series holds five years: spacing pins by THAT span left three pins on a year of calls.)
   const firstBarMs = candles.length ? candles[0].t * 1000 : nowMs
   const reachMs = nowMs - SCAN_WINDOW_DAYS * DAY_MS

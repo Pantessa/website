@@ -12,7 +12,7 @@
 import { cache } from 'react'
 import { loadCandleSeries } from '@/lib/candles-server'
 import { chartUnitOf, type ChartUnit } from '@/lib/charts'
-import { SYMBOL_RE, parsePins, readRecord } from '@/lib/called-it/record'
+import { SYMBOL_RE, parsePins, readRecord, loadDailyFrom } from '@/lib/called-it/record'
 import { SCAN_WINDOW_DAYS, normalizeHandle, normalizeSide, type CalledSide, type RecordResponse } from '@/lib/called-it/spec'
 import { plotFromSec, type ClosePoint } from '@/lib/called-it/card-layout'
 import { avatarDataUri } from './avatar'
@@ -67,6 +67,11 @@ async function load(handleRaw: string, symbolRaw: string, sideRaw: string, pinsR
   let closes = chart.closes
   if (answer.body.status === 'ready') {
     const rec = answer.body.record
+    // A deep scan reaches further back than the deep daily load holds: the line gets the record's own older bars.
+    if (closes.length && rec.window.from / 1000 < closes[0].t - 86_400) {
+      const older = await loadDailyFrom(rec.symbol, rec.window.from).catch(() => null)
+      if (older && older.candles.length > closes.length) closes = older.candles.filter((c) => c.c > 0).map((c) => ({ t: c.t, c: c.c }))
+    }
     const fromSec = plotFromSec(rec.window.from, rec.window.to, rec.calls.length ? rec.calls[0].barTime : null, SCAN_WINDOW_DAYS)
     const cut = closes.filter((p) => p.t >= fromSec)
     if (cut.length >= 2) closes = cut

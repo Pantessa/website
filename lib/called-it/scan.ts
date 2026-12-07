@@ -25,12 +25,14 @@ import { assetTermsFor, marketTermsFor, termsFor } from './terms'
 import { marketFor, type MarketDoor } from './market'
 import { takenDown } from './takedown'
 import {
+  cleanDeep,
   MIN_CALL_CONVICTION,
   RESCAN_AFTER_MS,
   SCAN_WINDOW_DAYS,
   postRefFromUrl,
   postTimeAgrees,
   type CallLabel,
+  type DeepScan,
   type PostRead,
   type RecordResponse,
   type Requester,
@@ -89,6 +91,37 @@ export interface ScanInput {
   owner?: string | null
   /** The request said to spend answers. Without it a scan that needs them is refused with the offer. */
   pay?: boolean
+  /**
+   * THE DEEP SETTING (spec DEEP_SCAN_*): read further back, under a larger cap of posts. Only a script Nate runs
+   * builds an input with it (scripts/called-batch-scan.ts --deep); the scan route never does (pinned). On a pair
+   * with no finished scan it reads the whole deep window. On a pair already scanned it reads only the stretch
+   * OLDER than what the finished scans reached (a backfill) and leaves the newer posts to an ordinary scan. Every
+   * cap still decides it: the row reserves the deep cap's worst case against the day's pool.
+   */
+  deep?: DeepScan
+}
+
+export { cleanDeep, type DeepScan } from './spec'
+
+type Reached = Pick<Store.FinishedScan, 'windowFrom' | 'windowTo' | 'truncated' | 'oldestPostAt'>
+
+/** The earliest moment a set of finished scans read from (record coverageOf's `from`); null with none. Pure. */
+export function reachOf(scans: readonly Reached[]): number | null {
+  if (!scans.length) return null
+  return Math.min(...scans.map((s) => (s.truncated ? (s.oldestPostAt ?? s.windowTo) : s.windowFrom)))
+}
+
+/**
+ * What a deep scan still has to read. Pure; pinned.
+ *   no finished scan      → the whole deep window, up to now
+ *   reach is older already → nothing (a day's slack: the window's start moves a day each day)
+ *   otherwise             → the backfill: from the deep window's start up to where the finished scans reached
+ */
+export function deepPlan(scans: readonly Reached[], deepFromMs: number, nowMs: number): { fromMs: number; toMs: number } | null {
+  const reach = reachOf(scans)
+  if (reach === null) return { fromMs: deepFromMs, toMs: nowMs }
+  if (reach <= deepFromMs + DAY_MS) return null
+  return { fromMs: deepFromMs, toMs: reach }
 }
 
 type Refused = Extract<RecordResponse, { status: 'refused' }>
@@ -212,7 +245,12 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   const nowMs = deps.now()
   const deadlineMs = input.deadlineMs ?? nowMs + SCAN_TIME_BUDGET_MS
   const next = scanNext(handle, symbol)
-  const windowFrom = scanWindowFrom(nowMs)
+  const deep = cleanDeep(input.deep)
+  const prior = await store.finishedScans(handle, symbol)
+  // Labels reach as far back as any finished scan of this pair read: a deep scan's older posts are finished by an
+  // ordinary ask too, never left unlabeled because the ordinary window is a year.
+  const windowFrom = Math.min(deep ? utcDayStart(nowMs) - deep.windowDays * DAY_MS : scanWindowFrom(nowMs), ...prior.map((p) => p.windowFrom))
+  const plan = deep ? deepPlan(prior, utcDayStart(nowMs) - deep.windowDays * DAY_MS, nowMs) : null
 
   const last = await store.latestScan(handle, symbol)
   if (last?.status === 'running' && nowMs - last.startedAt < RUNNING_STALE_MS) return { kind: 'joined', scan: last }
@@ -241,8 +279,10 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
         await store.closeFinish(lease.id).catch(() => undefined)
       }
     }
-    if (fresh) return { kind: 'done', scanId: last.id, unlabeled: 0 }
+    // A deep scan asks about the OLDER stretch, so a fresh record does not answer it; one with nothing older to read does.
+    if (deep ? !plan : fresh) return { kind: 'done', scanId: last.id, unlabeled: 0 }
   }
+  if (deep && !plan) return { kind: 'done', scanId: last?.id ?? null, unlabeled: 0 }
 
   if (!source) return refused(503, 'Scans are not switched on on this server, so no new posts can be read. Records already plotted still open, and one pasted post still works.', next)
 
@@ -254,13 +294,14 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   // AN INCREMENTAL RE-SCAN IS PER MARKET (review R7): it reads from the end of the last FINISHED scan of THIS
   // handle on THIS symbol, an hour of overlap kept (the upsert de-duplicates), never from the handle's newest
   // post on any market. With no finished scan it reads the whole window.
-  const prior = await store.finishedScans(handle, symbol)
+  // A DEEP scan reads its plan instead: the whole deep window, or only the stretch older than the finished scans.
   const lastTo = prior.length ? Math.max(...prior.map((p) => p.windowTo)) : null
-  const fromMs = lastTo === null ? windowFrom : Math.max(windowFrom, lastTo - RESCAN_OVERLAP_MS)
+  const fromMs = plan ? plan.fromMs : lastTo === null ? windowFrom : Math.max(windowFrom, lastTo - RESCAN_OVERLAP_MS)
+  const toMs = plan ? plan.toMs : nowMs
 
   // RESERVE BEFORE SPENDING (review R3): the allowance, the day's spend (running scans at their worst case) and
   // this row are decided together under one lock, and the row holds this scan's worst case until it finishes.
-  const postCap = scanPostCap()
+  const postCap = deep ? deep.postCap : scanPostCap()
   const capUsd = dailyUsdCap()
   const owner = input.owner ? input.owner.toLowerCase() : null
   const payer = owner ? { owner, allowance: (await (deps.planOf ?? answersLeft)(owner)).allowance } : null
@@ -271,7 +312,7 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     requestedBy: requester,
     isInternal: internal,
     windowFrom: fromMs,
-    windowTo: nowMs,
+    windowTo: toMs,
     reserveUsd: maxScanCostUsd(postCap),
     nowMs,
     payer,
@@ -318,7 +359,7 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
 
     // The search gets the scan's time budget less what labeling needs (review R4e).
     const searchDeadline = Math.max(nowMs, deadlineMs - SEARCH_LABEL_RESERVE_MS)
-    const found = await searchInPhases(source, { handle, symbol, fromMs, toMs: nowMs, cap: postCap, deadlineMs: searchDeadline })
+    const found = await searchInPhases(source, { handle, symbol, fromMs, toMs, cap: postCap, deadlineMs: searchDeadline })
     postsRead = found.readCount
     // Every post carries its author's id (review R9): X's own author_id when the search named it, else the profile X just answered.
     const own = found.posts.filter((p) => p.handle === handle && postTimeAgrees(p.id, p.postedAt)).map((p) => ({ ...p, xUserId: (p as { xUserId?: string | null }).xUserId ?? profile.xUserId }))

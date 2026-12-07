@@ -8,7 +8,7 @@
 // since given the handle to a different user id). The fixture handle keeps
 // its own path (the harness's and the UI lanes' ground truth): it never
 // needs the store, and only reads a claim from it when the store answers.
-import { loadCandleSeries } from '@/lib/candles-server'
+import { loadCandleSeries, loadCandlesBefore } from '@/lib/candles-server'
 import type { Candle } from '@/lib/charts'
 import * as Store from './store'
 import { refreshGone, scansAvailable } from './source'
@@ -46,7 +46,8 @@ export interface RecordAnswer {
 
 export interface RecordDeps {
   store: Pick<StoreApi, 'getHandle' | 'postsFor' | 'labelsFor' | 'latestScan' | 'finishedScans'>
-  candles: (symbol: string) => Promise<Candle[] | null>
+  /** The symbol's daily candles. `fromMs`: where the finished scans' coverage starts, so a deep record gets bars that far back. */
+  candles: (symbol: string, fromMs?: number) => Promise<Candle[] | null>
   scansAvailable: () => boolean
   allowance?: AllowanceFn
   /** Re-read stale posts by id after the answer (lane SOURCE's refreshGone). */
@@ -58,9 +59,39 @@ export interface RecordDeps {
   now: () => number
 }
 
-async function loadDaily(symbol: string): Promise<Candle[] | null> {
+/** Older pages a deep record may ask for (600 daily bars a page): the deep series plus these holds five years. */
+export const DAILY_OLDER_PAGES = 3
+
+/**
+ * The daily series, reaching back to `fromMs` when the deep load stops short of it (a crypto deep load holds
+ * 380 to 600 days; a deep scan reads two years). Older bars come from the chart's own zoom-out pages, a week of
+ * room before the first call. A page that fails or comes back empty leaves the series as far back as it got: the
+ * record then starts at its first bar, as it always has. Null = no chart.
+ */
+export async function loadDailyFrom(symbol: string, fromMs?: number): Promise<{ candles: Candle[]; pair: NonNullable<Awaited<ReturnType<typeof loadCandleSeries>>>['pair'] } | null> {
   const loaded = await loadCandleSeries(symbol, '1d', { deep: true })
-  return loaded ? loaded.series.candles : null
+  if (!loaded) return null
+  let candles = loaded.series.candles
+  if (fromMs === undefined || !Number.isFinite(fromMs) || !candles.length) return { candles, pair: loaded.pair }
+  const want = Math.floor(fromMs / 1000) - 7 * 86_400
+  for (let i = 0; i < DAILY_OLDER_PAGES && candles[0].t > want; i++) {
+    try {
+      const got = await loadCandlesBefore(symbol, '1d', candles[0].t)
+      const first = candles[0].t
+      const older = got ? got.page.older.filter((c) => c.t < first) : []
+      if (!older.length) break
+      candles = [...older, ...candles]
+      if (got!.page.exhausted) break
+    } catch {
+      break
+    }
+  }
+  return { candles, pair: loaded.pair }
+}
+
+async function loadDaily(symbol: string, fromMs?: number): Promise<Candle[] | null> {
+  const loaded = await loadDailyFrom(symbol, fromMs)
+  return loaded ? loaded.candles : null
 }
 
 export function defaultRecordDeps(): RecordDeps {
@@ -190,8 +221,9 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
   }
 
   let candles: Candle[] | null
+  const coverage = coverageOf(finished)
   try {
-    candles = await deps.candles(symbol)
+    candles = await deps.candles(symbol, coverage?.from)
   } catch {
     return chartRefused(symbol)
   }
@@ -224,7 +256,6 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
       supply = null
     }
   }
-  const coverage = coverageOf(finished)
   const profile: XProfile = row ? { handle, name: row.name, avatarUrl: row.avatarUrl, followers: row.followers, blue: row.blue, xUserId: row.xUserId } : { handle, name: handle, avatarUrl: null, followers: null, blue: false, xUserId: null }
   const record = buildRecord({
     handle,

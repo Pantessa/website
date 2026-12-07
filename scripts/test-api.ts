@@ -454,6 +454,7 @@ import { calledGtmCommunityPins, calledGtmCommunityPinsServed } from './called-g
 import { suggestionsPins, suggestionsPinsServed } from './suggestions-pins'
 import { calledGtmTradePins, calledGtmTradePinsServed } from './called-gtm-trade-pins'
 import { calledGtmOutreachPins, calledGtmOutreachPinsServed } from './called-gtm-outreach-pins'
+import { calledDeepPins, calledDeepPinsAsync } from './called-deep-pins'
 import { communityFeedPins, communityFeedPinsServed } from './community-feed-pins'
 import { communityGroupPins, communityGroupPinsServed } from './community-group-pins'
 import { communityTelegramPins, communityTelegramPinsServed } from './community-telegram-pins'
@@ -36462,6 +36463,9 @@ async function main() {
   await calledGtmTradePinsServed(check, BASE)
   calledGtmOutreachPins(check)
   await calledGtmOutreachPinsServed(check, BASE)
+  // The deep setting of a scan (2026-12-07): pure and in-memory, no served half.
+  calledDeepPins(check)
+  await calledDeepPinsAsync(check)
 
   // ── squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). `npm run pins:seo` runs the source halves alone
   // (seo-watch-pins has no served half and runs only there). The sitemap sweep fetches every listed URL, strict canonical.

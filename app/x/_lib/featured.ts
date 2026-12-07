@@ -8,8 +8,7 @@
 // record's own page); a summary never claims more than the record does: the
 // tally, the headline and the coverage line are the record's own.
 import { unstable_cache } from 'next/cache'
-import { loadCandleSeries } from '@/lib/candles-server'
-import { defaultRecordDeps, readRecord } from '@/lib/called-it/record'
+import { defaultRecordDeps, loadDailyFrom, readRecord } from '@/lib/called-it/record'
 import { moveLine, type CallStance, type CallVerdict, type CalledCall, type CalledTally } from '@/lib/called-it/spec'
 import type { PlottedRow } from '@/lib/called-it/store'
 
@@ -95,8 +94,8 @@ async function summarize(handle: string, symbol: string): Promise<Omit<PlotSumma
   if (!rec.scanned || rec.tally.total === 0) return null
   let closes: { t: number; c: number }[] = []
   try {
-    const loaded = await loadCandleSeries(rec.symbol, '1d', { deep: true })
-    closes = loaded ? loaded.series.candles.map((c) => ({ t: c.t, c: c.c })) : []
+    const loaded = await loadDailyFrom(rec.symbol, rec.window.from)
+    closes = loaded ? loaded.candles.map((c) => ({ t: c.t, c: c.c })) : []
   } catch {
     closes = []
   }

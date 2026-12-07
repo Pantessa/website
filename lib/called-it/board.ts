@@ -12,8 +12,7 @@
 // from the record page; the two tallies must agree). The background re-check
 // for deleted posts is left to the record's own page.
 import { unstable_cache } from 'next/cache'
-import { loadCandleSeries } from '@/lib/candles-server'
-import { defaultRecordDeps, readRecord } from './record'
+import { defaultRecordDeps, loadDailyFrom, readRecord } from './record'
 import { moveLine, type CalledCall } from './spec'
 import { bestCallOf, boardCallOf, hitRateWords, rankEntries, type BoardCall, type BoardDot, type BoardEntry } from './gtm'
 import { readPlotted } from '@/app/x/_lib/plotted'
@@ -55,8 +54,8 @@ async function summarize(handle: string, symbol: string): Promise<Core | null> {
   if (!rec.scanned || rec.tally.total === 0) return null
   let closes: { t: number; c: number }[] = []
   try {
-    const loaded = await loadCandleSeries(rec.symbol, '1d', { deep: true })
-    closes = loaded ? loaded.series.candles.map((c) => ({ t: c.t, c: c.c })) : []
+    const loaded = await loadDailyFrom(rec.symbol, rec.window.from)
+    closes = loaded ? loaded.candles.map((c) => ({ t: c.t, c: c.c })) : []
   } catch {
     closes = []
   }
