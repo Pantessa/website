@@ -12,12 +12,21 @@
 // wallet holds and the charts a desk opens first; typing ranks the whole
 // chart universe (lib/symbol-search). Every row carries its live quote and a
 // week of closes; the row under the cursor is drawn large beside the list.
-// Enter opens the chart. A search only navigates: it never fires a turn.
+// Enter opens the chart.
+//
+// ONE BAR (2026-12-07, Nate: "users will get confused having two input bars,
+// the AI prompt and the asset finder … combine these into one"): the strip's
+// field is the search AND the ask. While what is typed still names a market
+// the top match leads and Enter opens its chart; once it reads as a sentence
+// (lib/symbol-search searchIntent) the Ask row leads and Enter sends it to
+// Pantessa through the Ask door. Typing alone never sends: an answer is
+// metered, so only Enter or a press on the row spends one.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
-import { ArrowUpRight, Clock, CornerDownLeft, Search, Sparkles, TrendingUp, Wallet, X } from 'lucide-react'
+import { ArrowUpRight, Clock, CornerDownLeft, Search, TrendingUp, Wallet, X } from 'lucide-react'
+import { PantessaMark } from '@/components/Logo'
 import TokenIcon from '@/components/TokenIcon'
 import { HyperliquidMark, RobinhoodMark } from '@/components/protocol-marks'
 import { useAskDoor } from '@/lib/ask-door'
@@ -33,6 +42,7 @@ import {
   isSearchKey,
   matchRange,
   readRecent,
+  searchIntent,
   searchSymbols,
   useSymbolSearch,
   writeRecent,
@@ -45,9 +55,8 @@ import './search.css'
 
 // ── Triggers ─────────────────────────────────────────────────────────────────
 
-/** `strip`: the round lens beside Ask (a phone's top bar); on the stranger's
- *  landing, where the strip is the bar across the top of the hero, it opens
- *  out into a field with its word and key (search.css). `head`: the small
+/** `strip`: THE ONE BAR in the strip above the watchlist (a phone's top bar,
+ *  the bar across the stranger's hero): search and ask in one field. `head`: the small
  *  pill beside a symbol's name. `bar`: the field at the left of the markets
  *  tool strip (2026-11-19, Nate: "same functionality as when on an asset
  *  page … only show the style where it pops up"): it looks like a box and is
@@ -55,11 +64,18 @@ import './search.css'
 export function SymbolSearchTrigger({ variant }: { variant: 'strip' | 'head' | 'bar' }) {
   const openSearch = useSymbolSearch((s) => s.openSearch)
   if (variant === 'strip') {
+    // The one bar. It carries the Ask door's rail hooks (`data-ask-door`, the
+    // nav__ask look) because it IS the page's ask field: the phone's floating
+    // pill steps aside wherever it is mounted.
     return (
-      <button type="button" className="ssx-lens" onClick={() => openSearch()} aria-label="Search markets" title="Search any stock, coin, perp or index ( / )" data-symbol-search="strip">
-        <Search aria-hidden />
-        <span className="ssx-lens__word">Search markets</span>
-        <kbd className="ssx-lens__kbd mono" aria-hidden>
+      <button type="button" className="nav__ask mkt-frame__ask ssx-one" onClick={() => openSearch()} aria-label="Search markets or ask Pantessa" aria-haspopup="dialog" title="Search any market, or type a sentence and Pantessa builds it ( / )" data-symbol-search="strip" data-ask-door="rail">
+        <span className="nav__ask-mark" aria-hidden>
+          <PantessaMark size={16} />
+        </span>
+        <span className="ssx-one__word">
+          Search<span className="ssx-one__long"> markets</span> or ask<span className="ssx-one__long"> anything</span>
+        </span>
+        <kbd className="ssx-one__kbd mono" aria-hidden>
           /
         </kbd>
       </button>
@@ -68,9 +84,11 @@ export function SymbolSearchTrigger({ variant }: { variant: 'strip' | 'head' | '
   if (variant === 'bar') {
     return (
       <div className="mkt-search" role="search">
-        <button type="button" className="ssx-field" onClick={() => openSearch()} aria-label="Search markets" aria-haspopup="dialog" title="Search any stock, coin, perp or index ( / )" data-symbol-search="bar">
-          <Search aria-hidden />
-          <span className="ssx-field__word">Search a ticker or a company</span>
+        <button type="button" className="ssx-field" onClick={() => openSearch()} aria-label="Search markets or ask Pantessa" aria-haspopup="dialog" title="Search any market, or type a sentence and Pantessa builds it ( / )" data-symbol-search="bar">
+          <span className="ssx-field__mark" aria-hidden>
+            <PantessaMark size={16} />
+          </span>
+          <span className="ssx-field__word">Search markets or ask anything</span>
           <kbd className="ssx-field__kbd mono" aria-hidden>
             /
           </kbd>
@@ -268,8 +286,16 @@ function SearchPanel() {
 
   const flat = useMemo(() => groups.flatMap((g) => g.hits), [groups])
   const tapeMap = useTapes(useMemo(() => flat.slice(0, 30).map((h) => h.symbol), [flat]), true)
-  const at = Math.min(cursor, Math.max(flat.length - 1, 0))
-  const current = flat[at] ?? null
+  // The Ask row is one of the options. A sentence puts it first (Enter
+  // sends); a market name leaves it last, one arrow past the matches.
+  const canAsk = typed.length >= 2
+  const askLeads = canAsk && searchIntent(typed, flat) === 'ask'
+  const askAt = !canAsk ? -1 : askLeads ? 0 : flat.length
+  const shift = askLeads ? 1 : 0
+  const last = flat.length + (canAsk ? 1 : 0) - 1
+  const at = Math.min(cursor, Math.max(last, 0))
+  const onAsk = canAsk && at === askAt
+  const current = onAsk ? null : (flat[at - shift] ?? null)
 
   useEffect(() => setCursor(0), [typed, filter])
   useEffect(() => {
@@ -292,19 +318,29 @@ function SearchPanel() {
     [closeSearch, router, viewing],
   )
 
+  // The press IS the send (the door's chip contract): it runs in the door's
+  // sheet, or in the app where the page hands its asks over (/t).
   const ask = useCallback(() => {
     closeSearch()
-    openDoor(typed)
+    if (typed) openDoor(typed, { send: true })
+    else openDoor()
   }, [closeSearch, openDoor, typed])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      // ⌘K asks what is typed, whatever row the cursor is on (the door's own
+      // window listener would open an empty sheet over this panel).
+      e.preventDefault()
+      e.stopPropagation()
+      e.nativeEvent.stopImmediatePropagation()
+      ask()
+    } else if (e.key === 'Escape') {
       e.preventDefault()
       if (q) setQ('')
       else closeSearch()
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setCursor(Math.min(at + 1, flat.length - 1))
+      setCursor(Math.min(at + 1, Math.max(last, 0)))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setCursor(Math.max(at - 1, 0))
@@ -315,19 +351,30 @@ function SearchPanel() {
       setFilter(SEARCH_FILTERS[(i + (e.shiftKey ? SEARCH_FILTERS.length - 1 : 1)) % SEARCH_FILTERS.length].id)
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      if (current) open(current, e.metaKey || e.ctrlKey)
-      else if (typed) ask()
+      if (onAsk) ask()
+      else if (current) open(current, e.metaKey || e.ctrlKey)
     }
   }
 
-  let i = -1
+  let i = shift - 1
+  const askRow = canAsk && (
+    <button type="button" id="ssx-opt-ask" role="option" aria-selected={onAsk} data-i={askAt} data-lead={askLeads ? '' : undefined} className="ssx__ask" onClick={ask} onMouseMove={() => !onAsk && setCursor(askAt)} tabIndex={-1}>
+      <span className="ssx__askMark" aria-hidden>
+        <PantessaMark size={18} />
+      </span>
+      <span className="ssx__askText">
+        Ask Pantessa <strong>&ldquo;{typed}&rdquo;</strong>
+      </span>
+      <span className="ssx__askHint mono">{onAsk ? '↵' : '⌘K'}</span>
+    </button>
+  )
   const currentTape = current ? tapeMap[current.symbol] : undefined
   const currentChange = changeOf(currentTape?.quote)
 
   return (
     <div className="ssx" role="dialog" aria-modal="true" aria-label="Search markets" onKeyDown={onKeyDown} data-symbol-search="panel">
       <button type="button" className="ssx__scrim" aria-label="Close search" tabIndex={-1} onClick={closeSearch} />
-      <div className="ssx__panel" data-preview={current ? '' : undefined}>
+      <div className="ssx__panel" data-preview={current || onAsk ? '' : undefined}>
         <div className="ssx__top">
           <label className="ssx__box">
             <Search className="ssx__boxIcon" aria-hidden />
@@ -336,12 +383,12 @@ function SearchPanel() {
               className="ssx__input"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search a ticker, a company or a market"
-              aria-label="Search markets"
+              placeholder="Search a market, or ask anything"
+              aria-label="Search markets or ask Pantessa"
               role="combobox"
               aria-expanded
               aria-controls="ssx-list"
-              aria-activedescendant={current ? `ssx-opt-${current.symbol}` : undefined}
+              aria-activedescendant={onAsk ? 'ssx-opt-ask' : current ? `ssx-opt-${current.symbol}` : undefined}
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="off"
@@ -373,6 +420,7 @@ function SearchPanel() {
 
         <div className="ssx__body">
           <div className="ssx__list" id="ssx-list" role="listbox" aria-label="Markets" ref={list}>
+            {askLeads && askRow}
             {groups.map((g) => (
               <section key={g.id} className="ssx__group">
                 <h3 className="ssx__label mono">
@@ -425,23 +473,37 @@ function SearchPanel() {
               </section>
             ))}
 
-            {typed && flat.length === 0 && (
+            {typed && flat.length === 0 && !askLeads && (
               <p className="ssx__none">
                 No chart for &ldquo;{typed}&rdquo;{filter !== 'all' ? ` in ${SEARCH_FILTERS.find((f) => f.id === filter)?.label}` : ''}. Try a ticker (AAPL, ETH) or a company name.
               </p>
             )}
             {!typed && flat.length === 0 && <p className="ssx__none">Nothing listed here yet. Type a ticker or a company name.</p>}
 
-            {typed.length >= 2 && (
-              <button type="button" className="ssx__ask" onClick={ask} tabIndex={-1}>
-                <Sparkles aria-hidden />
-                <span className="ssx__askText">
-                  Ask Pantessa about <strong>&ldquo;{typed}&rdquo;</strong>
-                </span>
-                <span className="ssx__askHint mono">⌘K</span>
-              </button>
-            )}
+            {!askLeads && askRow}
           </div>
+
+          {onAsk && (
+            <aside className="ssx__preview ssx__preview--ask" aria-hidden>
+              <div className="ssx__pvHead">
+                <span className="ssx__pvMark">
+                  <PantessaMark size={30} />
+                </span>
+                <div className="ssx__pvId">
+                  <span className="ssx__pvName">Ask Pantessa</span>
+                  <span className="ssx__pvSym mono">One sentence in</span>
+                </div>
+              </div>
+              <p className="ssx__pvAsk">&ldquo;{typed}&rdquo;</p>
+              <p className="ssx__pvNote">Pantessa answers it, or builds the trade and hands it to your wallet. Nothing moves until you sign.</p>
+              <div className="ssx__pvActs">
+                <button type="button" className="ssx__go" tabIndex={-1} onClick={ask}>
+                  Ask Pantessa
+                  <CornerDownLeft aria-hidden />
+                </button>
+              </div>
+            </aside>
+          )}
 
           {current && (
             <aside className="ssx__preview" aria-hidden>
@@ -478,10 +540,10 @@ function SearchPanel() {
 
         <div className="ssx__foot mono" aria-hidden>
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
-          <span><kbd>↵</kbd> open</span>
-          <span><kbd>⌘↵</kbd> new tab</span>
+          <span><kbd>↵</kbd> {onAsk ? 'ask' : 'open'}</span>
+          <span><kbd>⌘K</kbd> ask</span>
           <span><kbd>tab</kbd> class</span>
-          <span className="ssx__footEnd">Looking is free. A search never trades.</span>
+          <span className="ssx__footEnd">Looking is free. Nothing moves until you sign.</span>
         </div>
       </div>
     </div>

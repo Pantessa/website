@@ -223,12 +223,14 @@ try {
   const b = await tab()
   await b.go('/t/AAPL')
   // The rail's "Or just say it" row went 2026-12-01 (ec09f192); the Ask door
-  // above the ticket is where a question is typed now.
+  // above the ticket is where a question is typed now. Since 2026-12-07 that
+  // door is THE ONE BAR: it opens the search panel, where a sentence leads
+  // with the Ask row and Enter sends it.
   await b.until(`document.querySelector('[data-ask-door="rail"]')`)
   await b.until(walletHere, 15000)
   await b.ev(`document.querySelector('[data-ask-door="rail"]').click()`)
-  await b.until(`!!document.querySelector('.askdoor__input')`, 8000)
-  await b.ev(`document.querySelector('.askdoor__input').focus()`)
+  await b.until(`!!document.querySelector('.ssx__input')`, 8000)
+  await b.ev(`document.querySelector('.ssx__input').focus()`)
   await b.type('why is it moving?')
   await b.key('Enter')
   const landed2 = await b.until(`location.pathname === '/chat' ? (${here}) : null`, 15000)
@@ -237,7 +239,7 @@ try {
     while (Date.now() < end && b.posts().length === 0) await sleep(250)
     return b.posts()
   })()
-  check('a question typed in the Ask door lands on /chat and fires, naming its symbol', landed2 === '/chat' && fired2.length === 1 && fired2[0].message === 'why is it moving? (AAPL)', `${landed2} ${JSON.stringify(fired2.map((p) => p.message))}`)
+  check('a question typed in the one bar lands on /chat and fires, naming its symbol', landed2 === '/chat' && fired2.length === 1 && fired2[0].message === 'why is it moving? (AAPL)', `${landed2} ${JSON.stringify(fired2.map((p) => p.message))}`)
   check('…with Robinhood ON for its reads', has(fired2[0]?.slugs ?? [], /robinhood/), JSON.stringify(fired2[0]?.slugs))
 
   // ── 3. ⌘K on /t/UNI ───────────────────────────────────────────────────
@@ -245,7 +247,8 @@ try {
   await c.go('/t/UNI')
   await c.until(`document.querySelector('[data-ask-door="rail"]')`)
   await c.until(walletHere, 15000)
-  await c.ev(`document.querySelector('[data-ask-door="rail"]').click()`)
+  // The strip's field is the one bar (the search panel) now; ⌘K is the sheet's own door.
+  await c.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`)
   const sheet = await c.until(`!!document.querySelector('.askdoor__input')`, 8000)
   check('⌘K / Ask on /t/UNI opens the sheet as a composer', sheet === true)
   await c.ev(`document.querySelector('.askdoor__input').focus()`)
@@ -273,8 +276,8 @@ try {
   await g2.go('/t/AAPL')
   await g2.until(`document.querySelector('[data-ask-door="rail"]')`)
   await g2.ev(`document.querySelector('[data-ask-door="rail"]').click()`)
-  await g2.until(`!!document.querySelector('.askdoor__input')`, 8000)
-  await g2.ev(`document.querySelector('.askdoor__input').focus()`)
+  await g2.until(`!!document.querySelector('.ssx__input')`, 8000)
+  await g2.ev(`document.querySelector('.ssx__input').focus()`)
   await g2.type('why is it moving?')
   await g2.key('Enter')
   const parked = await g2.until(`location.pathname === '/chat' ? ([...document.querySelectorAll('textarea')].map((t) => t.value).find((x) => x) ?? null) : null`, 15000)

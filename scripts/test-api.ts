@@ -24599,8 +24599,9 @@ async function main() {
           [2, route === '/t/AAPL' ? 4 : 2].includes((html.match(/aria-label="Workspace"/g) ?? []).length) &&
           [2, route === '/t/AAPL' ? 4 : 2].includes((html.match(/aria-label="MARKETS" aria-current="page"/g) ?? []).length) &&
           !/<header class="nav/.test(html) && !html.includes('nav__tabs') && !html.includes('data-ask-door="nav"') &&
+          // RE-PINNED 2026-12-07 (ONE BAR): Ask and the search lens are one field, the search trigger carrying the door's rail hook.
           // RE-PINNED 2026-10-13 (rail-declutter): the alerts bell (RailAlerts, data-slot="alerts") sits between Ask and the account seat; it is in the server HTML, its popover is not.
-          /<div class="mkt-frame__side"><div class="mkt-frame__top" data-slot="top-strip"><button[^>]*data-ask-door="rail"[^>]*>[\s\S]*?<\/button><button type="button" class="ssx-lens"[^>]*data-symbol-search="strip"[^>]*>[\s\S]*?<\/button><div class="mkt-frame__alerts" data-slot="alerts"><button type="button" class="mkt-frame__bell" aria-label="Alerts"[^>]*aria-expanded="false"[^>]*>[\s\S]*?<\/button><\/div><div class="mkt-frame__acct"><\/div><\/div><aside class="mkt-frame__rail"/.test(html) &&
+          /<div class="mkt-frame__side"><div class="mkt-frame__top" data-slot="top-strip"><button type="button" class="nav__ask mkt-frame__ask ssx-one"[^>]*data-symbol-search="strip" data-ask-door="rail"[^>]*>[\s\S]*?<\/button><div class="mkt-frame__alerts" data-slot="alerts"><button type="button" class="mkt-frame__bell" aria-label="Alerts"[^>]*aria-expanded="false"[^>]*>[\s\S]*?<\/button><\/div><div class="mkt-frame__acct"><\/div><\/div><aside class="mkt-frame__rail"/.test(html) &&
           !html.includes('mkt-alertpop') &&
           html.includes('data-ask-door="pill"'),
         `workspace=${(html.match(/aria-label="Workspace"/g) ?? []).length} nav=${/<header class="nav/.test(html)}`,
@@ -35109,19 +35110,24 @@ async function main() {
       'native markets: the pill steps aside while the landing\'s MobileCtaBar (it carries its own Ask) is up — html[data-mcta="show"]',
       /:root\[data-mcta="show"\] \.askdoor-pill \{ display: none; \}/.test(nmDesignCode),
     )
+    // RE-PINNED 2026-12-07 (ONE BAR, Nate: "combine these into one"): the
+    // strip's field is the search trigger wearing the door's rail hook, so
+    // the phone's pill still steps aside for it. The Ask door's own rail
+    // trigger (the wallet page keeps it) still carries its placeholder.
+    const nmSearchCss = readFileSync('components/markets/search/search.css', 'utf8')
     check(
-      'native markets: the markets top strip\'s Ask is the phone\'s ask field — the rail trigger carries the page\'s placeholder, and below lg it fills the strip at 44px with the word "Ask" folded',
+      'native markets: the markets top strip holds ONE field for search and ask, and below lg it fills the strip at 44px with no key hint',
       /variant === 'rail' && \(\s*<span className="mkt-frame__askhint" aria-hidden="true">\s*\{askDoorPlaceholder\(pathname\)\}/.test(nmDoor) &&
-        /\.mkt-frame__askhint \{ display: none; \}/.test(nmDesignNoComments) && !/^\.mkt-frame__askhint \{ display: none; \}/m.test(nmMk) &&
-        /\.mkt-frame__top \.mkt-frame__ask \{ flex: 1 1 auto; min-width: 0; height: 44px;/.test(nmMk) &&
-        /\.mkt-frame__top \.mkt-frame__askword \{ display: none; \}/.test(nmMk),
+        /\.mkt-frame__askhint \{ display: none; \}/.test(nmDesignNoComments) &&
+        /^\.mkt-frame__top \.ssx-one \{ flex: 1 1 0; min-width: 0;/m.test(nmSearchCss) &&
+        /@media \(max-width: 1023px\) \{[\s\S]*?\.mkt-frame__top \.ssx-one \{ height: 44px;[^}]*\}[\s\S]*?\.ssx-one__kbd \{ display: none; \}/.test(nmSearchCss),
     )
     const nmMarketsHtml = flat(await (await fetch(`${BASE}/markets`)).text())
     const nmEthHtml = flat(await (await fetch(`${BASE}/t/ETH`)).text())
     check(
-      'native markets (served): /markets and /t/ETH ship the strip\'s ask field with the page\'s own placeholder (the house line / "Ask anything about ETH"), and the pill is still in the HTML for wider screens',
-      /data-ask-door="rail"[\s\S]{0,4000}class="mkt-frame__askhint"[^>]*>Ask Pantessa — swaps, stocks, stop-losses, anything…</.test(nmMarketsHtml) &&
-        /data-ask-door="rail"[\s\S]{0,4000}class="mkt-frame__askhint"[^>]*>Ask anything about ETH/.test(nmEthHtml) &&
+      'native markets (served): /markets and /t/ETH ship the strip\'s one bar (search and ask in one field, on the door\'s rail hook), and the pill is still in the HTML for wider screens',
+      /data-symbol-search="strip" data-ask-door="rail"[\s\S]{0,4000}class="ssx-one__word"/.test(nmMarketsHtml) &&
+        /data-symbol-search="strip" data-ask-door="rail"[\s\S]{0,4000}class="ssx-one__word"/.test(nmEthHtml) &&
         nmEthHtml.includes('data-ask-door="pill"'),
     )
     const nmHrefs = [...new Set([...nmEthHtml.matchAll(/href="(\/_next\/static\/[^"]+\.css)"/g)].map((m) => m[1]))]

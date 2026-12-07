@@ -13,8 +13,13 @@
 // of the side column on desktop; the page's top bar on phones. The lens
 // between Ask and the bell opens the symbol search (2026-11-17,
 // components/markets/search): any chart from any markets page, `/` too.
+//
+// ONE BAR (2026-12-07, Nate: "users will get confused having two input bars
+// … combine these into one"): Ask and the lens are one field now
+// (SymbolSearchTrigger `strip`). It opens the search panel, where a market
+// name opens its chart and a sentence goes to Pantessa. ⌘K still opens the
+// Ask door's sheet with its chips.
 
-import { AskDoorTrigger } from '@/components/AskDoor'
 import RailAlerts from '@/components/markets/shell/RailAlerts'
 import { SymbolSearchTrigger } from '@/components/markets/search/SymbolSearch'
 import SiteAccount from '@/components/SiteAccount'
@@ -29,7 +34,6 @@ export default function MarketsTopStrip({ lead }: { lead?: ReactNode }) {
   return (
     <div className="mkt-frame__top" data-slot="top-strip">
       {lead ? <div className="mkt-frame__lead">{lead}</div> : null}
-      <AskDoorTrigger variant="rail" />
       <SymbolSearchTrigger variant="strip" />
       <RailAlerts />
       <div className="mkt-frame__acct">
