@@ -6,7 +6,8 @@
 // Robinhood Chain ticker, the look-only indexes, the macro rows (found by a
 // desk's words: "treasury", "crude", "dow") and, when the browser holds it,
 // Hyperliquid's live perp table. Every hit clears chartPairFor, so a result
-// always opens a chart. A search only navigates: it never fires a turn.
+// always opens a chart. The search itself never fires a turn; the one bar's
+// Ask row does, on Enter (searchIntent, below).
 
 import { create } from 'zustand'
 import { CHART_INDEXES, chartPairFor, liveHlPerpNames, pairTicker, parseChartAsk, perpTwinOf, type ChartPair } from '@/lib/charts'
@@ -135,6 +136,30 @@ export function searchSymbols(queryRaw: string, opts: { filter?: SearchFilter; l
     .sort((a, b) => b.score - a.score || a.hit.symbol.length - b.hit.symbol.length || a.hit.symbol.localeCompare(b.hit.symbol))
     .slice(0, limit)
     .map((s) => s.hit)
+}
+
+// ── One bar: a market, or a sentence? (2026-12-07) ───────────────────────────
+
+/** A sentence opens with one of these: a money verb or a question word. A
+ *  market's name never does ("Sui", "Short interest" are not listed names). */
+const ASK_LEAD = /^(buy|sell|swap|long|short|send|bridge|wrap|unwrap|stake|unstake|lend|borrow|repay|withdraw|deposit|close|open|revoke|convert|trade|transfer|pay|dca|alert|set|show|chart|compare|explain|tell|find|what|whats|what's|why|how|when|where|who|which|should|is|are|can|could|will|does|do|did)$/i
+
+/** What Enter should do with what is typed in the one bar: open the top
+ *  market, or ask Pantessa. The test is whether the text still NAMES a
+ *  market, never its length: "nasdaq 100" is a market, "why is sol up" a
+ *  sentence. One word is a market while anything matches it. More than one
+ *  is a sentence when it ends in "?", opens with a verb or a question word,
+ *  or is not the start of any listed ticker or name. `hits` is what the
+ *  panel found for the same text. Pure. */
+export function searchIntent(queryRaw: string, hits: readonly Pick<SearchHit, 'symbol' | 'ticker' | 'name'>[]): 'market' | 'ask' {
+  const q = String(queryRaw ?? '').trim()
+  if (q.length < 2) return 'market'
+  if (hits.length === 0 || q.endsWith('?')) return 'ask'
+  const words = q.split(/\s+/)
+  if (words.length === 1) return 'market'
+  if (ASK_LEAD.test(words[0])) return 'ask'
+  const named = hits.some((h) => Math.max(searchScore(h.symbol, h.name, q), searchScore(h.ticker, h.name, q)) >= 56)
+  return named ? 'market' : 'ask'
 }
 
 /** The ranges of `text` the query matched, for the highlight: [start, end). */

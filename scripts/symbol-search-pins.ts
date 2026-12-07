@@ -12,7 +12,7 @@ import { composeTicketAsk, freshTicket, ticketSidesFor } from '../lib/order-tick
 import { execAsks } from '../lib/trade-asks'
 import { robinhoodRegistryTokens } from '../lib/token-list'
 import { symbolName } from '../lib/watchlists'
-import { SEARCH_POPULAR, SEARCH_RECENT_MAX, hitsFor, isSearchKey, matchRange, parseRecent, pushRecent, searchHitFor, searchScore, searchSymbols } from '../lib/symbol-search'
+import { SEARCH_POPULAR, SEARCH_RECENT_MAX, hitsFor, isSearchKey, matchRange, parseRecent, pushRecent, searchHitFor, searchIntent, searchScore, searchSymbols } from '../lib/symbol-search'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 const rf = (p: string) => readFileSync(p, 'utf8')
@@ -157,8 +157,13 @@ export function symbolSearchPins(check: Check) {
   const css = rf('components/markets/search/search.css')
   // RE-PINNED 2026-11-19 (#1110): the strip takes the page's optional lead
   // (the home's eyebrow) at its left end, before Ask; MarketsSide hands it on.
-  check('symbol search (wired): the lens sits in the strip between Ask and the bell (a phone\'s top bar), the pill beside the symbol on /t, and ONE panel is mounted per markets page',
-    /\{lead \? <div className="mkt-frame__lead">\{lead\}<\/div> : null\}\s*<AskDoorTrigger variant="rail" \/>\s*<SymbolSearchTrigger variant="strip" \/>\s*<RailAlerts \/>/.test(strip) && /<MarketsTopStrip lead=\{lead\} \/>\s*<SymbolSearch \/>/.test(side) && (side.match(/<SymbolSearch \/>/g) ?? []).length === 1 &&
+  // RE-PINNED 2026-12-07 (ONE BAR, Nate: "users will get confused having two
+  // input bars … combine these into one"): the strip holds ONE field, the
+  // search trigger wearing the Ask door's rail hooks; AskDoorTrigger left it.
+  check('symbol search (wired): ONE bar sits in the strip before the bell (search and ask in one field, carrying the Ask door\'s rail hook), the pill beside the symbol on /t, and ONE panel is mounted per markets page',
+    /\{lead \? <div className="mkt-frame__lead">\{lead\}<\/div> : null\}\s*<SymbolSearchTrigger variant="strip" \/>\s*<RailAlerts \/>/.test(strip) && !/AskDoorTrigger/.test(strip) &&
+      /className="nav__ask mkt-frame__ask ssx-one" onClick=\{\(\) => openSearch\(\)\}[^>]*data-symbol-search="strip" data-ask-door="rail"/.test(comp) &&
+      /<MarketsTopStrip lead=\{lead\} \/>\s*<SymbolSearch \/>/.test(side) && (side.match(/<SymbolSearch \/>/g) ?? []).length === 1 &&
       // RE-PINNED 2026-11-19: the header shows the share's ticker (a perp twin's `ANTPERP` reads ANT); for every other symbol it IS the symbol.
       /<span className="sym__sym mono">\{ticker\}<\/span>\s*<SymbolSearchTrigger variant="head" \/>/.test(page))
   // 2026-11-19 (Nate: "same functionality as when on an asset page … only show
@@ -172,8 +177,19 @@ export function symbolSearchPins(check: Check) {
       /className="ssx-field" onClick=\{\(\) => openSearch\(\)\}/.test(comp) && !/mkt-search__/.test(rf('app/x402-design.css') + rf('components/markets/markets.css')) &&
       css.includes(`${STRANGER} .mkt-frame__top .ssx-lens__word { display: block;`) && /^\.ssx-lens__word, \.ssx-lens__kbd \{ display: none; \}$/m.test(css) &&
       mosaic.includes(`${STRANGER} .mkt-frame__bar { position: static; border-bottom-color: transparent; }`) && mosaic.includes(`${STRANGER} .mkt-frame__bar > .mkt-search { display: none; }`))
-  check('symbol search (wired): a search only navigates — the panel posts nothing, opens /t/<symbol>, and its one hand-off to the Ask door carries a draft, never a send',
-    !/method:\s*'POST'/.test(comp) && !/api\/chat/.test(comp) && comp.includes('router.push(`/t/${hit.symbol}`)') && comp.includes('openDoor(typed)') && !/send:\s*true/.test(comp))
+  // RE-PINNED 2026-12-07 (ONE BAR): the Ask row is an option and its press is
+  // a send through the Ask door. The panel itself still posts nothing, and
+  // typing alone never sends (an answer is metered): only Enter, ⌘K or a
+  // press on the row reaches `ask`.
+  check('symbol search (one bar, wired): the panel posts nothing itself, opens /t/<symbol>, and hands a sentence to the Ask door as a SEND only from Enter, ⌘K or a press on the Ask row (never from typing)',
+    !/method:\s*'POST'/.test(comp) && !/api\/chat/.test(comp) && comp.includes('router.push(`/t/${hit.symbol}`)') && comp.includes('openDoor(typed, { send: true })') && (comp.match(/send:\s*true/g) ?? []).length === 1 &&
+      (comp.match(/\bask\(\)/g) ?? []).length === 2 && /onChange=\{\(e\) => setQ\(e\.target\.value\)\}/.test(comp) && /if \(onAsk\) ask\(\)\s*else if \(current\) open\(current/.test(comp) &&
+      /\{askLeads && askRow\}/.test(comp) && /\{!askLeads && askRow\}/.test(comp))
+  const intent = (q: string) => searchIntent(q, searchSymbols(q, { limit: 30 }))
+  const MARKETS = ['b', 'bt', 'btc', '$eth', 'apple', 'nasdaq 100', 'nasdaq', 's&p 500', 'gold', 'treasury']
+  const ASKS = ['buy eth', 'buy $5 of eth', 'swap 10 usdc to sol', 'why is sol up', 'what is moving bitcoin', 'eth?', 'long btc 2x', 'show me the eth chart', 'eth price today', 'zzzzqq', 'is nvda a buy']
+  check('symbol search (one bar, intent): what is typed is a market while it still NAMES one (a letter, a ticker, a company, a two-word index) and a sentence once it does not (a verb or question word first, a "?", words past the name, no match); length is never the test',
+    MARKETS.every((q) => intent(q) === 'market') && ASKS.every((q) => intent(q) === 'ask'), `market≠ ${MARKETS.filter((q) => intent(q) !== 'market')} | ask≠ ${ASKS.filter((q) => intent(q) !== 'ask')}`)
   check('symbol search (phone): under 720px the panel is the whole screen with a Cancel button, the box is 16px (no iOS zoom) and rows are a thumb tall; the header pill leaves a phone to the lens, which grows to 44px',
     /@media \(max-width: 720px\) \{[\s\S]*\.ssx__panel \{[^}]*height: 100dvh;[\s\S]*\.ssx__input \{ font-size: 16px; \}[\s\S]*\.ssx__cancel \{ display: block; \}[\s\S]*\.ssx__row \{[^}]*min-height: 56px;/.test(css) &&
       /@media \(max-width: 1023px\) \{\s*\.sym__titlerow > \.ssx-pill \{ display: none; \}\s*\.mkt-frame__top \.ssx-lens \{ width: 44px; height: 44px; \}/.test(css))

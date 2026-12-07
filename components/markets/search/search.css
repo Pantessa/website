@@ -17,11 +17,23 @@
    It opens the panel; nothing is typed here. */
 .ssx-field { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px 0 14px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surf-1); color: var(--muted-2); font-family: var(--mk-font-ui, inherit); font-size: 14px; text-align: left; cursor: text; transition: color .15s ease, border-color .15s ease, box-shadow .15s ease; }
 .ssx-field svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.ssx-field__mark { flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 20px; }
 .ssx-field__word { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ssx-field__kbd, .ssx-lens__kbd { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line-2); border-radius: var(--r-sm); font-size: 10px; line-height: 1; color: var(--muted-2); }
 .ssx-field:hover, .ssx-field:focus-visible { color: var(--fg); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
 /* The lens's word and key show only where the lens opens out (below). */
 .ssx-lens__word, .ssx-lens__kbd { display: none; }
+
+/* THE ONE BAR (2026-12-07): search and ask in one field, in the strip above
+   the watchlist. It wears the Ask button's skin (nav__ask) and fills the
+   strip; the long words show only where the strip is a wide bar. */
+.mkt-frame__top .ssx-one { flex: 1 1 0; min-width: 0; justify-content: flex-start; gap: 8px; padding: 0 8px 0 9px; font-weight: 400; cursor: text; }
+.ssx-one__word { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 13px; color: var(--muted); }
+.ssx-one__long { display: none; }
+.ssx-one__kbd { flex: 0 0 auto; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid var(--line-2); border-radius: var(--r-sm); font-size: 10px; line-height: 1; color: var(--muted-2); }
+.ssx-one:hover .ssx-one__word, .ssx-one:focus-visible .ssx-one__word { color: var(--fg); }
+/* The bell follows the field; the field, not an auto margin, takes the slack. */
+.mkt-frame__top:has(.ssx-one) .mkt-frame__alerts { margin-right: 0; }
 
 /* ── The panel ── */
 .ssx { position: fixed; inset: 0; z-index: 400; display: flex; justify-content: center; align-items: flex-start; padding: min(9vh, 84px) 24px 24px; font-family: var(--mk-font-ui, 'Hanken Grotesk', system-ui, sans-serif); }
@@ -83,8 +95,10 @@
 .ssx-spark--down .ssx-spark__area { fill: var(--mk-down, var(--sell)); }
 
 .ssx__none { margin: 0; padding: 26px 14px 18px; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.ssx__ask { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); margin: 8px 2px 0; padding: 11px 12px; border: 1px dashed var(--line-2); border-radius: var(--r-md); background: transparent; color: var(--muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: color .12s ease, border-color .12s ease; }
-.ssx__ask svg { flex: 0 0 auto; width: 15px; height: 15px; color: var(--accent); }
+.ssx__ask { display: flex; align-items: center; gap: 12px; width: calc(100% - 4px); margin: 8px 2px 0; padding: 8px 12px 8px 9px; border: 1px dashed var(--line-2); border-radius: var(--r-md); background: transparent; color: var(--muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: color .12s ease, border-color .12s ease; }
+.ssx__askMark { flex: 0 0 auto; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line-2); border-radius: var(--r-md); }
+.ssx__ask[data-lead] { margin: 2px 2px 6px; }
+.ssx__ask[aria-selected="true"] { color: var(--fg); border-style: solid; border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); background: var(--surf-1); }
 .ssx__ask strong { color: var(--fg); font-weight: 600; }
 .ssx__askText { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ssx__askHint { font-size: 10px; color: var(--muted-2); }
@@ -111,6 +125,9 @@
   .ssx__pvChart .ssx-spark { height: 132px; }
   .ssx__pvSpan { min-height: 13px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted-2); }
   .ssx__pvActs { display: flex; gap: 8px; margin-top: auto; }
+  .ssx__pvMark { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line-2); border-radius: var(--r-md); }
+  .ssx__pvAsk { margin: 0; padding: 14px 0 0; border-top: 1px solid var(--line); font-size: 17px; font-weight: 500; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .ssx__pvNote { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
   .ssx__go, .ssx__alt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--r-md); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .ssx__go svg, .ssx__alt svg { width: 14px; height: 14px; }
   .ssx__go { flex: 1 1 auto; min-width: 0; border: 1px solid var(--accent); background: var(--accent); color: var(--ink, #06140d); }
@@ -155,6 +172,10 @@
   .sym__titlerow > .ssx-pill { display: none; }
   .mkt-frame__top .ssx-lens { width: 44px; height: 44px; }
   .mkt-frame__top .ssx-lens svg { width: 18px; height: 18px; }
+  .mkt-frame__top .ssx-one { height: 44px; gap: 10px; padding: 0 14px 0 10px; }
+  .ssx-one__word { font-size: 14px; }
+  .ssx-one__long { display: inline; }
+  .ssx-one__kbd { display: none; }
 }
 /* A thumb gets 44px and no key hint. */
 @media (hover: none) {
@@ -168,7 +189,11 @@
 @media (min-width: 1024px) {
   /* One door a row: where the tool strip carries the field (the markets home), the strip above the watchlist drops its lens. */
   .mkt-frame:has(.mkt-frame__bar > .mkt-search) .mkt-frame__top .ssx-lens { display: none; }
+  .mkt-frame:has(.mkt-frame__bar > .mkt-search) .mkt-frame__top .ssx-one { display: none; }
+  .mkt-frame:has(.mkt-frame__bar > .mkt-search) .mkt-frame__top:has(.ssx-one) .mkt-frame__alerts { margin-right: auto; }
   :root:not([data-home='return']) .mkt-frame:has(> .mkt-frame__main > .mk-claim) .mkt-frame__top .ssx-lens { display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; width: clamp(200px, 20vw, 280px); padding: 0 7px 0 12px; font-family: var(--mk-font-ui, inherit); font-size: 13px; text-align: left; cursor: text; }
   :root:not([data-home='return']) .mkt-frame:has(> .mkt-frame__main > .mk-claim) .mkt-frame__top .ssx-lens__word { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :root:not([data-home='return']) .mkt-frame:has(> .mkt-frame__main > .mk-claim) .mkt-frame__top .ssx-lens__kbd { display: grid; }
+  :root:not([data-home='return']) .mkt-frame:has(> .mkt-frame__main > .mk-claim) .mkt-frame__top .ssx-one { display: inline-flex; flex: 0 1 clamp(260px, 28vw, 380px); }
+  :root:not([data-home='return']) .mkt-frame:has(> .mkt-frame__main > .mk-claim) .mkt-frame__top .ssx-one__long { display: inline; }
 }

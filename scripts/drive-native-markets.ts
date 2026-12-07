@@ -442,8 +442,9 @@ async function sheetRows(engine: Engine) {
   try {
     await openMarkets(page)
     // The ask door from the top strip (no dock on /markets: the sheet opens).
-    const trig = page.locator('[data-ask-door="rail"]').first()
-    await trig.click()
+    // 2026-12-07 (ONE BAR): the strip's field opens the search panel now; the
+    // sheet as an empty composer is ⌘K's.
+    await page.keyboard.press('Meta+K')
     await page.waitForTimeout(400)
     const door = await page.evaluate(`(() => {
       const panel = document.querySelector('[data-sheet="ask"] .sheet__panel') || document.querySelector('.askdoor__sheet')
@@ -460,7 +461,7 @@ async function sheetRows(engine: Engine) {
     dismiss.escape = !(await isOpen())
     // Scrim tap (top-left corner, above the sheet).
     if (!(await isOpen())) {
-      await trig.click()
+      await page.keyboard.press('Meta+K')
       await page.waitForTimeout(350)
     }
     await page.mouse.click(8, 40)
@@ -468,7 +469,7 @@ async function sheetRows(engine: Engine) {
     dismiss.scrim = !(await isOpen())
     // Back gesture: history.back() must close it and stay on /markets.
     if (!(await isOpen())) {
-      await trig.click()
+      await page.keyboard.press('Meta+K')
       await page.waitForTimeout(350)
     }
     const before = page.url()
@@ -537,7 +538,7 @@ async function shots() {
       await page.evaluate(`document.querySelector('#crypto') && document.querySelector('#crypto').scrollIntoView()`)
       await page.waitForTimeout(300)
       await snap('markets-crypto')
-      await page.locator('[data-ask-door="rail"]').first().click()
+      await page.keyboard.press('Meta+K')
       await page.waitForTimeout(500)
       await snap('markets-askdoor')
       await page.keyboard.press('Escape')
@@ -610,7 +611,7 @@ const DOOR_PROBE = `(() => {
     const hint = e.querySelector('.mkt-frame__askhint')
     const hintShown = !!hint && getComputedStyle(hint).display !== 'none' && hint.getBoundingClientRect().width > 0
     const kbd = e.querySelector('.nav__ask-kbd')
-    return { v: e.dataset.askDoor, shown: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), hintShown, kbd: !!kbd && getComputedStyle(kbd).display !== 'none' }
+    return { v: e.dataset.askDoor, one: e.dataset.symbolSearch === 'strip', shown: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), hintShown, kbd: !!kbd && getComputedStyle(kbd).display !== 'none' }
   })
   const d = document.scrollingElement; const s = document.querySelector('[data-app-scroll]')
   // The global rule on its own: strip PAGES' header wrapper (its own hide
@@ -656,7 +657,7 @@ async function railTriggerRows() {
         if (MEASURE_ONLY || TAG === 'before') note(12, `${p} door triggers`, line)
         else {
           const onPage = r.path === p
-          const railOk = !rail || !rail.shown || (!rail.hintShown && rail.w <= 140 && rail.right <= r.iw && (!phone || (rail.h >= 44 && !rail.kbd)))
+          const railOk = !rail || !rail.shown || (!rail.hintShown && (rail.one || rail.w <= 140) && rail.right <= r.iw && (!phone || (rail.h >= 44 && !rail.kbd)))
           judge(12, `${w}×${h} ${p}: every door trigger renders on its own — no hint (even without the page's own wrapper rule), a compact rail Ask (≤140px, on screen${phone ? ', 44px, no ⌘K' : ''}), no sideways page`, onPage && r.hints === 0 && (r.bare === null || r.bare === 'none') && railOk && r.over <= 0 && (p !== '/wallet' || (!!rail && rail.shown)), line)
         }
       }
