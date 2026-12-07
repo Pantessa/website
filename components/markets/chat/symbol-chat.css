@@ -1,0 +1,46 @@
+/* The asset page's open chat (components/markets/chat/ChatTab). Site tokens
+   only, flat fills, hard edges. The `symchat` prefix is this file's alone. */
+
+.symchat { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; }
+.symchat__list {
+  display: flex; flex-direction: column; gap: 2px;
+  height: clamp(280px, 52vh, 560px); overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line); padding: 10px 14px;
+}
+.symchat__list:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.symchat__status { margin: auto; }
+.symchat__empty { margin: auto; max-width: 320px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.55; }
+/* The first message sits at the bottom of a short room, next to the box you type in. */
+.symchat__msg:first-of-type { margin-top: auto; }
+.symchat__msg { padding: 6px 0; min-width: 0; }
+.symchat__meta { display: flex; align-items: baseline; gap: 8px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 10.5px; color: var(--muted-2); }
+.symchat__author { color: var(--muted); font-weight: 500; }
+.symchat__msg.is-mine .symchat__author { color: var(--accent); }
+.symchat__remove { margin-left: auto; font-size: 10.5px; color: var(--muted-2); background: none; border: 0; padding: 0; cursor: pointer; opacity: 0; transition: opacity .12s, color .12s; }
+.symchat__msg:hover .symchat__remove, .symchat__remove:focus-visible { opacity: 1; }
+.symchat__remove:hover { color: var(--sell); }
+.symchat__body { margin: 2px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.symchat__compose { display: flex; gap: 8px; align-items: stretch; }
+.symchat__compose input {
+  flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; font-size: 13.5px;
+  color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 0; outline: none;
+}
+.symchat__compose input:focus { border-color: var(--accent); }
+.symchat__send {
+  display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; min-height: 40px;
+  font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  color: var(--ink); background: var(--accent); border: 1px solid var(--accent); border-radius: 0; cursor: pointer;
+}
+.symchat__send:disabled { opacity: 0.45; cursor: default; }
+
+@media (hover: none) {
+  .symchat__remove { opacity: 1; }
+}
+@media (max-width: 720px) {
+  /* Short enough that the box you type in sits above the phone's act bar without a scroll. */
+  .symchat__list { height: clamp(200px, calc(100dvh - 520px), 480px); padding: 8px 12px; }
+  /* 16px keeps iOS from zooming the page when the box takes focus. */
+  .symchat__compose input { font-size: 16px; min-height: 44px; }
+  .symchat__send { min-height: 44px; }
+}

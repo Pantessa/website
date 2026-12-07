@@ -68,6 +68,7 @@ import RailTicket from '@/components/markets/trade/RailTicket'
 import OverviewTab from '@/components/markets/tabs/OverviewTab'
 import NewsTab from '@/components/markets/tabs/NewsTab'
 import CommunityTab from '@/components/markets/tabs/CommunityTab'
+import ChatTab from '@/components/markets/chat/ChatTab'
 import DrawForBar from '@/components/markets/community/DrawForBar'
 import { visibleLines } from '@/components/markets/community/ChartSketch'
 import TechnicalsTab from '@/components/markets/tabs/TechnicalsTab'
@@ -859,6 +860,8 @@ export default function SymbolPage({
                 <OverviewTab symbol={sym} pair={pair} onAsk={onAsk} onAskText={act} last={stats?.last ?? null} />
               ) : tab === 'news' ? (
                 <NewsTab symbol={sym} pair={pair} onShowChart={showAChartTab} />
+              ) : tab === 'chat' ? (
+                <ChatTab symbol={sym} pair={pair} />
               ) : tab === 'community' ? (
                 <CommunityTab symbol={sym} pair={pair} chartState={chartState} onAsk={onChartAsk} onLoadChart={loadChart} />
               ) : tab === 'technicals' ? (
