@@ -190,8 +190,8 @@ export function tvPins(check: Check): void {
   const page = readFileSync('components/markets/shell/SymbolPage.tsx', 'utf8')
   check('tv wiring: only the symbol page offers the Advanced chart; the chat overlay, a call page and the story hero keep the built-in one',
     /<ChartMount [^>]*\badvanced\b/.test(page) && !readFileSync('components/landing/LandingHero.tsx', 'utf8').includes(' advanced') && !readFileSync('components/ChartOverlay.tsx', 'utf8').includes('AdvancedChart') && !readFileSync('components/markets/call/CallChart.tsx', 'utf8').includes('AdvancedChart'))
-  check('tv wiring: the library is not asked for until the engine choice is settled, a failed load hands the page to the built-in chart for the rest of the tab, and the visitor can switch either way',
-    /if \(!armed \|\| !host \|\| !pair\) return/.test(adv) && /advancedFailed = true\s+setEngine\('classic'\)/.test(mount) && mount.includes("'Classic chart' : 'Pro chart'") && /onFailRef\.current\(/.test(adv))
+  check('tv wiring: the library is not asked for until the engine choice is settled, a failed load hands the page to the built-in chart for the rest of the tab, and there is no Classic chart switch (Nate, 2026-12-04)',
+    /if \(!armed \|\| !host \|\| !pair\) return/.test(adv) && /advancedFailed = true\s+setEngine\('classic'\)/.test(mount) && !mount.includes('Classic chart') && !mount.includes('Pro chart') && /onFailRef\.current\(/.test(adv))
   check('tv wiring: the TradingView attribution stays visible — the library\'s own logo is never switched off and the foot names TradingView with a link',
     adv.includes('data-tv-attribution') && adv.includes('https://www.tradingview.com/') && !/hide_.*logo|adaptive_logo|move_logo/.test(adv))
   check('tv wiring: the "+" on the price axis drops a level, a drawing event re-reads the plan, and a chip is gated by the same sell and venue gates as every other chip',

@@ -179,9 +179,9 @@ export default function MarketsDocsPage() {
 
         <h3>Chart engine</h3>
         <p>
-          The main chart is TradingView&rsquo;s Advanced Charts; its foot reads &ldquo;{CHART_ATTRIBUTION.text}&rdquo;. The{' '}
-          <strong>Classic chart</strong>{' '}button switches to the built-in chart, made with TradingView&rsquo;s Lightweight
-          Charts; its foot reads &ldquo;{CHART_ATTRIBUTION.classic}&rdquo;. Both link to{' '}
+          The main chart is TradingView&rsquo;s Advanced Charts; its foot reads &ldquo;{CHART_ATTRIBUTION.text}&rdquo;. The Depth,
+          Tape, Heatmap and Wall views draw on the built-in chart, made with TradingView&rsquo;s Lightweight Charts; its foot
+          reads &ldquo;{CHART_ATTRIBUTION.classic}&rdquo;. Both link to{' '}
           <a href={CHART_ATTRIBUTION.href} target="_blank" rel="noopener noreferrer">
             tradingview.com
           </a>
