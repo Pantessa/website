@@ -24532,7 +24532,7 @@ async function main() {
         !/class="mk-claim/.test(mkHtml) && !/class="hm[ _"]/.test(mkHtml) && /<h1 class="sr-only">Markets<\/h1>/.test(mkHtml) &&
         /class="mkt-frame__rail"[^>]*>[\s\S]*?data-slot="watchlist"/.test(mkHtml) &&
         /class="mkt-frame__foot"><footer class="footer"/.test(mkHtml) &&
-        /aria-label="Search markets"/.test(mkHtml) &&
+        /aria-label="Search markets or ask Pantessa"/.test(mkHtml) &&
         mkHtml.includes('href="#equities"') && mkHtml.includes('href="#crypto"') && mkHtml.includes('href="#perps"') &&
         mkHtml.includes('Digital equities, 24/7') && mkHtml.includes('id="crypto"') && mkHtml.includes('id="perps"') &&
         mkHtml.includes('href="/t/AAPL"') && mkHtml.includes('href="/t/BTC"') && mkHtml.includes('href="/t/HYPE"'),
