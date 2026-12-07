@@ -364,7 +364,9 @@ try {
       check(`[${tag}] (i) board shows ${n} cards`, ready >= 0, await ev(`document.querySelector('[data-called-board]')?.dataset.calledBoard ?? 'none'`))
       const cards = await ev(`[...document.querySelectorAll('.xbd-card')].map(c => ({ name: c.querySelector('.xbd-card__name')?.textContent?.trim(), tally: c.querySelector('.xbd-card__tallyline')?.textContent?.trim() ?? c.querySelector('.xbd-card__tally')?.innerText?.replace(/\\s+/g, ' '), rate: c.querySelector('.xbd-card__rate')?.textContent?.trim() }))`)
       for (const e of board.entries) {
-        const want = e.headline.replace(/^@\S+ on \S+: /, '').replace(/\.$/, '')
+        // A record read in part carries its scope before the colon ("@h on ETH, posts since 6 Aug 2026: 18 calls, …",
+        // squad scan-gtm); the card prints the tally and the scope apart, so the tally is what follows the colon.
+        const want = e.headline.replace(/^@\S+ on [^:]+: /, '').replace(/\.$/, '')
         const norm = (t) => (t ?? '').replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim()
         const c = cards.find((x) => x.tally && norm(x.tally) === norm(want))
         check(`[${tag}] (i) card for @${e.handle} carries its tally`, !!c, `${want} vs ${JSON.stringify(cards.map((x) => x.tally))}`)

@@ -13,7 +13,7 @@
 // for deleted posts is left to the record's own page.
 import { unstable_cache } from 'next/cache'
 import { defaultRecordDeps, loadDailyFrom, readRecord } from './record'
-import { moveLine, type CalledCall } from './spec'
+import { moveLine, partialScope, type CalledCall } from './spec'
 import { bestCallOf, boardCallOf, hitRateWords, rankEntries, type BoardCall, type BoardDot, type BoardEntry } from './gtm'
 import { readPlotted } from '@/app/x/_lib/plotted'
 
@@ -69,7 +69,7 @@ async function summarize(handle: string, symbol: string): Promise<Core | null> {
     tally: rec.tally,
     headline: rec.words.headline,
     coverage: rec.words.coverage,
-    hitRate: hitRateWords(rec.tally),
+    hitRate: hitRateWords(rec.tally, partialScope(rec.coverage)),
     line,
     dots,
     best: call(bestCallOf(scanned)),

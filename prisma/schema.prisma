@@ -2202,9 +2202,12 @@ model XScan {
   answersCharged Int     @default(0) @map("answers_charged")
   /// The wallet that paid (lower-cased), when answers were charged.
   paidBy       String?   @map("paid_by")
+  /// A salted hash of the connection that asked (lib/turn-limits hashIp), never the address. Null = none (localhost).
+  ipHash       String?   @map("ip_hash")
 
   @@index([handle, symbol, startedAt])
   @@index([startedAt])
+  @@index([ipHash, startedAt])
   @@map("x_scans")
 }
 

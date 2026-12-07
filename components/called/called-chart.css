@@ -73,6 +73,44 @@
 .xcc-note__line { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .xcc-note__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .xcc-note__acts:empty { display: none; }
+/* The note's quiet links (Paste one of their posts, Dismiss) wear the same size as the doors' quiet links above them. */
+.xcc-note__acts > .xcc-link { font-size: var(--fs-sm); line-height: 1.35; }
+
+/* The doors of a scan that cannot run (ScanDoors, squad scan-gtm): ONE primary button, the quieter doors in a row under it.
+   Flat fills, hard edges; the accent is the action's. The same block sits in the chart's note, the strip and the record page. */
+.xcc-doors { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; text-transform: none; letter-spacing: 0; }
+.xcc-doors__go { min-height: 38px; padding: 0 16px; font-size: var(--fs-md); white-space: normal; text-align: center; }
+.xcc-doors__door { display: inline-flex; max-width: 100%; }
+.xcc-doors__rest { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-width: 0; font-size: var(--fs-sm); line-height: 1.35; }
+.xcc-doors__rest > .xcc-link { display: inline-flex; align-items: center; min-height: 32px; font-size: var(--fs-sm); font-weight: 600; text-align: left; }
+.xcc-doors[data-skin='page'] { gap: 12px; }
+.xcc-doors[data-skin='page'] .xcc-doors__rest { font-size: var(--fs-md); gap: 4px 20px; }
+.xcc-doors[data-skin='page'] .xcc-doors__rest > .xcc-link { font-size: var(--fs-md); min-height: 44px; }
+.xcc-note .xcc-doors { margin-top: 10px; }
+.xcc-note .xcc-doors + .xcc-note__acts { margin-top: 6px; }
+.xcc-note__when { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+/* The band over the strip: the primary door sits where the Scan button sits. */
+.xch__tools > .xcc-doors__door { display: contents; }
+/* The record page's seats (its sheet is another lane's): the doors take their own row under the reason, and the control on a record scanned a while ago. */
+.xcc-doors-row { flex-basis: 100%; display: block; margin-top: 4px; }
+.xcc-refresh { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 62ch; padding-top: 12px; border-top: 1px solid var(--line); }
+.xcc-refresh__line { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+/* Back from pricing (PaidReturn): one line for what arrived, the scan offered again with its price, never spent without a press. */
+.xcc-paid { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--surf-1); color: var(--fg); text-transform: none; letter-spacing: 0; }
+.xcc-paid__line { margin: 0; font-size: var(--fs-md); line-height: 1.45; }
+.xcc-paid__line b { font-weight: 600; }
+.xcc-paid__fine { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
+.xcc-paid__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.xcc-paid__x { min-height: 32px; }
+@media (max-width: 767px) {
+  .xcc-doors { width: 100%; }
+  .xcc-doors__go, .xcc-doors__door, .xcc-doors__door > .xcc-doors__go { width: 100%; min-height: 44px; }
+  /* The record page's button sets its own 40px height: a door is a full thumb tall on a phone wherever it sits. */
+  .xcc-doors[data-skin] .xcc-doors__go, .xcc-refresh [data-scan-variant='refresh'] > button { height: auto; min-height: 44px; }
+  .xcc-doors__rest > .xcc-link { min-height: 44px; }
+  .xcc-paid__acts > .xcc-btn { min-height: 44px; }
+  .xcc-paid__x { min-height: 44px; }
+}
 
 .xcc-pop {
   position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: min(340px, calc(100vw - 32px)); padding: 12px 14px 14px; border-radius: var(--r-sm);
@@ -246,6 +284,9 @@ a.xcc-row__x:hover { color: var(--fg); text-decoration: underline; }
   .sym .mkt-chart__bar:has(> .mkt-view) > .mkt-chart__right:not(:has(.mkt-pool)):has(.xcc-seat) > .mk-vs__open:not(.mkt-sharebtn):not(.tchart__fs),
   .sym .mkt-chart__bar > .mkt-chart__right:not(:has(.mkt-pool)):has(.xcc-seat) > .mk-vs__open:not(.mkt-sharebtn):not(.tchart__fs) { flex: 1 1 0; flex-basis: calc(50% - 4px); min-width: 0; }
   .sym .mkt-chart__bar > .mkt-chart__right:has(.xcc-seat) > .mk-vs__open { order: 5; margin-top: 8px; height: 36px; justify-content: center; }
+  /* A stock's bar carries its pool pill, and markets.css squeezed the door to 23px there: "@handle | not scanned" ran over
+     Share and Compare (lane qa, squad scan-gtm). On that bar the door takes a row of its own, under the pool pill. */
+  .sym .mkt-chart__bar:has(.xcc-seat) > .mkt-chart__right:has(.mkt-pool) > .xcc-seat:not(.mkt-sharebtn):not(.tchart__fs) { flex: 1 1 100%; min-width: 0; order: 5; margin-top: 8px; }
   .sym .mkt-chart__bar > .mkt-chart__right > .xcc-seat > .xcc-open { width: 100%; max-width: none; height: 44px; justify-content: center; position: relative; }
   .sym .mkt-chart__bar > .mkt-chart__right > .xcc-seat > .xcc-open::after { content: ''; position: absolute; inset: -4px 0; }
   .xcc-pop { top: calc(100% + 6px); left: 0; right: 0; width: auto; }

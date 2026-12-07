@@ -4,6 +4,9 @@ import { getSessionAddress } from '@/lib/auth'
 import prisma from '@/lib/db'
 import { getStripe, billingOrigin } from '@/lib/stripe'
 import { ANSWER_PACK, PLAN_BY_ID, isBillingInterval, isPlanId, planChargeUsd, stripeProductFor } from '@/lib/plans'
+import { checkoutReturn } from '@/lib/pricing-return'
+import { alreadyOnPlan } from '@/lib/billing'
+import { CROSS_SITE_REFUSAL, sameOriginJson } from '@/lib/community/origin'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -20,6 +23,10 @@ export const dynamic = 'force-dynamic'
 // product per plan instead of an ad-hoc product per session. The webhook
 // activates the plan.
 export async function POST(req: NextRequest) {
+  // OUR OWN PAGE asked (review, lane abuse): JSON, from this origin. Until now
+  // only the session cookie's SameSite rule stood between another site's form
+  // and a checkout session opened in a signed-in visitor's name.
+  if (!sameOriginJson(req.headers)) return NextResponse.json(CROSS_SITE_REFUSAL, { status: 403 })
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Sign in with your wallet first.' }, { status: 401 })
 
@@ -46,6 +53,10 @@ export async function POST(req: NextRequest) {
     // ONE-TIME: a pack of answers that never expire. The webhook grants them
     // on `checkout.session.completed`, idempotent on the session id.
     const packProduct = process.env.STRIPE_PRODUCT_PACK
+    // THE WAY BACK (squad scan-gtm): a visitor who came from a limit returns to
+    // it. `back` is whatever the browser sent, so it is validated HERE; an
+    // unsafe one is ignored on both legs and appears nowhere else.
+    const packReturn = checkoutReturn(body.back, 'pack', '/dashboard/plan?pack=1')
     params = (customerId) => ({
       mode: 'payment',
       ...(customerId ? { customer: customerId } : {}),
@@ -58,13 +69,13 @@ export async function POST(req: NextRequest) {
             unit_amount: ANSWER_PACK.priceUsd * 100,
             ...(packProduct
               ? { product: packProduct }
-              : { product_data: { name: `Pantessa — ${ANSWER_PACK.answers.toLocaleString('en-US')} answers`, description: 'House-model answers that never expire.' } }),
+              : { product_data: { name: `Pantessa: ${ANSWER_PACK.answers.toLocaleString('en-US')} answers`, description: 'AI answers for chat and Called it scans. They never expire.' } }),
           },
         },
       ],
       metadata: { ownerAddress: owner, pack: String(ANSWER_PACK.answers) },
-      success_url: `${origin}/dashboard/plan?pack=1`,
-      cancel_url: `${origin}/pricing`,
+      success_url: `${origin}${packReturn.success}`,
+      cancel_url: `${origin}${packReturn.cancel}`,
     })
   } else {
     const planId = body.plan
@@ -72,6 +83,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'plan must be a plan on sale (plus), or pass { pack: true }.' }, { status: 400 })
     }
     const plan = PLAN_BY_ID[planId]
+    // ALREADY ON IT (review, lane abuse): a second tab, a second press while the
+    // webhook is still on its way, or a resumed purchase would open a second
+    // subscription, and the webhook would then forget the first one while
+    // Stripe kept charging it. Changing or cancelling is the billing page's job.
+    if (alreadyOnPlan(existing, plan.id)) {
+      return NextResponse.json({ error: `You are already on ${plan.name}. To change or cancel it, open Plan & usage in your dashboard and press Manage billing.` }, { status: 409 })
+    }
     const interval = isBillingInterval(body.interval) ? body.interval : 'month'
     // Attach the code-authored price to the plan's live Stripe Product when
     // one exists; otherwise Stripe creates the product inline, so billing
@@ -86,10 +104,11 @@ export async function POST(req: NextRequest) {
         : {
             product_data: {
               name: `Pantessa ${plan.name}`,
-              description: `${plan.credits.toLocaleString('en-US')} house answers a month — ${plan.tagline}`,
+              description: `${plan.credits.toLocaleString('en-US')} AI answers each month, for chat and Called it scans.`,
             },
           }),
     }
+    const planReturn = checkoutReturn(body.back, plan.id, '/dashboard/plan?upgraded=1')
     params = (customerId) => ({
       mode: 'subscription',
       ...(customerId ? { customer: customerId } : {}),
@@ -97,8 +116,8 @@ export async function POST(req: NextRequest) {
       line_items: [{ quantity: 1, price_data: priceData }],
       metadata: { ownerAddress: owner, plan: plan.id },
       subscription_data: { metadata: { ownerAddress: owner, plan: plan.id } },
-      success_url: `${origin}/dashboard/plan?upgraded=1`,
-      cancel_url: `${origin}/pricing`,
+      success_url: `${origin}${planReturn.success}`,
+      cancel_url: `${origin}${planReturn.cancel}`,
     })
   }
 

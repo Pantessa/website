@@ -40,3 +40,55 @@
   .pricing .pricing__h1 { font-size: clamp(2rem, 9.5vw, 2.6rem); }
   .pricing .pricing__faqitem { padding: 16px 0 18px; }
 }
+
+/* ── squad scan-gtm, lane pricing (2026-12-01) ──────────────────────────────
+ * The scan offer a visitor from a Called it limit sees first, the three facts
+ * under the headline, and the line that says where checkout returns. Flat
+ * fills, hairlines, hard edges; violet marks the action and nothing else.
+ */
+
+/* The offer: one bordered block above the headline. */
+.pricing .pricing__offer {
+  margin-bottom: 56px; padding: 28px; max-width: 880px;
+  border: 1px solid var(--accent); background: var(--surf-1);
+}
+.pricing .pricing__offertitle {
+  margin-top: 12px; font-family: var(--sk-display, var(--font-serif)); font-weight: 600;
+  font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.12; letter-spacing: -0.012em; color: var(--fg); text-wrap: balance;
+}
+.pricing .pricing__offerlede { margin-top: 12px; max-width: 68ch; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.pricing .pricing__offerways { margin-top: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pricing .pricing__offerway { display: flex; flex-direction: column; min-width: 0; padding: 18px; border: 1px solid var(--line); background: var(--bg); }
+.pricing .pricing__offerway--lead { border-color: var(--line-2); }
+.pricing .pricing__offerway .pricing__waybody { margin-bottom: 16px; }
+.pricing .pricing__offerfine { list-style: none; margin: 20px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-width: 68ch; }
+.pricing .pricing__offerfine li { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.pricing .pricing__backlink { display: inline-block; margin-top: 16px; font-size: var(--fs-md); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.pricing .pricing__backlink:hover { color: var(--fg); }
+.pricing .pricing__backline { margin-top: 14px; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.pricing .pricing__backline .pricing__backlink { margin-top: 0; }
+
+/* The signed-out buy button sits in a wrapper that notes the press; it lays out as the button did. */
+.pricing .pricing__ctawrap { display: block; }
+
+/* The three facts: hairline columns, no boxes. */
+.pricing .pricing__facts { margin-top: 36px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; max-width: 1080px; }
+.pricing .pricing__fact { min-width: 0; padding: 18px 0 4px; border-top: 1px solid var(--line); }
+.pricing .pricing__facttitle { margin-top: 10px; font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 16.5px; letter-spacing: -0.015em; color: var(--fg); }
+.pricing .pricing__factlines { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pricing .pricing__factlines li { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+
+@media (max-width: 1023px) {
+  .pricing .pricing__facts { grid-template-columns: 1fr; max-width: 460px; }
+  .pricing .pricing__fact { padding-bottom: 16px; }
+}
+@media (max-width: 640px) {
+  .pricing .pricing__offer { margin-bottom: 40px; padding: 20px 16px; }
+  .pricing .pricing__offerways { grid-template-columns: 1fr; }
+  .pricing .pricing__offerway { padding: 16px; }
+}
+/* Under a thumb, the way-back link is a 44px target. */
+@media (hover: none) {
+  .pricing .pricing__backlink { padding-block: 13px; margin-top: 4px; }
+  .pricing .pricing__backline .pricing__backlink { padding-block: 13px; }
+}

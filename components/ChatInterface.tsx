@@ -78,7 +78,7 @@ import ChainPicker from '@/components/ChainPicker'
 import { chainById } from '@/lib/chains'
 import AppModeWorkspace from '@/components/AppModeWorkspace'
 import { DockControls, DockEmpty, DockScope, DockShortcut } from '@/components/apps/Dock'
-import { askPlaceholder } from '@/lib/apps-page'
+import { arrivalAppsView, askPlaceholder } from '@/lib/apps-page'
 import LinksWorkspace from '@/components/LinksWorkspace'
 import JobDetailOverlay from '@/components/JobDetailOverlay'
 import { claimJobStepReport, jobStepSignedInfo } from '@/lib/job-step-telemetry'
@@ -946,10 +946,22 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     const taken = takeArrivalIntent()
     if (!taken) return
     setArrival(taken)
-    // A press on another page (a hero logo, a row chip) runs HERE. Beside the
-    // apps page the dock may be closed (its state persists), and the turn
-    // then ran unseen: the visitor saw the apps page and nothing of the ask.
+    // A press on another page (a hero logo, a row chip, the /t order ticket)
+    // runs HERE, and on a desktop it runs in the APPS VIEW: the apps it
+    // needs in the row, the chat docked on the right (Nate, 2026-12-04). The
+    // view used to be whatever the last visit left persisted (a full-width
+    // chat after the dock's expand, the CHATS tab), so the same Buy landed
+    // beside the apps one day and full width the next (lib/apps-page
+    // arrivalAppsView). The dock may be closed too (its state persists), and
+    // the turn then ran unseen: open it. A phone keeps its own screen.
+    if (!isNarrow) {
+      const view = arrivalAppsView()
+      setRailTab(view.railTab)
+      setMainView(view.mainView)
+      setMcpRailOpen(view.railOpen)
+    }
     useAppsUi.getState().setChatOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [embedded, simple, pathname])
 
   // Hold the fire until the surface can actually run it: a wallet is HERE

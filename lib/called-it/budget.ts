@@ -24,8 +24,11 @@
 import { getSessionAddress } from '@/lib/auth'
 import { isInternalRun as houseInternalRun } from '@/lib/internal-run'
 import { clientIpFrom, hashIp } from '@/lib/turn-limits'
-import { fakeModeOn, ADDS_PER_MINUTE, DAILY_USD_CAP, ENV, GUEST_ADDS_PER_DAY, GUEST_LOOKUPS_PER_DAY, FREE_SCANS_PER_DAY, GUEST_SCANS_PER_DAY, PAID_DAILY_USD_CAP, PAID_SCANS_PER_DAY, PROVEN_ADDS_PER_DAY, PROVEN_LOOKUPS_PER_DAY, SCAN_ANSWER_PRICE, SCAN_POST_CAP, X_POST_COST_USD, X_USER_COST_USD, chartHref, type Requester } from './spec'
-import { lookupsToday, paidScansToday, paidSpentTodayUsd, scansToday, spentTodayUsd } from './store'
+import { connectionKey } from './connection'
+import { pricingHref } from '@/lib/pricing-return'
+import { MORE_SCANS_LABEL, SIGN_IN_HASH, SIGN_IN_TO_SCAN_LABEL, comesBackWords } from './next-path'
+import { fakeModeOn, ADDS_PER_MINUTE, DAILY_USD_CAP, ENV, GUEST_ADDS_PER_DAY, GUEST_LOOKUPS_PER_DAY, FREE_SCANS_PER_DAY, GUEST_SCANS_PER_DAY, PAID_DAILY_USD_CAP, PAID_SCANS_PER_DAY, PROVEN_ADDS_PER_DAY, PROVEN_LOOKUPS_PER_DAY, SCAN_ANSWER_PRICE, SCAN_POST_CAP, X_POST_COST_USD, X_USER_COST_USD, chartHref, recordHref, type Requester } from './spec'
+import { addsCount, ipScansToday, lookupsToday, paidScansToday, paidSpentTodayUsd, scansToday, spentTodayUsd } from './store'
 import { getXIdentity } from './x-auth'
 import { answersLeft } from '@/lib/billing'
 import { isAdminAddress } from '@/lib/admin'
@@ -61,6 +64,27 @@ export function freeScansPerDay(env: Record<string, string | undefined> = proces
   return fakeModeOn(env) ? 10 : FREE_SCANS_PER_DAY
 }
 
+/**
+ * FREE scans one CONNECTION may start in a UTC day, whoever asks (squad scan-gtm; env XCALLS_FREE_SCANS_PER_IP, 0 to
+ * 999). An identity costs nothing to mint, so the free scan is also counted per connection. Three, not one: an address
+ * is often a household or an office. A scan paid with answers is never counted here.
+ */
+export const FREE_SCANS_PER_CONNECTION = 3
+export function freeScansPerConnection(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.XCALLS_FREE_SCANS_PER_IP
+  return raw !== undefined && /^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : FREE_SCANS_PER_CONNECTION
+}
+
+/**
+ * The most pasted posts the whole site labels in a UTC day (squad scan-gtm; env XCALLS_ADDS_DAILY_CAP). Each paste is a
+ * house-paid model call capped only per identity, and identities are free: this is the ceiling.
+ */
+export const ADDS_DAILY_CAP = 600
+export function addsDailyCap(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.XCALLS_ADDS_DAILY_CAP
+  return raw !== undefined && /^\d{1,6}$/.test(raw.trim()) ? Number(raw.trim()) : ADDS_DAILY_CAP
+}
+
 /** Posts one scan may read (env XCALLS_SCAN_POST_CAP, at least 10, at most 3,000). */
 export function scanPostCap(): number {
   const v = Math.floor(Number(process.env[ENV.scanPostCap]))
@@ -90,7 +114,8 @@ export async function requesterOf(req: HeadersOf): Promise<Requester> {
   } catch {
     // no session
   }
-  return `ip:${hashIp(clientIpFrom(req.headers) ?? 'local')}`
+  // A guest is their connection; an IPv6 one counts as its /64 (lib/called-it/connection), as the per-connection count does.
+  return `ip:${hashIp(connectionKey(clientIpFrom(req.headers)) ?? 'local')}`
 }
 
 /** The house's "this is our own run" header (x-yf-internal-run: 1). */
@@ -130,13 +155,43 @@ export interface AllowanceInput {
   /** For the refusal's links. */
   handle?: string
   symbol?: string
+  /** The time of the ask. With it, "at 00:00 UTC" also says how long that is ("in about 3 hours"). */
+  nowMs?: number
+  /**
+   * FREE scans started today from the connection that asks, whoever asked. Absent or null: the ask named no connection
+   * (localhost, the harness) and it is not counted.
+   */
+  ipScansToday?: number | null
+  /** Free scans one connection may start in a day. Absent: freeScansPerConnection(). */
+  freeScansPerIp?: number
+  /** Everybody's pasted posts today. At the site's ceiling no door offers a paste. Absent: not known, the paste door stays. */
+  addsTodayAll?: number
 }
 
-const GET_ANSWERS = { label: 'Get answers', href: '/pricing' }
+/**
+ * The door to pricing from a scan limit. It carries the way back to this handle and market (the record's own page;
+ * a chart rewrites it to its own address, lib/called-it/next-path scanDoors), so paying never strands the visitor.
+ */
+function getAnswers(ctx: { handle?: string; symbol?: string }): { label: string; href: string } {
+  return { label: MORE_SCANS_LABEL, href: pricingHref(ctx.handle && ctx.symbol ? recordHref(ctx.handle, ctx.symbol) : null) }
+}
 
-function nextFor(ctx: { handle?: string; symbol?: string }): { label: string; href: string }[] {
+/**
+ * The sign-in door of a refusal a sign-in opens (a guest's). A page draws it as the unified sign-in door, aimed back at
+ * this handle and market (components/called/ScanDoors); followed as a plain link it is the record's own page.
+ */
+function signInDoor(ctx: { handle?: string; symbol?: string }): { label: string; href: string } {
+  return { label: SIGN_IN_TO_SCAN_LABEL, href: `${ctx.handle && ctx.symbol ? recordHref(ctx.handle, ctx.symbol) : '/x'}${SIGN_IN_HASH}` }
+}
+
+/** Pasted posts are resting for the day, site-wide: a door to paste one would be refused on the press. */
+function pastesResting(ctx: { addsTodayAll?: number }): boolean {
+  return ctx.addsTodayAll !== undefined && ctx.addsTodayAll >= addsDailyCap()
+}
+
+function nextFor(ctx: { handle?: string; symbol?: string; addsTodayAll?: number }): { label: string; href: string }[] {
   const next = [{ label: 'Open a handle that is already plotted', href: '/x' }]
-  if (ctx.handle && ctx.symbol) next.push({ label: 'Paste one of their posts instead', href: chartHref(ctx.handle, ctx.symbol) })
+  if (ctx.handle && ctx.symbol && !pastesResting(ctx)) next.push({ label: 'Paste one of their posts instead', href: chartHref(ctx.handle, ctx.symbol) })
   return next
 }
 
@@ -163,16 +218,25 @@ export function allowanceFor(i: AllowanceInput): Allowance {
   const worst = maxScanCostUsd(i.postCap)
   const usdLeft = Math.max(0, Math.round((i.capUsd - i.spentTodayUsd) * 1e6) / 1e6)
   const lookups = proven ? PROVEN_LOOKUPS_PER_DAY : GUEST_LOOKUPS_PER_DAY
+  // When a day's allowance returns, in UTC and (when the ask's time is known) in the visitor's terms.
+  const back = comesBackWords(i.nowMs)
   if ((i.lookupsToday ?? 0) >= lookups) {
     return {
       ok: false,
       over: 'requester',
-      reason: `You have looked up ${lookups} handles on X today, misses included. Lookups come back at 00:00 UTC; handles already plotted still open.`,
-      next: nextFor(i),
+      // Paying does not open this one: no door to pricing.
+      reason: `You have looked up ${lookups} handles on X today, misses included. Lookups come back ${back}; handles already plotted still open.`,
+      // A guest's lookups are fewer than a signed-in visitor's, so a sign-in opens more of them.
+      next: proven ? nextFor(i) : [signInDoor(i), ...nextFor(i)],
     }
   }
-  const freeLeft = i.scansToday < perDay
   const poolOk = usdLeft >= worst
+  // THE FREE SCAN IS ALSO COUNTED PER CONNECTION (squad scan-gtm). A free scan this requester could start, from a
+  // connection that has had its share today, is decided as if the requester's own free scan were used: the paid lane,
+  // with its price and its doors, or a refusal that says what is really over. The look and the press both ask here.
+  const perIp = i.freeScansPerIp ?? freeScansPerConnection()
+  const connectionOver = i.scansToday < perDay && poolOk && i.ipScansToday != null && i.ipScansToday >= perIp
+  const freeLeft = i.scansToday < perDay && !connectionOver
   if (freeLeft && poolOk) return { ok: true, scansLeft: perDay - i.scansToday, postCap: i.postCap, usdLeft, charge: 0 }
 
   // THE PAID LANE: a wallet session with enough answers, under the paid fuse.
@@ -180,7 +244,9 @@ export function allowanceFor(i: AllowanceInput): Allowance {
   const have = Math.max(0, Math.floor(i.answers ?? 0))
   const paidLeft = i.paidCapUsd === undefined ? 0 : Math.max(0, Math.round((i.paidCapUsd - (i.paidSpentTodayUsd ?? 0)) * 1e6) / 1e6)
   const paidOpen = paidLeft >= worst
-  const why = !freeLeft
+  const why = connectionOver
+    ? `This connection has started today's ${perIp} free scan${perIp === 1 ? '' : 's'}.`
+    : !freeLeft
     ? perDay === 0
       ? proven
         ? 'Free scans are off here.'
@@ -189,7 +255,8 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     : `Free scans are resting for today: the house has spent its $${i.capUsd.toFixed(2)} on them.`
   if (i.owner && have >= price && paidOpen) {
     if ((i.paidScansToday ?? 0) >= PAID_SCANS_PER_DAY) {
-      return { ok: false, over: 'requester', reason: `You have run today's ${PAID_SCANS_PER_DAY} paid scans. They come back at 00:00 UTC.`, next: nextFor(i) }
+      // Paying more does not help here either: the refusal says when it comes back and offers no pricing.
+      return { ok: false, over: 'requester', reason: `You have run today's ${PAID_SCANS_PER_DAY} paid scans. They come back ${back}.`, next: nextFor(i) }
     }
     if (i.pay) return { ok: true, scansLeft: 0, postCap: i.postCap, usdLeft: paidLeft, charge: price }
     return {
@@ -201,13 +268,19 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     }
   }
 
-  // Nothing covers it. Say which door is closed, and how to open it.
-  const back = 'at 00:00 UTC'
+  // Nothing covers it. Say which door is closed, and how to open it. Pricing is offered only where paying opens the
+  // scan (the paid lane is under its fuse): to a signed-in visitor as the way on, to a guest beside the sign-in.
+  const doors = paidOpen ? [getAnswers(i), ...nextFor(i)] : nextFor(i)
   const paidWords = !paidOpen
     ? ''
     : i.owner
       ? ` A scan can also be paid for: ${price} answers each, and you have ${have.toLocaleString('en-US')}.`
       : ` A scan can also be paid for with ${price} answers, from a wallet sign-in.`
+  if (connectionOver) {
+    // A sign-in does not bring the connection's free scans back, so no sign-in door: pricing, where paying opens it.
+    return { ok: false, over: 'requester', reason: `${why} Free scans come back ${back}.${paidWords}`, next: doors }
+  }
+  const pastes = !pastesResting(i)
   if (!freeLeft) {
     return {
       ok: false,
@@ -215,16 +288,17 @@ export function allowanceFor(i: AllowanceInput): Allowance {
       reason: proven
         ? `${why} The next free one comes back ${back}.${paidWords}`
         : perDay === 0
-          ? `Starting a new scan needs a sign-in: verify with X or sign in with a wallet (${freeScansPerDay()} free scan${freeScansPerDay() === 1 ? '' : 's'} a day, more for ${price} answers each). Every record already scanned opens for everyone, and one post can be pasted by its link.`
+          ? `Starting a new scan needs a sign-in: verify with X or sign in with a wallet (${freeScansPerDay()} free scan${freeScansPerDay() === 1 ? '' : 's'} a day, more for ${price} answers each). Every record already scanned opens for everyone${pastes ? ', and one post can be pasted by its link' : ''}.`
           : `You have used today's ${perDay} free scans. Verify with X or sign in with a wallet for more, or open a handle that is already plotted.`,
-      next: proven && paidOpen ? [GET_ANSWERS, ...nextFor(i)] : nextFor(i),
+      // A guest's first door is the sign-in (the free daily scan); pricing rides beside it.
+      next: proven ? doors : [signInDoor(i), ...doors],
     }
   }
   return {
     ok: false,
     over: 'house',
-    reason: `${why} They come back ${back}.${paidWords} Handles already plotted still open, and a pasted post still reads.`,
-    next: proven && paidOpen ? [GET_ANSWERS, ...nextFor(i)] : nextFor(i),
+    reason: `${why} They come back ${back}.${paidWords} Handles already plotted still open${pastes ? ', and a pasted post still reads' : ''}.`,
+    next: doors,
   }
 }
 
@@ -239,30 +313,49 @@ export async function payerOf(): Promise<string | null> {
 }
 
 /**
- * May this requester start a scan now? Reads today's scans, both pools' spend and the session wallet's answers. It never
- * says `pay`: a look (the record's "can it scan") is told the price, and only the scan route spends.
+ * May this requester start a scan now? Reads today's scans, both pools' spend, the session wallet's answers, the
+ * connection's free scans (when `ctx.ipHash` names one) and the site's pasted posts. It never says `pay`: a look (the
+ * record's "can it scan") is told the price, and only the scan route spends. The arithmetic is allowanceFor's, the same
+ * the scan's locked decision runs, so the look never offers a scan the press refuses.
  */
-export async function scanAllowance(requester: Requester, nowMs: number = Date.now(), ctx: { handle?: string; symbol?: string } = {}): Promise<Allowance> {
-  const owner = await payerOf()
-  const [count, spent, lookups, paidSpent, paidCount, answers] = await Promise.all([
+export async function scanAllowance(requester: Requester, nowMs: number = Date.now(), ctx: { handle?: string; symbol?: string; ipHash?: string | null } = {}, payer: () => Promise<string | null> = payerOf): Promise<Allowance> {
+  const owner = await payer()
+  const ipHash = ctx.ipHash ?? null
+  const [count, spent, lookups, paidSpent, paidCount, answers, ipCount, adds] = await Promise.all([
     scansToday(requester, nowMs),
     spentTodayUsd(nowMs),
     lookupsToday(requester, nowMs),
     paidSpentTodayUsd(nowMs),
     owner ? paidScansToday(owner, nowMs) : 0,
     owner ? answersLeft(owner).then((a) => a.planLeft + a.bank) : 0,
+    ipHash ? ipScansToday(ipHash, nowMs) : null,
+    // A count that does not answer leaves the paste door as it was (the paste's own press says it if it is resting).
+    addsCount(requester, nowMs).then((c) => c.todayAll).catch(() => undefined),
   ])
-  return allowanceFor({ requester, scansToday: count, spentTodayUsd: spent, lookupsToday: lookups, capUsd: dailyUsdCap(), postCap: scanPostCap(), owner, answers, paidSpentTodayUsd: paidSpent, paidCapUsd: paidDailyUsdCap(), paidScansToday: paidCount, ...ctx })
+  return allowanceFor({ requester, scansToday: count, spentTodayUsd: spent, lookupsToday: lookups, capUsd: dailyUsdCap(), postCap: scanPostCap(), owner, answers, paidSpentTodayUsd: paidSpent, paidCapUsd: paidDailyUsdCap(), paidScansToday: paidCount, ipScansToday: ipCount, addsTodayAll: adds, nowMs, ...ctx })
 }
 
 // ── Pasted posts (review R2b): each one is a house-paid model call ──────────
 
 export type AddAllowance = { ok: true; leftToday: number } | { ok: false; reason: string; next: { label: string; href: string }[]; over: 'day' | 'minute' }
 
-/** May this requester paste one more post? Pure over the counts of their rows in x_calls (added_by). */
-export function addAllowanceFor(i: { requester: Requester; today: number; lastMinute: number; handle?: string; symbol?: string }): AddAllowance {
+/**
+ * May this requester paste one more post? Pure over the counts of their rows in x_calls (added_by) and, with `todayAll`,
+ * everybody's: past the site's ceiling (addsDailyCap) no paste is labeled until 00:00 UTC, whoever asks, and paying
+ * does not open it (no pricing door).
+ */
+export function addAllowanceFor(i: { requester: Requester; today: number; lastMinute: number; todayAll?: number; addsDailyCap?: number; handle?: string; symbol?: string; nowMs?: number }): AddAllowance {
   const proven = isProven(i.requester)
   const perDay = proven ? PROVEN_ADDS_PER_DAY : GUEST_ADDS_PER_DAY
+  const back = comesBackWords(i.nowMs)
+  if ((i.todayAll ?? 0) >= (i.addsDailyCap ?? addsDailyCap())) {
+    return {
+      ok: false,
+      over: 'day',
+      reason: `Pasted posts are resting for today: the site has labeled as many as it does in a day. They come back ${back}. Records already scanned still open.`,
+      next: [{ label: 'Open a handle that is already plotted', href: '/x' }],
+    }
+  }
   const next = nextFor(i)
   if (i.lastMinute >= ADDS_PER_MINUTE) return { ok: false, over: 'minute', reason: `That is ${ADDS_PER_MINUTE} posts added in the last minute. Wait a minute and paste the next one.`, next }
   if (i.today >= perDay) {
@@ -270,7 +363,7 @@ export function addAllowanceFor(i: { requester: Requester; today: number; lastMi
       ok: false,
       over: 'day',
       reason: proven
-        ? `You have added today's ${perDay} posts. More can be added after 00:00 UTC.`
+        ? `You have added today's ${perDay} posts. More can be added ${back}.`
         : `You have added today's ${perDay} posts. Verify with X or sign in with a wallet for ${PROVEN_ADDS_PER_DAY} a day.`,
       next,
     }

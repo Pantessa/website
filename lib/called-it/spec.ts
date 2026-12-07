@@ -1,8 +1,9 @@
 // CALLED IT: an X handle's market calls, pinned on a chart (squad called-it,
 // 2026-11-11). This file is the squad's CONTRACT: the shapes every lane
 // passes around and the pure rules that decide what a call is worth. It
-// imports nothing but a type, so the browser, the server, the share image
-// and the harness all read the same rules.
+// imports nothing but a type and ./clean (pure, no imports of its own), so
+// the browser, the server, the share image and the harness all read the
+// same rules.
 //
 // THE HONESTY RULES (every lane holds these; the pins hold them too):
 //   1. A post is X's own words. Its text, author and time are read from X by
@@ -27,6 +28,7 @@
 //      account itself, signed in with X, makes a plot "verified".
 //   6. A post X no longer serves is never shown again.
 import type { Candle } from '@/lib/charts'
+import { carriesAssetId, postWords, wordsAroundAssetIds } from './clean'
 
 // ── Shapes ──────────────────────────────────────────────────────────────
 
@@ -114,12 +116,14 @@ export interface CalledCall extends CallMoves {
   postId: string
   /** The post on X. Null for the fixture (its ids are not real posts). */
   url: string | null
+  /** The post's words as its reader sees them (clean postWords: an asset id X's API wrote in a cashtag's place reads as the cashtag again). */
   text: string
   postedAt: number
   likes: number | null
   replies: number | null
   stance: CallStance
   conviction: Conviction
+  /** A span of `text` that carries the stance. Empty when the stored span cannot be shown as the post's own words (shownQuote): the post is then printed unmarked. */
   quote: string
   verdict: CallVerdict
   /** The move the verdict was read from: d30 once it exists, the move so far while open. A target call: the move to its level or its stop. */
@@ -181,15 +185,30 @@ export interface CalledRecord {
   scannedAt: number | null
   postsRead: number
   priceNow: number
-  /** `coverage` is null until scanned; `added` is null when nothing was pasted. */
-  words: { headline: string; standing: string; method: string; coverage: string | null; added: string | null }
+  /**
+   * Calls the scan found that were posted before this chart's first daily close: there is no price to pin them to,
+   * so they are not in `calls` or the tally. Said in `words.history`, never dropped in silence. Absent on a record
+   * built before 2026-12-01.
+   */
+  unpinned?: number
+  /**
+   * `coverage` is null until scanned; `added` is null when nothing was pasted. `partial` (squad scan-gtm): set when
+   * the scans did not read the whole window, so the tally is not the account's whole record; the headline carries
+   * the same scope. `history`: set when the chart is too young to judge on, or calls fell before its first close;
+   * it is ALSO the last sentence of `coverage`, so a surface that prints `coverage` has already said it.
+   */
+  words: { headline: string; standing: string; method: string; coverage: string | null; added: string | null; partial?: string | null; history?: string | null }
 }
 
 export type RecordResponse =
   /** `unlabeled` (lane JUDGE, round 2): cached posts in the window still waiting for a label; present only when > 0. Another scan request finishes them for free. */
   | { status: 'ready'; record: CalledRecord; unlabeled?: number }
-  /** Nobody has scanned this handle on this symbol. `canScan` false carries the reason. */
-  | { status: 'unscanned'; handle: string; symbol: string; canScan: boolean; reason?: string }
+  /**
+   * Nobody has scanned this handle on this symbol. `canScan` false carries the reason. When the reason is an allowance
+   * (the free scan is used, a sign-in is needed, the price), `next` carries the same doors a refused scan would offer
+   * and `pay` the price the wallet can pay, so a look that cannot scan is never a dead end (squad scan-gtm, 2026-12-01).
+   */
+  | { status: 'unscanned'; handle: string; symbol: string; canScan: boolean; reason?: string; next?: { label: string; href: string }[]; pay?: { answers: number; have: number } }
   | { status: 'scanning'; handle: string; symbol: string; scanId: string; progress: string }
   /**
    * A named refusal. Never a bare one: `next` always offers somewhere to go. `pay` (2026-11-16): the scan can run for
@@ -453,20 +472,39 @@ const DAY_MS = 86_400_000
 export const MIN_CALL_CONVICTION: Conviction = 2
 /** A call is judged on the close this many days after it. */
 export const JUDGE_DAYS = 30
+/**
+ * THE THIN-HISTORY FLOOR (squad scan-gtm, 2026-12-01; one number, shared with the pre-scan gate): the fewest daily
+ * candles a market needs before a scan is worth spending. A call is judged on the close JUDGE_DAYS after it and a
+ * post before the first candle cannot be pinned, so with N candles only about N - JUDGE_DAYS days of posts can ever
+ * be judged: at 31 one day can, at 60 a month can, which is the least a "record" should mean. (Measured: a newly
+ * listed stock had 7.)
+ */
+export const MIN_HISTORY_CANDLES = JUDGE_DAYS * 2
+/** A horizon's close is read once the feed shows a later bar. A market that stopped printing bars is read after this many days instead. */
+export const SETTLE_DAYS = 5
 /** A move smaller than this either way is "no real move". */
 export const DEAD_BAND = 0.03
 /** The same line in tenths of a percent, the unit a move is printed and judged in. */
 const DEAD_BAND_TENTHS = Math.round(DEAD_BAND * 1000)
 export const HORIZON_DAYS = [7, 30, 90] as const
 
-/** The last bar that had opened by `ms`. -1 before the first bar. Candles are date ascending. */
+/** The UTC day a daily bar belongs to, as ms. One stock feed stamps a day's bar at midnight UTC and the fallback at the session's open; both are that day's bar. */
+export function barDayMs(c: Pick<Candle, 't'>): number {
+  return Math.floor((c.t * 1000) / DAY_MS) * DAY_MS
+}
+
+/**
+ * The last daily bar whose UTC day had begun by `ms`. -1 before the first bar. Candles are date ascending.
+ * A market that was closed that day (a weekend, a holiday) has no bar for it, so this is the last bar before it:
+ * a post on a Saturday stands on Friday's bar.
+ */
 export function barIndexAt(candles: readonly Candle[], ms: number): number {
   let lo = 0
   let hi = candles.length - 1
   let at = -1
   while (lo <= hi) {
     const mid = (lo + hi) >> 1
-    if (candles[mid].t * 1000 <= ms) {
+    if (barDayMs(candles[mid]) <= ms) {
       at = mid
       lo = mid + 1
     } else hi = mid - 1
@@ -474,7 +512,12 @@ export function barIndexAt(candles: readonly Candle[], ms: number): number {
   return at
 }
 
-/** Null when the post is older than the chart's first bar, or the chart is empty. */
+/**
+ * Null when the post is older than the chart's first bar, or the chart is empty.
+ * The pin stands on the bar of the UTC day the post was made (the last bar before it when the market was closed
+ * that day), and each horizon reads the last close on or before its day: 30 days after a post lands on a Sunday,
+ * it is Friday's close.
+ */
 export function movesFor(candles: readonly Candle[], postedAt: number, nowMs: number): CallMoves | null {
   const i = barIndexAt(candles, postedAt)
   if (i < 0) return null
@@ -484,7 +527,13 @@ export function movesFor(candles: readonly Candle[], postedAt: number, nowMs: nu
     const target = postedAt + days * DAY_MS
     if (target > nowMs) return null
     const j = barIndexAt(candles, target)
-    return j < 0 ? null : candles[j].c / priceAt - 1
+    if (j < 0) return null
+    // Only a FINISHED close is a result. The last bar on the chart may still be trading (its "close" is the price
+    // right now), and a stock feed can serve a day's bar late: read then, a call said "missed" one hour and "called
+    // it" the next. So the horizon is read once the feed shows a bar after it (the bar read is then closed, and a
+    // bar for the horizon's own day is there if the market traded), or after SETTLE_DAYS for a market that stopped.
+    if (j === candles.length - 1 && nowMs < target + SETTLE_DAYS * DAY_MS) return null
+    return candles[j].c / priceAt - 1
   }
   return { priceAt, barTime: candles[i].t, d7: after(7), d30: after(30), d90: after(90), now: candles[candles.length - 1].c / priceAt - 1 }
 }
@@ -663,7 +712,7 @@ export const STANDING_NOT_VERIFIED = 'Not verified. Plotted by a viewer from pub
 export function standingVerified(handle: string): string {
   return `Verified. @${handle} signed in with X.`
 }
-export const METHOD_LINE = `Posts come from X: its search for a scan, its public post page for a pasted link. A model labels each post bull or bear and must quote the post's own words. The result is this chart's daily close ${JUDGE_DAYS} days after the post. A post that names a level is judged on the level instead: it must be reached within ${TARGET_DAYS} days, before the price goes the same distance the other way. A market cap becomes a price with today's circulating supply.`
+export const METHOD_LINE = `Posts come from X: its search for a scan, its public post page for a pasted link. A model labels each post bull or bear and must quote the post's own words. The result is this chart's daily close ${JUDGE_DAYS} days after the post; on a day the market was closed, the last close before it. A post that names a level is judged on the level instead: it must be reached within ${TARGET_DAYS} days, before the price goes the same distance the other way. A market cap becomes a price with today's circulating supply.`
 /** Said wherever labels are shown. */
 export const LABEL_CAVEAT = 'A model wrote each label, and a label can be wrong.'
 export const DELETED_NOTE = 'A post deleted on X leaves this record.'
@@ -720,6 +769,52 @@ export function coverageLine(c: Coverage): string {
   return `Read ${count(c.postsRead, 'matching post')} from ${fmtDay(c.from)} to ${fmtDay(c.to)}.${hole}`
 }
 
+/**
+ * The scope of a tally that is NOT the account's whole window, in a few words for the headline: a scan stopped at
+ * its cap (posts before `from` were not read), or a later scan left a stretch unread. Null for a whole read.
+ */
+export function partialScope(c: Coverage | null | undefined): string | null {
+  if (!c) return null
+  if (c.truncated) return `posts since ${fmtDay(c.from)}`
+  return c.gap ? 'some posts not read' : null
+}
+
+/** The same fact as a sentence, for a surface that shows a tally without the headline. Null for a whole read. */
+export function partialLine(c: Coverage | null | undefined): string | null {
+  if (!c) return null
+  if (c.truncated) return `Partial record: only posts since ${fmtDay(c.from)} were read.`
+  return c.gap ? `Partial record: posts between ${fmtDay(c.gap.from)} and ${fmtDay(c.gap.to)} were not read.` : null
+}
+
+/** The scope a headline carries (recordHeadline wrote it between the market and the colon), or null. */
+export function headlineScope(headline: string): string | null {
+  const cut = headline.indexOf(': ')
+  const m = cut < 0 ? null : /, (posts since \d{1,2} [A-Z][a-z]{2} \d{4}|some posts not read)$/.exec(headline.slice(0, cut))
+  return m ? m[1] : null
+}
+
+/** Fewer daily candles than a record needs (MIN_HISTORY_CANDLES). The pre-scan gate and the record read the same rule. */
+export function historyTooThin(candles: readonly unknown[]): boolean {
+  return candles.length < MIN_HISTORY_CANDLES
+}
+
+/**
+ * What a young chart cannot do, in one line: said on a record whose market has too little price history to judge
+ * on, or whose scan found calls from before the first close. Null when neither is so.
+ */
+export function historyLine(symbol: string, candles: readonly Candle[], nowMs: number, unpinned = 0): string | null {
+  if (!candles.length) return null
+  const first = barDayMs(candles[0])
+  const out: string[] = []
+  if (historyTooThin(candles)) {
+    const judgeFrom = first + JUDGE_DAYS * DAY_MS
+    out.push(`${symbol}'s price history here starts ${fmtDay(first)} (${count(candles.length, 'daily close')}).`)
+    out.push(nowMs < judgeFrom ? `A call is judged on the close ${JUDGE_DAYS} days after it, so no call here can be judged before ${fmtDay(judgeFrom)}.` : `A call is judged on the close ${JUDGE_DAYS} days after it, so only a few weeks of calls can have a result yet.`)
+  }
+  if (unpinned > 0) out.push(`${count(unpinned, 'call')} posted before ${fmtDay(first)} ${unpinned === 1 ? 'is' : 'are'} not on this record: there is no price to pin ${unpinned === 1 ? 'it' : 'them'} to.`)
+  return out.length ? out.join(' ') : null
+}
+
 /** Beside a scanned record's tally when viewers pasted posts too. */
 export function addedLine(added: number): string {
   return `${count(added, 'more post')} ${added === 1 ? 'was' : 'were'} added by viewers. ${added === 1 ? 'It is' : 'They are'} shown and not counted.`
@@ -729,8 +824,10 @@ export function addedLine(added: number): string {
  * The record in one sentence. `state` matters only for a record with no
  * finished scan: its pasted posts are counted as posts, never as a tally.
  */
-export function recordHeadline(handle: string, symbol: string, side: CalledSide, tally: CalledTally, state: { scanned: boolean; added: number } = { scanned: true, added: 0 }): string {
-  const who = side === 'all' ? `@${handle} on ${symbol}` : `@${handle}, ${side === 'bull' ? 'bullish' : 'bearish'} on ${symbol}`
+export function recordHeadline(handle: string, symbol: string, side: CalledSide, tally: CalledTally, state: { scanned: boolean; added: number; scope?: string | null } = { scanned: true, added: 0 }): string {
+  const market = side === 'all' ? `@${handle} on ${symbol}` : `@${handle}, ${side === 'bull' ? 'bullish' : 'bearish'} on ${symbol}`
+  // A tally from a partial read says so in the same breath (squad scan-gtm): "18 calls" from the newest 150 posts must never read as the account's whole record.
+  const who = state.scanned && state.scope ? `${market}, ${state.scope}` : market
   if (!state.scanned) return state.added > 0 ? `${who}: ${count(state.added, 'post')} added by a viewer. No scan yet, so no tally.` : `${who}: not scanned yet.`
   if (tally.total === 0) return `${who}: no calls found in this window.`
   const parts = [count(tally.total, 'call')]
@@ -770,12 +867,32 @@ export interface BuildRecordInput {
   supply?: number | null
 }
 
-/** The quote is the post's own words (whitespace aside). The one check between a label and a pin. */
+/**
+ * The quote is the post's own words (whitespace aside). The one check between a label and a pin. Both sides are
+ * read as the post's reader sees them (clean postWords), so a label that quotes "$ETH" matches a post X's API
+ * returned with the asset's id in the cashtag's place, and a label stored with the id still matches too.
+ */
 export function quoteIsFromPost(quote: string | null, text: string): quote is string {
   if (!quote) return false
-  const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const flat = (s: string) => postWords(s).replace(/\s+/g, ' ').trim()
   const q = flat(quote)
   return q.length >= 3 && flat(text).includes(q)
+}
+
+/**
+ * The quote a record SHOWS: always a span of the post's shown words, never an internal id. A stored span that
+ * holds an asset id postWords can name reads as the cashtag; one that holds an id it cannot name is cut down to
+ * its longest stretch of plain words; and when nothing of it can be shown the answer is empty, and the page prints
+ * the post unmarked. The call itself stands either way: what is shown never decides what is counted.
+ */
+export function shownQuote(quote: string, shownText: string): string {
+  const q = postWords(quote).replace(/\s+/g, ' ').trim()
+  if (!carriesAssetId(q)) return quoteIsFromPost(q, shownText) ? q : ''
+  const plain = wordsAroundAssetIds(q)
+    .map((part) => part.replace(/^[\s,;:]+|[\s,;:]+$/g, ''))
+    .filter((part) => quoteIsFromPost(part, shownText))
+    .sort((a, b) => b.length - a.length)
+  return plain[0] ?? ''
 }
 
 export function buildRecord(input: BuildRecordInput): CalledRecord {
@@ -783,13 +900,20 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
   const symbol = input.symbol.toUpperCase()
   const seen = new Set<string>()
   const every: CalledCall[] = []
+  // Calls the scan found from before the chart's first close: counted here so the record can say so (historyLine).
+  let unpinned = 0
   for (const p of input.posts) {
     const { label } = p
     if (label.stance === 'none' || label.conviction === 0 || label.conviction < MIN_CALL_CONVICTION || seen.has(p.id)) continue
     if (p.handle !== handle || !quoteIsFromPost(label.quote, p.text) || !postTimeAgrees(p.id, p.postedAt)) continue
     const moves = movesFor(candles, p.postedAt, nowMs)
-    if (!moves) continue
+    if (!moves) {
+      if (p.origin === 'scan' && (side === 'all' || label.stance === side) && candles.length > 0 && p.postedAt < barDayMs(candles[0])) unpinned++
+      continue
+    }
     seen.add(p.id)
+    // The words a visitor reads are the post's own: an asset id from X's API reads as its cashtag, in the post and in the quote alike.
+    const text = postWords(p.text)
     const judged = targetFor(label.target, label.stance, moves, candles, p.postedAt, nowMs, input.supply ?? null)
     const target = judged?.target ?? null
     const { verdict, judgedPct } = judged ? { verdict: TARGET_VERDICT[judged.target.outcome], judgedPct: judged.judgedPct } : verdictFor(label.stance, moves)
@@ -798,13 +922,13 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
       ...moves,
       postId: p.id,
       url: p.source === 'fixture' ? null : postUrl(handle, p.id),
-      text: p.text,
+      text,
       postedAt: p.postedAt,
       likes: p.likes,
       replies: p.replies,
       stance: label.stance,
       conviction,
-      quote: label.quote,
+      quote: shownQuote(label.quote, text),
       verdict,
       judgedPct,
       target,
@@ -833,6 +957,7 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
   for (const c of calls) c.picked = picked.has(c.postId)
   const tally = tallyOf(counted)
   const coverage: Coverage | null = !scanned ? null : (input.coverage ?? { from: Math.max(firstBarMs, reachMs), to: input.scannedAt ?? nowMs, postsRead: input.postsRead, truncated: false })
+  const history = scanned ? historyLine(symbol, candles, nowMs, unpinned) : null
   return {
     handle,
     symbol,
@@ -849,12 +974,15 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
     scannedAt: input.scannedAt,
     postsRead: input.postsRead,
     priceNow: candles.length ? candles[candles.length - 1].c : 0,
+    unpinned,
     words: {
-      headline: recordHeadline(handle, symbol, side, tally, { scanned, added }),
+      headline: recordHeadline(handle, symbol, side, tally, { scanned, added, scope: partialScope(coverage) }),
       standing: input.verified ? standingVerified(handle) : STANDING_NOT_VERIFIED,
       method: METHOD_LINE,
-      coverage: coverage ? coverageLine(coverage) : null,
+      coverage: coverage ? [coverageLine(coverage), ...(history ? [history] : [])].join(' ') : null,
       added: scanned && added > 0 ? addedLine(added) : null,
+      partial: partialLine(coverage),
+      history,
     },
   }
 }

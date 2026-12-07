@@ -1,20 +1,26 @@
 import type { Metadata } from 'next'
 import { pageMeta } from '@/lib/page-meta'
 import Link from 'next/link'
-import { ANSWER_PACK, EARN_CENTS_PER_ANSWER, LISTED_PLANS, PLAN_BY_ID, TASTE, answersEarnedByFee } from '@/lib/plans'
+import { ANSWER_PACK, EARN_CENTS_PER_ANSWER, LISTED_PLANS, answersEarnedByFee } from '@/lib/plans'
 import PricingPlans from '@/components/PricingPlans'
 import StayUpToDate from '@/components/StayUpToDate'
 import Footer from '@/components/Footer'
-import { CREATOR_FEE_SPLIT, LINK_FEE_PCT, LINK_SWAP_FEE_BPS, SWAP_FEE_BPS, SWAP_FEE_PCT } from '@/lib/fees'
+import { CREATOR_FEE_SPLIT, LINK_SWAP_FEE_BPS, SWAP_FEE_BPS, SWAP_FEE_PCT } from '@/lib/fees'
+import { PRICING_BACK_PARAM, backHref, backPlace, safeBackPath } from '@/lib/pricing-return'
+import { ALWAYS_FREE, BACK_LINK_PLAIN, DESCRIPTION, FACTS, FAQ, TITLE, backLineCopy } from './copy'
+import ScanOffer from './offer'
 import './pricing-sleek.css'
 
-/** /pricing (pricing v2) — the take rate is the business; a plan prices house
- * answers and nothing else. Server component for SEO; cards + checkout are the
- * PricingPlans client child. Every number is read from lib/plans + lib/fees,
- * so the page, the checkout and the gate can never drift. */
-
-const TITLE = 'Pricing — Pantessa'
-const DESCRIPTION = `Looking is free. Trading costs ${SWAP_FEE_PCT}, taken inside the trade you sign. Plus is $${PLAN_BY_ID.plus.priceUsd} a month for more AI answers, or bring your own API key for free.`
+/** /pricing (pricing v2): the take rate is the business; a plan prices AI
+ * answers and nothing else. Server component for SEO; the cards and the buy
+ * buttons are client children. Every number is read from lib/plans, lib/fees
+ * and lib/called-it/spec, and every sentence about scans from ./copy.ts, so
+ * the page, the checkout and the gate can never drift.
+ *
+ * THE WAY BACK (squad scan-gtm, 2026-12-01): a visitor sent here from a limit
+ * arrives as /pricing?back=<path>. The path is validated HERE, on the server
+ * (lib/pricing-return safeBackPath); an unsafe one is ignored and never drawn.
+ * When it is a handle on a market, the scan offer comes first. */
 
 export const metadata: Metadata = pageMeta({ path: '/pricing', title: TITLE, description: DESCRIPTION })
 
@@ -25,11 +31,11 @@ const JSON_LD = JSON.stringify({
   description: DESCRIPTION,
   offers: [
     ...LISTED_PLANS.map((p) => ({ '@type': 'Offer', name: `Pantessa ${p.name}`, price: String(p.priceUsd), priceCurrency: 'USD' })),
-    { '@type': 'Offer', name: `Pantessa — ${ANSWER_PACK.answers} answers`, price: String(ANSWER_PACK.priceUsd), priceCurrency: 'USD' },
+    { '@type': 'Offer', name: `Pantessa: ${ANSWER_PACK.answers.toLocaleString('en-US')} answers`, price: String(ANSWER_PACK.priceUsd), priceCurrency: 'USD' },
   ],
 })
 
-/** The refill ladder, computed from the live rates — never typed. */
+/** The refill ladder, computed from the live rates, never typed. */
 const organicFee = (usd: number) => (usd * SWAP_FEE_BPS) / 10_000
 const linkNetFee = (usd: number) => (usd * LINK_SWAP_FEE_BPS * (1 - CREATOR_FEE_SPLIT)) / 10_000
 const LADDER = [
@@ -39,65 +45,61 @@ const LADDER = [
   { label: '$100 through a shared link', answers: answersEarnedByFee(linkNetFee(100)), note: 'After the link’s creator takes their half.' },
 ]
 
-const FAQ: { q: string; a: string }[] = [
-  {
-    q: 'What costs money, exactly?',
-    a: `Two things. Trading: ${SWAP_FEE_PCT} on a swap (${LINK_FEE_PCT} through a shared link, half of it to whoever shared it), taken inside the transaction you sign. And house-model answers beyond the free ones. Nothing else — no seat, no account fee, no minimum, no fee on sends, bridges, staking, lending or NFT sales.`,
-  },
-  {
-    q: 'What is a house answer?',
-    a: `A reply the house model writes — “what is Morpho”, “why is this moving”. Anything that builds a transaction (a swap, a stock buy, a DCA, a stop) is compiled without the model and never uses one. You get ${TASTE.wallet} house answers a day free.`,
-  },
-  {
-    q: 'Which trades refill my chat?',
-    a: `Swaps that settle through Uniswap on any chain we support, including tokenized stocks on Robinhood Chain: 1 answer for every ${EARN_CENTS_PER_ANSWER}¢ of fee, once the receipt is verified on-chain. CoW orders, Hyperliquid fills and cross-chain swaps don’t earn yet — their fee isn’t in a single receipt we can verify.`,
-  },
-  {
-    q: 'Is my API key safe with you?',
-    a: 'It is checked with Anthropic’s free token-counting endpoint, encrypted at rest, and never shown again — not to you, not in a log. Use a key from its own Console workspace with a spend limit, and remove it from Settings whenever you like. A key that stops working never falls back to our bill silently; the chat tells you.',
-  },
-  {
-    q: 'What happens when I run out?',
-    a: 'House answers pause until midnight UTC. Trades, DCA, guardians, jobs, charts, watchlists and alerts all keep working. You can also add a paid engine like Pantessa · Claude and keep going pay-per-call from your wallet. Answers you earned or bought are spent only for a wallet that has signed in — one free signature.',
-  },
-  {
-    q: 'How do creator kickbacks work?',
-    a: `A swap that comes through an intent link pays ${LINK_FEE_PCT}, and half of it is the link creator’s — for life on every wallet that link brought. On a Uniswap swap with a stablecoin side, that half is paid to the creator inside the same transaction; everything else accrues, and claims open at $10 in USDC on Base. Every account earns the same split.`,
-  },
-]
+type Search = Promise<Record<string, string | string[] | undefined>>
 
-const ALWAYS_FREE = [
-  'Every chart, every timeframe, every symbol',
-  'Unlimited watchlists and sections',
-  'Unlimited price alerts',
-  'Technicals, news and community on every symbol page',
-  'DCA schedules, guardians and multi-step jobs — no caps',
-  'Intent links, your public page, and creator earnings',
-]
+export default async function PricingPage({ searchParams }: { searchParams: Search }) {
+  // One value only: a doubled key is somebody else's writing, and is dropped whole.
+  const raw = (await searchParams)[PRICING_BACK_PARAM]
+  const back = safeBackPath(typeof raw === 'string' ? raw : null)
+  const place = backPlace(back)
+  const backLink = backHref(back)
+  const called = place?.kind === 'called' ? place : null
 
-export default function PricingPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON_LD }} />
       <main className="x-main">
         <section className="pricing">
+          {back && backLink && called ? <ScanOffer back={back} backHref={backLink} handle={called.handle} symbol={called.symbol} /> : null}
+
           <div className="pricing__head">
             <span className="pricing__eyebrow mono">PRICING</span>
             <h1 className="pricing__h1">
               Looking is free. <span className="pricing__em">Trading pays.</span>
             </h1>
             <p className="pricing__sub">
-              Charts, watchlists, alerts and every automation are free at every tier, with no limits. A trade costs{' '}
-              <strong>{SWAP_FEE_PCT}</strong>, taken inside the transaction you sign, and nothing else. The one thing with a
-              meter is the house model, and <strong>every trade you sign refills it</strong>.
+              Charts and markets are free to look at, with no account. A trade costs <strong>{SWAP_FEE_PCT}</strong>, taken inside the
+              transaction you sign. The one thing with a meter is <strong>Pantessa&rsquo;s AI</strong>: answers in chat, and Called it scans.
             </p>
+            {back && backLink && !called ? (
+              <p className="pricing__backline">
+                {backLineCopy(null)}{' '}
+                <a className="pricing__backlink" href={backLink} data-pricing-back>
+                  {BACK_LINK_PLAIN}
+                </a>
+              </p>
+            ) : null}
           </div>
 
-          <PricingPlans />
+          <div className="pricing__facts">
+            {Object.values(FACTS).map(([tag, title, ...lines]) => (
+              <div className="pricing__fact" key={tag}>
+                <span className="pricing__eyebrow mono">{tag}</span>
+                <h2 className="pricing__facttitle">{title}</h2>
+                <ul className="pricing__factlines">
+                  {lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+
+          <PricingPlans back={back} />
 
           <div className="pricing__split">
             <div className="pricing__panel">
-              <span className="pricing__eyebrow mono">EVERY TRADE REFILLS YOUR CHAT</span>
+              <span className="pricing__eyebrow mono">SWAPS REFILL YOUR ANSWERS</span>
               <ul className="pricing__ladder">
                 {LADDER.map((r) => (
                   <li key={r.label}>

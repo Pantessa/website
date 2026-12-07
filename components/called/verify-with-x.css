@@ -31,3 +31,7 @@
 .xva-boxed .xva-link:hover { border-color: var(--fg); }
 /* Flat (the /x splash, 2026-11-16): `className="xva-flat"`. A square outline, no fill. */
 .xva-flat .xva-btn { border-radius: 0; background: transparent; }
+/* In a row of doors (components/called/ScanDoors, squad scan-gtm): `className="xva-inrow"`. The link sits beside the other quiet doors of a refused scan, the same size and a full press tall on a phone. */
+.xva-inrow.xva-root { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: inherit; }
+.xva-inrow .xva-link, .xva-inrow .xva-away { display: inline-flex; align-items: center; min-height: 32px; font-size: inherit; font-weight: 600; text-align: left; }
+@media (max-width: 767px) { .xva-inrow .xva-link { min-height: 44px; } }

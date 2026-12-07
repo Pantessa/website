@@ -56,10 +56,16 @@ export function hitRateOf(tally: Pick<CalledTally, 'right' | 'wrong'>): number |
   return n >= MIN_JUDGED ? tally.right / n : null
 }
 
-/** `5 of 8 judged calls` (never a bare percent: the denominator is always in the words). Null under MIN_JUDGED. */
-export function hitRateWords(tally: Pick<CalledTally, 'right' | 'wrong'>): string | null {
+/**
+ * `5 of 8 judged calls` (never a bare percent: the denominator is always in the words). Null under MIN_JUDGED.
+ * `scope` (spec partialScope / headlineScope) is said in the same phrase when the scans did not read the whole
+ * window: `5 of 8 judged calls in posts since 6 Aug 2026`. A rate from a partial read never travels without it.
+ */
+export function hitRateWords(tally: Pick<CalledTally, 'right' | 'wrong'>, scope?: string | null): string | null {
   const n = judgedOf(tally)
-  return n >= MIN_JUDGED ? `${tally.right} of ${n} judged calls` : null
+  if (n < MIN_JUDGED) return null
+  const words = `${tally.right} of ${n} judged calls`
+  return scope ? `${words}${scope.startsWith('posts ') ? ' in ' : ', '}${scope}` : words
 }
 
 type Rankable = Pick<CalledCall, 'postId' | 'verdict' | 'impact' | 'postedAt' | 'origin' | 'target'>
