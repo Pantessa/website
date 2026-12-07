@@ -24407,6 +24407,48 @@ async function main() {
         marketTabUrl('overview', '/t/AAPL', '?tab=trade') === '/t/AAPL' &&
         marketTabUrl('trade', '/t/AAPL', '?x=1') === '/t/AAPL?x=1&tab=trade',
     )
+    // The asset page's open chat (lib/symbol-chat, 2026-12-07): `?tab=chat` is
+    // an address, a message is one line of plain text, anyone reads the room
+    // and only a signed-in wallet writes to it.
+    {
+      const chat = await import('../lib/symbol-chat')
+      const long = chat.cleanChatBody('x'.repeat(chat.CHAT_BODY_MAX + 1))
+      const line = chat.cleanChatBody('  gm\u202e\n\nBTC  ')
+      const m = (id: string, at: number, author = '0xaa') => ({ id, author, authorLabel: author, body: id, at })
+      check(
+        'asset chat: ?tab=chat is a tab and an address; a message is one clean line, capped; a poll never doubles a row; only the author or an admin removes',
+        parseMarketTab('?tab=chat') === 'chat' &&
+          marketTabUrl('chat', '/t/BTC', '') === '/t/BTC?tab=chat' &&
+          !long.ok &&
+          !chat.cleanChatBody('   ').ok &&
+          !chat.cleanChatBody(7).ok &&
+          line.ok && line.body === 'gm BTC' &&
+          chat.mergeChat([m('a', 1), m('b', 2)], [m('b', 2), m('c', 3)]).map((x) => x.id).join('') === 'abc' &&
+          chat.mergeChat([m('a', 1), m('b', 2)], [m('b', 2)], { replace: true }).map((x) => x.id).join('') === 'b' &&
+          chat.canRemoveChat(m('a', 1), '0xAA', false) &&
+          !chat.canRemoveChat(m('a', 1), '0xbb', false) &&
+          chat.canRemoveChat(m('a', 1), '0xbb', true) &&
+          !chat.canRemoveChat(m('a', 1), null, true),
+      )
+      const read = await fetch(`${BASE}/api/symbol-chat?symbol=btc`)
+      const readBody = (await read.json().catch(() => ({}))) as { symbol?: string; messages?: unknown; admin?: unknown }
+      const json = { 'content-type': 'application/json' }
+      const anon = await fetch(`${BASE}/api/symbol-chat`, { method: 'POST', headers: json, body: JSON.stringify({ symbol: 'BTC', body: 'gm' }) })
+      const cross = await fetch(`${BASE}/api/symbol-chat`, { method: 'POST', headers: { ...json, origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }, body: JSON.stringify({ symbol: 'BTC', body: 'gm' }) })
+      const nowhere = await fetch(`${BASE}/api/symbol-chat?symbol=NOTAMARKETZZ`)
+      const del = await fetch(`${BASE}/api/symbol-chat?id=abcdef1234`, { method: 'DELETE' })
+      check(
+        'asset chat (live): anyone reads a room (keyed by the chart symbol), a stranger cannot write or remove, a cross-site write is refused, an uncharted symbol has no room',
+        read.status === 200 && readBody.symbol === 'BTC' && Array.isArray(readBody.messages) && readBody.admin === false &&
+          anon.status === 401 && cross.status === 403 && nowhere.status === 404 && del.status === 401,
+        `read ${read.status} anon ${anon.status} cross ${cross.status} nowhere ${nowhere.status} del ${del.status}`,
+      )
+      const page = await (await fetch(`${BASE}/t/BTC?tab=chat`)).text()
+      check(
+        'asset chat (page): /t/BTC?tab=chat server-renders the Chat seat and the strip links to it',
+        /class="sym__body"[^>]*data-tab="chat"/.test(page) && page.includes('href="/t/BTC?tab=chat"'),
+      )
+    }
     // NYSE session on fixed instants (ET): Sat noon → reopens Mon; Wed 10:00
     // → open; Wed 17:00 → reopens Thu; Wed 08:00 → today. September = EDT
     // (UTC−4). Stocks get the "token trades 24/7 · NYSE …" line; crypto never

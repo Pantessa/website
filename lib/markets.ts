@@ -276,16 +276,18 @@ export function sessionState(pair: ChartPair | null, now: Date = new Date()): Se
 
 // ── Tab strip (the #705 idiom: ?tab= mirrored via replaceState) ─────────────
 
-export type MarketTab = 'overview' | 'news' | 'community' | 'technicals' | 'trade'
+export type MarketTab = 'overview' | 'news' | 'chat' | 'community' | 'technicals' | 'trade'
 
 /** The symbol page's sections. THE COCKPIT (2026-10-13): the tab strip sits
  *  under the header, TradingView's way; the chart shows on Overview, and every
  *  other tab dives straight into its content. The order ticket lives in the
  *  right column on every tab. The Chart tab is gone (2026-10-20): it showed
- *  the same chart Overview does; an old ?tab=chart link opens on Overview. */
+ *  the same chart Overview does; an old ?tab=chart link opens on Overview.
+ *  Chat (2026-12-07) is the market's open room: `?tab=chat` is its address. */
 export const MARKET_TABS: { tab: MarketTab; label: string }[] = [
   { tab: 'overview', label: 'Overview' },
   { tab: 'news', label: 'News' },
+  { tab: 'chat', label: 'Chat' },
   { tab: 'community', label: 'Community' },
   { tab: 'technicals', label: 'Technicals' },
   { tab: 'trade', label: 'Trade' },

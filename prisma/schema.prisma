@@ -1663,6 +1663,21 @@ model ChartPostComment {
   @@map("chart_post_comments")
 }
 
+// The asset page's open chat (lib/symbol-chat.ts, 2026-12-07): one room per
+// market, read by anyone, written by a signed-in wallet.
+model SymbolChatMessage {
+  id         String    @id // mintSlug(10)
+  symbol     String // the chart pair's canonical symbol
+  author     String // lowercased session wallet
+  body       String
+  isInternal Boolean   @default(false) @map("is_internal")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  removedAt  DateTime? @map("removed_at") @db.Timestamptz(6)
+
+  @@index([symbol, createdAt])
+  @@map("symbol_chat_messages")
+}
+
 // ── COMMUNITY (squad community, 2026-11-09) ────────────────────────────────
 // A community is a named room (/g/<slug>) anyone joins in one tap: a feed of
 // chart ideas, links, videos and trades with proof, a members board, and the

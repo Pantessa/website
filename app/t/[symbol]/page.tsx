@@ -18,7 +18,7 @@ import MarketsShell from '@/components/markets/shell/MarketsShell'
 import HlPerpsPrime from '@/components/markets/shell/HlPerpsPrime'
 
 // /t/<symbol> — THE symbol page (Markets, 2026-09-11; the cockpit, 2026-10-13):
-// the one-line header strip, the tab strip (Overview · Chart · News ·
+// the one-line header strip, the tab strip (Overview · Chart · News · Chat ·
 // Community · Technicals · Trade) right under it, the live chart on Overview
 // and Chart, and the right column (order ticket · watchlist). The
 // chart engine sits behind
