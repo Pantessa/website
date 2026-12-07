@@ -86,6 +86,15 @@ export function appsViewOn(s: { narrow: boolean; railTab: string; railOpen: bool
   return !s.narrow && s.railTab === 'mcps' && s.railOpen && s.mainView === 'chat'
 }
 
+/** Where an arrival lands on a desktop (lib/arrival-intent: a press on
+ *  another page that RUNS in the app): the apps view, so the ask builds in
+ *  the docked chat beside the apps it turned on. Never left to what the last
+ *  visit persisted (Nate, 2026-12-04: "sometimes it works correctly").
+ *  appsViewOn(arrivalAppsView() + narrow:false) is always true (pinned). */
+export function arrivalAppsView(): { railTab: 'mcps'; railOpen: true; mainView: 'chat' } {
+  return { railTab: 'mcps', railOpen: true, mainView: 'chat' }
+}
+
 /** The page's headline with no wallet connected: nothing of the wallet's can
  *  be read, so the page says what a wallet adds instead of "Nothing needs
  *  you", which would be a claim about a wallet it never saw. */

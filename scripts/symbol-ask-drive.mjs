@@ -10,9 +10,10 @@
 // browser sends and where — the route's builds are the harness's job — and no
 // turn reaches the planner, so nothing can spend.
 //
-//   1. /t/AAPL, the rail ticket's Buy  → lands on the bare /chat, ONE turn fires
+//   1. /t/AAPL, the rail ticket's Buy  → lands on the bare /chat IN THE APPS
+//      VIEW (chat docked right) even after a full-width visit, ONE turn fires
 //      with the ticket's sentence, and the set carries Robinhood + NEAR Intents
-//   2. /t/AAPL, the say row's question → /chat, the turn names the symbol
+//   2. /t/AAPL, the Ask door's question → /chat, the turn names the symbol
 //      ("… (AAPL)"), the set carries Robinhood
 //   3. /t/UNI, ⌘K → the sheet is a composer; its send closes it, mounts no chat
 //      runtime on the page, and fires on /chat with Uniswap in the set
@@ -193,6 +194,10 @@ try {
   await a.until(walletHere, 15000)
   check('the rail ticket on /t/AAPL offers a sized buy', /^Buy \$\d[\d.,]* of AAPL$/.test(ask1 ?? ''), String(ask1))
   check('the symbol page mounts no chat runtime (no inline order ticket) before the press', (await a.ev(RUNTIME)) === false)
+  // The last visit left the chat FULL WIDTH (the dock's expand persists
+  // mcpRailOpen=false): the arrival must still land in the apps view
+  // (2026-12-04, "sometimes it works correctly").
+  await a.ev(`(() => { const k = 'yeetful-store'; let v; try { v = JSON.parse(localStorage.getItem(k) ?? 'null') } catch {} v = v && v.state ? v : { state: {}, version: 0 }; v.state.mcpRailOpen = false; localStorage.setItem(k, JSON.stringify(v)); return true })()`)
   await a.ev(`document.querySelector('.mkt-railticket .mkt-ticket__send[data-ask]').click()`)
   const landed1 = await a.until(`location.pathname === '/chat' ? (${here}) : null`, 15000)
   check('the Buy lands on the bare /chat (the app), never a ?prompt= URL', landed1 === '/chat', String(landed1 ?? (await a.ev(here))))
@@ -202,6 +207,8 @@ try {
     while (Date.now() < end && a.posts().length === 0) await sleep(250)
     return a.posts()
   })()
+  const appsView1 = await a.until(`document.querySelector('[data-apps-page]') && document.querySelector('.apg-dock') ? true : null`, 15000)
+  check('…in the apps view (the page with its apps, the chat docked on the right), though the last visit left the chat full width', appsView1 === true, String(await a.ev(`!!document.querySelector('[data-apps-page]') + ' ' + !!document.querySelector('.apg-dock')`)))
   check('…and ONE turn fires there with the ticket\'s sentence, unprompted', fired1.length === 1 && fired1[0].message === ask1, JSON.stringify(fired1.map((p) => p.message)))
   check('…with Robinhood (the venue that trades AAPL) and NEAR Intents (the funding companion) ON in the set', has(fired1[0]?.slugs ?? [], /robinhood/) && (has(fired1[0]?.slugs ?? [], /near-intents/) || has(fired1[0]?.names ?? [], /near\s?intents/i)), JSON.stringify(fired1[0]?.slugs))
 
@@ -215,9 +222,13 @@ try {
   // ── 2. the say row's question ─────────────────────────────────────────
   const b = await tab()
   await b.go('/t/AAPL')
-  await b.until(`document.querySelector('.mkt-railticket__in')`)
+  // The rail's "Or just say it" row went 2026-12-01 (ec09f192); the Ask door
+  // above the ticket is where a question is typed now.
+  await b.until(`document.querySelector('[data-ask-door="rail"]')`)
   await b.until(walletHere, 15000)
-  await b.ev(`document.querySelector('.mkt-railticket__in').focus()`)
+  await b.ev(`document.querySelector('[data-ask-door="rail"]').click()`)
+  await b.until(`!!document.querySelector('.askdoor__input')`, 8000)
+  await b.ev(`document.querySelector('.askdoor__input').focus()`)
   await b.type('why is it moving?')
   await b.key('Enter')
   const landed2 = await b.until(`location.pathname === '/chat' ? (${here}) : null`, 15000)
@@ -226,7 +237,7 @@ try {
     while (Date.now() < end && b.posts().length === 0) await sleep(250)
     return b.posts()
   })()
-  check('a question typed in the rail\'s say row lands on /chat and fires, naming its symbol', landed2 === '/chat' && fired2.length === 1 && fired2[0].message === 'why is it moving? (AAPL)', `${landed2} ${JSON.stringify(fired2.map((p) => p.message))}`)
+  check('a question typed in the Ask door lands on /chat and fires, naming its symbol', landed2 === '/chat' && fired2.length === 1 && fired2[0].message === 'why is it moving? (AAPL)', `${landed2} ${JSON.stringify(fired2.map((p) => p.message))}`)
   check('…with Robinhood ON for its reads', has(fired2[0]?.slugs ?? [], /robinhood/), JSON.stringify(fired2[0]?.slugs))
 
   // ── 3. ⌘K on /t/UNI ───────────────────────────────────────────────────
@@ -260,8 +271,10 @@ try {
   check('no wallet: Buy opens the connect door and nothing leaves the page', doorUp === true && (await g.ev(`location.pathname`)) === '/t/AAPL' && g.posts().length === 0, `${doorUp} ${await g.ev(here)}`)
   const g2 = await tab({ signedIn: false })
   await g2.go('/t/AAPL')
-  await g2.until(`document.querySelector('.mkt-railticket__in')`)
-  await g2.ev(`document.querySelector('.mkt-railticket__in').focus()`)
+  await g2.until(`document.querySelector('[data-ask-door="rail"]')`)
+  await g2.ev(`document.querySelector('[data-ask-door="rail"]').click()`)
+  await g2.until(`!!document.querySelector('.askdoor__input')`, 8000)
+  await g2.ev(`document.querySelector('.askdoor__input').focus()`)
   await g2.type('why is it moving?')
   await g2.key('Enter')
   const parked = await g2.until(`location.pathname === '/chat' ? ([...document.querySelectorAll('textarea')].map((t) => t.value).find((x) => x) ?? null) : null`, 15000)
