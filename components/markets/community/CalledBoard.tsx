@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import type { BoardEntry } from '@/lib/called-it/gtm'
-import { STANDING_NOT_VERIFIED, VERDICT_WORDS, fmtDay, type CallVerdict } from '@/lib/called-it/spec'
+import { STANDING_NOT_VERIFIED, VERDICT_WORDS, fmtDay, headlineScope, type CallVerdict } from '@/lib/called-it/spec'
 import ScoreBar from '@/components/sleek/ScoreBar'
 import VerdictTile from '@/components/sleek/VerdictTile'
 import { cleanLine, headlineParts, headlineTally, initialOf } from '@/lib/called-it/card-layout'
@@ -193,6 +193,8 @@ function BoardCard({ entry: e, onPlot }: { entry: BoardEntry; onPlot: (href: str
           <p className="xbd-card__tallyline">{headlineTally(e.headline)}</p>
         )}
         {e.hitRate && <p className="xbd-card__rate">{e.hitRate}</p>}
+        {/* The rate says its own scope; under 3 judged calls there is none, so a record read in part says it here. */}
+        {!e.hitRate && parts && headlineScope(e.headline) && <p className="xbd-card__rate">{headlineScope(e.headline)}</p>}
 
         {e.line && (
           <div className="xbd-card__spark" aria-hidden>

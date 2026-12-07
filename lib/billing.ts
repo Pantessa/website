@@ -34,6 +34,11 @@ import { hashIp } from '@/lib/turn-limits'
  * grace (Stripe retries the charge); anything else falls back to free. */
 const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due'])
 
+/** Is this wallet's subscription row already a live one for `planId`? Checkout asks before it sells the same plan twice. Pure. */
+export function alreadyOnPlan(row: { plan: string; status: string } | null | undefined, planId: string): boolean {
+  return !!row && planId !== 'free' && row.plan === planId && ACTIVE_STATUSES.has(row.status)
+}
+
 export type AnswerLane = 'byok' | 'taste' | 'plan' | 'bank'
 
 export interface PlanUsage {

@@ -14,15 +14,15 @@ import * as Store from './store'
 import { refreshGone, scansAvailable } from './source'
 import { scanAllowance } from './budget'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts, fixtureServed } from './fixture'
-import { RUNNING_STALE_MS, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
-import { marketFor, type MarketDoor } from './market'
+import { MISSING_NEXT, RUNNING_STALE_MS, missingRemembered, missingWords, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
+import { marketFor, thinHistory, type MarketDoor } from './market'
 import { takenDown } from './takedown'
 import { circulatingSupply } from './supply'
 
 export { takenDown }
 import type { FinishedScan } from './store'
 import { FAKE_LABEL_MODELS } from './classify'
-import { POST_ID_RE, buildRecord, parseTargetSpan, fakeModeOn, normalizeHandle, normalizeSide, type Coverage, type LabeledPost, type RecordResponse, type Requester, type XProfile } from './spec'
+import { POST_ID_RE, buildRecord, historyTooThin, parseTargetSpan, fakeModeOn, normalizeHandle, normalizeSide, type Coverage, type LabeledPost, type RecordResponse, type Requester, type XProfile } from './spec'
 
 const DAY_MS = 86_400_000
 
@@ -37,6 +37,8 @@ export interface RecordQuery {
   pins?: unknown
   /** Who is looking (the route passes it): decides whether `unscanned` says canScan. Pages leave it out. */
   requester?: Requester
+  /** The connection that asked, as a salted hash (lib/turn-limits hashIp); the route passes it. Null or absent: not counted. */
+  ipHash?: string | null
 }
 
 export interface RecordAnswer {
@@ -55,6 +57,8 @@ export interface RecordDeps {
   market?: (raw: unknown) => Promise<MarketDoor>
   /** Circulating supply for market-cap targets (lib/called-it/supply). Absent: market-cap targets are not priced. */
   supply?: (symbol: string, lastClose: number) => Promise<number | null>
+  /** Is there a database to keep records in at all? Absent: the server has a DATABASE_URL. Decides what a failed read says (see readRecord). */
+  storeConfigured?: () => boolean
   now: () => number
 }
 
@@ -72,6 +76,10 @@ export function parsePins(raw: unknown): string[] {
   return list.filter((id): id is string => typeof id === 'string' && POST_ID_RE.test(id)).slice(0, 16)
 }
 
+/** The store did not answer this read: a 503 with somewhere to go, never "nothing here". */
+const recordNotLoaded = (handle: string, symbol: string): RecordAnswer => ({ http: 503, body: { status: 'refused', reason: 'The record did not load. Try again in a moment.', next: scanNext(handle, symbol) } })
+/** A server with no DATABASE_URL keeps no records (a bare local checkout). */
+const storeConfigured = (): boolean => !!process.env.DATABASE_URL
 const chartRefused = (symbol: string): RecordAnswer => ({ http: 503, body: { status: 'refused', reason: `The chart for ${symbol} did not answer. Try again in a moment.`, next: [{ label: `Open ${symbol}`, href: `/t/${encodeURIComponent(symbol)}` }] } })
 const noChart = (symbol: string): RecordAnswer => ({ http: 404, body: { status: 'refused', reason: `${symbol} has no chart here, so there is nothing to pin a post to.`, next: [{ label: 'Markets', href: '/' }] } })
 
@@ -150,6 +158,10 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
     // Each read runs inside its own async call, so a store that throws at once rejects instead of stranding the others.
     ;[row, scan, labels, finished] = await Promise.all([(async () => deps.store.getHandle(handle))(), (async () => deps.store.latestScan(handle, symbol))(), (async () => deps.store.labelsFor(handle, symbol))(), (async () => deps.store.finishedScans(handle, symbol))()])
   } catch {
+    // Two different things (squad scan-gtm, QA's drive): a server with no database keeps no records, and says so;
+    // a database that did not answer THIS read is a hiccup, and "records are not kept" would tell a stranger the
+    // feature does not exist. That one is a named refusal with a way on, the same words the posts read uses below.
+    if ((deps.storeConfigured ?? storeConfigured)()) return recordNotLoaded(handle, symbol)
     return { http: 200, body: { status: 'unscanned', handle, symbol, canScan: false, reason: 'Records are not kept on this server yet, so nothing has been plotted here.' } }
   }
 
@@ -169,24 +181,55 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
   if (!finished.length && !hasCalls) {
     let canScan = deps.scansAvailable()
     let reason: string | undefined
+    // The doors an allowance refusal offers (pricing, a sign-in, a plotted handle) ride with the look, so it is never a dead end.
+    let next: { label: string; href: string }[] | undefined
+    let pay: { answers: number; have: number } | undefined
     if (!canScan) reason = 'Scans are not switched on on this server. One pasted post still works.'
     else if (row?.isProtected) {
       canScan = false
       reason = `@${handle}'s posts are protected, so they cannot be read.`
+    } else if (missingRemembered(row, nowMs)) {
+      // X said there is no such account, and the press answers that from memory for a day: the look says it first.
+      canScan = false
+      reason = missingWords(handle)
+      next = MISSING_NEXT
     } else if (q.requester && deps.allowance) {
       try {
-        const a = await deps.allowance(q.requester, nowMs, { handle, symbol })
+        const a = await deps.allowance(q.requester, nowMs, { handle, symbol, ...(q.ipHash ? { ipHash: q.ipHash } : {}) })
         if (!a.ok) {
           // A scan the wallet can pay for is still a scan that can run: the button stays, and the reason names the price.
           if (a.over !== 'pay') canScan = false
           reason = a.reason
+          next = a.next
+          pay = a.pay
         }
       } catch {
         /* the scan route will word it */
       }
     }
+    // TOO LITTLE PRICE HISTORY (squad scan-gtm): the press refuses a scan on a market with fewer than MIN_HISTORY_CANDLES
+    // daily candles (lib/called-it/market historyFor), so the look says it first, in the press's own words and with its
+    // doors (no pricing: paying does not add price history). The same candles the record draws are counted. A read
+    // that failed says nothing here: the press says it, and nothing is spent.
+    if (canScan) {
+      let daily: Candle[] | null = null
+      try {
+        daily = await deps.candles(symbol)
+      } catch {
+        daily = null
+      }
+      if (daily && daily.length > 0 && historyTooThin(daily)) {
+        const thin = thinHistory(symbol, daily.length)
+        if (thin) {
+          canScan = false
+          reason = thin.reason
+          next = [...thin.next, ...scanNext(handle, symbol)]
+          pay = undefined
+        }
+      }
+    }
     if (canScan && scan?.status === 'failed' && scan.note) reason = `The last scan did not finish (${scan.note.replace(/^Stopped: /, '').replace(/\.$/, '')}). It can run again.`
-    return { http: 200, body: reason ? { status: 'unscanned', handle, symbol, canScan, reason } : { status: 'unscanned', handle, symbol, canScan } }
+    return { http: 200, body: reason ? { status: 'unscanned', handle, symbol, canScan, reason, ...(next?.length ? { next } : {}), ...(pay ? { pay } : {}) } : { status: 'unscanned', handle, symbol, canScan } }
   }
 
   let candles: Candle[] | null
@@ -200,9 +243,11 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
   const fromMs = candles[0].t * 1000
   let cached: Awaited<ReturnType<StoreApi['postsFor']>>
   try {
-    cached = await deps.store.postsFor(handle, fromMs)
+    // From the chart's first bar, or from where the scans began when that is earlier (a young market): a call the scan
+    // found from before the first close cannot be pinned, and the record says how many there are instead of losing them.
+    cached = await deps.store.postsFor(handle, Math.min(fromMs, ...finished.map((f) => f.windowFrom)))
   } catch {
-    return { http: 503, body: { status: 'refused', reason: 'The record did not load. Try again in a moment.', next: scanNext(handle, symbol) } }
+    return recordNotLoaded(handle, symbol)
   }
   const byPost = new Map(usable.map((l) => [l.postId, l]))
   // A post that failed to parse once is still to label (review R11b): the UI offers to finish it.

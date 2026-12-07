@@ -297,7 +297,7 @@ async function offlinePins(check: Check): Promise<void> {
       } catch (err) {
         e = err
       }
-      check("called-source x-api (fake fetch): X's 402 \"credits depleted\" is its own kind (no-credits), after exactly one request, and the scan words it as spent credits, not as X being down", e instanceof XApiError && e.kind === 'no-credits' && e.status === 402 && n === 1 && /credits/.test(failNote(e)) && !/did not answer/.test(failNote(e)) && failNote(new XApiError('unavailable', 'X did not answer (HTTP 500).', 500)) === 'Stopped: the scan hit an error before it finished.', e instanceof Error ? `${(e as XApiError).kind} · ${failNote(e)}` : 'no throw')
+      check("called-source x-api (fake fetch): X's 402 \"credits depleted\" is its own kind (no-credits), after exactly one request, and the scan words it as spent credits, not as X being down", e instanceof XApiError && e.kind === 'no-credits' && e.status === 402 && n === 1 && /credits/.test(failNote(e)) && !/did not answer/.test(failNote(e)) && failNote(new XApiError('unavailable', 'X did not answer (HTTP 500).', 500)) === 'Stopped: X did not answer.', e instanceof Error ? `${(e as XApiError).kind} · ${failNote(e)}` : 'no throw')
     }
 
     // the bearer is never in an error, whatever X or the network says

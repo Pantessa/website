@@ -14,7 +14,7 @@
 //     denominator, and nothing under MIN_JUDGED judged calls.
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { hitRateWords, judgedOf, type BoardCall, type BoardEntry } from '@/lib/called-it/gtm'
-import { VERDICT_WORDS, recordHeadline, type CalledTally } from '@/lib/called-it/spec'
+import { VERDICT_WORDS, headlineScope, recordHeadline, type CalledTally } from '@/lib/called-it/spec'
 import { headlineTally } from '@/lib/called-it/card-layout'
 import { CALLED_POST_MAX, xPostWeight, type SharePost } from '@/lib/share-posts'
 import { absoluteUrl } from '@/lib/site-url'
@@ -57,12 +57,14 @@ export function profileLine(handle: string, entries: readonly Pick<BoardEntry, '
   if (!entries.length) return ''
   if (entries.length === 1) return entries[0].headline
   const sum = sumTally(entries)
-  return `@${handle} across ${entries.length} markets: ${headlineTally(recordHeadline(handle, entries[0].symbol, 'all', sum))}`
+  // One market read in part makes the sum a partial one (squad scan-gtm): the line says so where a record's own headline does.
+  const partial = entries.some((e) => headlineScope(e.headline) !== null)
+  return `@${handle} across ${entries.length} markets${partial ? ', some posts not read' : ''}: ${headlineTally(recordHeadline(handle, entries[0].symbol, 'all', sum))}`
 }
 
 /** `Called it on 5 of 8 judged calls.` for a tally, or null under gtm MIN_JUDGED. The verdict's word is spec's. */
-export function rateSentence(tally: Pick<CalledTally, 'right' | 'wrong'>): string | null {
-  const words = hitRateWords(tally)
+export function rateSentence(tally: Pick<CalledTally, 'right' | 'wrong'>, scope?: string | null): string | null {
+  const words = hitRateWords(tally, scope)
   if (!words) return null
   const verdict = VERDICT_WORDS.right
   return `${verdict.charAt(0).toUpperCase()}${verdict.slice(1)} on ${words}.`

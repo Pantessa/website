@@ -9,6 +9,7 @@
 // the page's own name redirect (`apple` → AAPL). What the resolver answers is
 // the one key: six spellings are one record, never six paid scans.
 import { chartSymbolByName, resolveChartPair, type ChartPair } from '@/lib/charts'
+import { JUDGE_DAYS, MIN_HISTORY_CANDLES } from './spec'
 
 /** What a caller may type for a market: letters and digits, 1 to 12 (the resolver's own ceiling). */
 export const MARKET_RE = /^[A-Za-z0-9]{1,12}$/
@@ -40,4 +41,62 @@ export async function marketFor(raw: unknown, opts: { resolve?: ResolveFn; byNam
   }
   if (!pair || !MARKET_RE.test(pair.symbol)) return { ok: false, http: 404, reason: `${upper} has no chart here, so there is nothing to pin a post to.`, next: MARKETS }
   return { ok: true, symbol: pair.symbol.toUpperCase() }
+}
+
+// ── Enough price history to judge a call (squad scan-gtm, 2026-12-01) ─────
+//
+// A call is judged on the daily close JUDGE_DAYS after it, and a post from
+// before a market's first candle cannot be pinned at all. So a market with N
+// daily candles can judge N - JUDGE_DAYS days of posts: at 7 candles (a
+// market listed last week) a scan spends the visitor's one free scan, and
+// the house's X credits, on a record where every call reads "too early to
+// say". The door says so BEFORE a scan row opens: nothing is read from X,
+// nothing is spent, no scan is counted. Pasting one post still works.
+
+/**
+ * The fewest daily candles a market needs before a scan may be spent on it: two judge windows, so at least a month
+ * of posts can be both pinned and judged. One number, one place: lib/called-it/spec carries it, and the record reads
+ * the same rule (spec historyTooThin).
+ */
+export { MIN_HISTORY_CANDLES }
+
+export type HistoryDoor =
+  | { ok: true; candles: number }
+  | { ok: false; http: 422 | 503; reason: string; next: { label: string; href: string }[]; candles: number | null }
+
+/** The refusal for a market with `count` daily candles, or null when that is enough. Pure; pinned. */
+export function thinHistory(symbol: string, count: number, floor: number = MIN_HISTORY_CANDLES): { reason: string; next: { label: string; href: string }[] } | null {
+  if (count >= floor) return null
+  const days = `${count} day${count === 1 ? '' : 's'}`
+  return {
+    reason: `${symbol} has only ${days} of price history here. A call is judged on the close ${JUDGE_DAYS} days after it, so a scan could judge almost nothing yet. Nothing was spent, and this was not counted as your scan. It opens once ${symbol} has ${floor} days of history.`,
+    next: [{ label: `Open the ${symbol} chart`, href: `/t/${encodeURIComponent(symbol)}` }],
+  }
+}
+
+/** How many daily candles the house's own chart has for a symbol; null when the feed did not answer. */
+async function dailyCandleCount(symbol: string): Promise<number | null> {
+  // Imported here, not at the top: the market door is read by pins and pages that never need the candle loader.
+  const { loadCandleSeries } = await import('@/lib/candles-server')
+  const loaded = await loadCandleSeries(symbol, '1d', { deep: true })
+  return loaded ? loaded.series.candles.length : null
+}
+
+/**
+ * May a scan be spent on this market? Enough daily candles to judge a call → ok. Too few → a named refusal (422).
+ * The chart did not answer → a named refusal too (503): the record could not be drawn either, so the scan waits
+ * rather than spend on something that cannot be shown. Never throws.
+ */
+export async function historyFor(symbol: string, opts: { count?: (symbol: string) => Promise<number | null>; floor?: number } = {}): Promise<HistoryDoor> {
+  let count: number | null
+  try {
+    count = await (opts.count ?? dailyCandleCount)(symbol)
+  } catch {
+    count = null
+  }
+  if (count === null || !Number.isFinite(count) || count <= 0) {
+    return { ok: false, http: 503, candles: null, reason: `The chart for ${symbol} did not answer, so the scan did not start. Try again in a moment. Nothing was spent.`, next: [{ label: `Open the ${symbol} chart`, href: `/t/${encodeURIComponent(symbol)}` }] }
+  }
+  const thin = thinHistory(symbol, count, opts.floor)
+  return thin ? { ok: false, http: 422, candles: count, ...thin } : { ok: true, candles: count }
 }
