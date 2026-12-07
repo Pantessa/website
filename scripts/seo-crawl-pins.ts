@@ -38,7 +38,7 @@ export function seoCrawlSourcePins(check: Check): void {
   check('crawl: creator pages come from publicCreatorHandles (the fenced set), lists from the public + not-internal fence with a size floor, and no /x/<handle> record is ever listed',
     urls.includes('publicCreatorHandles()') && !urls.includes('creatorHandle.findMany') &&
       /isPublic: true, isInternal: false, slug: \{ not: null \}/.test(urls) && /_count\.items >= LIST_MIN_SYMBOLS/.test(urls) &&
-      !/`\/x\/\$\{/.test(urls) && !/page\('\/x\//.test(urls))
+      !/`\/x\/\$\{/.test(urls) && !/page\('\/x\/(?!leaderboard')/.test(urls))
   check('crawl: house /i links are creator-less and unrevoked, and an expired one is skipped',
     /creator: null, revoked: false/.test(urls) && /expiresAt\)\.getTime\(\) <= now\) continue/.test(urls))
   check('crawl: a database failure keeps the static entries (no 500 sitemap)', /\} catch \{\s*\/\* static entries beat a 500 \*\/\s*\}\s*return entries/.test(src('lib/seo-urls.ts')))
@@ -144,7 +144,8 @@ export async function seoCrawlServedPins(check: Check, base: string, opts: { str
   check('crawl served: the sitemap lists /, /story, /markets (its own public page since 2026-11-19), /compare, /pricing, /docs, /docs/markets, /x and /t/AAPL, /t/BTC, /t/HYPE',
     ['/', '/story', '/markets', '/compare', '/pricing', '/docs', '/docs/markets', '/x', '/t/AAPL', '/t/BTC', '/t/HYPE'].every((p) => paths.includes(p)))
   check('crawl served: no /x/<handle> record, no lowercase /t/ spelling, no /chat or /dashboard is ever listed',
-    !paths.some((p) => /^\/x\/./.test(p) || /^\/t\/.*[a-z]/.test(p) || /^\/(chat|dashboard|api)\b/.test(p)))
+    // RE-PINNED 2026-12-04: /x/leaderboard is the board, a page of its own and nobody's record.
+    !paths.some((p) => (/^\/x\/./.test(p) && p !== '/x/leaderboard') || /^\/t\/.*[a-z]/.test(p) || /^\/(chat|dashboard|api)\b/.test(p)))
   const now = Date.now() + 60_000
   const stamped = entries.filter((e) => e.lastmod)
   check('crawl served: a lastmod is a real date and never in the future; the live pages (/, /t/*, the boards) carry none',
