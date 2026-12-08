@@ -112,6 +112,7 @@
     "pins:called-gtm-coord": "tsx scripts/called-gtm-coord-pins.ts",
     "pins:called-leaders": "tsx scripts/called-leaders-pins.ts",
     "pins:called-gtm-call": "tsx scripts/called-gtm-call-pins.ts",
+    "pins:called-share-meta": "tsx scripts/called-share-meta-pins.ts",
     "pins:called-gtm-profile": "tsx scripts/called-gtm-profile-pins.ts",
     "pins:called-gtm-community": "tsx scripts/called-gtm-community-pins.ts",
     "pins:called-gtm-trade": "tsx scripts/called-gtm-trade-pins.ts",

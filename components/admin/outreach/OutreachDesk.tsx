@@ -90,7 +90,7 @@ function Draft({ t }: { t: OutreachText }) {
     <div className="xod-text">
       <div className="xod-text__head">
         <span>{t.label}</span>
-        <span className={t.weight > CALLED_POST_MAX ? 'is-over' : undefined}>{t.weight} / {CALLED_POST_MAX}</span>
+        <span className={t.weight >= CALLED_POST_MAX ? 'is-over' : undefined}>{t.weight} / {CALLED_POST_MAX}</span>
       </div>
       <p>{t.text}</p>
     </div>

@@ -455,6 +455,7 @@ import { calledFixPins, calledFixPinsServed } from './called-fix-pins'
 import { calledGtmCoordPins, calledGtmCoordPinsServed } from './called-gtm-coord-pins'
 import { calledLeadersPins, calledLeadersPinsServed } from './called-leaders-pins'
 import { calledGtmCallPins, calledGtmCallPinsServed } from './called-gtm-call-pins'
+import { calledShareMetaPins, calledShareMetaPinsServed } from './called-share-meta-pins'
 import { calledGtmProfilePins, calledGtmProfilePinsServed } from './called-gtm-profile-pins'
 import { calledGtmCommunityPins, calledGtmCommunityPinsServed } from './called-gtm-community-pins'
 import { suggestionsPins, suggestionsPinsServed } from './suggestions-pins'
@@ -36731,6 +36732,8 @@ async function main() {
   await calledLeadersPinsServed(check, BASE)
   calledGtmCallPins(check)
   await calledGtmCallPinsServed(check, BASE)
+  calledShareMetaPins(check)
+  await calledShareMetaPinsServed(check, BASE)
   calledGtmProfilePins(check)
   await calledGtmProfilePinsServed(check, BASE)
   calledGtmCommunityPins(check)
