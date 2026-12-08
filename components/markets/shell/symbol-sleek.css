@@ -95,6 +95,11 @@
 .mkt-frame.mkt-frame--sym .sym .mk-ai__chip:hover { transform: none; }
 .mkt-frame.mkt-frame--sym .sym__body .mkt-kv--grid dd { font-family: var(--font-mono); font-size: 17px; letter-spacing: -0.01em; }
 
+/* The scanned accounts' seat, under the chart (squad asset-page, lane called fills it): the same 14px step the
+   ask line takes, and no room at all while the strip draws nothing. */
+.mkt-frame.mkt-frame--sym .sym__scanned { min-width: 0; margin-top: 14px; }
+.mkt-frame.mkt-frame--sym .sym__scanned:empty { display: none; }
+
 /* Ask the chart: ONE quiet line that reads as a thing to press (squad
    asset-page): a hairline field, the label in plain type, what it does beside
    it, the chevron in the accent. Opened, the ask box sits inside the same field. */
@@ -108,6 +113,9 @@
 .mkt-frame.mkt-frame--sym .mk-askdock__hint { font-size: 13px; color: var(--muted-2); }
 .mkt-frame.mkt-frame--sym .mk-askdock__icon { width: 16px; height: 16px; color: var(--accent); }
 .mkt-frame.mkt-frame--sym .mk-askdock__body { padding: 0 14px 14px; }
+/* Opened, the bar is the ask box's heading: the box's own (the same words again) stays for a reader only. */
+.mkt-frame.mkt-frame--sym .mk-askdock .mk-ai--ask > .mk-ai__head { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.mkt-frame.mkt-frame--sym .mk-askdock { position: relative; }
 .mkt-frame.mkt-frame--sym .sym--cockpit .sym__main { margin-top: 0; }
 /* A tab without the chart: air between the tabs' hairline and its first line. */
 .mkt-frame.mkt-frame--sym .sym--cockpit .mk-askdock.is-parked + .sym__main { margin-top: 14px; }

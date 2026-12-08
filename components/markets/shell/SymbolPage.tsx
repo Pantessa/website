@@ -834,7 +834,12 @@ export default function SymbolPage({
         {pair && <CallsPanel symbol={sym} parked={!showChart} />}
 
         {/* ── The X accounts scanned on this market, near the top (squad asset-page, lane called); parks with the chart ── */}
-        {pair && <ScannedStrip symbol={sym} parked={!showChart} />}
+        {/* The seat gives the strip its air under the chart and takes no room while the strip draws nothing (symbol-sleek.css). */}
+        {pair && (
+          <div className="sym__scanned" data-seat="ScannedStrip">
+            <ScannedStrip symbol={sym} parked={!showChart} />
+          </div>
+        )}
 
         {/* A look-only index, on a PHONE: the chart leads, and right under it the page says it is here to read
             and names the closest thing listed (a desktop carries the same card in the rail, where the ticket
@@ -849,14 +854,18 @@ export default function SymbolPage({
               <span className="mk-askdock__hint">
                 {lookOnly ? (
                   askOpen ? (
-                    'What is on screen is the context. An index is here to read: the answer draws on the chart.'
+                    <>
+                      The screen is the context.<span className="mk-askdock__tail"> An index is here to read: the answer draws on the chart.</span>
+                    </>
                   ) : (
                     <>
                       Answers draw on the chart.<span className="mk-askdock__tail"> Nothing here places an order on an index.</span>
                     </>
                   )
                 ) : askOpen ? (
-                  'What is on screen is the context. A trade you say opens in the app.'
+                  <>
+                    The screen is the context.<span className="mk-askdock__tail"> A trade you say opens in the app.</span>
+                  </>
                 ) : (
                   <>
                     Draw a line or set an alert.<span className="mk-askdock__tail"> Ask what a bar shows. A trade you say opens in the app.</span>

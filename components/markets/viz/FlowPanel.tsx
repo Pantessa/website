@@ -85,6 +85,7 @@ export default function FlowPanel({ symbol, className = '' }: FlowPanelProps) {
   const live = sources.filter((s) => s.usd != null && s.usd > 0)
   const gaps = sources.filter((s) => s.usd == null)
   const total = live.reduce((a, s) => a + (s.usd ?? 0), 0)
+  const sameMeasure = new Set(live.map((s) => s.measure)).size === 1 && gaps.every((g) => g.measure === live[0]?.measure)
   // Ranked: the biggest read first, the unread last.
   const ranked = [...sources].sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1))
   const one = sources.length === 1 ? sources[0] : null
@@ -117,11 +118,21 @@ export default function FlowPanel({ symbol, className = '' }: FlowPanelProps) {
           </p>
         ) : (
           <>
+            {/* A sum is printed only when every source measures the same thing. Pool balances, open interest and a
+                staked supply are not one pile of money (and a stock's pooled tokens are part of its minted supply):
+                then the line counts the sources and each row states its own measure. */}
             <p className="asp-flow__line">
-              <span className="asp-flow__amt mono">{total > 0 ? fmtCompact(total, { usd: true }) : 'unread'}</span>
-              <span className="asp-flow__what">
-                {gaps.length ? `read from ${live.length} of ${sources.length} sources. The unread are shown as gaps, never as zero.` : `across ${sources.length} sources`}
-              </span>
+              {sameMeasure && total > 0 ? (
+                <>
+                  <span className="asp-flow__amt mono">{fmtCompact(total, { usd: true })}</span>
+                  <span className="asp-flow__what">{gaps.length ? `read from ${live.length} of ${sources.length} sources. The unread are shown as gaps, never as zero.` : `across ${sources.length} sources`}</span>
+                </>
+              ) : (
+                <>
+                  <span className="asp-flow__venue">{sources.length} sources</span>
+                  <span className="asp-flow__what">{gaps.length ? `largest first, ${gaps.length} unread. The unread are shown as gaps, never as zero.` : 'largest first, each in its own measure'}</span>
+                </>
+              )}
             </p>
             {live.length > 1 ? <Ribbon className="asp-flow__ribbon" height={6} segs={live.map((s) => ({ id: s.id, name: `${s.venue}${s.chain && s.chain !== s.venue ? ` on ${s.chain}` : ''}`, value: s.usd ?? 0 }))} usd legend={false} /> : null}
             <ul className="asp-flow__rows">{ranked.slice(0, SHOWN).map(row)}</ul>
