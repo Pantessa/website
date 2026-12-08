@@ -31,6 +31,7 @@
 }
 .scn-cell > * { grid-column: 2; min-width: 0; }
 .scn-cell:hover { border-color: var(--line-2); }
+.scn-cell:active, .scn-end:active { background: var(--surf-1); }
 .scn-cell[aria-current='true'] { border-color: var(--accent); }
 
 .scn-cell__avatar { grid-column: 1; grid-row: 1; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; background: var(--surf-2); border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -77,6 +78,11 @@
 .scn__fine { margin: 0; }
 .scn__how { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .scn__how:hover { color: var(--fg); }
+
+/* Wider than a phone there is no thumb to swipe with: the row wraps onto the next line instead of scrolling. */
+@media (min-width: 768px) {
+  .scn__rail { flex-wrap: wrap; overflow: visible; scroll-snap-type: none; }
+}
 
 @media (max-width: 767px) {
   .scn__title { font-size: 20px; }
