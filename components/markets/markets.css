@@ -149,17 +149,10 @@ button.mk-held:hover { border-color: var(--accent); }
 .mk-askdock__body { padding: 0 12px 12px; }
 
 /* ── Overview + Trade layouts ──────────────────────────────────────────── */
-.mk-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+/* The Overview is one column of seats: components/markets/tabs/overview-page.css lays it out. */
 .mk-overview > .mkt-card, .mk-overview > div { min-width: 0; }
 .mk-trade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 @media (min-width: 900px) {
-  .mk-overview { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-areas: "lead flow" "perf perf" "stats routes" "routes routes"; }
-  .mk-overview__lead { grid-area: lead; }
-  .mk-overview__flow { grid-area: flow; }
-  .mk-overview__routes { grid-area: routes; }
-  .mk-overview > .mkt-card[aria-label="Performance"] { grid-area: perf; }
-  .mk-overview > .mkt-card[aria-label="Key stats"] { grid-area: stats; }
-  .mk-overview { grid-template-areas: "lead flow" "perf stats" "routes routes"; }
   .mk-trade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "routes routes" "order compound" "position position"; }
   .mk-trade__routes { grid-area: routes; }
   .mk-trade > .mkt-order { grid-area: order; }

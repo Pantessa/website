@@ -353,6 +353,15 @@ export function seoAssetsPins(check: Check): void {
   const others = stylesheets('.').filter((p) => !p.endsWith('components/markets/seo/asset-about.css'))
   const clash = others.filter((p) => /\.aseo\b/.test(src(p)))
   check(
+    // RE-PINNED 2026-12-08 (squad asset-page): the block is set as part of the page. Its heading is a real display
+    // line, each question is a native <details> row (a closed answer is still text in the HTML, which the served
+    // half reads against the JSON-LD), and a phone's fold of the facts is a checkbox and a label: no script, every
+    // row in the HTML.
+    'seo/assets (page): the questions are native <details> rows and the phone\'s facts fold is script-free (the block stays a server component with every fact and answer in its HTML)',
+    /<details key=\{f\.q\} className="aseo__q">\s*<summary>\{f\.q\}<\/summary>\s*<p>\{f\.a\}<\/p>/.test(block) && /<input type="checkbox" id=\{`\$\{id\}-all`\} className="aseo__all"/.test(block) && !/useState|useEffect|onClick/.test(block) &&
+      /\.aseo__all:not\(:checked\) ~ \.aseo__facts > div:nth-child\(n \+ 3\) \{ display: none; \}/.test(css) && /^\.aseo__all, \.aseo__all-k \{ display: none; \}/m.test(css),
+  )
+  check(
     `seo/assets (css): the block's class prefix \`aseo\` is in no other stylesheet (${others.length} read), every rule in its own sheet is under that prefix, it steps aside off the Overview tab, and its links are 44px tall on a phone`,
     others.length > 20 && clash.length === 0 && [...css.matchAll(/^\s*([.@][^{]+)\{/gm)].every((m) => m[1].startsWith('@media') || /\.aseo/.test(m[1])) &&
       /\.sym__body:not\(\[data-tab='overview'\]\) > \.aseo \{ display: none; \}/.test(css) && /\.aseo__link \{ min-height: 44px/.test(css),
@@ -423,7 +432,7 @@ export async function seoAssetsServedPins(check: Check, base: string): Promise<v
     check(`seo/assets (served /t/${sym}): exactly one H1, and it carries the name and the ticker`, h1s.length === 1 && h1s[0].includes(seo.name) && h1s[0].includes(ticker), h1s.join(' | '))
     check(
       `seo/assets (served /t/${sym}): the facts block is in the HTML with its heading, its fact rows and ${RELATED_MIN}–${RELATED_MAX} crawlable links to other asset pages, none to itself`,
-      blocks === 1 && /<h2[^>]*class="mkt-card__title aseo__title"/.test(html) && (html.match(/data-fact="/g) ?? []).length >= 3 && links.length >= RELATED_MIN && links.length <= RELATED_MAX && !links.includes(`/t/${sym}`),
+      blocks === 1 && /<h2[^>]*class="aseo__title sk-display"/.test(html) && (html.match(/data-fact="/g) ?? []).length >= 3 && links.length >= RELATED_MIN && links.length <= RELATED_MAX && !links.includes(`/t/${sym}`),
       `${links.length} links: ${links.map((l) => l.slice(3)).join(',')}`,
     )
     check(

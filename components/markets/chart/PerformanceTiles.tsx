@@ -1,16 +1,23 @@
 'use client'
 
-// Performance tiles — 1W · 1M · 3M · 6M · YTD · 1Y off the DAILY series
-// (lib/performance). Reads /api/charts/candles?tf=1d itself so it never
-// depends on which timeframe the chart happens to show; windows the 180-bar
-// series can't reach render "—" and are named underneath.
+// Performance: 1W · 1M · 3M · 6M · YTD · 1Y off the DAILY series
+// (lib/performance), as one row of small figures in the Overview's numbers
+// band (squad asset-page, 2026-12-08). Reads /api/charts/candles?tf=1d itself
+// so it never depends on which timeframe the chart happens to show.
+//
+// A window the 180-bar series cannot reach is NOT drawn (it used to print "—"
+// over a "beyond the feed's reach" note): the row shows what the feed can
+// state and nothing else. Green and red sit on the figure only. While the read
+// is out, four quiet seats hold the row's height so nothing below it jumps.
 
 import { useEffect, useState } from 'react'
 import { chartPairFor, type Candle } from '@/lib/charts'
 import { fmtPct, performanceTiles, type PerformanceTiles as Tiles } from '@/lib/performance'
 import FetchFailed from '@/components/FetchFailed'
 
-export default function PerformanceTiles({ symbol, compact = false }: { symbol: string; compact?: boolean }) {
+const WINDOW_WORDS: Record<string, string> = { '1W': 'one week', '1M': 'one month', '3M': 'three months', '6M': 'six months', YTD: 'this year so far', '1Y': 'one year' }
+
+export default function PerformanceTiles({ symbol, feed }: { symbol: string; /** The feed's name, for each figure's title ("Coinbase"). */ feed?: string }) {
   const [tiles, setTiles] = useState<Tiles | null>(null)
   // A failed read is named (pre-gtm POLISH r2); before, the tiles stayed "—"
   // and their title blamed the feed's reach.
@@ -46,19 +53,26 @@ export default function PerformanceTiles({ symbol, compact = false }: { symbol: 
   }, [pairSymbol, nonce])
 
   if (!pair) return null
-  const list = tiles?.tiles ?? []
+  // Drawn: every window the series answers. Before the read lands, the four the daily series always reaches hold their seats.
+  const drawn = tiles ? tiles.tiles.filter((t) => t.pct !== null) : null
+  const from = feed ? `, daily bars from ${feed}` : ', daily bars'
   return (
-    <div className={`mkt-perf${compact ? ' mkt-perf--compact' : ''}`} aria-label="Performance">
-      {(list.length ? list : (['1W', '1M', '3M', '6M', 'YTD', '1Y'] as const).map((key) => ({ key, pct: null as number | null }))).map((t) => (
-        <div key={t.key} className={`mkt-perf__tile${t.pct === null ? ' is-na' : t.pct > 0 ? ' is-up' : t.pct < 0 ? ' is-down' : ''}`} title={t.pct === null ? (tiles ? `${t.key}: the daily feed does not reach back that far` : `${t.key}: loading`) : `${t.key} change`}>
-          <span className="mono mkt-perf__key">{t.key}</span>
-          <span className="mono mkt-perf__val">{fmtPct(t.pct)}</span>
-        </div>
-      ))}
+    <div className="mkt-perf asp-perf" role="group" aria-label="Performance, close to close" data-pending={drawn ? undefined : ''}>
+      {drawn
+        ? drawn.map((t) => (
+            <div key={t.key} className={`asp-fig${(t.pct ?? 0) > 0 ? ' is-up' : (t.pct ?? 0) < 0 ? ' is-down' : ''}`} title={`Change over ${WINDOW_WORDS[t.key] ?? t.key}: close to close${from}`}>
+              <span className="asp-fig__k">{t.key}</span>
+              <span className="asp-fig__v mono">{fmtPct(t.pct)}</span>
+            </div>
+          ))
+        : (['1W', '1M', '3M', '6M'] as const).map((key) => (
+            <div key={key} className="asp-fig" aria-hidden>
+              <span className="asp-fig__k">{key}</span>
+              <span className="asp-fig__v mono">{failed ? '' : '…'}</span>
+            </div>
+          ))}
       {failed && !tiles && <FetchFailed what="the daily series" onRetry={() => setNonce((n) => n + 1)} />}
-      {tiles && tiles.unavailable.length > 0 && !compact && (
-        <span className="mono mkt-perf__note">{tiles.unavailable.join(' · ')} beyond the feed’s reach</span>
-      )}
+      {drawn && drawn.length === 0 && <p className="asp-perf__none">The daily series is too short to state a change yet.</p>}
     </div>
   )
 }
