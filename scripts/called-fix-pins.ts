@@ -297,6 +297,7 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
   const Store = await import('@/lib/called-it/store')
   const prevFake = process.env.XCALLS_FAKE
   process.env.XCALLS_FAKE = '1'
+  const prevPool = process.env.XCALLS_DAILY_USD_CAP
   try {
     await cleanFix(prisma)
 
@@ -341,7 +342,9 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
     // ── R3: reserve before spending ──
     {
       const before = await Store.spentTodayUsd()
-      const reserve = maxScanCostUsd(400)
+      // A small reservation (it was a 400-post one, 2.01 dollars): what this block leaves behind counts in the day's pool on a
+      // database other runs share, and since 2026-12-08 a free scan needs 4.01 of the 5 left. The rule pinned is the same at any size.
+      const reserve = maxScanCostUsd(20)
       const cap = before + 2.5 * reserve
       const seen: number[] = []
       const opens = await Promise.all(Array.from({ length: 6 }, (_, k) =>
@@ -393,6 +396,13 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
         await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: owner } }).catch(() => undefined)
       }
     }
+
+    // THE FREE POOL IS NOT WHAT THE REST PINS (2026-12-08). R3 above leaves about 2 dollars of today's spend on this
+    // database (two finished rows and a dead one charged its reservation). At 150 posts a free scan needed 0.76 of the
+    // 5-dollar day left, so every run below opened; at 800 posts it needs 4.01, and they were refused before a row: R4
+    // went red and the blocks after it never ran. The pool has its own pins (R3 here, called-source, scan-gtm-limits,
+    // called-deep). From here on it is given room, and put back in the finally.
+    process.env.XCALLS_DAILY_USD_CAP = '1000000'
 
     // ── R4: no spend without a row ──
     {
@@ -669,6 +679,8 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
     check('fix db: the pins remove every row they made', left === 0, String(left))
     if (prevFake === undefined) delete process.env.XCALLS_FAKE
     else process.env.XCALLS_FAKE = prevFake
+    if (prevPool === undefined) delete process.env.XCALLS_DAILY_USD_CAP
+    else process.env.XCALLS_DAILY_USD_CAP = prevPool
   }
 }
 
