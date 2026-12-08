@@ -31,6 +31,9 @@ export async function assetBriefPins(check: Check) {
   check('brief parts: a figure or an abbreviation never ends a sentence ("46,896.82", "U.S. stocks", "vs. the dollar")',
     briefSentences('BTC is at 46,896.82 today. U.S. stocks fell vs. the dollar. Done.').join('|') === 'BTC is at 46,896.82 today.|U.S. stocks fell vs. the dollar.|Done.', briefSentences('BTC is at 46,896.82 today. U.S. stocks fell vs. the dollar. Done.').join('|'))
 
+  check('brief parts: a sentence that ends inside a closing quote still ends (straight or set quotes)',
+    briefSentences('He called it \u201Ctokenized nothing.\u201D Rates are up. She said "wait." Done.').length === 4, briefSentences('He called it \u201Ctokenized nothing.\u201D Rates are up. She said "wait." Done.').join('|'))
+
   const streaming = ['BTC is at $46,685', 'BTC is at $46,685, down 1.94% today. Headl', 'BTC is at $46,685, down 1.94% today. Headlines are about selling.\n\nOn the 1h ch'].map((t) => splitBrief(t).lead)
   check('brief parts: while it streams the lead only grows (the reserved lines never lose text)', streaming.every((l, i) => i === 0 || l.startsWith(streaming[i - 1].slice(0, 17))) && splitBrief('').lead === '' && splitBrief('').more.length === 0, streaming.join(' | '))
 

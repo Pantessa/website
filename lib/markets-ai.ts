@@ -193,7 +193,7 @@ const NOT_A_STOP_RE = /(?:^|[\s(])(?:[A-Z]|[A-Za-z]\.[A-Za-z]|vs|Inc|Corp|Co|Ltd
  *  "U.S. stocks" stay whole. */
 export function briefSentences(paragraph: string): string[] {
   const out: string[] = []
-  const re = /[.!?]["')\]]?\s+(?=["'(\[$]?[A-Z0-9])/g
+  const re = /[.!?]["'\u201D\u2019)\]]?\s+(?=["'\u201C\u2018(\[$]?[A-Z0-9])/g
   let from = 0
   let m: RegExpExecArray | null
   while ((m = re.exec(paragraph))) {
