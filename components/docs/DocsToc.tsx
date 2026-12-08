@@ -10,7 +10,7 @@
 // component's effect order.
 
 import { useEffect, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { anchorDocsHeadings } from '@/components/DocsHeadingAnchors'
 
 type Item = { id: string; text: string }

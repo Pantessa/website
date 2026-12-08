@@ -6,7 +6,7 @@
 // lib/docs DOCS_GROUPS in reading order, LEGAL last.
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { Fragment, useEffect, useRef } from 'react'
 import { DOCS_GROUPS, groupPages } from '@/lib/docs'
 

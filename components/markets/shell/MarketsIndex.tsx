@@ -18,7 +18,8 @@
 import { PERPS_HUB_PATH, STOCKS_HUB_PATH } from '@/lib/hub-seo'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { LayoutGrid, Rows3 } from 'lucide-react'
 import TokenIcon from '@/components/TokenIcon'
 import {

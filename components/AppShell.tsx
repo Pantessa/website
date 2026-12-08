@@ -16,7 +16,7 @@
 // a home affordance in its toolbar — not the shared collapse.
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useEffect, useState } from 'react'
 import { PanelLeft, PanelLeftClose } from 'lucide-react'
 import { useSession } from '@/lib/session'

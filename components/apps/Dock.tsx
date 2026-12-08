@@ -9,7 +9,8 @@
 // the SAME chat in a column, not a second runtime.
 
 import { useEffect } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { Maximize2, SquarePen, X } from 'lucide-react'
 import BrandIcon from '@/components/BrandIcon'
 import { useYeetfulStore, type McpServer } from '@/lib/store'

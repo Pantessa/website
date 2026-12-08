@@ -23,7 +23,8 @@
 // away in CSS (./mosaic.css); nothing here reads the posture.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import LandingLink from '@/components/home/LandingLink'
 import { getProtocolMark } from '@/components/protocol-marks'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'

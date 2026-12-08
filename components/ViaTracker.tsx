@@ -13,7 +13,8 @@
 // address), never on a "no", and a "no" given later removes it.
 
 import { useEffect } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useConsent } from '@/lib/consent'
 
 const VIA_RE = /^[a-z0-9]{4,16}$/

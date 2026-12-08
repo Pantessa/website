@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useEffect, useState } from 'react'
 import { useAccount } from 'wagmi'
 import { useSession } from '@/lib/session'

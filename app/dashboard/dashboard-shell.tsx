@@ -5,7 +5,8 @@
 // Authed children render inside the ONE app shell: the spine (shared with
 // chat) on the far left, then the dashboard's section rail, then content.
 
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useEffect, useState } from 'react'
 import { PanelLeftClose } from 'lucide-react'
 import { rememberSignInReturn, signedOutJustNow, useSession } from '@/lib/session'

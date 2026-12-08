@@ -46,7 +46,8 @@
 
 import { useCallback, useEffect, useState, useRef, type MouseEvent } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { BookOpen, Boxes, CandlestickChart, ChartColumn, Ellipsis, Flame, Link2, ListChecks, MessageSquare, Settings, Trophy, Users, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { COMMUNITY_HREF, homeHrefFor, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'

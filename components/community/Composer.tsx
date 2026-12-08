@@ -27,7 +27,8 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { PenLine, X } from 'lucide-react'
 import type { ChartState } from '@/lib/chart-state'
 import { parseVideoUrl, type FeedKind, type FeedPost, type PublicCommunity } from '@/lib/community/spec'

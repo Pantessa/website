@@ -27,7 +27,7 @@
 // sign right after they connect, and a fast one shouldn't flash a card.
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useAccount } from 'wagmi'
 import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
 import { Loader2, PenLine, Smartphone, X } from 'lucide-react'

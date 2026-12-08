@@ -7,7 +7,8 @@
 
 import { erc20Abi, parseAbi, type Address } from 'viem'
 import { chainById, primaryStable, publicClientFor } from '@/lib/chains'
-import { chartPairFor } from '@/lib/charts'
+import { chartPairFor, isHip3Pair } from '@/lib/charts'
+import { hlDexOf } from '@/lib/hl-dex'
 import { ensureTokenList, dynamicTokenBySymbol } from '@/lib/token-list'
 import { readQuotes } from '@/lib/quotes'
 import { callMcpTool } from '@/lib/mcp-call'
@@ -62,17 +63,30 @@ async function tokenOn(chainId: number, symbol: string): Promise<{ address: Addr
 }
 
 // ── Hyperliquid: open interest + funding ────────────────────────────────────
+/** The venue's own name for a page symbol, and the dex that lists it: a perp
+ *  pair carries its coin (`TTWOPERP` → `xyz:TTWO` on the xyz builder dex,
+ *  `GOLD` → `xyz:GOLD`); anything else is looked up on the main book under
+ *  its own ticker, as before. PURE on the chart table. */
+export function hlFlowCoin(symbol: string): { coin: string; dex: string | null } {
+  const pair = chartPairFor(symbol)
+  const coin = pair?.source === 'hyperliquid' ? pair.pair : symbol
+  return { coin, dex: hlDexOf(coin) }
+}
+
 export async function readHyperliquid(symbol: string): Promise<FlowSource | null> {
+  // A builder market lives in its own dex's universe: the main book's answer
+  // never lists it, which read as "no venue" on every perp twin's page.
+  const { coin, dex } = hlFlowCoin(symbol)
   const res = await fetch(HL_INFO_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ type: 'metaAndAssetCtxs' }),
+    body: JSON.stringify(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' }),
     signal: AbortSignal.timeout(4_000),
     cache: 'no-store',
   })
   if (!res.ok) throw new Error(`hyperliquid ${res.status}`)
   const [meta, ctxs] = (await res.json()) as [{ universe?: { name: string; isDelisted?: boolean }[] }, { openInterest?: string; markPx?: string; funding?: string; dayNtlVlm?: string }[]]
-  const i = meta?.universe?.findIndex((u) => u.name === symbol && !u.isDelisted) ?? -1
+  const i = meta?.universe?.findIndex((u) => u.name === coin && !u.isDelisted) ?? -1
   if (i < 0 || !ctxs?.[i]) return null
   const c = ctxs[i]
   const oi = Number(c.openInterest)
@@ -87,6 +101,10 @@ export async function readHyperliquid(symbol: string): Promise<FlowSource | null
 // ── Uniswap v3: pool balances vs the chain's stable, every fee tier ─────────
 export async function readUniswap(symbol: string): Promise<FlowSource[] | null> {
   const pair = chartPairFor(symbol)
+  // A builder-dex market (gold, an index, an FX rate, a stock's perp twin) is
+  // not a token. An ERC-20 that happens to wear the ticker is somebody else's
+  // coin: `GOLD` on Base read as two pools holding a thousandth of a cent.
+  if (isHip3Pair(pair)) return null
   if (pair?.source === 'robinhood') {
     const client = publicClientFor(4663)
     if (!client) return null

@@ -396,6 +396,15 @@ export function isLiveOnlyHlPair(pair: ChartPair | null | undefined): boolean {
   return !!pair && pair.source === 'hyperliquid' && !HYPERLIQUID_PERPS.has(pair.symbol)
 }
 
+/** A pair that resolves ONLY through the venue's live listing: not the static
+ *  perp set and not the board's names, so the same symbol answers null on a
+ *  cold table. A reader that renders before the page's handoff (the root-level
+ *  ask pill) must draw the same thing either way on its first render, and
+ *  asks this to know when the table's warmth could change its words. */
+export function needsLiveHlTable(pair: ChartPair | null | undefined): boolean {
+  return !!pair && pair.source === 'hyperliquid' && !HYPERLIQUID_PERPS.has(pair.symbol) && !HYPERLIQUID_BOARD_PERPS.has(pair.symbol)
+}
+
 /**
  * A perp whose market is on a builder-deployed (HIP-3) dex — `/t/SP500`
  * charts `xyz:SP500`, `/t/GOLD` `xyz:GOLD`. Null / a spot pair / a main-book

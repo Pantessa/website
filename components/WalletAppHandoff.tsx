@@ -16,7 +16,7 @@
 // asked to open, this is what offers it.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { Check, X } from 'lucide-react'
 import { MetaMaskWalletMark } from '@/components/wallet-marks'
 import { androidChromeIntent, inAppBrowserOf, inAppEscapeCopy } from '@/lib/inapp-browser'
