@@ -58,11 +58,10 @@ export default async function MarketsPage() {
             tradable={tradable}
             lead={
               <div data-home-lead className="min-w-0">
-                <TheRead initial={read} />
+                <TheRead initial={read} called={called.summaries.length ? <CalledShelf data={called} /> : undefined} />
               </div>
             }
             guide={<AppsRow />}
-            called={called.summaries.length ? <CalledShelf data={called} /> : undefined}
             suggest={<SuggestionsBoard data={suggestions} />}
           />
           <div className="mkt-frame__foot">

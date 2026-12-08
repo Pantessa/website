@@ -49,7 +49,9 @@ import { EMPTY_TOUR, type TourSnapshot } from '@/lib/home-tour'
 
 // `called` is the Called it shelf (2026-11-16, components/home/CalledShelf): a
 // SERVER component page.tsx renders and hands down whole, so its record reads
-// never enter this client bundle.
+// never enter this client bundle. Since 2026-12-08 it rides INSIDE the read,
+// in the place the chart of the pick held (Nate: "move the who called it up
+// to the hero frame, can take the place of this graph").
 
 export default function HomeSurface({ trending = [], tradable, read = EMPTY_READ, tour = EMPTY_TOUR, called, suggest }: { trending?: TrendingRow[]; tradable?: TradabilityMap; read?: ReadSnapshot; tour?: TourSnapshot; called?: ReactNode; suggest?: ReactNode }) {
   return (
@@ -63,11 +65,10 @@ export default function HomeSurface({ trending = [], tradable, read = EMPTY_READ
         lead={
           <div data-home-lead className="min-w-0">
             <SentHomeNotice />
-            <TheRead initial={read} />
+            <TheRead initial={read} called={called} />
           </div>
         }
         guide={<AppsRow />}
-        called={called}
         suggest={suggest}
         tour={<Tour data={tour} read={read} />}
         how={<HowItWorks data={tour} />}

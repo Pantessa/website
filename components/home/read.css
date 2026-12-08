@@ -1,14 +1,14 @@
 /* THE READ — the home's lead (2026-11-09, lib/read; a desk of tokens since
-   2026-11-20, lib/read-desk): the market as one sentence, a wall of token
-   tiles (the visitor's watchlist, or the crypto desk), the macro backdrop as
-   one row, and the chart of the pick drawn as the order form: its acts beside
-   it, the ones that rest at a price as lines on it. Rides the markets look
-   (--mk-*) and the ONE SCALE (--sp-* / --fs-* / --r-* / --dur-*), so light
-   mode comes free and nothing here is a literal colour, a px font or a px
-   radius. Fills are flat (the brand's rule): no gradient, no glow. The server
-   frame is the final frame: the chart is an SVG in a stretched viewBox inside
-   a box whose height is CSS, so nothing is measured and nothing shifts when a
-   quote lands. Nothing sticky; no layer above the board tabs. */
+   2026-11-20, lib/read-desk; simplified 2026-12-08): a wall of token tiles
+   (the visitor's watchlist, or the crypto desk), the macro backdrop and the
+   movers as two rows of text, and the Called it shelf in the place the chart
+   of the pick held. Rides the markets look (--mk-*) and the ONE SCALE
+   (--sp-* / --fs-* / --r-* / --dur-*), so light mode comes free and nothing
+   here is a literal colour, a px font or a px radius. Fills are flat (the
+   brand's rule): no gradient, no glow. The server frame is the final frame:
+   a tile's chart is an SVG in a stretched viewBox inside a box whose height
+   is CSS, so nothing is measured and nothing shifts when a quote lands.
+   Nothing sticky; no layer above the board tabs. */
 
 .read { --read-tone: var(--muted); position: relative; display: flex; flex-direction: column; gap: var(--sp-4); margin: var(--sp-3) 0 0; padding: var(--sp-5) var(--sp-6) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surf-1); container-type: inline-size; container-name: read; }
 .mk-lead-seat .read { margin-top: 0; }
@@ -29,21 +29,6 @@
 .read__view.is-on { color: var(--fg); }
 /* The open one's rule hangs off the words, not the box (the box is 44px tall under a thumb). */
 .read__view.is-on::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% + 0.95em); height: 1px; background: currentColor; }
-/* The share door rides the eyebrow's right end; its own caps are the eyebrow's. */
-.read__share { margin-left: auto; text-transform: none; letter-spacing: 0; }
-
-/* ── The line ─────────────────────────────────────────────────────────── */
-/* A sentence at reading size, in one voice: the room around it carries it, not its weight. Only the amounts wear the
-   market's colour; a clause is a hairline until it is the pick. */
-.read__line { margin: var(--sp-2) 0 var(--sp-3); font-family: var(--mk-font-display); font-weight: 500; font-size: clamp(1.25rem, 2.3cqi, 1.625rem); line-height: 1.32; letter-spacing: -0.01em; color: var(--fg); text-wrap: balance; }
-.read__waiting { color: var(--muted); }
-/* A clause and its comma are one unbreakable unit; lines break between clauses. */
-.read__clausewrap { white-space: nowrap; }
-.read__clause { display: inline; margin: 0; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 0.24em; text-decoration-color: color-mix(in srgb, var(--fg) 30%, transparent); outline: none; transition: text-decoration-color var(--dur-1) ease; }
-.read__clause:hover, .read__clause:focus-visible { text-decoration-color: var(--fg); }
-.read__clause.is-on { text-decoration-style: solid; text-decoration-color: var(--read-tone); }
-.read__clause.is-up .read__amount, .read__clause.is-down .read__amount { color: var(--read-tone); }
-.read__amount { font-variant-numeric: tabular-nums; }
 
 /* ── The wall: a tile a token, each a day's chart ─────────────────────── */
 .read__tiles { display: grid; grid-template-columns: repeat(var(--read-cols, 8), minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-1); }
@@ -51,11 +36,13 @@
 .read__tile { position: relative; text-decoration: none; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--sp-2) 10px 0; border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; color: var(--fg); font-family: var(--mk-font-ui); text-align: left; cursor: pointer; outline: none; overflow: hidden; transition: border-color var(--dur-1) ease, background var(--dur-1) ease; }
 .read__tile:hover { border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
 .read__tile:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-.read__tile.is-on { border-color: color-mix(in srgb, var(--read-tone) 70%, var(--line)); background: color-mix(in srgb, var(--read-tone) 9%, var(--surf-1)); }
+/* A market with no page of its own is read here, not pressed. */
+.read__tile.is-still, .read__back.is-still { cursor: default; }
+.read__tile.is-still:hover { border-color: var(--line); }
+.read__back.is-still:hover { border-bottom-color: transparent; }
 .read__tilehead { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; }
 .read__tileicon { flex: 0 0 auto; display: inline-flex; }
 .read__tilelabel { font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.01em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.read__tile.is-on .read__tilelabel { color: var(--fg); }
 /* The tag is a dot: lit for a market that never closes, hollow for one outside its session, absent while a session trades. */
 .read__tag { flex: 0 0 auto; width: 6px; height: 6px; border-radius: var(--r-round); }
 .read__tag--always { background: var(--mk-up, var(--up)); }
@@ -68,7 +55,7 @@
 .read__sparkarea { fill: var(--read-tone); stroke: none; opacity: 0.1; }
 /* A token the desk suggests beside a short list: quieter, with a door onto the list. */
 .read__cell.is-suggested .read__tile { border-style: dashed; }
-.read__cell.is-suggested .read__tile:not(.is-on) .read__tilelast { color: var(--muted); }
+.read__cell.is-suggested .read__tilelast { color: var(--muted); }
 .read__watch { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surf-1); color: var(--muted); font-family: var(--mk-font-ui); font-size: var(--fs-base); line-height: 1; cursor: pointer; outline: none; opacity: 0; transition: opacity var(--dur-1) ease, color var(--dur-1) ease, border-color var(--dur-1) ease; }
 .read__cell:hover .read__watch, .read__watch:focus-visible, .read__cell.is-suggested .read__watch { opacity: 1; }
 .read__watch:hover, .read__watch:focus-visible { color: var(--accent); border-color: var(--accent); }
@@ -77,18 +64,16 @@
 .read__morehint { font-size: var(--fs-xs); font-weight: 400; color: var(--muted-2); }
 
 /* ── The rest of the market: two lines of text under the wall ─────────── */
-/* The backdrop (the macro markets, each a button onto the chart) and what is moving off the wall, set in one grammar
+/* The backdrop (the macro markets, each a link onto its own page) and what is moving off the wall, set in one grammar
    on one label column, under one rule. Text, not pills: the tiles are the lead, this is what they trade against. */
 .read__context { display: flex; flex-direction: column; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 .read__backdrop, .read__movers { display: flex; align-items: baseline; min-width: 0; margin: 0; }
 .read__backlab, .read__moverslab { flex: 0 0 18ch; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); white-space: nowrap; }
 .read__backrow, .read__moverrow { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-4); min-width: 0; }
-.read__back { display: inline-flex; align-items: baseline; gap: 6px; min-height: 30px; padding: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--fg); font-family: var(--mk-font-ui); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; outline: none; transition: border-color var(--dur-1) ease; }
+.read__back { display: inline-flex; align-items: baseline; gap: 6px; min-height: 30px; padding: 0; border: 0; border-bottom: 1px solid transparent; background: transparent; color: var(--fg); font-family: var(--mk-font-ui); font-size: var(--fs-sm); text-decoration: none; white-space: nowrap; cursor: pointer; outline: none; transition: border-color var(--dur-1) ease; }
 .read__back:hover, .read__back:focus-visible { border-bottom-color: color-mix(in srgb, var(--fg) 35%, transparent); }
-.read__back.is-on { border-bottom-color: var(--read-tone); }
-.read__back.is-flat.is-on { border-bottom-color: var(--fg); }
+.read__back:hover .read__backname, .read__back:focus-visible .read__backname { color: var(--fg); }
 .read__backname { color: var(--muted); }
-.read__back.is-on .read__backname { color: var(--fg); }
 .read__backlast { font-variant-numeric: tabular-nums; }
 .read__backchg { font-size: var(--fs-xs); color: var(--read-tone); font-variant-numeric: tabular-nums; }
 /* The movers, and the bell at the row's end. */
@@ -108,89 +93,13 @@
   .read[data-mode="desk"] .read__always { display: inline-flex; }
 }
 
-/* ── The stage: the chart, and what can be done about it here ─────────── */
-.read__stage { display: grid; grid-template-columns: minmax(0, 1fr) 296px; gap: var(--sp-6); margin-top: var(--sp-1); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
-.read__chart { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
-.read__charthead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); }
-.read__id { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px var(--sp-3); min-width: 0; }
-.read__name { flex: 0 0 100%; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
-.read__last { font-family: var(--mk-font-display); font-weight: 600; font-size: clamp(1.5rem, 3.1cqi, 2rem); line-height: 1.1; letter-spacing: -0.01em; color: var(--fg); font-variant-numeric: tabular-nums; }
-.read__chg { font-size: var(--fs-md); color: var(--read-tone); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.read__basis { color: var(--muted-2); }
-.read__when { font-size: var(--fs-md); color: var(--muted); white-space: nowrap; }
-.read__ranges { flex: 0 0 auto; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); }
-.read__range { min-width: 38px; height: 26px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.04em; cursor: pointer; outline: none; transition: color var(--dur-1) ease, background var(--dur-1) ease; }
-.read__range:hover, .read__range:focus-visible { color: var(--fg); }
-.read__range.is-on { background: var(--fg); color: var(--bg); font-weight: 600; }
-
-/* The plot is the canvas (the series, under the pointer) and the price rail to its right (the levels' tags). */
-.read__plot { position: relative; height: clamp(190px, 25cqi, 264px); --read-rail: 136px; }
-.read__plot[data-loading] { opacity: 0.55; }
-.read__canvas { position: absolute; inset: 0 var(--read-rail) 0 0; touch-action: pan-y; cursor: crosshair; }
-.read__svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
-.read__path { fill: none; stroke: var(--read-tone); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.read__plot.is-flat .read__path { stroke: var(--fg); }
-.read__area { fill: var(--read-tone); stroke: none; opacity: 0.09; }
-.read__base { stroke: var(--muted-2); stroke-width: 1; stroke-dasharray: 3 5; }
-.read__axis { position: absolute; left: 0; padding: 0 var(--sp-1); font-size: var(--fs-xs); color: var(--muted-2); background: color-mix(in srgb, var(--surf-1) 78%, transparent); border-radius: var(--r-sm); pointer-events: none; font-variant-numeric: tabular-nums; }
-.read__axis--max { top: 0; }
-.read__axis--min { bottom: 0; }
-.read__cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mk-crosshair, var(--muted)); pointer-events: none; }
-.read__dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: var(--r-round); background: var(--read-tone); box-shadow: 0 0 0 2px var(--surf-1); pointer-events: none; }
-.read__plot.is-flat .read__dot { background: var(--fg); }
-.read__empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: var(--fs-sm); color: var(--muted-2); text-align: center; }
-
-/* ── The levels: acts drawn on the chart ──────────────────────────────── */
-/* A level in view is a hairline from the plot's left edge to the rail; its tag sits on the rail. --lv is the level's
-   own colour: the pick's tone for the price now, the market's green for a resting buy, the brand's violet for an alert. */
-.read__lvline, .read__lvtag { --lv: var(--read-tone); }
-.read__lvline--limit, .read__lvtag--limit { --lv: var(--mk-up, var(--up)); }
-.read__lvline--alert, .read__lvtag--alert { --lv: var(--accent); }
-.read__plot.is-flat .read__lvline--now, .read__plot.is-flat .read__lvtag--now { --lv: var(--fg); }
-.read__lvline { position: absolute; left: 0; right: calc(var(--read-rail) - var(--sp-2)); height: 0; border-top: 1px dashed color-mix(in srgb, var(--lv) 55%, transparent); pointer-events: none; transition: border-color var(--dur-1) ease; }
-.read__lvline--now { border-top-style: solid; border-top-color: color-mix(in srgb, var(--lv) 40%, transparent); }
-.read__lvline--alert { border-top-style: dotted; border-top-color: color-mix(in srgb, var(--lv) 45%, transparent); }
-.read__lvline.is-hot { border-top-color: var(--lv); }
-.read__lvtag { position: absolute; right: 0; width: calc(var(--read-rail) - var(--sp-2)); height: 22px; margin-top: -11px; display: inline-flex; align-items: center; justify-content: flex-start; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--lv) 55%, transparent); border-radius: var(--r-sm); background: var(--surf-1); color: var(--fg); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background var(--dur-1) ease, border-color var(--dur-1) ease, color var(--dur-1) ease; }
-.read__lvtag--now { background: var(--lv); border-color: var(--lv); color: var(--ink, var(--bg)); font-weight: 600; }
-.read__lvtag--alert { color: var(--muted); border-style: dotted; }
-.read__lvtag--alert.is-hot { color: var(--fg); border-color: var(--lv); }
-button.read__lvtag { cursor: pointer; outline: none; font-family: inherit; font-weight: 600; }
-button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.is-hot { background: var(--lv); border-color: var(--lv); color: var(--ink, var(--bg)); }
-
-/* ── The acts ─────────────────────────────────────────────────────────── */
-.read__act { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding-left: var(--sp-6); border-left: 1px solid var(--line); }
-.read__venue { margin: 0; font-size: var(--fs-md); line-height: 1.45; color: var(--muted); }
-.read__actlab { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
-/* One act a row: the button, and where it routes. */
-.read__acts { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
-.read__actrow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
-.read__where { min-width: 0; font-size: var(--fs-xs); color: var(--muted-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color var(--dur-1) ease; }
-.read__actrow.is-hot .read__where { color: var(--fg); }
-.read__chip { flex: 0 0 auto; min-height: 34px; padding: 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-pill); background: transparent; color: var(--fg); font-family: var(--mk-font-ui); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; cursor: pointer; outline: none; transition: transform var(--dur-1) ease, filter var(--dur-1) ease, border-color var(--dur-1) ease; }
-.read__chip:hover { border-color: var(--accent); transform: translateY(-1px); }
-.read__chip:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-.read__chip--buy { background: var(--up); border-color: var(--up); color: var(--ink, var(--bg)); }
-.read__chip--buy:hover { filter: brightness(1.08); }
-.read__chip--sell { color: var(--mk-down, var(--sell)); border-color: color-mix(in srgb, var(--mk-down, var(--sell)) 55%, transparent); }
-.read__sentence { margin: 0; min-height: 3em; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); }
-.read__sentence q { color: var(--fg); quotes: '“' '”'; }
-.read__noact { margin: var(--sp-1) 0 0; font-size: var(--fs-md); line-height: 1.45; color: var(--fg); }
-.read__alert { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.read__doors { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: auto; padding-top: var(--sp-2); }
-.read__door { font-size: var(--fs-md); font-weight: 600; color: var(--fg); text-decoration: none; }
-.read__door span { color: var(--accent); }
-.read__door:hover, .read__door:focus-visible { color: var(--accent); outline: none; }
-.read__door--near { font-weight: 500; color: var(--muted); }
-
-/* What the picture is, in a sentence. */
-.read__how { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
-.read__how b { color: var(--fg); font-weight: 600; }
-.read__howplus { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--fg); font-size: var(--fs-sm); line-height: 1; vertical-align: -3px; }
+/* ── Who called it, in the chart's old place (2026-12-08) ─────────────── */
+/* The shelf is /x's own (components/home/called-shelf.css): this only seats it under the rows, on the frame's rule. */
+.read__called { min-width: 0; margin-top: var(--sp-1); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
 
 .read__foot { padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); }
 
-/* ── A narrower column: the wall and the backdrop each scroll as one row, the acts drop under the chart ── */
+/* ── A narrower column: the wall and the backdrop each scroll as one row ── */
 @container read (max-width: 860px) {
   .read__tiles { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; margin: var(--sp-1) calc(var(--sp-6) * -1) 0; padding: 0 var(--sp-6); scroll-padding: 0 var(--sp-6); }
   .read__tiles::-webkit-scrollbar { display: none; }
@@ -204,45 +113,21 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
   .read__under { flex-direction: column; align-items: stretch; }
   .read__clock { margin-left: 0; }
 }
-@container read (max-width: 720px) {
-  .read__plot { --read-rail: 118px; }
-  .read__stage { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
-  .read__act { padding-left: 0; border-left: 0; padding-top: var(--sp-4); border-top: 1px solid var(--line); }
-  .read__sentence { min-height: 0; }
-  .read__doors { margin-top: 0; flex-direction: row; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
-}
 
 /* ── Phone ────────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {
   .read { padding: var(--sp-4) var(--sp-4) var(--sp-3); gap: var(--sp-3); border-radius: var(--r-md); }
-  .read__line { margin: var(--sp-1) 0 var(--sp-2); }
-  .read__stage { margin-top: 0; padding-top: var(--sp-4); }
+  .read__called { margin-top: 0; padding-top: var(--sp-4); }
   .read__viewname { max-width: 14ch; }
   .read__tiles { margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4); scroll-padding: 0 var(--sp-4); }
   .read__cell, .read__more { flex-basis: 116px; }
   .read__backdrop, .read__movers { margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4); }
-  .read__charthead { align-items: flex-start; flex-direction: column; gap: var(--sp-2); }
-  .read__plot { height: 190px; }
   .read__foot { display: none; }
   @media (hover: none) {
     .read__tile { min-height: 64px; }
     .read__watch { opacity: 1; width: 28px; height: 28px; }
     .read__back { min-height: 36px; }
     .read__view { height: 44px; margin-block: -10px; }
-    .read .read__share > button { min-height: 44px; margin-block: -10px; }
-    .read__range { height: 36px; min-width: 44px; }
-    .read__chip { min-height: 44px; }
-    .read__lvtag { height: 28px; margin-top: -14px; }
-    /* A tag that carries an act is a 44px press on the same centre line; its chip is still drawn at 28px, on
-       ::before (8px in from top and bottom), so the tag looks exactly as it did. The box drops its 1px border and
-       takes it back as padding (6px + 1px), so the label sits where it did and the clip does not cut the chip. */
-    button.read__lvtag { height: 44px; margin-top: -22px; padding: 0 7px; isolation: isolate; }
-    button.read__lvtag, button.read__lvtag:is(:hover, :focus-visible, .is-hot) { background: transparent; border-width: 0; }
-    button.read__lvtag::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid color-mix(in srgb, var(--lv) 55%, transparent); border-radius: var(--r-sm); background: var(--surf-1); pointer-events: none; transition: background var(--dur-1) ease, border-color var(--dur-1) ease; }
-    button.read__lvtag--alert::before { border-style: dotted; }
-    button.read__lvtag:is(:hover, :focus-visible, .is-hot)::before { background: var(--lv); border-color: var(--lv); }
-    .read__door { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
-    .read__clause { text-underline-offset: 0.24em; }
   }
 }
 
@@ -252,40 +137,19 @@ button.read__lvtag:hover, button.read__lvtag:focus-visible, button.read__lvtag.i
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .read__clause, .read__tile, .read__range, .read__chip, .read__mover, .read__back, .read__view, .read__watch, .read__more, .read__lvline, .read__lvtag, .read__lvtag::before, .read__where { transition: none; }
-  .read__chip:hover { transform: none; }
+  .read__tile, .read__mover, .read__back, .read__view, .read__watch, .read__more { transition: none; }
 }
 
-/* THE READ's share door is the shared pill (components/ShareActions): hard-edged here (squad mobile-sleek). */
-.read .read__share button, .read .read__share a { border-radius: var(--r-pill); }
-/* QUIET (2026-12-01): on the eyebrow the door is a word like the switch beside it, not a bordered pill; its menu keeps its own look. */
-.read .read__share > button { min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted-2); font-family: inherit; font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; box-shadow: none; }
-.read .read__share > button:hover, .read .read__share > button:focus-visible { color: var(--fg); background: transparent; }
 /* A thumb's targets (squad mobile-sleek): the mover chips and the backdrop
    row take the 44px floor; the tile's + keeps its 28px look inside a 44px
-   hit area. The headline's clauses stay words in a sentence. */
+   hit area. */
 @media (hover: none) {
   .read .read__mover { min-height: 44px; align-items: center; }
   .read .read__back { min-height: 44px; }
   .read .read__watch::after { content: ''; position: absolute; inset: -8px; }
-}
-/* Round 2: the headline's clauses and the chart's ranges take a thumb. A
-   clause is a 44px box whose extra height is given back with a negative
-   margin, so the headline's lines sit exactly where they did. */
-@media (hover: none) {
-  .read .read__clause { display: inline-block; padding-block: 10px; margin-block: -10px; }
-  .read .read__range { height: 44px; min-width: 44px; }
 }
 /* QA's small targets (round 3): the tile's + is a real 44px box; the 28px square it shows is drawn inside it. */
 @media (hover: none) {
   .read .read__watch { isolation: isolate; top: -2px; right: -2px; width: 44px; height: 44px; border-color: transparent; background: none; }
   .read .read__watch::after { inset: 8px; z-index: -1; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surf-1); }
 }
-
-/* POLISH (mobile-sleek, 2026-11-24): the range picker is the site's segmented control (flush hard cells on one
-   hairline, the picked one filled), and the filled Buy carries the cut corner like every other primary. */
-.read .read__ranges { gap: 0; padding: 0; border-radius: 0; }
-.read .read__range { border-radius: 0; border-left: 1px solid var(--line); }
-.read .read__range:first-child { border-left: 0; }
-.read .read__chip--buy { border-radius: 0; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
-.read .read__chip--buy:focus-visible { box-shadow: none; outline: 2px solid var(--fg); outline-offset: -4px; }

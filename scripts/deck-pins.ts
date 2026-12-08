@@ -332,7 +332,7 @@ export function deckPins(check: Check): void {
       /<TapeStage onReport=\{setReport\} onFills=\{onFills\} onBookMarket=\{setHot\} \/>/.test(deck) &&
       /<Battle key=\{ch\} view=\{ch\} tradable=\{tradable\} seat="stage" url onReport=\{setReport\} onFills=\{onFills\} onLeader=\{setHot\} \/>/.test(deck) /* RE-PINNED 2026-10-20 (deck urls) */ &&
       /\{book && <BookLadder market=\{bookMarket\} fillsRef=\{fillsRef\} source=\{report\.source\} \/>\}/.test(deck) &&
-      /<SentHomeNotice \/>\s*<TheRead initial=\{read\} \/>/.test(home) && !/<Deck/.test(home) /* RE-PINNED 2026-11-09 (the read) */ &&
+      /<SentHomeNotice \/>\s*<TheRead initial=\{read\} called=\{called\} \/>/.test(home) && !/<Deck/.test(home) /* RE-PINNED 2026-11-09 (the read); 2026-12-08 (simplify): the read takes the Called it shelf */ &&
       (pulse.match(/\{seat === 'band' && \(/g) ?? []).length === 2 &&
       /data-seat=\{seat\}/.test(pulse) &&
       /export default function PulseSlot\(\{ seat = 'band', onReport, onFills, onBookMarket, onPick \}: PulseSlotProps = \{\}\)/.test(pulse),

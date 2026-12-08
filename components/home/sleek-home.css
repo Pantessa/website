@@ -94,9 +94,6 @@
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) :is(.how__lede, .how__doorcount, .tour__sub, .mk-keys, .mkt-sec__blurb) { display: none; }
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .how { gap: var(--sp-4); }
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .mkt-frame__data { gap: 20px; }
-  :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .mk-called-seat:not(:empty) { margin-top: var(--sp-5); }
-  /* THE READ keeps its chart and its acts; the paragraph that explains it steps aside */
-  :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .read__how { display: none; }
 }
 
 /* A stranger's phone has no watchlist yet: the empty rail under the page is
