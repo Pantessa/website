@@ -54,14 +54,17 @@
 .scn-cell__n b { font-size: 13px; font-weight: 600; line-height: 1; color: var(--fg); }
 .scn-cell__total { margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.4; color: var(--muted-2); }
 
-/* The row's quiet ends: "+N more" and the door. Same height as a cell, no fill. */
+/* The row's quiet ends: "+N more" and the door. Each is laid out like a cell (a 36px square where the avatar would
+   be, the words under the names' column), so one that peeks in from a phone's edge shows its square and no cut word.
+   The square is hard-edged: a circle is an avatar's alone. */
 .scn-end {
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; box-sizing: border-box; min-width: 132px; min-height: 44px; padding: 12px 16px;
-  border: 1px solid var(--line); background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer;
+  display: grid; grid-template-columns: 36px auto; column-gap: 10px; align-content: start; align-items: center; box-sizing: border-box; min-height: 44px; padding: 12px 16px 11px 14px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; cursor: pointer;
 }
-.scn-end b { font-size: 18px; font-weight: 500; line-height: 1; color: var(--fg); }
-.scn-end--door b { font-family: var(--font-mono); color: var(--accent); }
+.scn-end b { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 36px; height: 36px; border: 1px solid var(--line); font-size: 13px; font-weight: 500; line-height: 1; color: var(--fg); }
+.scn-end--door b { font-family: var(--font-mono); font-size: 15px; color: var(--accent); }
 .scn-end:hover, .scn-end[aria-expanded='true'] { border-color: var(--line-2); color: var(--fg); }
+.scn-end:hover b, .scn-end[aria-expanded='true'] b { border-color: var(--line-2); }
 
 /* The door's form, opened in place under the row. */
 .scn__form { box-sizing: border-box; max-width: 460px; margin-top: 10px; padding: 14px; border: 1px solid var(--line-2); background: var(--bg); }
@@ -86,5 +89,5 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .scn-cell, .scn-end { transition: border-color 0.12s ease, color 0.12s ease; }
+  .scn-cell, .scn-end, .scn-end b { transition: border-color 0.12s ease, color 0.12s ease; }
 }

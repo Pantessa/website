@@ -75,19 +75,26 @@ export default function ScannedStrip({ symbol, parked, expect }: ScannedStripPro
     setRead('loading')
     setAll(false)
     setDoor(false)
-    fetch(boardHref(symbol))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { entries?: BoardEntry[]; failed?: boolean } | null) => {
-        if (dead) return
-        setRead(d && Array.isArray(d.entries) ? { entries: d.entries, failed: d.failed === true } : 'error')
-      })
-      .catch(() => {
-        if (!dead) setRead('error')
-      })
+    readBoard(symbol).then((r) => !dead && setRead(r))
     return () => {
       dead = true
     }
   }, [symbol])
+
+  // A handle scanned just now (through a door on this page) is on the chart and not in the row yet: the row is read
+  // once more, past the browser's own half-minute hold. Once per handle; a failed second read keeps the row it had.
+  const scannedNow = useCalled((s) => (s.symbol === symbol && s.plot && s.response?.status === 'ready' && s.record?.scanned ? s.plot.handle : null))
+  const reread = useRef<string | null>(null)
+  useEffect(() => {
+    if (!scannedNow || typeof read !== 'object' || reread.current === `${symbol}|${scannedNow}`) return
+    if (read.entries.some((e) => isOnChart(e, scannedNow))) return
+    reread.current = `${symbol}|${scannedNow}`
+    let dead = false
+    readBoard(symbol, 'reload').then((r) => !dead && typeof r === 'object' && !r.failed && setRead(r))
+    return () => {
+      dead = true
+    }
+  }, [scannedNow, read, symbol])
 
   // A handle plotted through the door closes the door: the chart above is the answer.
   useEffect(() => {
@@ -143,7 +150,7 @@ export default function ScannedStrip({ symbol, parked, expect }: ScannedStripPro
           <li>
             <button type="button" className="scn-end" onClick={() => setAll(true)} data-journey="scanned_strip_more">
               <b className="sk-num">+{hidden}</b>
-              <span>more</span>
+              <span>more {hidden === 1 ? 'account' : 'accounts'}</span>
             </button>
           </li>
         )}
@@ -174,6 +181,14 @@ export default function ScannedStrip({ symbol, parked, expect }: ScannedStripPro
       </div>
     </section>
   )
+}
+
+/** The board's own read for one market. Never throws: a read that did not come back whole is 'error'. */
+function readBoard(symbol: string, cache?: RequestCache): Promise<Exclude<Read, 'loading'>> {
+  return fetch(boardHref(symbol), cache ? { cache } : undefined)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d: { entries?: BoardEntry[]; failed?: boolean } | null): Exclude<Read, 'loading'> => (d && Array.isArray(d.entries) ? { entries: d.entries, failed: d.failed === true } : 'error'))
+    .catch((): 'error' => 'error')
 }
 
 function Cell({ entry: e, on }: { entry: BoardEntry; on: boolean }) {
