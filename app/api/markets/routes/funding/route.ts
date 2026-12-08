@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { chartPairFor, resolveChartPair } from '@/lib/charts'
 import { primaryStable } from '@/lib/chains'
 import { scanFundingSources, type FundingScan } from '@/lib/funding-plan'
-import { readFundingShortfall, ROBINHOOD_CHAIN_ID, type FundingShortfall } from '@/lib/lifi-bridge'
+import { readFundingShortfall, robinhoodBuyNeedUsd, ROBINHOOD_CHAIN_ID, type FundingShortfall } from '@/lib/lifi-bridge'
 import { coinFundLegs, coinFundRoutes, stockFundLegs, stockFundRoutes, unreadFundLegs, unreadFundRoutes, type FundLegsPlan, type FundRoutesPlan } from '@/lib/fund-routes'
 import { tokenHome } from '@/lib/token-home'
-import { DEFAULT_ROUTE_USD, fundDestChainFor, SPOT_CHAINS, type FundLegsResponse, type FundRoutesResponse } from '@/lib/symbol-venues'
+import { DEFAULT_ROUTE_USD, fundDestChainFor, SPOT_CHAINS, type FundLegsResponse } from '@/lib/symbol-venues'
+import { coinWalletChains, stockWalletChains, type FundRoutesWithChains, type WalletChain } from '@/components/markets/asset/ways-wallet'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -82,8 +83,10 @@ export async function GET(req: NextRequest) {
 
   if (sp.get('for') === 'compound') return compoundLegs(sp, address, pair, sym, amount, headers)
 
-  const reply = (plan: FundRoutesPlan, cached = false) =>
-    NextResponse.json({ symbol: sym, amountUsd: amount, ...plan, updatedAt: new Date().toISOString(), cached } satisfies FundRoutesResponse, { headers })
+  // `chains` (additive, 2026-12-08): every chain the scan looked at and what it
+  // holds there, for the asset page's picture (ways-wallet). Same scan, same plan.
+  const reply = (plan: FundRoutesPlan, cached = false, chains?: WalletChain[]) =>
+    NextResponse.json({ symbol: sym, amountUsd: amount, ...plan, ...(chains ? { chains } : {}), updatedAt: new Date().toISOString(), cached } satisfies FundRoutesWithChains, { headers })
 
   // A perp chart or a coin whose home isn't an EVM chain has no spot buy for
   // money to land on — the venue map lists no funding for it either.
@@ -98,7 +101,8 @@ export async function GET(req: NextRequest) {
       if (scan.lane !== 'lifi') throw new Error('lane mismatch')
       const usdg = primaryStable(ROBINHOOD_CHAIN_ID)
       const holdingUsd = usdg ? Number(scan.value.usdgAtoms) / 10 ** usdg.decimals : 0
-      return reply(stockFundRoutes({ sym, buyUsd: amount, holdingUsd, scan: scan.value }), cached)
+      const plan = stockFundRoutes({ sym, buyUsd: amount, holdingUsd, scan: scan.value })
+      return reply(plan, cached, stockWalletChains({ buyUsd: amount, needUsd: robinhoodBuyNeedUsd(amount, holdingUsd, !scan.value.hasGas), holdingUsd, scan: scan.value, routes: plan.routes }))
     } catch {
       return reply(unreadFundRoutes())
     }
@@ -107,7 +111,9 @@ export async function GET(req: NextRequest) {
   try {
     const { scan, cached } = await scanFor('near', address)
     if (scan.lane !== 'near') throw new Error('lane mismatch')
-    return reply(coinFundRoutes({ sym, usd: amount, destChainId: fundDestChainFor(sym), scan: scan.value }), cached)
+    const destChainId = fundDestChainFor(sym)
+    const plan = coinFundRoutes({ sym, usd: amount, destChainId, scan: scan.value })
+    return reply(plan, cached, coinWalletChains({ sym, usd: amount, destChainId, scan: scan.value, routes: plan.routes }))
   } catch {
     return reply(unreadFundRoutes())
   }

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { YeetfulMark } from '@/components/Logo'
 import ThemeToggle from '@/components/ThemeToggle'
 import SpineLink from '@/components/SpineLink'
+import { PrivacyChoiceItem } from '@/components/PrivacyAsk'
 import { PERPS_HUB_PATH, STOCKS_HUB_PATH } from '@/lib/hub-seo'
 import { X_PROFILE_URL } from '@/lib/social'
 import { MARKETS_HREF } from '@/lib/markets'
@@ -181,6 +182,9 @@ export default function Footer() {
                     )}
                   </li>
                 ))}
+                {/* Reopens the privacy question. Drawn only for a visitor who
+                    was asked or has answered (components/PrivacyAsk). */}
+                {group.title === 'Company' && <PrivacyChoiceItem />}
               </ul>
             </nav>
           ))}

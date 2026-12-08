@@ -8,6 +8,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { X_MENTION } from '../lib/social'
 import { SITE_URL } from '../lib/site-url'
+import { chartPairFor } from '../lib/charts'
+import { linkAskFor } from '../components/markets/asset/link-mint-rules'
 import {
   LIST_CARD_ROWS,
   VIA_SALT,
@@ -156,7 +158,35 @@ export async function gtmSharePins(check: Check): Promise<void> {
   const chartShare = readFileSync(join(ROOT, 'components/markets/chart/ChartShare.tsx'), 'utf8')
   // RE-PINNED 2026-10-13 (polish-qa): be7aed07 (#919 Battlefield link) composes the chart URL through lib/markets viewUrl(view, board, `/t/${symbol}`, …) so the link opens on the view it was shared from — still /t/<symbol>, still absolute, still wearing the sharer id
   check('chart: the share dialog always offers the chart link (copy), shares a link where a file cannot go, and carries the sharer id', /copyLink\(chartUrl\)/.test(chartShare) && /canNativeShare \|\| canShareLink/.test(chartShare) && /const chartUrl = withVia\(absoluteUrl\((?:viewUrl\([^`]*)?`\/t\/\$\{symbol\}/.test(chartShare) && /chartTweetHref\(symbol, tfLabel, chartUrl(?:, plotHandle)?\)/.test(chartShare))
-  check('chart: the dialog offers the share that pays (the symbol\'s own lead ask as an intent link), composed by the header strip\'s grammar', /execAsks\(pair, \{ usd: 25 \}\)\.find\(\(a\) => a\.tone === 'buy'\)/.test(chartShare) && /linksStudioHref\(\{ ask: earnAsk \}\)/.test(chartShare) && /data-share-earn/.test(chartShare))
+  // RE-PINNED 2026-12-08 (squad asset-page, lane share): the dotted earn line became a real row, the same link card the symbol page's LinkMint draws (components/markets/asset/link-mint-object), minted in place behind the sign-in door. The offer is a SWAP's buy only: the old line offered "Long $25 of SOL on Hyperliquid" as a link beside "you get half the fee on every trade", and a perp does not pay a link's maker.
+  const linkRules = readFileSync(join(ROOT, 'components/markets/asset/link-mint-rules.ts'), 'utf8')
+  const linkObject = readFileSync(join(ROOT, 'components/markets/asset/link-mint-object.tsx'), 'utf8')
+  check(
+    'chart: the dialog offers the share that pays as a real row (the link card, one press), composed by the header strip\'s grammar for a swap only, with the fee read from lib/fees',
+    /<ShareLinkRow symbol=\{symbol\} pair=\{linkPair\} \/>/.test(chartShare) &&
+      /data-share-earn/.test(chartShare) &&
+      /useLinkMint\(symbol, pair\)/.test(chartShare) &&
+      /\{LINK_EARN_LINE\} \{LINK_FREE_LINE\}/.test(chartShare) &&
+      /execAsks\(pair, \{ usd \}\)\.find\(\(a\) => a\.side === 'buy' && \(a\.kind === 'spot' \|\| a\.kind === 'stock'\)\)/.test(linkRules) &&
+      /LINK_EARN_LINE = `On a swap made through your link the fee is \$\{LINK_FEE_PCT\}, and \$\{LINK_MAKER_SHARE\} of it is yours\.`/.test(linkRules) &&
+      !/\d\.\d\d%/.test(linkRules.replace(/\/\/.*$/gm, '')) &&
+      linkAskFor(chartPairFor('BTC'), 25) === 'Buy $25 of BTC' &&
+      linkAskFor(chartPairFor('AAPL'), 10) === 'Buy $10 of AAPL' &&
+      linkAskFor(chartPairFor('SOL'), 25) === null &&
+      linkAskFor(chartPairFor('HYPE'), 25) === null &&
+      linkAskFor(chartPairFor('US10Y'), 25) === null,
+  )
+  check(
+    'link mint: the mint is an account action behind the unified door (no redirect, no wallet list, never on its own), reuses the visitor\'s own plain link before making a second, and a guest\'s first HTML is the offer',
+    /<CreateAccountButton className=\{btn\} label="Sign in to make it yours" \/>/.test(linkObject) &&
+      !/openConnectModal|useConnectModal/.test(linkObject) &&
+      /needsDoor: session\.status !== 'authed' \|\| lapsed/.test(linkObject) &&
+      /const have = plainLinkFor\(d\.links, ask\)/.test(linkObject) &&
+      /body: JSON\.stringify\(\{ ask \}\)/.test(linkObject) &&
+      (linkObject.match(/method: 'POST'/g) ?? []).length === 1 &&
+      /onClick=\{mint\}/.test(linkObject) &&
+      !/useEffect\([^)]*mint\(\)/.test(linkObject),
+  )
   const tCard = readFileSync(join(app, 't/[symbol]/opengraph-image.tsx'), 'utf8')
   // RE-PINNED 2026-11-25 (the link cards in the Split look): the chip is one entry of the card's foot, present only for a pair that is not look-only (the old pattern had been red since the look-only indexes joined the card).
   check('cards: a symbol card says what the link does (trade from the chart), only for a chartable symbol', /seo\.pair && !lookOnly \? \[\{ label: 'Trade from this chart'/.test(tCard))

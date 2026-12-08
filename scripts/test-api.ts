@@ -391,6 +391,7 @@ import { chartCallsPins } from './chart-calls-pins'
 import { battlefieldPins } from './battlefield-pins'
 import { tapePins } from './tape-pins'
 import { botUaPins, CRAWL_UAS, PERSON_UA } from './bot-ua-pins'
+import { consentPins } from './consent-pins'
 import { venueManifestLivePins, venueManifestPins } from './venue-manifest-pins'
 import { chartHeatLivePins, chartHeatPins } from './chart-heat-pins'
 import { tvLivePins, tvPins } from './tv-pins'
@@ -440,6 +441,10 @@ import { calledTargetPins } from './called-target-pins'
 import { calledSourcePins, calledSourcePinsServed } from './called-source-pins'
 import { calledJudgePins, calledJudgePinsServed } from './called-judge-pins'
 import { calledAuthPins, calledAuthPinsServed } from './called-auth-pins'
+import { assetBriefPins } from './asset-brief-pins'
+import { scannedStripPins, scannedStripPinsServed } from './scanned-strip-pins'
+import { assetWaysPins } from './asset-ways-pins'
+import { assetPageBuildPins, assetPagePins } from './asset-page-pins'
 import { iosConnectServerPins, iosConnectServerPinsServed } from './ios-connect-server-pins'
 import { swapBuildDirectPins, swapBuildPins, swapBuildRecordPins, swapBuildServedPins, swapMeterServedPins } from './swap-build-pins'
 import { webDoorPins } from './web-door-pins'
@@ -27590,9 +27595,11 @@ async function main() {
     const iTabs = at(/<nav class="sym__tabs"/)
     const iAct = at(/<div class="sym__exec" data-seat="ExecStrip">/)
     const iChart = at(/class="tchart sym__chart"/)
-    const iDock = at(/<section class="mk-askdock is-open" data-askchart="open"/)
+    // RE-PINNED 2026-12-08 (squad asset-page, lane page): the ask dock is FOLDED in the server HTML at every width
+    // (a browser that opened it before reopens it after mount); it still sits right under the chart.
+    const iDock = at(/<section class="mk-askdock" data-askchart="closed"/)
     check(
-      'mk2/markets: /t/AAPL cockpit order — the strip (sym__head.sym__strip → sym__id → sym__meta (the venue pill wearing the session dot) → sym__quote) → the tab strip → the ExecStrip seat (non-empty) → the chart (shown on Overview) → the ask dock',
+      'mk2/markets: /t/AAPL cockpit order — the strip (sym__head.sym__strip → sym__id → sym__meta (the venue pill wearing the session dot) → sym__quote) → the tab strip → the ExecStrip seat (non-empty) → the chart (shown on Overview) → the ask dock (folded in the server HTML)',
       iHead >= 0 && iHead < iId && iId < iMeta && iMeta < iQuote && iQuote < iTabs && iTabs < iAct && iAct < iChart && iChart < iDock &&
         /<span class="sym__venue mono" data-tape="(open|closed)"[^>]*><span class="mk-dot mk-dot--(open|closed)"/.test(tAapl) &&
         /<p class="sym__session mono sr-only" data-tape="(open|closed)">/.test(tAapl) &&
@@ -27611,17 +27618,29 @@ async function main() {
       check(
         'mk2/markets: /t/AAPL?tab=chart falls back to Overview (data-tab="overview" data-chart="shown", no Chart tab in the strip); ?tab=news parks the chart AND the ask dock (is-parked on both, mounted in the HTML) and renders the News body',
         /<main class="sym sym--cockpit" data-symbol="AAPL" data-tab="overview" data-chart="shown">/.test(tChartTab) && /class="tchart sym__chart"/.test(tChartTab) && !/tab=chart"/.test(tChartTab) && !/>Chart<\/a>/.test(tChartTab) &&
-          /<main class="sym sym--cockpit" data-symbol="AAPL" data-tab="news" data-chart="parked">/.test(tNewsTab) && /class="tchart sym__chart is-parked"/.test(tNewsTab) && /<section class="mk-askdock is-open is-parked" data-askchart="open"/.test(tNewsTab) &&
+          /<main class="sym sym--cockpit" data-symbol="AAPL" data-tab="news" data-chart="parked">/.test(tNewsTab) && /class="tchart sym__chart is-parked"/.test(tNewsTab) && /<section class="mk-askdock is-parked" data-askchart="closed"/.test(tNewsTab) &&
           /<div class="sym__body" data-tab="news">/.test(tNewsTab) && tNewsTab.indexOf('class="tchart sym__chart is-parked"') < tNewsTab.indexOf('class="sym__body" data-tab="news"'),
       )
     }
-    check(
-      'mk2/markets: Overview mounts the AiBrief (lead) → FlowPanel → Performance → Key stats → RouteTable seats, each non-empty in the server HTML',
-      seat(tAapl, 'mk-overview__lead') && seat(tAapl, 'mk-overview__flow') && seat(tAapl, 'mk-overview__routes') &&
-        at(/class="mk-overview__lead"/) < at(/class="mk-overview__flow"/) &&
-        at(/class="mk-overview__flow"/) < at(/aria-label="Performance"/) &&
-        at(/aria-label="Key stats"/) < at(/class="mk-overview__routes"/),
-    )
+    // RE-PINNED 2026-12-08 (squad asset-page, lane page): the README order. The brief, then the ways to act (right
+    // under it: the brief draws no act buttons), then the link mint, then ONE numbers band (section.asp-nums:
+    // performance, the rows, where the money lives). The "Key stats" card is gone (the strip shows last/high/low).
+    {
+      const iLead = at(/class="mk-overview__lead"/)
+      const iRoutes = at(/class="mk-overview__routes"/)
+      const iMint = at(/class="mk-overview__mint"/)
+      const iNums = at(/<section class="asp-nums"/)
+      const iPerf = at(/class="mkt-perf asp-perf" role="group" aria-label="Performance, close to close"/)
+      const iRows = at(/<dl class="asp-rows"/)
+      const iFlow = at(/class="mk-overview__flow"/)
+      check(
+        'mk2/markets: Overview mounts the AiBrief (lead) → WaysToAct (routes) → LinkMint (mint) → the numbers band (section.asp-nums: Performance → the rows → FlowPanel), the seats non-empty in the server HTML, no "Key stats" card',
+        seat(tAapl, 'mk-overview__lead') && seat(tAapl, 'mk-overview__flow') && seat(tAapl, 'mk-overview__routes') &&
+          iLead >= 0 && iLead < iRoutes && iRoutes < iMint && iMint < iNums && iNums < iPerf && iPerf < iRows && iRows < iFlow &&
+          !/aria-label="Key stats"/.test(tAapl),
+        `lead=${iLead} routes=${iRoutes} mint=${iMint} nums=${iNums} perf=${iPerf} rows=${iRows} flow=${iFlow}`,
+      )
+    }
     const tTrade = flat(await (await fetch(`${BASE}/t/AAPL?tab=trade`)).text())
     check(
       // RE-PINNED 2026-10-13 (cockpit): the order panel left the Trade tab for
@@ -27702,7 +27721,11 @@ async function main() {
       'mk2/markets: `last` (the header stats) rides to ExecStrip and to RouteTable on Overview AND Trade, so EXEC can size unit rows (Lido stake, CoW limit) honestly',
       /<ExecStrip [^>]*last=\{stats\?\.last \?\? null\}/.test(symS) &&
         /<OverviewTab [^>]*last=\{stats\?\.last \?\? null\}/.test(symS) && /<TradeTab [^>]*last=\{stats\?\.last \?\? null\}/.test(symS) &&
-        /<RouteTable [^>]*last=\{lastProp \?\? last \?\? null\}/.test(ovS) && /<RouteTable [^>]*last=\{last \?\? null\}/.test(trS),
+        // RE-PINNED 2026-12-08 (squad asset-page): the Overview mounts WaysToAct, which hands that `last` on to the
+        // RouteTable behind its "every way" press.
+        /<WaysToAct [^>]*last=\{lastProp \?\? last \?\? null\}/.test(ovS) &&
+        /<RouteTable [^>]*last=\{last \?\? null\}/.test(await readFile('components/markets/asset/WaysToAct.tsx', 'utf8')) &&
+        /<RouteTable [^>]*last=\{last \?\? null\}/.test(trS),
     )
     // R2: the session strip (three clocks), the map's phone fallback, the
     // sparkline column's read, the ?vs= overlay hand-off to VIZ's engine.
@@ -28520,7 +28543,12 @@ async function main() {
     // the alert card posts the /api/alerts shape, and the byline is honest.
     const briefSrc = await readFile('components/markets/ai/AiBrief.tsx', 'utf8')
     const askSrc = await readFile('components/markets/ai/AskChart.tsx', 'utf8')
-    check('ai components: AiBrief streams /api/markets/brief, chips call onAsk on click, the position call is address-keyed and separate, and the footer wears the tape footnote + byline', briefSrc.includes("fetch('/api/markets/brief'") && briefSrc.includes('onClick={() => onAsk(c.ask)}') && briefSrc.includes("part: 'position', address: walletAddress") && briefSrc.includes('TAPE_FOOTNOTE') && briefSrc.includes('Written by a model from our own tape'))
+    // RE-PINNED 2026-12-08 (squad asset-page, lane brief): the brief draws NO act chips (a model-picked "Short BTC"
+    // under a bearish paragraph read as advice; the ways to act carry the live numbers), and the tape footnote +
+    // byline became ONE credit line: who wrote it (a model, named), from what (our own market data), "Not advice."
+    // The disclosure is kept, quieter; the fetch and the address-keyed position call are unchanged. The rest of the
+    // brief's rules are scripts/asset-brief-pins.ts (wired below).
+    check('ai components: AiBrief streams /api/markets/brief, draws no act chip (never calls onAsk), the position call is address-keyed and separate, and one credit line names the model, the source and "Not advice."', briefSrc.includes("fetch('/api/markets/brief'") && !/onAsk\(/.test(briefSrc) && briefSrc.includes("part: 'position', address: walletAddress") && /<footer className="mk-ai__credit">[\s\S]*?by a model[\s\S]*?modelLabel\(meta\.model\)[\s\S]*?\{BRIEF_CREDIT_SOURCE\}\. \{BRIEF_CREDIT_NOT_ADVICE\}[\s\S]*?<\/footer>/.test(briefSrc) && /export const BRIEF_CREDIT_SOURCE = 'from Pantessa\\u2019s own market data'/.test(briefSrc) && /export const BRIEF_CREDIT_NOT_ADVICE = 'Not advice\.'/.test(briefSrc))
     // Re-pinned 2026-09-24 (Nate on /t/TSLA: "make transactions as they
     // talk"): an act no longer leaves the page as a chip for /chat — it BUILDS
     // in the panel's order ticket (the /i runtime, docked), through the
@@ -36561,6 +36589,8 @@ async function main() {
   // The live tape (2026-10-06): the venue row parse, flow classes, buckets, tiles, follow asks, triggers, the page's door.
   tapePins(check)
   botUaPins(check)
+  // The privacy choice (2026-12-08): who is asked, what waits for the answer, the prompt's two equal buttons.
+  consentPins(check)
   // The venue manifest (2026-11-02): pinned contracts, selectors, guards and bounds per venue, read from the builders' own constants; the served route + page agree.
   venueManifestPins(check)
   await venueManifestLivePins(check, BASE)
@@ -36716,6 +36746,16 @@ async function main() {
   chartReplotPins(check)
   await calledDeepPinsAsync(check)
   await calledDeepPinsServed(check, BASE)
+
+  // ── squad asset-page (2026-12-08): one pin file per lane, wired once here (lane qa). The scanned strip (called),
+  // the brief (brief), the ways picture (ways), and the rules the lanes named and qa pinned (asset-page-pins: no
+  // unreachable performance window drawn, no sum across unlike measures, no dev wallet preview in the bundle).
+  scannedStripPins(check)
+  await scannedStripPinsServed(check, BASE)
+  await assetBriefPins(check)
+  assetWaysPins(check)
+  assetPagePins(check)
+  assetPageBuildPins(check)
 
   // ── squad seo (2026-11-30): one pin file per lane, wired once here (seo/qa). `npm run pins:seo` runs the source halves alone
   // (seo-watch-pins has no served half and runs only there). The sitemap sweep fetches every listed URL, strict canonical.

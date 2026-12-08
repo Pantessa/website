@@ -126,6 +126,7 @@ export default function SymbolPage({
   initialTf,
   initialVs = null,
   initialPlotted = false,
+  scannedExpect,
   tradable: seeded,
   below = null,
   seed = null,
@@ -137,6 +138,8 @@ export default function SymbolPage({
   /** The address plots an X handle (`?x=`): the server's read, so the first
    *  paint already wears the compact header a plotted page gets on a phone. */
   initialPlotted?: boolean
+  /** How many X accounts the server knows are scanned here: the strip's held height while it reads (never drawn). */
+  scannedExpect?: number
   /** The measured venue verdicts from the server render (lib/tradability-store),
    *  so the act strip is right on the first paint. */
   tradable?: TradabilityMap
@@ -285,16 +288,15 @@ export default function SymbolPage({
     }
     syncVsParam(vs)
   }, [vs])
-  // The chart-aware ask box docked under the chart (AI's AskChart slot):
-  // open by default on desktop, folded on a phone (remembered per browser).
-  const [askOpen, setAskOpen] = useState(true)
+  // The chart-aware ask box docked under the chart (AI's AskChart slot): ONE
+  // folded line by default at every width (squad asset-page: the page under
+  // the chart is calm until asked); a browser that opened it finds it open.
+  const [askOpen, setAskOpen] = useState(false)
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem('pantessa.markets.askchart')
-      if (raw === '0' || raw === '1') setAskOpen(raw === '1')
-      else if (window.innerWidth < 640) setAskOpen(false)
+      if (window.localStorage.getItem('pantessa.markets.askchart') === '1') setAskOpen(true)
     } catch {
-      /* default open */
+      /* stays folded */
     }
   }, [])
   const hasPair = !!pair
@@ -836,7 +838,12 @@ export default function SymbolPage({
         {pair && <CallsPanel symbol={sym} parked={!showChart} />}
 
         {/* ── The X accounts scanned on this market, near the top (squad asset-page, lane called); parks with the chart ── */}
-        {pair && <ScannedStrip symbol={sym} parked={!showChart} />}
+        {/* The seat gives the strip its air under the chart and takes no room while the strip draws nothing (symbol-sleek.css). */}
+        {pair && (
+          <div className="sym__scanned" data-seat="ScannedStrip">
+            <ScannedStrip symbol={sym} parked={!showChart} expect={scannedExpect} />
+          </div>
+        )}
 
         {/* A look-only index, on a PHONE: the chart leads, and right under it the page says it is here to read
             and names the closest thing listed (a desktop carries the same card in the rail, where the ticket
@@ -847,15 +854,27 @@ export default function SymbolPage({
         {pair && (
           <section className={`mk-askdock${askOpen ? ' is-open' : ''}${showChart ? '' : ' is-parked'}`} data-askchart={askOpen ? 'open' : 'closed'} aria-label="Ask about this chart" aria-hidden={showChart ? undefined : true}>
             <button type="button" className="mk-askdock__bar" onClick={toggleAsk} aria-expanded={askOpen}>
-              <span className="mk-askdock__k mono">ASK THE CHART</span>
+              <span className="mk-askdock__k">Ask the chart</span>
               <span className="mk-askdock__hint">
-                {lookOnly
-                  ? askOpen
-                    ? 'What is on screen is the context. An index is here to read: the answer draws on the chart.'
-                    : `Ask about ${sym}: the answer draws on the chart. Nothing here places an order on an index.`
-                  : askOpen
-                    ? 'What is on screen is the context. A trade you say opens in the app.'
-                    : `Ask about the ${sym} chart: draw a line, set an alert, read a bar. A trade opens in the app.`}
+                {lookOnly ? (
+                  askOpen ? (
+                    <>
+                      The screen is the context.<span className="mk-askdock__tail"> An index is here to read: the answer draws on the chart.</span>
+                    </>
+                  ) : (
+                    <>
+                      Answers draw on the chart.<span className="mk-askdock__tail"> Nothing here places an order on an index.</span>
+                    </>
+                  )
+                ) : askOpen ? (
+                  <>
+                    The screen is the context.<span className="mk-askdock__tail"> A trade you say opens in the app.</span>
+                  </>
+                ) : (
+                  <>
+                    Draw a line or set an alert.<span className="mk-askdock__tail"> Ask what a bar shows. A trade you say opens in the app.</span>
+                  </>
+                )}
               </span>
               {askOpen ? <ChevronUp className="mk-askdock__icon" aria-hidden /> : <ChevronDown className="mk-askdock__icon" aria-hidden />}
             </button>

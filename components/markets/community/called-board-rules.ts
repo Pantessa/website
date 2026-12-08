@@ -70,3 +70,63 @@ export function boardView(read: { entries: readonly unknown[]; failed: boolean }
 
 export const boardIntro = 'X accounts whose posts about this market were pinned to the day they were posted, then judged by what the price did next.'
 export const noEntriesLine = (symbol: string) => `No X account has been plotted on ${symbol} yet.`
+
+// ── The strip under the chart (squad asset-page, lane `called`) ─────────
+//
+// components/markets/asset/ScannedStrip draws the same read as one row of
+// small cells. Its rules live here so a pin can import them. Additive: the
+// board's own rules above are untouched.
+
+/** Cells shown in the strip before "+N more". */
+export const STRIP_SHOWN = 6
+
+/** The strip's cells now and how many wait behind "+N more". The order is the board's own. */
+export function stripEntries<T>(entries: readonly T[], all: boolean): { shown: T[]; hidden: number } {
+  if (all || entries.length <= STRIP_SHOWN) return { shown: [...entries], hidden: 0 }
+  return { shown: entries.slice(0, STRIP_SHOWN), hidden: entries.length - STRIP_SHOWN }
+}
+
+/** The strip's one display line. */
+export const stripTitle = (symbol: string) => `Who called it on ${symbol}`
+
+export type StripVerdict = 'right' | 'wrong' | 'flat' | 'open'
+
+/**
+ * The counts a cell prints, in the bar's order. "Called it" and "missed" are
+ * ALWAYS printed, a zero included: a row of hits never stands without its
+ * misses. "No real move" and "too early to say" are printed when there is one.
+ */
+export function stripCounts(tally: Pick<BoardEntry['tally'], StripVerdict>): { verdict: StripVerdict; n: number }[] {
+  const order: StripVerdict[] = ['right', 'wrong', 'flat', 'open']
+  return order.filter((v) => v === 'right' || v === 'wrong' || tally[v] > 0).map((v) => ({ verdict: v, n: tally[v] }))
+}
+
+/** The whole tally in words (a screen reader's line, and the cell's title): `63 calls: 34 called it, 26 missed, ...`. */
+export function stripSpoken(tally: BoardEntry['tally'], words: Record<StripVerdict, string>): string {
+  return `${tally.total} ${tally.total === 1 ? 'call' : 'calls'}: ${stripCounts(tally)
+    .map((c) => `${c.n} ${words[c.verdict]}`)
+    .join(', ')}`
+}
+
+/** Is this cell's account the one plotted on the chart now? Handles compare without case. */
+export function isOnChart(e: Pick<BoardEntry, 'handle'>, plotted: string | null | undefined): boolean {
+  return !!plotted && plotted.toLowerCase() === e.handle.toLowerCase()
+}
+
+/**
+ * A cell's press, made in place: the page's own address with this account
+ * plotted (all its calls, the rule's pins) and its best call named when it has
+ * one, every other key (`tf`, `vs`, `tab`) kept. The same destination as
+ * `plotHref` when the address carries nothing else.
+ */
+export function stripPlotAddress(e: Pick<BoardEntry, 'handle' | 'best'>, pathname: string, search: string): string {
+  const q = new URLSearchParams(search)
+  for (const k of ['x', 'side', 'pins', 'call']) q.delete(k)
+  q.set('x', e.handle)
+  if (e.best) q.set('call', e.best.postId)
+  return `${pathname}?${q.toString()}`
+}
+
+/** Said once under the row, for every cell without a Verified mark (spec STANDING_NOT_VERIFIED, as one line for the row). */
+export const stripStanding = 'Plotted by viewers from public posts. Not verified unless marked.'
+export const stripNoneLine = (symbol: string) => `No X account has been plotted on ${symbol} yet.`
