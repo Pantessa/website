@@ -10,6 +10,7 @@
     "pins:core-actions": "tsx scripts/core-actions-pins.ts",
     "pins:dial": "tsx scripts/dial-pins.ts",
     "pins:coinbase-account": "tsx scripts/coinbase-account-pins.ts",
+    "pins:coinbase-orders": "tsx scripts/coinbase-orders-pins.ts",
     "drive:core-actions": "tsx scripts/core-actions-matrix.ts",
     "pins:scenario": "tsx scripts/scenario-pins.ts",
     "pins:autosell": "tsx scripts/autosell-pins.ts",

@@ -204,7 +204,7 @@ export default function DialDesk({ initial }: { initial: DialFormState }) {
         </div>
       </form>
 
-      <DialCoinbase coins={form.coins} />
+      <DialCoinbase form={{ coins: form.coins, phase: form.phase, maxCoin: form.maxCoin, turnover: form.turnover, fee: form.fee }} />
 
       <div aria-live="polite" data-dial="answer" data-state={answer === null ? 'waiting' : answer.ok ? 'ok' : 'refused'}>
         {answer === null ? <div className="pg__board dial-wait">Running the rules on past prices.</div> : answer.ok ? <Answer a={answer} /> : <p className="dial-refusal" data-dial="refusal">{answer.refusal}</p>}

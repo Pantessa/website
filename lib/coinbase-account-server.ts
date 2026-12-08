@@ -9,8 +9,9 @@
 //                                        a key that can transfer stops here)
 //    /api/v3/brokerage/accounts          what the account holds
 //
-//  The key never leaves this module: not in a response, not in a log line,
-//  not in an error. This file sends no order and holds no path that could.
+//  The key never reaches a response, a log line or an error. This file sends
+//  no order and holds no path that could; lib/coinbase-orders-server.ts is the
+//  one other module that signs with the key.
 // ─────────────────────────────────────────────────────────────────────────
 
 import { createPrivateKey, randomBytes } from 'node:crypto'
@@ -32,7 +33,7 @@ const TIMEOUT_MS = 8_000
 const MAX_PAGES = 4
 
 /** A fresh two-minute token for ONE request, as Coinbase asks. */
-export async function cbSignRequest(keyName: string, pem: string, method: 'GET', path: string, nowMs = Date.now()): Promise<string> {
+export async function cbSignRequest(keyName: string, pem: string, method: 'GET' | 'POST', path: string, nowMs = Date.now()): Promise<string> {
   const { header, payload } = cbJwtParts(keyName, method, path, Math.floor(nowMs / 1000), randomBytes(16).toString('hex'))
   return new SignJWT(payload).setProtectedHeader(header).sign(createPrivateKey(pem))
 }
@@ -54,10 +55,22 @@ const statusWords = (status: number): string =>
     ? 'Coinbase refused the key. It may be deleted, or limited to another network address.'
     : `Coinbase did not answer (HTTP ${status}). Try again in a moment.`
 
+function envKey(): { name: string; pem: string } {
+  return { name: (process.env.COINBASE_API_KEY_NAME ?? '').trim(), pem: cbNormalizePem(process.env.COINBASE_API_PRIVATE_KEY) }
+}
+
+/**
+ * The owner's key for another server module to sign with, or null when there
+ * is no whole key. Server-only: no route returns it and nothing logs it.
+ */
+export function cbOwnerKey(): { name: string; pem: string } | null {
+  const k = envKey()
+  return cbKeyState(k.name, k.pem).state === 'ready' ? k : null
+}
+
 /** The owner's account, read for the basket asked for. Never throws; never carries the key. */
 export async function readCoinbaseAccount(coins: string[]): Promise<CbAccountAnswer> {
-  const name = (process.env.COINBASE_API_KEY_NAME ?? '').trim()
-  const pem = cbNormalizePem(process.env.COINBASE_API_PRIVATE_KEY)
+  const { name, pem } = envKey()
   const key = cbKeyState(name, pem)
   if (key.state === 'off') return { state: 'off' }
   if (key.state === 'malformed') return { state: 'malformed', why: key.why ?? 'The key is not in a form Coinbase accepts.' }

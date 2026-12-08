@@ -387,6 +387,7 @@ import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
 import { runCoinbaseAccountPins } from './coinbase-account-pins'
+import { runCoinbaseOrdersPins } from './coinbase-orders-pins'
 import { hlHip3LivePins, hlHip3Pins, hlHip3ServedPins, hlHip3SignPins } from './hl-hip3-pins'
 import { chartCallsPins } from './chart-calls-pins'
 import { battlefieldPins } from './battlefield-pins'
@@ -36408,6 +36409,23 @@ async function main() {
     const cbPost = await fetch(`${BASE}/api/dial/coinbase`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
     check('dial coinbase (served): there is nothing to post to', cbPost.status === 405, String(cbPost.status))
     check('dial coinbase (served): the page does not carry the block for a visitor', !pageHtml.includes('data-dial="coinbase"'))
+    // Orders on the owner's own Coinbase account (2026-12-08). The rules are
+    // pure pins; served, a stranger can read no plan, place nothing and cancel
+    // nothing, whatever the request claims about where it came from.
+    const co = await runCoinbaseOrdersPins()
+    check(`dial coinbase orders: ${co.pass} pins, an order rests inside the day's ceiling and only the plan that was seen is sent`, co.fail === 0, co.failures.join(' ; '))
+    const ordersUrl = `${BASE}/api/dial/coinbase/orders`
+    const planAnon = await fetch(`${ordersUrl}?coins=near,uni,eth&phase=accumulation`)
+    const planAnonBody = await planAnon.text()
+    check('dial coinbase orders (served): a visitor reads no plan', planAnon.status === 401 && !/state|lines|hash|equity|blocked/.test(planAnonBody), `${planAnon.status} ${planAnonBody.slice(0, 120)}`)
+    const placeAnon = await fetch(ordersUrl, { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE }, body: JSON.stringify({ coins: 'near,uni,eth', phase: 'accumulation', hash: 'x'.repeat(24) }) })
+    check('dial coinbase orders (served): a visitor places nothing, even from this site\'s own origin', placeAnon.status === 401, String(placeAnon.status))
+    const placeBearer = await fetch(ordersUrl, { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE, authorization: 'Bearer yf_not_a_real_key' }, body: '{}' })
+    check('dial coinbase orders (served): a Bearer token places nothing', placeBearer.status === 401, String(placeBearer.status))
+    const cancelAnon = await fetch(ordersUrl, { method: 'DELETE', headers: { origin: BASE } })
+    check('dial coinbase orders (served): a visitor cancels nothing', cancelAnon.status === 401, String(cancelAnon.status))
+    const putAnon = await fetch(ordersUrl, { method: 'PUT', body: '{}' })
+    check('dial coinbase orders (served): there is no other verb', putAnon.status === 405, String(putAnon.status))
   }
   // Orders on Hyperliquid's builder-deployed (HIP-3) dexes (2026-11-09): "Long $25 of SP500 on Hyperliquid"
   // builds a guarded order on `xyz:SP500`. Pure pins over the venue's own answers (asset ids, the market

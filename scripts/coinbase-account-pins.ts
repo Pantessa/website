@@ -10,7 +10,8 @@
 //                two minutes, METHOD host path with no query
 //   the holdings the list is the basket asked for, in order, zero where the
 //                account holds none; dollars and dollar coins are the cash
-//   the fence    the reader sends GETs only and has no order path
+//   the fence    the reader sends GETs only and has no order path (orders
+//                are lib/coinbase-orders-server, pinned in coinbase-orders-pins)
 //
 //   npx tsx scripts/coinbase-account-pins.ts
 import { generateKeyPairSync } from 'node:crypto'
@@ -122,7 +123,7 @@ export async function runCoinbaseAccountPins(): Promise<{ pass: number; fail: nu
   pin('no error message is passed through from the signer or the network', !/\(e as Error\)\.message|e\.message|String\(e\)/.test(code))
   pin('the route answers a signed-in owner session only', /getSessionAddress\(\)/.test(route) && /isAdminAddress\(addr\)/.test(route) && !/getAuthAddress|Bearer /.test(route.replace(/^\s*\/\/.*$/gm, '')) && !/export async function (POST|PUT|PATCH|DELETE)/.test(route))
   pin('the route says nothing about the key before the owner check', route.indexOf('isAdminAddress(addr)') < route.indexOf('readCoinbaseAccount(coins)'))
-  pin('the block asks only for an owner and offers no key field', /if \(!owner\) return null/.test(block) && !/<input|<textarea|type="password"/.test(block) && /This page sends no order to Coinbase\./.test(block))
+  pin('the block asks only for an owner and offers no key field', /if \(!owner\) return null/.test(block) && !/<textarea|type="password"|PRIVATE KEY-----/.test(block) && (block.match(/<input/g) ?? []).length === 1 && /aria-label="Floor in dollars"/.test(block))
 
   return { pass, fail, failures }
 }
