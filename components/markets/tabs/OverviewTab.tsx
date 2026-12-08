@@ -17,7 +17,8 @@ import { fmtQuotePrice } from '@/lib/markets-quotes'
 import type { TradeAsk } from '@/lib/trade-asks'
 import AiBrief from '@/components/markets/slots/AiBrief'
 import FlowPanel from '@/components/markets/slots/FlowPanel'
-import RouteTable from '@/components/markets/slots/RouteTable'
+import WaysToAct from '@/components/markets/asset/WaysToAct'
+import LinkMint from '@/components/markets/asset/LinkMint'
 
 async function readCandles(symbol: string, tf: '1h' | '1d'): Promise<Candle[]> {
   try {
@@ -139,7 +140,13 @@ export default function OverviewTab({
       {/* Every venue, one chip each (EXEC). An index has no venue: the page's look-only card says so, with the closest thing listed. */}
       {!lookOnly && (
         <div className="mk-overview__routes">
-          <RouteTable symbol={symbol} pair={pair} onAsk={ask} last={lastProp ?? last ?? null} />
+          <WaysToAct symbol={symbol} pair={pair} onAsk={ask} last={lastProp ?? last ?? null} />
+        </div>
+      )}
+      {/* The same buy as a link to share (squad asset-page, lane share). */}
+      {!lookOnly && (
+        <div className="mk-overview__mint">
+          <LinkMint symbol={symbol} pair={pair} last={lastProp ?? last ?? null} />
         </div>
       )}
     </div>
