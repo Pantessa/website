@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Link2 } from 'lucide-react'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { PantessaMark } from '@/components/Logo'
 import TokenIcon from '@/components/TokenIcon'
@@ -219,7 +219,8 @@ export function LinkObject({ link, compact = false }: { link: LinkMintState; com
         <span>{ask}</span>
       </p>
       <p className="lmt-obj__url sk-num" aria-live="polite">
-        {url ? shortUrl(url) : <>{shortUrl(absoluteUrl('/i/'))}<i aria-hidden>········</i></>}
+        <Link2 className="h-3.5 w-3.5" aria-hidden />
+        <span>{url ? shortUrl(url) : <>{shortUrl(absoluteUrl('/i/'))}<i aria-hidden>········</i></>}</span>
       </p>
       <div className="sk-seg lmt-obj__sizes" role="group" aria-label="The link's size">
         {sizes.map((s) => (
