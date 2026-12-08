@@ -53,6 +53,18 @@ function radarOut(fact: { k: string; v: string } | undefined): string | null {
   return /\d/.test(v) && v.length <= 20 ? v : null
 }
 
+/** What holds the rows' places before the first quotes land (no number is shown until one is real). */
+const WAITING_FACTS = [
+  { k: 'You get', v: '…' },
+  { k: 'Pantessa fee', v: '…' },
+  { k: 'Fills on', v: '…' },
+]
+const WAITING_STEPS = [
+  { label: 'Scan', done: false },
+  { label: 'Route', done: false },
+  { label: 'Swap', done: false },
+]
+
 /** The sweep's length, seconds (the film's arm meets a chain every second beat; the page is quicker). */
 const SWEEP_S = 1.5
 
@@ -119,10 +131,13 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
     io.observe(el)
     return () => io.disconnect()
   }, [])
-  const playKey = `${mode}|${usd}|${wallet.kind}|${address ?? ''}|${plan?.path.join('>') ?? ''}|${plan?.nodes.length ?? 0}`
+  // The story's identity: the way in, and the answer it was drawn from (the wallet's read for this size, else
+  // the quotes for this size). A 30s re-quote or the best chain trading places redraws without replaying.
+  const playKey = `${mode}|${wallet.kind === 'read' ? `w:${address}:${wallet.body.amountUsd}` : `q:${wallet.kind}:${data?.amountUsd ?? ''}`}|${plan ? 1 : 0}`
 
   const [all, setAll] = useState(false)
   const perpOnly = pair.source === 'hyperliquid'
+  const oneWay = perpOnly || pair.source === 'robinhood'
   const headline = plan?.headline ?? (perpOnly ? `Long or short $${usd} of ${sym}` : `Buy $${usd} of ${sym}`)
   const send = (a: WayAct) => onAsk(a.ask)
   const actButton = (a: WayAct, cls: string) => (
@@ -201,16 +216,16 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
                   : 'Reading the live quotes for this size.'}
           </p>
 
-          {plan && (
-            <dl className="wta__facts">
-              {plan.facts.map((f) => (
+          {
+            <dl className="wta__facts" aria-busy={plan ? undefined : true}>
+              {(plan?.facts ?? WAITING_FACTS).map((f) => (
                 <div key={f.k}>
                   <dt className="sk-label">{f.k}</dt>
                   <dd className="sk-num">{f.v}</dd>
                 </div>
               ))}
             </dl>
-          )}
+          }
 
           <div className={`wta__acts ${twoSided ? 'wta__acts--two' : ''}`}>
             {plan?.primary ? (
@@ -221,7 +236,7 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
             {plan?.secondary && actButton(plan.secondary, twoSided ? 'sk-btn--sell wta__go' : 'wta__sell')}
           </div>
 
-          {modes.length > 1 && (
+          {modes.length > 1 ? (
             <div className="sk-seg wta__modes" role="group" aria-label="Way in">
               {modes.map((m) => (
                 <button key={m} type="button" aria-pressed={m === mode} onClick={() => setPicked(m)}>
@@ -229,13 +244,16 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
                 </button>
               ))}
             </div>
+          ) : (
+            // A coin usually has more than one way in: hold the row until the quotes say.
+            !data && !oneWay && <div className="wta__modes wta__modes--hold" aria-hidden="true" />
           )}
 
-          {plan && (
+          {
             <div className="wta__rest">
               <span className="sk-label wta__rest-label">We do the rest</span>
               <ol className="wta__steps" key={playKey}>
-                {plan.steps.map((s, i) => (
+                {(plan?.steps ?? WAITING_STEPS).map((s, i) => (
                   <li key={s.label} className="wta-step" data-done={s.done ? '1' : undefined} style={{ ['--wta-i' as string]: i }}>
                     <span className="wta-step__bar" aria-hidden="true">
                       <span className="wta-step__fill" />
@@ -248,7 +266,7 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
                 ))}
               </ol>
             </div>
-          )}
+          }
         </div>
       </div>
 

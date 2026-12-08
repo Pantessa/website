@@ -101,6 +101,10 @@
 
 .wta__modes { align-self: flex-start; max-width: 100%; }
 .wta__modes > * { padding: 0 12px; white-space: nowrap; }
+.wta__modes--hold { min-height: 38px; }
+@media (pointer: coarse) {
+  .wta__modes--hold { min-height: calc(var(--sk-tap) + 2px); }
+}
 
 .wta__rest { display: flex; flex-direction: column; gap: 8px; }
 .wta__rest-label { color: var(--accent); }
@@ -124,8 +128,13 @@
 .wta__all-mark { font-family: var(--font-mono); font-size: 18px; font-weight: 400; color: var(--muted); }
 .wta__foot { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); }
 
-/* The full table, inside this section: it keeps its rows and loses its own box. */
+/* The full table, inside this section: it keeps its rows and loses its own box,
+   its second size row (the page has one size, set above) and its phone cap
+   (All routes was the press; it lists every way). */
 .wta__table > .mkt-card { border: 0; border-radius: 0; background: none; padding: 8px 0 0; }
+.wta__table .mkt-routes__controls { display: none; }
+.wta .wta__table .mkt-routes__groups[data-capped] > .mkt-routes__group:nth-of-type(n + 4) { display: flex; }
+.wta .wta__table .mkt-routes__showall { display: none; }
 
 /* ── Wide: the picture beside the decision ───────────────────────────── */
 

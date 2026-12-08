@@ -159,7 +159,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
   const venueOf = (r: RouteQuote) => `${VENUE_NAME[r.venue] ?? r.venue}${r.kind === 'stock' ? '' : ` on ${venueChainLabel(r.chainId)}`}`
   const buyFacts = (r: RouteQuote) => [
     { k: 'You get', v: outOf(r) ?? 'quoted when you send' },
-    { k: 'Fee', v: feeWord(r.feeBps) },
+    { k: 'Pantessa fee', v: feeWord(r.feeBps) },
     { k: 'Fills on', v: venueOf(r) },
   ]
 
@@ -284,7 +284,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
       facts: [
         { k: 'You get', v: outOf(fund.venue === 'lifi' ? direct : fund) ?? 'quoted when you send' },
         // A LiFi funding leg is fee-free; the buy it feeds pays the swap tier.
-        { k: 'Fee', v: feeWord(fund.venue === 'lifi' ? direct.feeBps : fund.feeBps) },
+        { k: 'Pantessa fee', v: feeWord(fund.venue === 'lifi' ? direct.feeBps : fund.feeBps) },
         { k: 'Route', v: `${name} to ${settle?.name ?? venueChainLabel(direct.chainId)}, ${VENUE_NAME[fund.venue] ?? fund.venue}` },
       ],
       primary: act(fund, `Buy ${size} of ${sym} with your ${token} on ${name}`),
@@ -346,7 +346,7 @@ function limitPlan(sym: string, usd: number, routes: readonly RouteQuote[]): Way
     sentence: `A resting order on ${venue}, ${venueChainLabel(lead.chainId)}, ${DEFAULT_ROUTE_LIMIT_PCT}% under the market now. It fills at that price or better, or not at all. Placing it costs no gas.`,
     facts: [
       { k: 'You get', v: outOf(lead) ?? 'quoted when you send' },
-      { k: 'Fee', v: feeWord(lead.feeBps) },
+      { k: 'Pantessa fee', v: feeWord(lead.feeBps) },
       { k: 'Rests on', v: `${venue}, ${venueChainLabel(lead.chainId)}` },
     ],
     primary: act(lead, price ? `Place a limit buy at ${price}` : `Place a limit buy`),
@@ -386,7 +386,7 @@ function perpPlan(sym: string, usd: number, routes: readonly RouteQuote[]): WayP
     sentence: `A perp on ${venue}${mark ? `, opened at the mark price, ${mark}` : ''}. It follows the price without holding the coin, at your account's leverage. Leverage raises the loss as much as the gain.`,
     facts: [
       { k: 'Size', v: outOf(lead)?.split('·')[0]?.trim() ?? size },
-      { k: 'Fee', v: feeWord(lead.feeBps) },
+      { k: 'Pantessa fee', v: feeWord(lead.feeBps) },
       { k: 'Funding', v: funding.replace(/^funding\s*/i, '') || 'shown on the card' },
     ],
     primary: long ? act(long, `Long ${size} of ${sym}`) : null,
@@ -413,7 +413,7 @@ function cardPlan(sym: string, usd: number, routes: readonly RouteQuote[]): WayP
     sentence: card.note ? plain(card.note) : `Pay by card or bank. The money lands in your own wallet on ${venueChainLabel(card.chainId)}, then the buy runs.`,
     facts: [
       { k: 'You pay', v: size },
-      { k: 'Fee', v: card.feeBps > 0 ? `${feeWord(card.feeBps)} plus the card checkout's own` : "the card checkout's own" },
+      { k: 'Pantessa fee', v: feeWord(card.feeBps) },
       { k: 'Lands on', v: venueChainLabel(card.chainId) },
     ],
     primary: act(card, `Buy ${size} of ${sym} with a card`),
