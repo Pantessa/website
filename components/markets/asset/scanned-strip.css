@@ -1,0 +1,99 @@
+/* "Who called it on <SYM>": the scanned X accounts as one row under the chart
+   (squad asset-page, lane `called`; prefix `scn-`). The sleek kit's language:
+   black ground, hairlines, hard edges, flat fills. A true circle only for an
+   avatar. Green and red only inside a verdict (the kit's bar and tiles). */
+
+.scn { min-width: 0; margin: 22px 0 8px; }
+.scn__title { margin: 0 0 12px; font-size: 22px; color: var(--fg); }
+
+/* The read is out: the empty state's own height is held, so the common case never moves the page. */
+.scn--wait { min-height: 44px; margin: 10px 0 0; }
+/* The server said there are accounts here (the optional `expect`): the row's own height is held instead. */
+.scn--wait[data-hold='row'] { min-height: 185px; margin: 22px 0 8px; }
+
+/* Nobody plotted yet: one quiet line and the door. */
+.scn--none { margin: 10px 0 0; }
+.scn__noneline { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 44px; margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.scn__nonedoor { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.scn__nonedoor:hover { text-decoration: underline; text-underline-offset: 3px; }
+.scn__nonedoor:focus-visible, .scn-cell:focus-visible, .scn-end:focus-visible, .scn__how:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The row. On a phone it runs edge to edge and snaps cell by cell (the kit's rail); the page's own 16px gutter is
+   given back as the rail's padding. Wider, it sits inside the column. */
+.scn__rail { list-style: none; margin: 0; padding-block: 0; padding-inline: 0; scroll-padding-inline: 0; align-items: stretch; }
+.scn__rail > li { display: flex; min-width: 0; }
+
+/* A cell: the avatar hangs in its own column and every line sits under the name, so the cell that peeks in from the
+   right edge of a phone shows an avatar and no cut word. */
+.scn-cell {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; row-gap: 9px; align-content: start; box-sizing: border-box; width: 300px; padding: 12px 14px 11px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); text-decoration: none;
+}
+.scn-cell > * { grid-column: 2; min-width: 0; }
+.scn-cell:hover { border-color: var(--line-2); }
+.scn-cell:active, .scn-end:active { background: var(--surf-1); }
+.scn-cell[aria-current='true'] { border-color: var(--accent); }
+
+.scn-cell__avatar { grid-column: 1; grid-row: 1; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; background: var(--surf-2); border: 1px solid var(--line); font-size: 14px; font-weight: 600; color: var(--muted); }
+.scn-cell__avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scn-cell__who { display: flex; flex-direction: column; justify-content: center; min-height: 36px; }
+.scn-cell__name { display: flex; align-items: baseline; gap: 7px; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.scn-cell__name bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scn-cell__verified { flex: none; align-self: center; padding: 1px 6px; border: 1px solid var(--up); font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--up); }
+.scn-cell__handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--muted-2); }
+
+/* The press, said in a word. Violet is the link colour; the account on the chart is said in ink with a violet square. */
+.scn-cell__go { flex: none; margin-left: auto; padding-left: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--accent); white-space: nowrap; }
+.scn-cell__go::after { content: ' \2192'; }
+.scn-cell:hover .scn-cell__go { text-decoration: underline; text-underline-offset: 3px; }
+.scn-cell[aria-current='true'] .scn-cell__go { display: inline-flex; align-items: center; align-self: center; gap: 6px; color: var(--fg); text-decoration: none; }
+.scn-cell[aria-current='true'] .scn-cell__go::before { content: ''; width: 7px; height: 7px; background: var(--accent); }
+.scn-cell[aria-current='true'] .scn-cell__go::after { content: none; }
+
+.scn-cell__nums { display: flex; align-items: center; gap: 14px; }
+.scn-cell__n { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.scn-cell__n b { font-size: 13px; font-weight: 600; line-height: 1; color: var(--fg); }
+.scn-cell__total { margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.4; color: var(--muted-2); }
+
+/* The row's quiet ends: "+N more" and the door. Each is laid out like a cell (a 36px square where the avatar would
+   be, the words under the names' column), so one that peeks in from a phone's edge shows its square and no cut word.
+   The square is hard-edged: a circle is an avatar's alone. */
+.scn-end {
+  display: grid; grid-template-columns: 36px auto; column-gap: 10px; align-content: start; align-items: center; box-sizing: border-box; min-height: 44px; padding: 12px 16px 11px 14px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); font-family: var(--font-sans); font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; cursor: pointer;
+}
+.scn-end b { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 36px; height: 36px; border: 1px solid var(--line); font-size: 13px; font-weight: 500; line-height: 1; color: var(--fg); }
+.scn-end--door b { font-family: var(--font-mono); font-size: 15px; color: var(--accent); }
+.scn-end:hover, .scn-end[aria-expanded='true'] { border-color: var(--line-2); color: var(--fg); }
+.scn-end:hover b, .scn-end[aria-expanded='true'] b { border-color: var(--line-2); }
+
+/* The door's form, opened in place under the row. */
+.scn__form { box-sizing: border-box; max-width: 460px; margin-top: 10px; padding: 14px; border: 1px solid var(--line-2); background: var(--bg); }
+.scn--none .scn__form { margin-top: 4px; }
+
+/* Under the row: the key to the four marks, then the standing line. Fine print, one line each. */
+.scn__foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin: 10px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted-2); }
+.scn__key { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; padding: 0; list-style: none; color: var(--muted); }
+.scn__key > li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.scn__fine { margin: 0; }
+.scn__how { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.scn__how:hover { color: var(--fg); }
+
+/* Wider than a phone there is no thumb to swipe with: the row wraps onto the next line instead of scrolling. */
+@media (min-width: 768px) {
+  .scn__rail { flex-wrap: wrap; overflow: visible; scroll-snap-type: none; }
+}
+
+@media (max-width: 767px) {
+  .scn__title { font-size: 20px; }
+  .scn--wait[data-hold='row'] { min-height: 219px; }
+  .scn__rail { margin-inline: calc(var(--scn-gutter, 16px) * -1); padding-inline: var(--scn-gutter, 16px); scroll-padding-inline: var(--scn-gutter, 16px); }
+  /* A phone shows one whole cell and the next one's avatar: 16 + cell + 10 + 54. */
+  .scn-cell { width: calc(100vw - 80px); max-width: 340px; }
+  /* The foot's link is a press target on a phone: the reach grows, the line does not. */
+  .scn__how { display: inline-block; padding-block: 14px; margin-block: -14px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scn-cell, .scn-end, .scn-end b { transition: border-color 0.12s ease, color 0.12s ease; }
+}
