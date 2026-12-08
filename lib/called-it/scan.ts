@@ -38,10 +38,12 @@ import {
   SCAN_WINDOW_DAYS,
   postRefFromUrl,
   postTimeAgrees,
+  type CalledRecord,
   type CallLabel,
   type DeepScan,
   type PostRead,
   type RecordResponse,
+  type ReplotOffer,
   type Requester,
   type ScanRow,
   type StoredLabel,
@@ -163,6 +165,26 @@ export function deepPlan(scans: readonly Reached[], deepFromMs: number, nowMs: n
  */
 export function deepLeft(reachMs: number, nowMs: number, deep: Pick<DeepScan, 'windowDays'> = DEEP_SCAN): boolean {
   return Number.isFinite(reachMs) && reachMs > deepFromMs(nowMs, deep) + DAY_MS
+}
+
+/**
+ * What a replot of this record would read, or null when its scans already reach the year's start (or it has none).
+ * Pure; pinned. WHO may be offered it is not decided here: see withReplot.
+ */
+export function replotOfferFor(record: Pick<CalledRecord, 'scanned' | 'scannedAt' | 'coverage'>, nowMs: number): ReplotOffer | null {
+  const reach = record.scanned ? (record.coverage?.from ?? null) : null
+  if (reach === null || !deepLeft(reach, nowMs)) return null
+  return { reach, from: deepFromMs(nowMs), stale: record.scannedAt !== null && nowMs - record.scannedAt > RESCAN_AFTER_MS, postCap: DEEP_SCAN.postCap, maxUsd: maxScanCostUsd(DEEP_SCAN.postCap) }
+}
+
+/**
+ * A record answer with the admin's replot offer on it. `admin` is the caller's own check of the SESSION wallet
+ * (isAdminAddress(await payerOf())); with false, or with nothing to replot, the answer goes out as it came. Pure; pinned.
+ */
+export function withReplot(body: RecordResponse, admin: boolean, nowMs: number = Date.now()): RecordResponse {
+  if (!admin || body.status !== 'ready') return body
+  const offer = replotOfferFor(body.record, nowMs)
+  return offer ? { ...body, replot: offer } : body
 }
 
 type Refused = Extract<RecordResponse, { status: 'refused' }>
