@@ -150,6 +150,8 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
             <g key={p.key} className="wta-node" data-tone={p.tone} data-lead={isLead ? '1' : undefined} data-quiet={quiet ? '1' : undefined} style={{ ['--wta-d' as string]: `${delayOf(p.a).toFixed(2)}s` }}>
               <g className="wta-node__in">
                 <rect className="wta-ping" x={p.x - TILE / 2 - 3} y={p.y - TILE / 2 - 3} width={TILE + 6} height={TILE + 6} aria-hidden="true" />
+                {/* The ground under the tile, so the line meets its edge and never shows through the split. */}
+                <polygon className="wta-tile-ground" points={cutSquare(p.x, p.y, TILE + 3)} />
                 {flat ? (
                   <polygon className={`wta-tile-flat ${p.tone === 'unread' ? 'wta-tile-flat--unread' : ''}`} points={cutSquare(p.x, p.y, TILE)} />
                 ) : (

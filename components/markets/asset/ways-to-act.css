@@ -43,6 +43,7 @@
 .wta-node[data-tone='venue'][data-lead] .wta-node__word { fill: var(--accent); }
 .wta-node[data-tone='nothing'] .wta-node__value,
 .wta-node[data-tone='unread'] .wta-node__value { fill: var(--muted); }
+.wta-tile-ground { fill: var(--bg); }
 .wta-tile-flat { fill: var(--line); }
 .wta-tile-flat--unread { fill: none; stroke: var(--muted-2); stroke-width: 1; stroke-dasharray: 3 3; }
 .wta-node[data-quiet] .wta-node__in { opacity: 0.6; }

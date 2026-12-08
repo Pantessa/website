@@ -16,6 +16,7 @@
 // this asset trades, with the live quote each one gave.
 
 import { DEFAULT_ROUTE_LIMIT_PCT, VENUE_NAME, venueChainLabel, type RouteQuote } from '@/lib/symbol-venues'
+import { FUNDING_ORIGIN_CHAINS } from '@/lib/funding-origins'
 import type { FundRoutesWithChains, WalletChain } from './ways-wallet'
 
 export type WayMode = 'market' | 'limit' | 'perp' | 'card'
@@ -171,13 +172,23 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
       chainId: r.chainId,
       title: venueChainLabel(r.chainId),
       value: outOf(r) ?? (r.quote && r.quote.kind !== 'none' ? r.quote.label : 'no quote now'),
-      word: r.best ? 'BEST OUT' : (VENUE_NAME[r.venue] ?? r.venue).toUpperCase(),
+      // A stock has one pool: its word is the pool's own gap to the tape, when the quote carries it.
+      word: r.best ? 'BEST OUT' : r.kind === 'stock' ? (r.quote?.sub ?? 'USDG pool').toUpperCase() : (VENUE_NAME[r.venue] ?? r.venue).toUpperCase(),
       tone: 'venue',
     }))
+    // A Robinhood Chain stock is paid for in USDG there, and anyone's money can
+    // come over from these chains (lib/funding-origins): true with no wallet.
+    if (best.kind === 'stock') {
+      for (const id of FUNDING_ORIGIN_CHAINS) {
+        if (!nodes.some((n) => n.chainId === id)) nodes.push({ key: chainKey(id), chainId: id, title: venueChainLabel(id), value: 'USDC or ETH', word: 'CAN FUND IT', tone: 'venue' })
+      }
+    }
     const where =
       buys.length > 1
         ? `${venueOf(best)} gives the most ${sym} for ${size} right now, the best of ${buys.length} chains.`
-        : `${venueOf(best)} fills it at the market price.`
+        : best.kind === 'stock'
+          ? `It fills at the market price on ${venueChainLabel(best.chainId)}, paid in USDG. Pantessa can bring USDC or ETH over from ${FUNDING_ORIGIN_CHAINS.length} other chains first.`
+          : `${venueOf(best)} fills it at the market price.`
     const own =
       wallet.kind === 'none'
         ? ' Connect a wallet and this picture shows your own chains, your balances and which one can pay.'
@@ -196,7 +207,9 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
           ? 'READING YOUR WALLET'
           : wallet.kind === 'unread'
             ? 'COULD NOT READ YOUR BALANCES'
-            : `${buys.length} ${buys.length === 1 ? 'PLACE' : 'PLACES'} TO BUY · LIVE QUOTES`,
+            : best.kind === 'stock'
+              ? `1 PLACE TO BUY · ${FUNDING_ORIGIN_CHAINS.length} CHAINS CAN FUND IT`
+              : `${buys.length} ${buys.length === 1 ? 'PLACE' : 'PLACES'} TO BUY · LIVE QUOTES`,
       headline,
       sentence: where + own,
       facts: buyFacts(best),
