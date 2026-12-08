@@ -62,6 +62,7 @@ import CompareControl from '@/components/markets/shell/CompareControl'
 import CallsPanel, { CalledHead } from '@/components/called/CallsPanel'
 import { useCalled } from '@/lib/called-it/use-record'
 import { PlotHandleButton } from '@/components/called/HandleDoor'
+import ScannedStrip from '@/components/markets/asset/ScannedStrip'
 import ExecStrip from '@/components/markets/slots/ExecStrip'
 import AskChart from '@/components/markets/slots/AskChart'
 import WatchlistSlot from '@/components/markets/shell/WatchlistSlot'
@@ -832,6 +833,9 @@ export default function SymbolPage({
 
         {/* ── CALLED IT: the plotted handle's calls, right under the chart they are pinned on (nothing until a handle is plotted); parks with it ── */}
         {pair && <CallsPanel symbol={sym} parked={!showChart} />}
+
+        {/* ── The X accounts scanned on this market, near the top (squad asset-page, lane called); parks with the chart ── */}
+        {pair && <ScannedStrip symbol={sym} parked={!showChart} />}
 
         {/* A look-only index, on a PHONE: the chart leads, and right under it the page says it is here to read
             and names the closest thing listed (a desktop carries the same card in the rail, where the ticket
