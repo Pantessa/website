@@ -27585,6 +27585,27 @@ async function main() {
         cc.slice(0, 600),
       )
     }
+    // The header's market cap (2026-12-08): coins only, supply × the live last, and a route that never asks CoinGecko about a stock.
+    {
+      const mc = await import('../lib/market-cap')
+      check(
+        'mk2/markets: market cap is for coins only (Coinbase spot, a plain Hyperliquid coin; never a stock, an index or a dex:COIN listing), is supply × last, null on a missing side, and reads "$20.07B"',
+        mc.marketCapEligible({ source: 'coinbase', pair: 'ETH-USD' }) && mc.marketCapEligible({ source: 'hyperliquid', pair: 'HYPE' }) &&
+          !mc.marketCapEligible({ source: 'hyperliquid', pair: 'xyz:NVDA' }) && !mc.marketCapEligible({ source: 'robinhood', pair: 'AAPL' }) &&
+          !mc.marketCapEligible({ source: 'index', pair: 'x' }) && !mc.marketCapEligible(null) &&
+          mc.marketCapOf(2, 3) === 6 && mc.marketCapOf(null, 3) === null && mc.marketCapOf(2, 0) === null &&
+          mc.fmtMarketCap(20_070_000_000) === '$20.07B',
+      )
+      const bad = await fetch(`${BASE}/api/markets/supply?symbol=%3Cx%3E&last=5`)
+      const noLast = await fetch(`${BASE}/api/markets/supply?symbol=ETH`)
+      const stock = await fetch(`${BASE}/api/markets/supply?symbol=AAPL&last=200`)
+      const stockBody = (await stock.json().catch(() => ({}))) as { supply?: unknown }
+      check(
+        'mk2/markets: /api/markets/supply refuses a bad symbol or a missing last (400) and answers a stock supply:null (no cap on a tokenized share)',
+        bad.status === 400 && noLast.status === 400 && stock.status === 200 && stockBody.supply === null,
+        `${bad.status} ${noLast.status} ${stock.status} ${JSON.stringify(stockBody)}`,
+      )
+    }
     // The pure pieces under the header + the table.
     check(
       'mk2/markets: rangePosition is 0 at the low, 1 at the high, clamped, null on a flat or unknown range; sortMarketRows sinks unquoted rows in BOTH directions and keeps the section order on ties',

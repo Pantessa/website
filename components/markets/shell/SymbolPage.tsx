@@ -55,6 +55,8 @@ import {
 import { fmtLivePrice, fmtQuotePrice, isLiveTabTitle, liveTabTitle, liveTabTitleOf, useQuotes } from '@/lib/markets-quotes'
 import LookOnlyCard from '@/components/markets/shell/LookOnlyCard'
 import { useDayStats } from '@/components/markets/shell/useDayStats'
+import { useMarketCap } from '@/components/markets/shell/useMarketCap'
+import { fmtMarketCap } from '@/lib/market-cap'
 import HeldPill from '@/components/markets/shell/HeldPill'
 import CompareControl from '@/components/markets/shell/CompareControl'
 import CallsPanel, { CalledHead } from '@/components/called/CallsPanel'
@@ -448,6 +450,8 @@ export default function SymbolPage({
   // the day's range, from its quote) — "the last 24 hours" is mostly closed.
   const day = useDayStats(pair && !lookOnly ? pair.symbol : null)
   const rangeAt = rangePosition(day?.low, day?.high, stats?.last)
+  // Market cap (coins only): CoinGecko's circulating supply × the live last above, so it moves with the price.
+  const mcap = useMarketCap(pair, stats?.last)
   // The index's own header numbers, each in its unit.
   const ixChange = lookOnly ? macroChangeOf({ unit }, ix) : null
   const ixTone = ixChange === null ? 'mkt-chg--flat' : ixChange > 0 ? 'mkt-chg--up' : ixChange < 0 ? 'mkt-chg--down' : 'mkt-chg--flat'
@@ -652,6 +656,12 @@ export default function SymbolPage({
                     <span className="sym__st-v mono">
                       {compactNumber.format(day.volume)} {sym}
                     </span>
+                  </div>
+                )}
+                {mcap !== null && (
+                  <div className="sym__st sym__st--mcap" title="Market cap: circulating supply (CoinGecko) × the live price">
+                    <span className="sym__st-k mono">MKT CAP</span>
+                    <span className="sym__st-v mono">{fmtMarketCap(mcap)}</span>
                   </div>
                 )}
                 {rangeAt !== null && (
