@@ -21,7 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { readTokens } from '@/components/markets/chart/chart-tokens'
 import { VERDICT_GLYPH, createCalledPins, type CalledInks, type CalledPinsController } from '@/lib/tv/called-pins'
-import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse } from './spec'
+import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse, type ReplotOffer } from './spec'
 import { CALL_PARAM, parseCallParam } from './gtm'
 import { SCAN_MARK_KEY, recordScope, scanMarkHeld, scanMarkValue } from './next-path'
 
@@ -140,6 +140,15 @@ export function recordApiUrl(plot: Pick<Plot, 'handle' | 'side'>, symbol: string
 
 const STATUSES = new Set(['ready', 'unscanned', 'scanning', 'refused'])
 
+/** The admin's replot offer as the server sent it, or null when any part of it is not what the contract says. */
+export function asReplotOffer(v: unknown): ReplotOffer | null {
+  if (typeof v !== 'object' || v === null) return null
+  const o = v as Record<string, unknown>
+  const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0
+  if (!num(o.reach) || !num(o.from) || !num(o.postCap) || !num(o.maxUsd) || typeof o.stale !== 'boolean' || o.from >= o.reach) return null
+  return { reach: o.reach, from: o.from, stale: o.stale, postCap: o.postCap, maxUsd: o.maxUsd }
+}
+
 /** A body that has the contract's shape, or null. Nothing else is ever drawn. */
 export function asRecordResponse(body: unknown): RecordResponse | null {
   if (typeof body !== 'object' || body === null) return null
@@ -152,7 +161,9 @@ export function asRecordResponse(body: unknown): RecordResponse | null {
     if (typeof r.scanned !== 'boolean') return null
     // Posts a large scan kept but has not labeled yet (lane JUDGE): the strip offers to finish them.
     const unlabeled = typeof b.unlabeled === 'number' && Number.isInteger(b.unlabeled) && b.unlabeled > 0 ? b.unlabeled : 0
-    return unlabeled ? { status: 'ready', record: r as CalledRecord, unlabeled } : { status: 'ready', record: r as CalledRecord }
+    // The admin's replot offer: the server sends it only to an admin's wallet session (spec ReplotOffer). Read whole or not at all.
+    const replot = asReplotOffer(b.replot)
+    return { status: 'ready', record: r as CalledRecord, ...(unlabeled ? { unlabeled } : {}), ...(replot ? { replot } : {}) }
   }
   // The doors and the price a refusal carries: read the same way on a refused scan and on a look that cannot scan.
   const next = Array.isArray(b.next) ? (b.next as unknown[]).flatMap((n) => (n && typeof (n as { label?: unknown }).label === 'string' && typeof (n as { href?: unknown }).href === 'string' ? [{ label: (n as { label: string }).label, href: (n as { href: string }).href }] : [])) : []
@@ -376,6 +387,10 @@ interface CalledState {
   progress: string
   /** Posts a scan kept but has not labeled yet (the strip offers to finish them). */
   unlabeled: number
+  /** The admin's replot, when the server offered it with this record (an admin's wallet session, a record short of the year). */
+  replotOffer: ReplotOffer | null
+  /** The scan in flight is the admin's replot (so its own line, and no other, says so). */
+  replotting: boolean
   /** The call the chart and the strip are both pointing at, and who pointed. */
   focusId: string | null
   focusBy: 'chart' | 'strip' | 'card' | null
@@ -416,6 +431,8 @@ interface CalledState {
   retry(): void
   /** `pay`: spend the answers a refusal just offered (spec RecordResponse `pay`). */
   scan(opts?: { pay?: boolean }): Promise<void>
+  /** The admin's replot of the record on screen: the posts since the last scan if it is a day old, one pass back to the year's start, then the labels. */
+  replot(): Promise<void>
   addPost(url: string): Promise<{ ok: true } | { ok: false; reason: string }>
   setCards(n: number): void
   setAdvanced(on: boolean): void
@@ -543,6 +560,7 @@ export const useCalled = create<CalledState>((set, get) => {
       response: body,
       record,
       unlabeled: body.status === 'ready' ? (body.unlabeled ?? 0) : 0,
+      replotOffer: body.status === 'ready' ? (body.replot ?? null) : null,
       progress: body.status === 'scanning' ? body.progress : '',
       fitNonce: record && opts.fit ? s.fitNonce + 1 : s.fitNonce,
       // A call the address named opens here, once; a scan still running keeps it waiting for the record.
@@ -607,7 +625,7 @@ export const useCalled = create<CalledState>((set, get) => {
   const load = (plot: Plot, opts: { fit?: boolean; keep?: boolean; byHand?: boolean } = {}) => {
     const my = ++seq
     stopPoll()
-    set((s) => ({ plot, phase: 'loading', scanning: false, progress: '', note: null, payOffer: null, noteNext: [], focusId: null, focusBy: null, ...(opts.keep && s.record && s.record.handle === plot.handle ? {} : { record: null, response: null, unlabeled: 0 }) }))
+    set((s) => ({ plot, phase: 'loading', scanning: false, progress: '', note: null, payOffer: null, noteNext: [], focusId: null, focusBy: null, ...(opts.keep && s.record && s.record.handle === plot.handle ? {} : { record: null, response: null, unlabeled: 0, replotOffer: null }) }))
     void read(my, { fit: opts.fit }).then(() => {
       // The door's press IS the ask: a handle nobody has scanned is scanned now, not after a second button under the
       // chart. A plot opened from an address (a shared link, a reload) never scans without a press: `open` passes no byHand.
@@ -627,6 +645,8 @@ export const useCalled = create<CalledState>((set, get) => {
     scanning: false,
     progress: '',
     unlabeled: 0,
+    replotOffer: null,
+    replotting: false,
     focusId: null,
     focusBy: null,
     focusDock: 'right',
@@ -660,7 +680,7 @@ export const useCalled = create<CalledState>((set, get) => {
       if (s.symbol !== symbol) {
         seq++
         stopPoll()
-        set({ symbol, plot: null, phase: 'idle', response: null, record: null, scanning: false, progress: '', unlabeled: 0, focusId: null, focusBy: null, fitNonce: 0, cards: 0, note: null, opened: true, pendingCall: call, linkedCall: named })
+        set({ symbol, plot: null, phase: 'idle', response: null, record: null, scanning: false, progress: '', unlabeled: 0, replotOffer: null, focusId: null, focusBy: null, fitNonce: 0, cards: 0, note: null, opened: true, pendingCall: call, linkedCall: named })
       } else set({ opened: true })
       if (!plot) {
         if (get().plot) get().clear()
@@ -699,7 +719,7 @@ export const useCalled = create<CalledState>((set, get) => {
     clear() {
       seq++
       stopPoll()
-      set({ plot: null, phase: 'idle', response: null, record: null, scanning: false, progress: '', unlabeled: 0, focusId: null, focusBy: null, note: null, cards: 0, pendingCall: null })
+      set({ plot: null, phase: 'idle', response: null, record: null, scanning: false, progress: '', unlabeled: 0, replotOffer: null, focusId: null, focusBy: null, note: null, cards: 0, pendingCall: null })
     },
     unlinkCall() {
       if (get().linkedCall !== null) set({ linkedCall: null })
@@ -783,6 +803,58 @@ export const useCalled = create<CalledState>((set, get) => {
         if (get().record) set({ note: 'The rest could not be labeled just now. The record on screen stands.' })
         else settle(my, { status: 'refused', reason: 'The scan did not answer in time. If it is still running, the plot will be here when you come back.', next: [] })
       }
+    },
+    // THE ADMIN'S REPLOT, from the chart (2026-12-08). Nate, on /t/BTC?x=saylor: "I tried pressing plot again and
+    // still see only until aug". The record page had the control; the chart had none. It is drawn only from an offer
+    // the SERVER put on the record for an admin's wallet session (spec ReplotOffer), and the press sends `replot: true`
+    // on ONE ask, which the scan route checks against the session again. Around it: an ordinary ask first when the
+    // record is a day old (the posts since the last scan), and ordinary asks after it to finish the labels.
+    async replot() {
+      const { plot, symbol, scanning, replotOffer } = get()
+      if (!plot || !symbol || scanning || !replotOffer || !get().record) return
+      // ONE scan per intent: a press while this browser already has a scan of this pair in flight starts nothing.
+      if (!beginScan(plot.handle, symbol)) return
+      const my = ++seq
+      stopPoll()
+      const who = `@${plot.handle}`
+      const say = (progress: string) => {
+        if (my === seq) set({ progress })
+      }
+      set({ scanning: true, replotting: true, note: null, payOffer: null, noteNext: [] })
+      const post = async (flag: boolean): Promise<RecordResponse | null> =>
+        my === seq ? asRecordResponse((await getJson('/api/x/scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: plot.handle, sym: symbol, side: plot.side, ...(flag ? { replot: true } : {}) }) })).body) : null
+      /** One ask, then its labels finished with plain asks. A pass somebody else is running is not a record: it ends the run. */
+      const pass = async (flag: boolean): Promise<RecordResponse | null> => {
+        const a = await post(flag)
+        return a?.status === 'ready' && a.unlabeled ? finishLabels(a, () => post(false), (left) => say(finishNote(left))) : a
+      }
+      let answer: RecordResponse | null = null
+      try {
+        let go = true
+        if (replotOffer.stale) {
+          say(`Reading what ${who} has posted about ${symbol} since the last scan`)
+          answer = await pass(false)
+          go = answer?.status === 'ready'
+        }
+        if (go) {
+          say(`Reading ${who}'s older posts about ${symbol}`)
+          answer = await pass(true)
+        }
+      } catch {
+        answer = null
+      }
+      endScan(plot.handle, symbol)
+      // Another plot was chosen meanwhile: the flag still comes down (the scan flag is that plot's own business).
+      set({ replotting: false })
+      if (my !== seq) return
+      cache.delete(cacheKey(symbol, plot))
+      set({ scanning: false, progress: '' })
+      if (answer?.status === 'ready') settle(my, answer, { fit: true })
+      // Refused (the session is no longer an admin's, or the day's lookups are over): its words, and the control goes,
+      // since the offer it was drawn from no longer stands. The next look brings it back if the server offers it again.
+      else if (answer?.status === 'refused') set({ note: answer.reason, payOffer: null, noteNext: safeNexts(answer.next), replotOffer: null })
+      // Somebody else's scan of this pair is running, or no answer came: what was read is kept, and the next look shows it.
+      else set({ note: answer?.status === 'scanning' ? 'A scan of this record is already running. Open it again in a minute.' : 'The replot did not finish answering. What it read is kept. Open the record again in a minute.' })
     },
     async addPost(url) {
       const { plot, symbol } = get()

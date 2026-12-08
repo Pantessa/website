@@ -2,7 +2,9 @@
 // The read itself is lib/called-it/record readRecord, shared with the pages.
 import { NextResponse } from 'next/server'
 import { readRecord } from '@/lib/called-it/record'
-import { requesterOf } from '@/lib/called-it/scan'
+import { replotOfferFor, requesterOf, withReplot } from '@/lib/called-it/scan'
+import { payerOf } from '@/lib/called-it/budget'
+import { isAdminAddress } from '@/lib/admin'
 import { clientIpFrom, hashIp } from '@/lib/turn-limits'
 import { connectionKey } from '@/lib/called-it/connection'
 
@@ -18,7 +20,11 @@ export async function GET(req: Request) {
   const ip = connectionKey(clientIpFrom(req.headers))
   try {
     const { http, body } = await readRecord({ handle: q.get('handle'), symbol: q.get('sym'), side: q.get('side'), pins: q.get('pins'), requester, ipHash: ip ? hashIp(ip) : null })
-    return NextResponse.json(body, { status: http, headers: { 'cache-control': 'no-store' } })
+    // THE ADMIN'S REPLOT (2026-12-08): a record that stops short of the year carries the offer ONLY in the answer to a
+    // wallet session on the admin list. The session is read only when there is something to offer, and a read that
+    // fails offers nothing. The answer is never cached (no-store), so it cannot reach another visitor.
+    const admin = body.status === 'ready' && replotOfferFor(body.record, Date.now()) !== null && isAdminAddress(await payerOf().catch(() => null))
+    return NextResponse.json(withReplot(body, admin), { status: http, headers: { 'cache-control': 'no-store' } })
   } catch {
     // A page that polls this while a scan runs must never get a bare 500 with no words (squad scan-gtm): it would
     // read as "the scan broke" when the scan is still running, or done. A look spends nothing.

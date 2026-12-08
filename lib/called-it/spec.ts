@@ -200,9 +200,27 @@ export interface CalledRecord {
   words: { headline: string; standing: string; method: string; coverage: string | null; added: string | null; partial?: string | null; history?: string | null }
 }
 
+/**
+ * THE ADMIN'S REPLOT, offered beside a record (2026-12-08). The SERVER adds it to a `ready` answer only for a wallet
+ * session on the admin list (lib/admin), and only while the record's scans stop short of the year. Nobody else's answer
+ * carries it, so a surface that draws its control from this field never decides who is an admin. The press is
+ * POST /api/x/scan `replot: true`, which checks the session again.
+ */
+export interface ReplotOffer {
+  /** Where the record's scans reach back to (its coverage's start), ms. */
+  reach: number
+  /** Where a replot reads back to: the start of the year, ms. */
+  from: number
+  /** The record was scanned more than a day ago: the press reads the posts since then first. */
+  stale: boolean
+  /** Posts one pass may read, and what that costs on X at the most. */
+  postCap: number
+  maxUsd: number
+}
+
 export type RecordResponse =
   /** `unlabeled` (lane JUDGE, round 2): cached posts in the window still waiting for a label; present only when > 0. Another scan request finishes them for free. */
-  | { status: 'ready'; record: CalledRecord; unlabeled?: number }
+  | { status: 'ready'; record: CalledRecord; unlabeled?: number; replot?: ReplotOffer }
   /**
    * Nobody has scanned this handle on this symbol. `canScan` false carries the reason. When the reason is an allowance
    * (the free scan is used, a sign-in is needed, the price), `next` carries the same doors a refused scan would offer
