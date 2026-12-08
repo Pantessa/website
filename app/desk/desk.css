@@ -47,7 +47,7 @@
 .agd-ask__row { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .agd-ask__who { font-size: var(--fs-sm); color: var(--hot); }
 .agd-ask__who--desk { color: var(--accent); }
-.agd-ask__input { min-width: 0; height: 48px; padding: 0 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-family: var(--font-mono); font-size: var(--fs-input); }
+.agd-ask__input { display: block; min-width: 0; width: 100%; min-height: 48px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--fg); font-family: var(--font-mono); font-size: var(--fs-input); line-height: 1.5; resize: none; field-sizing: content; }
 .agd-ask__input:disabled { color: var(--muted-2); }
 .agd-ask__chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .agd-chip { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); background: none; color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-sm); text-align: left; cursor: pointer; }
@@ -128,6 +128,11 @@
 .agd-door:hover { background: var(--surf-1); }
 .agd-door__title { font-size: var(--fs-base); font-weight: 600; }
 
+/* Under a thumb, an inline link is a 44px target (an inline box: the padding moves no line). */
+@media (hover: none) {
+  .agd-fine a, .agd-link { padding-block: 14px; }
+}
+
 @media (max-width: 1023px) {
   .agd-hero { grid-template-columns: 1fr; gap: 40px; }
   .agd-builds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -149,6 +154,8 @@
   .agd-ask__row { flex-direction: column-reverse; align-items: stretch; }
   .agd-ask__facts { grid-template-columns: 1fr; }
   .agd-chip { min-height: 44px; }
+  /* Where the field cannot size itself to its text, two lines hold the example sentence. */
+  .agd-ask__input { min-height: 72px; }
   .agd-panel__note { padding-right: 0; }
   .agd-connect__copy { position: static; margin-top: 12px; min-height: 44px; }
   .agd-doors { grid-template-columns: 1fr; }

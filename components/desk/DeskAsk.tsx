@@ -125,11 +125,19 @@ export default function DeskAsk({ open }: { open: boolean }) {
         <label className="agd-ask__who mono" htmlFor="agd-ask-input">
           agent
         </label>
-        <input
+        {/* A textarea so a phone shows the whole sentence; Enter still sends it. */}
+        <textarea
           id="agd-ask-input"
           className="agd-ask__input"
+          rows={1}
           value={ask}
-          onChange={(e) => setAsk(e.target.value)}
+          onChange={(e) => setAsk(e.target.value.replace(/[\r\n]+/g, ' '))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void run(ask)
+            }
+          }}
           maxLength={400}
           autoComplete="off"
           spellCheck={false}
