@@ -8,6 +8,8 @@
 
 /* The read is out: the empty state's own height is held, so the common case never moves the page. */
 .scn--wait { min-height: 44px; margin: 10px 0 0; }
+/* The server said there are accounts here (the optional `expect`): the row's own height is held instead. */
+.scn--wait[data-hold='row'] { min-height: 185px; margin: 22px 0 8px; }
 
 /* Nobody plotted yet: one quiet line and the door. */
 .scn--none { margin: 10px 0 0; }
@@ -75,6 +77,7 @@
 
 @media (max-width: 767px) {
   .scn__title { font-size: 20px; }
+  .scn--wait[data-hold='row'] { min-height: 219px; }
   .scn__rail { margin-inline: calc(var(--scn-gutter, 16px) * -1); padding-inline: var(--scn-gutter, 16px); scroll-padding-inline: var(--scn-gutter, 16px); }
   /* A phone shows one whole cell and the next one's avatar: 16 + cell + 10 + 54. */
   .scn-cell { width: calc(100vw - 80px); max-width: 340px; }

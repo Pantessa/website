@@ -18,7 +18,7 @@
 // nothing while the chart is parked. Every number is the entry's own. A
 // display name is a text node.
 
-import { useEffect, useId, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import Link from 'next/link'
 import type { BoardEntry } from '@/lib/called-it/gtm'
 import { VERDICT_WORDS, headlineScope } from '@/lib/called-it/spec'
@@ -49,17 +49,24 @@ export type ScannedStripProps = {
   symbol: string
   /** The chart is parked (a tab without it): the strip parks with it. */
   parked?: boolean
+  /**
+   * Optional, from the server: how many accounts it already knows are scanned on this market. The strip only uses it
+   * to hold the right height while its own read is out (a row when there are some, the one line when there are none).
+   * It is never drawn as a number. Left out, the strip holds the one line.
+   */
+  expect?: number
 }
 
 const KEY = ['right', 'wrong', 'flat', 'open'] as const
 
 type Read = { entries: BoardEntry[]; failed: boolean } | 'loading' | 'error'
 
-export default function ScannedStrip({ symbol, parked }: ScannedStripProps) {
+export default function ScannedStrip({ symbol, parked, expect }: ScannedStripProps) {
   const [read, setRead] = useState<Read>('loading')
   const [all, setAll] = useState(false)
   const [door, setDoor] = useState(false)
   const id = useId()
+  const formRef = useRef<HTMLDivElement | null>(null)
   // The handle on the chart now, from the page's own store (null until the page has read its address).
   const plotted = useCalled((s) => (s.symbol === symbol ? (s.plot?.handle ?? null) : null))
 
@@ -86,16 +93,20 @@ export default function ScannedStrip({ symbol, parked }: ScannedStripProps) {
   useEffect(() => {
     if (plotted) setDoor(false)
   }, [plotted])
+  // The door opened: the cursor goes where the handle is typed (as the chart bar's own door does).
+  useEffect(() => {
+    if (door) formRef.current?.querySelector<HTMLInputElement>('[data-called-input]')?.focus({ preventScroll: true })
+  }, [door])
 
   if (parked) return null
   const view = boardView(read)
   if (view === 'hidden') return null
-  if (view === 'loading') return <div className="scn scn--wait" data-scanned="loading" aria-hidden />
+  if (view === 'loading') return <div className="scn scn--wait" data-scanned="loading" data-hold={expect && expect > 0 ? 'row' : 'line'} aria-hidden />
 
   // The door's form, in place: the same one the chart's bar opens (it plots on this chart, and a handle nobody has
   // scanned is the form's own business, as it is there).
   const form = door && (
-    <div className="scn__form" id={`${id}-door`}>
+    <div className="scn__form" id={`${id}-door`} ref={formRef}>
       <HandleDoor variant="chart" symbol={symbol} onPlot={(h, s) => useCalled.getState().plotHandle(h, s)} />
     </div>
   )
