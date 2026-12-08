@@ -385,6 +385,7 @@ import { ADDRESS_THIS, NoV3PoolError, SWAP_ROUTER_02_ABI, guardUniswapV3Build, t
 import { creatorSplitPins } from './creator-split-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
+import { runDialPins } from './dial-pins'
 import { hlHip3LivePins, hlHip3Pins, hlHip3ServedPins, hlHip3SignPins } from './hl-hip3-pins'
 import { chartCallsPins } from './chart-calls-pins'
 import { battlefieldPins } from './battlefield-pins'
@@ -36335,6 +36336,44 @@ async function main() {
   {
     const r = runAutosellPins()
     check(`autosell: ${r.pass} pins, the offers follow the switch`, r.fail === 0, r.failures.join(' ; '))
+  }
+  // THE DIAL, a paper run (2026-12-08, prototype): a basket, a phase and limits become resting limit orders by
+  // fixed rules, replayed on past daily prices. The rules are pure (scripts/dial-pins); the served half is the
+  // page (public, kept out of search, no wallet asked) and the read-only replay route. A feed that is down
+  // answers `retry` and is not a red.
+  {
+    const r = runDialPins()
+    check(`dial: ${r.pass} pins, the rules place only what the phase and the limits allow`, r.fail === 0, r.failures.join(' ; '))
+    const AE = await import('../lib/app-entry')
+    check('dial: the page is public to look at, and nothing beside it is', AE.isPublicAppPath('/dial') && AE.isPublicAppPath('/dial?phase=greed') && !AE.isPublicAppPath('/dialx') && !AE.isPublicAppPath('/dial/arm'))
+    const pageRes = await fetch(`${BASE}/dial?coins=btc,eth&phase=bear_trap`)
+    const pageHtml = await pageRes.text()
+    check('dial (served): the page answers, names the phase asked for and says it is paper', pageRes.status === 200 && pageHtml.includes('data-dial="page"') && /data-phase="bear_trap"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-phase="bear_trap"/.test(pageHtml) && pageHtml.includes('It places no orders and needs no wallet.'), String(pageRes.status))
+    check('dial (served): a prototype stays out of search', /<meta name="robots" content="noindex/.test(pageHtml))
+    type DialAnswer = { ok: boolean; refusal?: string; retry?: boolean; coins?: string[]; days?: number; replay?: { days: unknown[]; fills: { side: string }[]; stats: { buys: number; sells: number; feesUsd: number; startUsd: number } } }
+    const ask = async (q: string) => (await (await fetch(`${BASE}/api/dial/replay?${q}`)).json()) as DialAnswer
+    const ok = await ask('coins=btc,eth&phase=accumulation&usd=50000&days=60&fee=0.1')
+    if (ok.ok) {
+      check('dial (served): a replay walks the days asked for and starts from the dollars typed', ok.days === 60 && ok.replay!.days.length === 60 && ok.replay!.stats.startUsd === 50000 && ok.coins!.join() === 'BTC,ETH', JSON.stringify({ days: ok.days, coins: ok.coins }))
+      check('dial (served): the tallies are the fills', ok.replay!.stats.buys + ok.replay!.stats.sells === ok.replay!.fills.length)
+    } else {
+      check('dial (served): a replay that does not run says why, as a retry', ok.retry === true && !!ok.refusal, JSON.stringify(ok))
+    }
+    const idle = await ask('coins=btc,eth&phase=greed&days=30')
+    if (idle.ok) check('dial (served): greed from cash fills nothing', idle.replay!.fills.length === 0)
+    const refusals: [string, string, RegExp][] = [
+      ['one coin', 'coins=btc&phase=greed', /at least 2/],
+      ['six coins', 'coins=btc,eth,sol,near,uni,link&phase=greed', /at most 5/],
+      ['no phase', 'coins=btc,eth', /phase/i],
+      ['a stock', 'coins=btc,aapl&phase=greed', /stock/i],
+      ['a ticker with no chart', 'coins=btc,zzzzqqq1&phase=greed', /no chart/i],
+    ]
+    for (const [name, q, re] of refusals) {
+      const a = await ask(q)
+      check(`dial (served): ${name} is refused by name`, a.ok === false && (re.test(a.refusal ?? '') || a.retry === true), JSON.stringify(a).slice(0, 160))
+    }
+    const route = readFileSync('app/api/dial/replay/route.ts', 'utf8') + readFileSync('lib/dial-server.ts', 'utf8') + readFileSync('lib/dial.ts', 'utf8')
+    check('dial: the paper run writes nothing, signs nothing and calls no model', !/prisma|@\/lib\/db|privateKey|signTypedData|anthropic|openai|sendTransaction|ExchangeClient/i.test(route))
   }
   // Orders on Hyperliquid's builder-deployed (HIP-3) dexes (2026-11-09): "Long $25 of SP500 on Hyperliquid"
   // builds a guarded order on `xyz:SP500`. Pure pins over the venue's own answers (asset ids, the market
