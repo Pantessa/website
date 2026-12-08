@@ -14,6 +14,7 @@ import JourneyTracker from '@/components/JourneyTracker'
 import PhoneShellMount from '@/components/mobile/PhoneShellMount'
 import { THEME_COLORS } from '@/lib/phone-shell'
 import SiteAnalytics from '@/components/SiteAnalytics'
+import PrivacyAsk from '@/components/PrivacyAsk'
 import { FONT_CLASSES } from './fonts'
 
 
@@ -145,6 +146,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {/* Ask from anywhere: the docked pill + ⌘K sheet on every brochure
               page (hides itself on /chat, /embed, /i — see lib/ask-door). */}
           <AskDoor />
+          {/* The privacy question, for visitors in the EEA, the UK and
+              Switzerland only (lib/consent-rules). Analytics, the journey
+              log and the referral cookie wait for its answer. */}
+          <PrivacyAsk />
         </Providers>
         {/* Vercel Analytics only ships events when deployed on Vercel; mounting
             it in dev just logs "Failed to fetch" against the missing endpoint. */}

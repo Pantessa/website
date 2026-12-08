@@ -14,15 +14,21 @@
 //     is recorded by the label WE wrote on the control.
 //   · Pathnames only. Query strings carry prompts and tokens; they stay home.
 //   · Global Privacy Control / Do Not Track turn it off entirely.
+//   · It waits for the privacy choice (lib/consent). Until the visitor is
+//     known to be outside the asked region or has agreed, events are held in
+//     this page's memory and nothing is sent; a "no" empties the hold.
 //   · /embed is never tracked: those are other sites' visitors.
 //   · It can never throw into the app, and never blocks a paint: events
 //     queue, and leave in one small batch every few seconds or on page hide.
 
 import { MAX_BATCH, type JourneyBatchIn, type JourneyEventIn, type JourneyKind } from '@/lib/journey-events'
+import { consentState, subscribeConsent } from '@/lib/consent'
 
 const ENDPOINT = '/api/journey'
 const FLUSH_MS = 4_000
 const TEAM_KEY = 'pantessa.team'
+/** How many events wait in memory while the privacy choice is open. */
+const HOLD_MAX = MAX_BATCH
 
 type Queued = Omit<JourneyEventIn, 'ago'> & { at: number }
 
@@ -103,8 +109,15 @@ function readArrival(): { ref?: string; utm?: string } {
 export function trackJourney(kind: JourneyKind, label?: string | null, detail?: Record<string, string | number | boolean>, path?: string): void {
   try {
     if (off()) return
+    const consent = consentState()
+    if (consent === 'denied') return
     lastAt = Math.max(Date.now(), lastAt + 1)
     queue.push({ k: kind, p: path ?? window.location.pathname, ...(label ? { l: label.slice(0, 240) } : {}), ...(detail ? { d: detail } : {}), at: lastAt })
+    if (consent !== 'granted') {
+      // Held, not sent: keep the landing (the first event) and the newest.
+      if (queue.length > HOLD_MAX) queue.splice(1, 1)
+      return
+    }
     if (queue.length >= MAX_BATCH) return flushJourney()
     if (!timer) timer = setTimeout(() => flushJourney(), FLUSH_MS)
   } catch {
@@ -120,10 +133,13 @@ export function flushJourney(final = false): void {
       clearTimeout(timer)
       timer = null
     }
-    if (queue.length === 0 || off()) {
+    const consent = consentState()
+    if (queue.length === 0 || off() || consent === 'denied') {
       queue = []
       return
     }
+    // No answer yet: the hold stays on this page and goes with it.
+    if (consent !== 'granted') return
     const now = Date.now()
     const events = queue.splice(0, MAX_BATCH).map(({ at, ...e }) => ({ ...e, ago: now - at }))
     if (!arrival) arrival = readArrival()
@@ -145,6 +161,14 @@ export function flushJourney(final = false): void {
   } catch {
     queue = []
   }
+}
+
+// The privacy choice settled or changed: send what was held, or drop it.
+if (typeof window !== 'undefined') {
+  subscribeConsent(() => {
+    const consent = consentState()
+    if (consent === 'granted' || consent === 'denied') flushJourney()
+  })
 }
 
 // ── what a click was on ───────────────────────────────────────────────────
