@@ -96,6 +96,20 @@ function holdingWords(c: WalletChain): string {
   return `${usdWord(c.usd)} ${c.token}`
 }
 
+/** The chain the buy runs on holds enough on paper, in a token the buy there
+ *  does not spend. lib/fund-routes makes a row only from ANOTHER chain, and on
+ *  the buy's own chain it counts USDC alone ("can buy it right there"); the
+ *  direct buy is a swap of USDC (lib/symbol-venues). So ETH on the buy's own
+ *  chain never pays in this picture, however much there is. */
+const idleOnSettle = (c: WalletChain): boolean => c.settle && c.status === 'idle' && !!c.token && c.usd != null
+
+/** One plain sentence for that holding when another chain pays, so the biggest
+ *  balance on the right chain is never passed over in silence. */
+function settleAside(settle: WalletChain | null, payerChainId: number): string {
+  if (!settle || settle.chainId === payerChainId || !idleOnSettle(settle)) return ''
+  return ` Your ${usdWord(settle.usd ?? 0)} of ${settle.token} on ${settle.name} is left alone: the buy on ${settle.name} pays in USDC, not ${settle.token}.`
+}
+
 function statusWord(c: WalletChain, settlePays: boolean): string {
   switch (c.status) {
     case 'pays':
@@ -103,7 +117,8 @@ function statusWord(c: WalletChain, settlePays: boolean): string {
     case 'short':
       return 'NOT ENOUGH'
     case 'idle':
-      return settlePays ? 'NOT NEEDED' : 'NO ROUTE'
+      // On the buy's own chain the reason is the token, not a missing route.
+      return settlePays ? 'NOT NEEDED' : c.settle ? 'NOT USDC' : 'NO ROUTE'
     case 'stuck':
       return 'NO GAS TO MOVE'
     default:
@@ -268,7 +283,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
     const payKey = chainKey(fund.chainId)
     const ordered = via
       ? [
-          ...nodes.filter((n) => n.key === via).map((n) => ({ ...n, word: 'THE BUY RUNS HERE' })),
+          ...nodes.filter((n) => n.key === via).map((n) => ({ ...n, word: settle && idleOnSettle(settle) ? 'RUNS HERE · NOT SPENT' : 'THE BUY RUNS HERE' })),
           ...nodes.filter((n) => n.key === payKey),
           ...nodes.filter((n) => n.key !== via && n.key !== payKey),
         ]
@@ -280,7 +295,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
       canPay: true,
       status,
       headline,
-      sentence: `Your ${usdWord(from?.usd ?? fund.quote?.value ?? 0)} of ${token} on ${name} pays for it. ${how}${unreadLine}`,
+      sentence: `Your ${usdWord(from?.usd ?? fund.quote?.value ?? 0)} of ${token} on ${name} pays for it. ${how}${settleAside(settle, fund.chainId)}${unreadLine}`,
       facts: [
         { k: 'You get', v: outOf(fund.venue === 'lifi' ? direct : fund) ?? 'quoted when you send' },
         // A LiFi funding leg is fee-free; the buy it feeds pays the swap tier.
@@ -299,7 +314,10 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
   const why =
     body.state === 'unread' || (pays === 0 && unread.length === chains.length)
       ? 'Could not read your balances just now.'
-      : richest
+      : settle && idleOnSettle(settle)
+        ? // Enough money, on the right chain, in a token the buy does not spend: say that, never "nothing covers it".
+          `Your ${usdWord(settle.usd ?? 0)} of ${settle.token} on ${settle.name} is more than ${size}, but the buy on ${settle.name} pays in USDC and this wallet holds too little of it there.`
+        : richest
         ? `No one chain in this wallet covers ${size} as read. The most is ${usdWord(richest.usd ?? 0)} of ${richest.token} on ${richest.name}${richest.status === 'stuck' ? ', and it cannot move: there is no ETH there to pay the gas.' : '. A smaller size may fit.'}`
         : `This wallet holds nothing to spend on the chains read.`
   return {

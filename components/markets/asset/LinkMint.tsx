@@ -28,7 +28,7 @@ export default function LinkMint({ symbol, pair }: LinkMintProps) {
     <section className="lmt" aria-label={`${link.ask} as a link to share`} data-link-mint-section="">
       <div className="lmt__in">
         <div className="lmt__words">
-          <h2 className="sk-display lmt__title">{mine ? 'This link is yours. Pass it on.' : 'Make this trade your link.'}</h2>
+          <h2 className="asp-h sk-display lmt__title">{mine ? 'This link is yours. Pass it on.' : 'Make this trade your link.'}</h2>
           <p className="lmt__lead">Send it to a friend or post it. {LINK_OPEN_LINE}</p>
         </div>
         <div className="lmt__card">

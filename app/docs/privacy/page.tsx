@@ -2,9 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { DOCS_PAGES, docsUrl } from '@/lib/docs'
 import { SITE_CARD } from '@/lib/og-defaults'
+import { PrivacyChoiceControl } from '@/components/PrivacyAsk'
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'privacy')!
-const UPDATED = 'November 30, 2026'
+const UPDATED = 'December 8, 2026'
 
 // See the note in app/docs/terms/page.tsx — these are the counsel-owned values.
 const LEGAL_ENTITY = 'Yeetful, Inc.'
@@ -91,7 +92,8 @@ export default function PrivacyPage() {
           after two days, so the identifier is different each day and cannot be traced back to your IP
           address. Once you connect a wallet, the record is also associated with that wallet address.
           If your browser sends a Global Privacy Control or Do Not Track signal, we do not keep this
-          record. Pages of our chat embedded on other websites are not covered by it.
+          record. If you are in the EEA, the UK or Switzerland, we keep it only after you agree
+          (section 7). Pages of our chat embedded on other websites are not covered by it.
         </p>
         <p>
           <strong>Payment data.</strong> If you subscribe to a paid plan, payment is processed by
@@ -235,13 +237,31 @@ export default function PrivacyPage() {
           transacting.
         </p>
 
-        <h2>7. Cookies and sessions</h2>
+        <h2 id="cookies">7. Cookies, sessions and your choice</h2>
         <p>
-          We use a strictly-necessary, httpOnly session cookie to keep you signed in after a
-          Sign-In With Ethereum signature, and privacy-preserving analytics. Our own usage record
-          (section 1) uses no cookie and nothing stored on your device. We do not use
-          third-party advertising cookies and we do not track you across other websites.
+          <strong>What is always there.</strong>{' '}A strictly-necessary, httpOnly session cookie keeps
+          you signed in after a Sign-In With Ethereum signature. Verify with X keeps its own signed
+          cookie (section 2). Your browser also stores settings you chose yourself, such as the theme,
+          a watchlist, or the drawings on a chart, and your answer to the question below. We do not
+          use third-party advertising cookies and we do not track you across other websites.
         </p>
+        <p>
+          <strong>What is optional.</strong>{' '}Three things are not needed to run the Service: our
+          own usage record (section 1), which uses no cookie and stores nothing on your device; page
+          and event counts from our hosting provider&rsquo;s analytics (Vercel Web Analytics), which
+          also uses no cookie; and a referral cookie. When a shared Pantessa link brings you here,
+          that cookie remembers which link for 30 days, so the person who shared it can be credited
+          if you later sign in.
+        </p>
+        <p>
+          <strong>Your choice.</strong>{' '}If you are in the EEA, the UK or Switzerland, we ask before
+          any of the three runs, and none of them runs unless you agree. Declining, or not answering,
+          changes nothing about what you can do on the site. If your browser sends a Global Privacy
+          Control or Do Not Track signal, we take that as a no and do not ask. Your answer is stored in
+          your browser for a year, and you can change it here at any time. Elsewhere we do not ask,
+          and you can still decline here.
+        </p>
+        <PrivacyChoiceControl />
 
         <h2>8. Data retention</h2>
         <p>

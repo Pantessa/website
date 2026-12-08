@@ -8,6 +8,11 @@
  * less motion: `wta--wait` (not seen yet: the picture is held back) and
  * `wta--play` (seen: the sweep runs once and rests on the still). Nothing
  * loops. The radar keeps its box by aspect-ratio, so nothing shifts.
+ *
+ * The section follows the Overview's seat contract (overview-page.css): the
+ * seat draws the hairline and the air, so the root has no box, no ground and
+ * no padding of its own, and the headline is the page's `.asp-h` at the page's
+ * left edge at every width. The picture is the hero; it needs no frame.
  */
 
 .wta {
@@ -15,9 +20,6 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 20px 16px;
-  border: 1px solid var(--line);
-  background: var(--bg);
 }
 .wta__grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'head' 'pic' 'decide'; gap: 14px; }
 .wta__head { grid-area: head; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -62,7 +64,7 @@
 /* ── The decision ────────────────────────────────────────────────────── */
 
 .wta__decide { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.wta__headline { margin: -6px 0 0; font-size: clamp(28px, 7.4cqi, 40px); color: var(--fg); text-wrap: balance; }
+.wta__headline.asp-h { margin: 0; }
 
 .wta__sizes { display: flex; align-items: center; gap: 2px; margin: -4px 0 0 -8px; }
 .wta-size {
@@ -139,16 +141,12 @@
 /* ── Wide: the picture beside the decision ───────────────────────────── */
 
 @container wta (min-width: 760px) {
-  .wta__grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: 'pic head' 'pic decide'; grid-template-rows: auto 1fr; gap: 18px 48px; align-items: start; }
+  .wta__grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: 'head head' 'pic decide'; gap: 12px 48px; align-items: start; }
   .wta__picture { align-self: center; }
-  .wta__headline { font-size: 40px; }
   .wta__more { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; }
   .wta__all { width: auto; justify-content: flex-start; }
   .wta__foot { text-align: right; }
   .wta__status { text-align: center; }
-}
-@media (min-width: 900px) {
-  .wta { padding: 28px 28px 20px; }
 }
 
 /* ── Motion ──────────────────────────────────────────────────────────── */
