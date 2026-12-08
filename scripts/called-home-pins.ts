@@ -34,9 +34,17 @@ export function calledHomePins(check: Check): void {
   check('called home: the page reads the shelf beside its other reads and hands a server component down', /Promise\.all\(\[[^\]]*readCalledShelf\(\)[^\]]*\]\)/.test(page) /* RE-PINNED 2026-11-17 (suggestions): another read may follow the shelf's */ && /called=\{called\.summaries\.length \? <CalledShelf data=\{called\} \/> : undefined\}/.test(page))
   const surface = read('components/home/HomeSurface.tsx')
   check('called home: the client surface never imports the record reads', !/home-shelf|CalledShelf|called-it\/store/.test(surface.replace(/^\s*\/\/.*$/gm, '')))
+  // RE-PINNED 2026-12-08 (simplify, Nate: "move the who called it up to the hero frame, can take the place of this graph"): the shelf had a seat of its own
+  // under the read; it rides INSIDE the read now, where the chart of the pick was, on `/` and on /markets alike. The index has no called seat.
   const index = read('components/markets/shell/MarketsIndex.tsx')
-  const at = (s: string) => index.indexOf(s)
-  check('called home: the seat sits under the lead and above the tour', at('className="mk-lead-seat"') > 0 && at('className="mk-lead-seat"') < at('className="mk-called-seat"') && at('className="mk-called-seat"') < at('className="mk-tour-seat"'))
+  const card = read('components/home/TheRead.tsx')
+  const markets = read('app/markets/page.tsx')
+  check(
+    'called home: the shelf rides inside the read, in the chart’s old place, on both doors',
+    /<TheRead initial=\{read\} called=\{called\} \/>/.test(surface) && !/^\s*called=\{called\}\s*$/m.test(surface) && !/mk-called-seat|called\?: ReactNode/.test(index) &&
+      /<TheRead initial=\{read\} called=\{called\.summaries\.length \? <CalledShelf data=\{called\} \/> : undefined\} \/>/.test(markets) &&
+      /export default function TheRead\(\{ initial, called \}: \{ initial: ReadSnapshot; called\?: ReactNode \}\)/.test(card) && /<div className="read__called" data-read-called>/.test(card) && !/home-shelf|CalledShelf|called-it\/store/.test(card.replace(/^\s*\/\/.*$/gm, '')),
+  )
   const comp = read('components/home/CalledShelf.tsx')
   check('called home: the shelf links /x twice (eyebrow, button) and draws /x’s own Tile', (comp.match(/href="\/x"/g) ?? []).length === 2 && /<Tile summary=\{s\}/.test(comp) && /if \(!data\.summaries\.length\) return null/.test(comp))
   // Read as text: ClosingDoors imports its stylesheet, which Node cannot load.
@@ -55,6 +63,7 @@ export async function calledHomePinsServed(check: Check, BASE: string): Promise<
   }
   const want = new Set(HOME_CALLED.map((f) => chartHref(f.handle, f.symbol).replace(/&/g, '&amp;')))
   const tiles = [...html.matchAll(/<a\b[^>]*class="xrc-tile"[^>]*>/g)].map((t) => /href="([^"]+)"/.exec(t[0])?.[1] ?? '')
+  check('called home (served): the shelf is inside the read, not in a seat of its own', /class="read__called" data-read-called="[^"]*">\s*<section class="xrc xrc--shelf"/.test(html) && !/data-seat="Called"/.test(html))
   check('called home (served): the shelf counts its tiles truly', tiles.length === Number(m[1]) && tiles.length > 0 && tiles.length <= HOME_CALLED.length, `${tiles.length} vs ${m[1]}`)
   check('called home (served): every tile opens a featured record’s chart', tiles.every((h) => want.has(h)), tiles.join(','))
   check('called home (served): the shelf’s head links /x', /class="xrc-shelf__go"[^>]*href="\/x"|href="\/x"[^>]*class="xrc-shelf__go"/.test(html))

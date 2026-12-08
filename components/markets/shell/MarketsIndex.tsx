@@ -328,7 +328,6 @@ export default function MarketsIndex({
   tour,
   how,
   close,
-  called,
   suggest,
 }: {
   trending?: TrendingRow[]
@@ -356,10 +355,6 @@ export default function MarketsIndex({
   tour?: ReactNode
   how?: ReactNode
   close?: ReactNode
-  /** The Called it shelf (2026-11-16, components/home/CalledShelf): renders
-   *  under the lead (THE READ) and above the tour — three featured records,
-   *  a door to /x. Empty when no record answered. */
-  called?: ReactNode
   /** Suggestions (2026-11-17, components/home/SuggestionsBoard): open and
    *  closed GitHub issues and the door to make one. Renders above `close`. */
   suggest?: ReactNode
@@ -492,13 +487,6 @@ export default function MarketsIndex({
         {lead && (
           <div className="mk-lead-seat" data-seat="Lead">
             {lead}
-          </div>
-        )}
-
-        {/* ── The called seat: the featured Called it records (components/home/CalledShelf) ── */}
-        {called && (
-          <div className="mk-called-seat" data-seat="Called">
-            {called}
           </div>
         )}
 

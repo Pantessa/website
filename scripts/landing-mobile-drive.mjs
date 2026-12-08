@@ -244,7 +244,7 @@ async function homeScreen({ w, h, theme, posture }) {
   check(`${tag}: no text under 12 px (11 px only for labels) in the landing`, tiny.length === 0, tiny.slice(0, 6).join(' · '))
 
   // Heights and the fold.
-  const m = await ev(`(() => ({ hero: __mob.rect('[data-splash-claim]'), tour: __mob.rect('[data-seat="Tour"]'), how: __mob.rect('[data-seat="How"]'), close: __mob.rect('[data-seat="Close"]'), readEyebrow: __mob.rect('.read__eyebrow'), readLine: __mob.rect('.read__line'), bar: __mob.barTop(), firstLine: (() => { const l = document.querySelector('.read__line'); if (!l) return null; const range = document.createRange(); range.selectNodeContents(l); const rs = [...range.getClientRects()].filter((r) => r.height > 4); return rs.length ? Math.round(rs[0].bottom) : null })() }))()`)
+  const m = await ev(`(() => ({ hero: __mob.rect('[data-splash-claim]'), tour: __mob.rect('[data-seat="Tour"]'), how: __mob.rect('[data-seat="How"]'), close: __mob.rect('[data-seat="Close"]'), readEyebrow: __mob.rect('.read__eyebrow'), bar: __mob.barTop(), firstLine: (() => { const l = document.querySelector('.read__eyebrow'); if (!l) return null; return Math.round(l.getBoundingClientRect().bottom) })() }))()`)
   const row = { screen: tag, hero: m.hero?.h, tour: m.tour?.h, how: m.how?.h, close: m.close?.h, readEyebrowY: m.readEyebrow?.y, readFirstLineBottom: m.firstLine, barTop: m.bar }
   if (p.mobile && posture === 'new') {
     // RE-PINNED 2026-11-24 (squad mobile-sleek): 240 px was the claim block's budget before the mosaic hero
@@ -253,6 +253,7 @@ async function homeScreen({ w, h, theme, posture }) {
     // three proofs and the record's card: 417 px at 390, 436 at 375, 421 at 430. The budget is the truth plus
     // a line of slack; the check that matters for the first screen is the next one (THE READ's first line).
     check(`${tag}: stranger hero ≤ 444 px`, (m.hero?.h ?? 999) <= 444, `${m.hero?.h}px`)
+    // RE-PINNED 2026-12-08 (simplify): the read's sentence is gone; its first line is the eyebrow (whose read it is).
     check(`${tag}: THE READ's first line above the bottom bar`, m.firstLine != null && m.firstLine <= m.bar, `line bottom ${m.firstLine}, bar ${m.bar}`)
   }
   if (p.mobile && posture === 'return') check(`${tag}: returning claim ≤ 48 px`, (m.hero?.h ?? 999) <= 48, `${m.hero?.h}px`)

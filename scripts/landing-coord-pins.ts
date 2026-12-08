@@ -200,7 +200,7 @@ export function landingCoordPins(check: Check): void {
   const surface = code('components/home/HomeSurface.tsx')
   check(
     'landing seats: the home surface fills them — the tour with the server snapshot and the read, the trust section, the closing doors — and mounts the posture sync; the read still leads',
-    /tour=\{<Tour data=\{tour\} read=\{read\} \/>\}/.test(surface) && /how=\{<HowItWorks data=\{tour\} \/>\}/.test(surface) && /close=\{<ClosingDoors data=\{tour\} \/>\}/.test(surface) && /<HomeModeSync \/>/.test(surface) && /<TheRead initial=\{read\} \/>/.test(surface),
+    /tour=\{<Tour data=\{tour\} read=\{read\} \/>\}/.test(surface) && /how=\{<HowItWorks data=\{tour\} \/>\}/.test(surface) && /close=\{<ClosingDoors data=\{tour\} \/>\}/.test(surface) && /<HomeModeSync \/>/.test(surface) && /<TheRead initial=\{read\} called=\{called\} \/>/.test(surface) /* RE-PINNED 2026-12-08 (simplify): the read takes the Called it shelf */,
   )
   const page = code('app/page.tsx')
   check(

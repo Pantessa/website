@@ -279,36 +279,44 @@ export function readPins(check: Check): void {
   const index = code('components/markets/shell/MarketsIndex.tsx')
   check(
     'read: `/` seats THE READ in the lead seat after the sent-home notice (the live deck is not mounted on the splash), reads its snapshot at render THROUGH the data cache so the page stays ISR at one minute (the readers fetch no-store), and the route serves the same object with a short shared cache, a 400 by name for a bad parameter and never a 500',
-    /<SentHomeNotice \/>\s*<TheRead initial=\{read\} \/>/.test(home) && !/Deck/.test(home) && /guide=\{<AppsRow \/>\}/.test(home) &&
+    /<SentHomeNotice \/>\s*<TheRead initial=\{read\} called=\{called\} \/>/.test(home) /* RE-PINNED 2026-12-08 (simplify): the read takes the Called it shelf in the chart's old place */ && !/Deck/.test(home) && /guide=\{<AppsRow \/>\}/.test(home) &&
       /export const revalidate = 60/.test(page) && /readSnapshotForRender\(\)/.test(page) && /<HomeSurface trending=\{trending\} tradable=\{tradable\} read=\{read\} tour=\{tour\} called=\{called\.summaries\.length \? <CalledShelf data=\{called\} \/> : undefined\} suggest=\{<SuggestionsBoard data=\{suggestions\} \/>\} \/>/.test(page) && // RE-PINNED 2026-11-10 (landing): the page hands the tour's snapshot beside the read's. RE-PINNED 2026-11-17 (harness-zero): + the Called it shelf (#1075, only when it has records) and the suggestions board
      
       /unstable_cache\(async \(\) => readSnapshot\(\), \['read-snapshot-v2'\], \{ revalidate: 60 \}\)/.test(server) &&
       /const snapshot = await readSnapshot\(\)/.test(route) && /s-maxage=20/.test(route) && /status: 400/.test(route) && !/status: 500/.test(route) && /export const dynamic = 'force-dynamic'/.test(route),
   )
   check(
-    'read: the card opens NO stream and fires no turn — it re-reads one cached route while the tab is in view, every chip is gated by the measured venue verdicts and goes through the connect-to-act door into the ask door\'s sheet, a builder-market perp is offered as a chart (never an order the app cannot build), and every link out is the app\'s own door',
+    // RE-PINNED 2026-12-08 (simplify, Nate: "let's simplify the landing"): the chart of the pick and its acts left the card, so the card builds no order at all:
+    // no ask door, no connect-to-act door, no venue gate. Acting happens on the market's own page, one link away.
+    'read: the card opens NO stream, fires no turn and builds no order — it re-reads one cached route while the tab is in view, and every link out is the app\'s own door',
     !/WebSocket|EventSource|connectTape|openDuneTape|openHlTape/.test(card) && !/fetch\(['"`]\/api\/chat/.test(card) &&
       /if \(document\.visibilityState !== 'visible'\) return/.test(card) && /fetch\('\/api\/markets\/read', \{ cache: 'no-store' \}\)/.test(card) &&
+      !/useConnectToAct|useAskDoor|canTradeAsk|useTradable|deskActs|ArmAlert/.test(card) &&
+      /<SpineLink /.test(card) && !/<Link[\s>]/.test(card),
+  )
+  check(
+    'read desk: the act rules stay in lib/read-desk (no surface draws them since 2026-12-08) — an act is offered only when the caller\'s gate passes its sentence, a builder-market perp is offered as a chart (never an order the app cannot build), and an instrument that takes orders on itself comes first',
       // RE-PINNED 2026-11-20 (the desk): the acts are composed in lib/read-desk (deskActs / deskActsFor) from the routes table, each passed by the card's own
       // gate (the measured venue verdicts); the card hands that gate down and sends what comes back through the same door.
-      /const canAct = useCallback\(\(ask: string\) => canTradeAsk\(ask, tradable\), \[tradable\]\)/.test(card) && /deskActs\(item, last, hasQuote, canAct\)/.test(card) &&
       /rows\.find\(\(r\) => r\.kind === kind && r\.side === side && canAct\(r\.ask\)\)/.test(deskSrc) &&
-      /useConnectToAct\(\{ run, redirectFor: promptHref \}\)/.test(card) && /openDoor\(ask, \{ send: true, mcps: askAppSlugs\(ask\) \}\)/.test(card) &&
       // RE-PINNED 2026-11-09 (hip3 orders): the bar is lib/charts isChartOnlyPair (a builder dex the order layer does NOT build on), and an instrument that takes
       // orders on itself is offered FIRST with every one of its chips, the nearest listed thing after it with one.
       // RE-PINNED 2026-11-20 (the desk): the same rule, one file over (lib/read-desk deskActs). A token, a stock or a perp is its own only target.
       /const found = pair && !isChartOnlyPair\(pair\) \? deskActsFor\(n\.symbol, pair, own \? last : null, canAct\) : \[\]/.test(deskSrc) &&
       /const targets: readonly ReadNear\[\] = inst \? \(inst\.direct \? \[\{ symbol: inst\.symbol, as: '' \}, \.\.\.inst\.near\] : inst\.near\) : \[\{ symbol: item\.key, as: '' \}\]/.test(deskSrc) &&
       /if \(own\) acts\.push\(\.\.\.found\)/.test(deskSrc) && /acts\.push\(\{ \.\.\.found\[0\], label: `\$\{found\[0\]\.label\} of \$\{n\.symbol\}` \}\)/.test(deskSrc) &&
-      /const stated = own && inst \? readOwnPair\(inst\) : null/.test(deskSrc) && /const pair = stated \? \(hasQuote \? stated : null\) : chartPairFor\(n\.symbol\)/.test(deskSrc) && /const hasQuote = !!q\b/.test(card) &&
-      /<SpineLink /.test(card) && !/<Link[\s>]/.test(card) && /\{door\}/.test(card),
+      /const stated = own && inst \? readOwnPair\(inst\) : null/.test(deskSrc) && /const pair = stated \? \(hasQuote \? stated : null\) : chartPairFor\(n\.symbol\)/.test(deskSrc),
   )
   check(
-    'read: the first frame is the server\'s — the line is one h2 whose aria-label is the whole sentence, each clause a pressed-state button, each tile a link onto its market\'s own page (a tile with no page a pressed-state button onto the chart), the chart an SVG in a stretched viewBox inside a box whose height is CSS; clock words wait for the browser; nothing animates under reduced motion',
-    /<h2 className="read__line" aria-label=\{headline\}>/.test(card) && /aria-pressed=\{c\.key === sel\}/.test(card) /* RE-PINNED 2026-11-20 (the desk): a clause is keyed by its symbol */ && /* RE-PINNED 2026-11-25 (tiles link to the asset page, Nate): was a tablist with arrow keys */ /const href = deskPageHref\(i\)/.test(card) && /<SpineLink href=\{href\} prefetch=\{false\} className=\{cls\} data-read-tile=\{i\.key\}/.test(card) && /aria-pressed=\{on\} className=\{cls\} onClick=\{\(\) => pick\(i\.key\)\}/.test(card) && !/role="tablist"/.test(card) &&
-      /viewBox="0 0 1000 300" preserveAspectRatio="none"/.test(card) && /vectorEffect="non-scaling-stroke"/.test(card) &&
+    // RE-PINNED 2026-12-08 (simplify, Nate: "these header we can take out … move the who called it up to the hero frame, can take the place of this graph"):
+    // the sentence (the h2 and its clause buttons) and the chart of the pick are gone; nothing on the card is "picked", so no tile or backdrop market is a
+    // pressed-state button. The Called it shelf, a server component the page hands down, sits where the chart was.
+    'read: the first frame is the server\'s — no sentence and no chart of a pick; each tile is a link onto its market\'s own page (a market with no page is read, not pressed) and wears its day as an SVG in a stretched viewBox, each backdrop market is a link the same way, and the Called it shelf rides in the chart\'s old place only when the page handed one down; clock words wait for the browser; nothing animates under reduced motion',
+    !/read__line|read__clause|<h2/.test(card) && !/aria-pressed=\{on\}|pick\(/.test(card) && /* RE-PINNED 2026-11-25 (tiles link to the asset page, Nate): was a tablist with arrow keys */ /const href = deskPageHref\(i\)/.test(card) && /<SpineLink href=\{href\} prefetch=\{false\} className=\{cls\} data-read-tile=\{i\.key\}/.test(card) && /<SpineLink key=\{i\.key\} href=\{href\} prefetch=\{false\} className=\{cls\} data-read-back=\{i\.key\}/.test(card) && !/role="tablist"/.test(card) &&
+      !/read__stage|read__plot|viewBox="0 0 1000 300"/.test(card) && /viewBox="0 0 120 36" preserveAspectRatio="none"/.test(card) && /vectorEffect="non-scaling-stroke"/.test(card) &&
+      /\{called && \(\s*<div className="read__called" data-read-called>\s*\{called\}\s*<\/div>\s*\)\}\s*<footer className="read__foot mono">/.test(card) && card.indexOf('className="read__context"') < card.indexOf('className="read__called"') &&
       /useState<Date \| null>\(null\)/.test(card) && /suppressHydrationWarning/.test(card) &&
-      /\.read__plot \{ position: relative; height: clamp\(/.test(css) && /prefers-reduced-motion: reduce/.test(css) && /@media \(hover: none\) \{[\s\S]*\.read__chip \{ min-height: 44px; \}/.test(css) &&
+      !/\.read__(plot|stage|line|chip|lvtag)\b/.test(css) && /\.read__called \{[^}]*border-top: 1px solid var\(--line\)/.test(css) && /prefers-reduced-motion: reduce/.test(css) && /@media \(hover: none\) \{[\s\S]*\.read \.read__back \{ min-height: 44px; \}/.test(css) &&
       !/#[0-9a-fA-F]{3,8}\b|rgba?\(|font-size: \d+px|border-radius: \d+px/.test(css),
   )
   check(
@@ -403,9 +411,9 @@ export function readPins(check: Check): void {
   // ── The line is a post ────────────────────────────────────────────────
   const post = readPost('Stocks rise 0.9%, oil slumps 4.1%, bitcoin slips 1.2%.')
   check(
-    'read: the line is a post — the card mounts the app\'s own share door with the sentence as composed (only once there is a sentence), the post leads with it, fits one X post with its link, and points at `/`',
-    // RE-PINNED 2026-11-20 (the desk): only the MARKET's line is a post; a list's line is its owner's and wears no share door.
-    /\{plan\.mode === 'desk' && clauses\.length > 0 && <ShareActions post=\{readPost\(headline\)\} variant="pill" label="Post the read" surface="read" className="read__share" \/>\}/.test(card) &&
+    // RE-PINNED 2026-12-08 (simplify): the sentence left the card and its share door with it; lib/share-posts still composes the post.
+    'read: the card mounts no share door (the sentence it posted is gone); a read composed as a post still leads with the sentence, fits one X post with its link, and points at `/`',
+    !/ShareActions|readPost/.test(card) &&
       post.text.startsWith('Stocks rise 0.9%, oil slumps 4.1%, bitcoin slips 1.2%.\n\n') && /@askPantessa/.test(post.text) && post.text.length + 24 <= 280 &&
       /^https:\/\/www\.pantessa\.com\/?$/.test(post.url) && xIntentHref(post.text, post.url).startsWith('https://twitter.com/intent/tweet?text=Stocks+rise+0.9%25'),
     `${post.text.length} chars · ${post.url}`,
@@ -473,13 +481,15 @@ export async function readServedPins(check: Check, BASE: string): Promise<void> 
       `list=${Object.keys(lBody.quotes ?? {}).join(',')} unknown=${(lBody.unknown ?? []).join(',')} series=${symBody.points?.length} desk=${Object.keys(body.desk ?? {}).join(',')}`,
     )
     const html = await (await get('/')).text()
-    const line = html.match(/class="read__line" aria-label="([^"]*)"/)?.[1] ?? null
+    const shelfIn = /class="read__called" data-read-called="[^"]*">\s*<section class="xrc xrc--shelf"/.test(html)
     check(
       // RE-PINNED 2026-11-20 (the desk): the first frame is the crypto desk — eight token tiles, and the seven macro markets that are not a tile on the backdrop row.
-      'read (served): `/` server-renders the read — the line (a real sentence or the waiting words), the crypto desk\'s eight tiles, the seven backdrop markets, the chart\'s stage — and none of the deck, the first-run sheet, the session strip or the movers tape',
-      !!line && (/^[A-Z].+\.$/.test(line) || line === `${READ_WAITING}.`) && (html.match(/data-read-tile="/g) ?? []).length === 8 && (html.match(/data-read-back="/g) ?? []).length === 7 && /data-mode="desk"/.test(html) && /class="read__stage" role="tabpanel"/.test(html) &&
-        !/data-deck|class="picksheet|class="mk-session"|data-seat="MoversTape"/.test(html),
-      String(line),
+      // RE-PINNED 2026-12-08 (simplify): no sentence and no chart stage; the Called it shelf is INSIDE the read when this database has a featured record, and leaves no frame when it has none.
+      'read (served): `/` server-renders the read — the crypto desk\'s eight tiles and the seven backdrop markets, every one a link; no sentence, no chart stage; the Called it shelf inside it or no shelf at all — and none of the deck, the first-run sheet, the session strip or the movers tape',
+      !/class="read__line"|class="read__stage"/.test(html) && (html.match(/<a\b[^>]*data-read-tile="/g) ?? []).length === 8 && (html.match(/<a\b[^>]*data-read-back="/g) ?? []).length === 7 && /data-mode="desk"/.test(html) &&
+        (html.includes('xrc--shelf') ? shelfIn : !html.includes('read__called')) &&
+        !/data-deck|class="picksheet|class="mk-session"|data-seat="MoversTape"|data-seat="Called"/.test(html),
+      `shelf inside the read: ${shelfIn}`,
     )
     const fwd = await get('/?view=front&t=ZK,OP', { redirect: 'manual' })
     const stay = await get('/?view=junk', { redirect: 'manual' })
