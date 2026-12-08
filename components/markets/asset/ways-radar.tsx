@@ -9,6 +9,11 @@
 // gets the still.
 //
 // It draws what ways-plan hands it and nothing else: no number is made here.
+//
+// A node the plan marks with `pick` is a button: pressing it (mouse, touch,
+// Enter or Space) hands its key to `onPick`, and the plan is made again from
+// that chain. The node keeps its seat and its focus; only the line, the tick
+// and the words move.
 
 import { useId } from 'react'
 import type { WayNode } from './ways-plan'
@@ -80,9 +85,13 @@ export interface RadarProps {
   playKey: string
   /** The sweep's length, seconds. */
   sweep?: number
+  /** A node the plan lets the story start from was pressed (its key). */
+  onPick?: (key: string) => void
+  /** The last change was a press: the line is drawn again from the pressed node, without the sweep. */
+  quick?: boolean
 }
 
-export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playKey, sweep = 1.5 }: RadarProps) {
+export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playKey, sweep = 1.5, onPick, quick = false }: RadarProps) {
   const clipId = `wta-clip-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const nodes = all.slice(0, RADAR_MAX_NODES)
   const angles = ANGLES[nodes.length] ?? []
@@ -107,19 +116,31 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
   }
   // One stop: a straight line to the asset. Two: the money first rides the ring
   // to the chain the buy runs on (the shorter way round), then drops in.
+  // When another node sits on that stretch of ring (a pressed chain keeps its
+  // seat, so it may not be a neighbour), the line goes straight in instead:
+  // it never runs through a third chain's tile.
   const last = stops[stops.length - 1]
   let line: string | null = null
   if (last) {
-    const e = edge(last)
     const first = stops[0]
-    const turn = (((last.a - first.a) % 360) + 360) % 360
-    const ride = stops.length > 1 ? ` A ${RX} ${RY} 0 0 ${turn <= 180 ? 1 : 0} ${pt([last.x, last.y])}` : ''
-    line = `M ${pt([first.x, first.y])}${ride} L ${pt([e.x, e.y])}`
+    const arc = (a: number) => (((a - first.a) % 360) + 360) % 360
+    const turn = arc(last.a)
+    const clockwise = turn <= 180
+    const crossed = placed.some((p) => p.key !== first.key && p.key !== last.key && (clockwise ? arc(p.a) > 0 && arc(p.a) < turn : arc(p.a) > turn))
+    if (stops.length > 1 && !crossed) {
+      const e = edge(last)
+      line = `M ${pt([first.x, first.y])} A ${RX} ${RY} 0 0 ${clockwise ? 1 : 0} ${pt([last.x, last.y])} L ${pt([e.x, e.y])}`
+    } else {
+      const e = edge(first)
+      line = `M ${pt([first.x, first.y])} L ${pt([e.x, e.y])}`
+    }
   }
+  const canPick = !!onPick && nodes.some((n) => n.pick)
   const symSize = symbol.length <= 3 ? 20 : symbol.length === 4 ? 16 : symbol.length === 5 ? 13 : 10.5
 
   return (
-    <svg className="wta-radar" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={describe(symbol, nodes, path)} data-nodes={nodes.length} data-pay={canPay ? '1' : undefined}>
+    // With a node to press, the picture is a group of buttons, not one image: a screen reader must reach them.
+    <svg className="wta-radar" viewBox={`0 0 ${W} ${H}`} role={canPick ? 'group' : 'img'} aria-label={describe(symbol, nodes, path)} data-nodes={nodes.length} data-pay={canPay ? '1' : undefined}>
       <ellipse className="wta-ring" cx={CX} cy={CY} rx={RX} ry={RY} />
       <ellipse className="wta-ring wta-ring--in" cx={CX} cy={CY} rx={RX * 0.56} ry={RY * 0.56} />
       <clipPath id={clipId}>
@@ -132,7 +153,8 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
             <line className="wta-arm__line" x1={CX} y1={CY} x2={CX + 210} y2={CY} />
           </g>
         </g>
-        {line && <path className={`wta-line ${canPay ? 'wta-line--pay' : ''}`} d={line} pathLength={1} />}
+        {/* After a press the line is a new element, so it draws again from the pressed node. */}
+        {line && <path key={quick ? line : 'line'} className={`wta-line ${canPay ? 'wta-line--pay' : ''}`} d={line} pathLength={1} />}
         {placed.map((p) => {
           const [lit, shade] = tileHalves(p.x, p.y, TILE)
           const [c0, c1] = tonesOf(p.chainId)
@@ -146,12 +168,44 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
           const by = above ? p.y + TILE / 2 + 1 : p.y - TILE / 2 - 1
           const bx = p.x < CX ? p.x - TILE / 2 - 1 : p.x + TILE / 2 + 1
           const quiet = !onPath && p.tone !== 'pays' && (p.tone !== 'venue' || path.length > 0)
+          // A node the story can start from is a button; the one it starts from now is the pressed one.
+          const pick = onPick && p.pick ? p.pick : null
+          const press = pick && !isLead ? () => onPick?.(p.key) : undefined
+          // The press takes the tile and its words, a finger's width at any size.
+          const hitTop = above ? ty - 13 : p.y - TILE / 2 - 6
+          const hitBottom = above ? p.y + TILE / 2 + 6 : ty + (p.word ? 31 : 19)
           return (
-            <g key={p.key} className="wta-node" data-tone={p.tone} data-lead={isLead ? '1' : undefined} data-quiet={quiet ? '1' : undefined} style={{ ['--wta-d' as string]: `${delayOf(p.a).toFixed(2)}s` }}>
+            <g
+              key={p.key}
+              className="wta-node"
+              data-tone={p.tone}
+              data-lead={isLead ? '1' : undefined}
+              data-quiet={quiet ? '1' : undefined}
+              data-pick={pick ? p.key : undefined}
+              role={pick ? 'button' : undefined}
+              tabIndex={pick ? 0 : undefined}
+              aria-pressed={pick ? isLead : undefined}
+              aria-label={pick ? `${pick}. ${p.value}${p.word ? `, ${p.word.toLowerCase()}` : ''}` : undefined}
+              onClick={press}
+              onKeyDown={
+                press
+                  ? (e) => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return
+                      e.preventDefault()
+                      press()
+                    }
+                  : undefined
+              }
+              style={{ ['--wta-d' as string]: `${delayOf(p.a).toFixed(2)}s` }}
+            >
+              {pick && !isLead && <title>{pick}</title>}
+              {pick && <rect className="wta-hit" x={p.x - 52} y={hitTop} width={104} height={hitBottom - hitTop} />}
               <g className="wta-node__in">
                 <rect className="wta-ping" x={p.x - TILE / 2 - 3} y={p.y - TILE / 2 - 3} width={TILE + 6} height={TILE + 6} aria-hidden="true" />
                 {/* The ground under the tile, so the line meets its edge and never shows through the split. */}
                 <polygon className="wta-tile-ground" points={cutSquare(p.x, p.y, TILE + 3)} />
+                {/* A hairline seat round a tile that can be pressed: it is there for a finger, which has no hover. */}
+                {pick && <polygon className="wta-seat" points={cutSquare(p.x, p.y, TILE + 7)} aria-hidden="true" />}
                 {flat ? (
                   <polygon className={`wta-tile-flat ${p.tone === 'unread' ? 'wta-tile-flat--unread' : ''}`} points={cutSquare(p.x, p.y, TILE)} />
                 ) : (

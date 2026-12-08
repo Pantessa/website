@@ -8,6 +8,7 @@ import { coinFundRoutes, stockFundRoutes } from '../lib/fund-routes'
 
 
 type Check = (name: string, ok: boolean, extra?: string) => void
+const wp3Pick = (w: { nodes: { pick: string | null }[] }): boolean => w.nodes.every((n) => n.pick === null)
 
 /** The ways pins in the harness's (check) shape; the CLI below prints them. */
 export function assetWaysPins(check: Check): void {
@@ -54,6 +55,39 @@ export function assetWaysPins(check: Check): void {
   const wp5 = wayPlan('market', 'BTC', 20, [buy], { kind: 'read', body: { ...body, ...plan5, chains: chains5 } })!
   ok('only ETH on the buy\'s chain: never "no chain covers it", the token is the reason, the button stays quiet', !/No one chain/.test(wp5.sentence) && /is more than \$20, but the buy on Base pays in USDC/.test(wp5.sentence) && wp5.primaryQuiet && !wp5.canPay && wp5.nodes.find((n) => n.title === 'Base')?.word === 'NOT USDC', [wp5.sentence, wp5.nodes])
 
+  // A press in the picture (2026-12-08, "if they click Ethereum, it works from that point"): the buy's own chain
+  // pays, two other chains could. The story starts from the pressed chain with that chain's own row; nobody moves.
+  const scan6 = { sources: [src(8453, 'Base', 'USDC', 31.26), src(1, 'Ethereum', 'USDC', 598), src(10, 'Optimism', 'USDC', 135), src(42161, 'Arbitrum', 'USDC', 3)], stranded: [], failedChains: [] }
+  const plan6 = coinFundRoutes({ sym: 'BTC', usd: 12, destChainId: 8453, scan: scan6 })
+  const chains6 = coinWalletChains({ sym: 'BTC', usd: 12, destChainId: 8453, scan: scan6, routes: plan6.routes })
+  const read6 = { kind: 'read' as const, body: { ...body, amountUsd: 12, ...plan6, chains: chains6 } }
+  const ethRow = plan6.routes.find((r) => r.chainId === 1)!
+  const wp6 = wayPlan('market', 'BTC', 12, [buy], read6)!
+  const wp6e = wayPlan('market', 'BTC', 12, [buy], read6, 'chain:1')!
+  const picks = (w: typeof wp6) => w.nodes.filter((n) => n.pick).map((n) => n.title).join()
+  ok('pick: every chain that can pay is a press, a short one is not', picks(wp6) === 'Base,Ethereum,Optimism' && wp6.nodes.find((n) => n.title === 'Ethereum')?.pick === 'Pay from Ethereum' && wp6.nodes.find((n) => n.title === 'Arbitrum')?.pick === null, wp6.nodes)
+  ok('pick: with no press the buy\'s own chain leads', wp6.path.join() === 'chain:8453' && wp6.primary?.ask === 'Buy $20 of BTC on Base', [wp6.path, wp6.primary])
+  ok('pick: a pressed chain leads with its own funding row', wp6e.path[0] === 'chain:1' && wp6e.primary?.ask === ethRow.ask && wp6e.primary.route === ethRow.id && wp6e.canPay && /^Your \$598 of USDC on Ethereum pays for it\./.test(wp6e.sentence) && /with your USDC on Ethereum$/.test(wp6e.primary.label), [wp6e.path, wp6e.primary, wp6e.sentence])
+  ok('pick: a press never moves a node, and the passed-over chain stays a press away', wp6e.nodes.map((n) => n.key).join() === wp6.nodes.map((n) => n.key).join() && wp6e.nodes[0].word === 'CAN PAY' && wp6e.nodes[0].pick === 'Pay from Base', wp6e.nodes)
+  ok('pick: pressing the buy\'s own chain is the plan with no press', JSON.stringify(wayPlan('market', 'BTC', 12, [buy], read6, 'chain:8453')) === JSON.stringify(wp6))
+  ok('pick: a chain that cannot pay, or is not there, is no choice', JSON.stringify(wayPlan('market', 'BTC', 12, [buy], read6, 'chain:42161')) === JSON.stringify(wp6) && JSON.stringify(wayPlan('market', 'BTC', 12, [buy], read6, 'chain:999')) === JSON.stringify(wp6))
+  // The buy's own chain does not pay: the seats are the best plan's ([settle, best payer, rest]) whoever is pressed.
+  const scan7 = { sources: [src(1, 'Ethereum', 'USDC', 598), src(10, 'Optimism', 'USDC', 135)], stranded: [], failedChains: [] }
+  const plan7 = coinFundRoutes({ sym: 'BTC', usd: 12, destChainId: 8453, scan: scan7 })
+  const read7 = { kind: 'read' as const, body: { ...body, amountUsd: 12, ...plan7, chains: coinWalletChains({ sym: 'BTC', usd: 12, destChainId: 8453, scan: scan7, routes: plan7.routes }) } }
+  const wp7 = wayPlan('market', 'BTC', 12, [buy], read7)!
+  const wp7o = wayPlan('market', 'BTC', 12, [buy], read7, 'chain:10')!
+  ok('pick: among bridging chains the pressed one pays, in the same seats', wp7.path[0] !== 'chain:10' && wp7o.path.join() === 'chain:10,chain:8453' && wp7o.primary?.ask === plan7.routes.find((r) => r.chainId === 10)!.ask && wp7o.nodes.map((n) => n.key).join() === wp7.nodes.map((n) => n.key).join() && wp7o.nodes[0].word === 'THE BUY RUNS HERE', [wp7.path, wp7o.path, wp7o.nodes])
+  ok('pick: one chain that can pay is nothing to choose', wayPlan('market', 'BTC', 20, [buy], { kind: 'read', body: { ...body, ...plan2, chains: chains2 } })!.nodes.every((n) => n.pick === null))
+  // Nobody connected: a press buys on that chain with that chain's own row, and the better quote is still named.
+  const buyArb = { ...(buy as object), id: 'spot:uniswap:42161:buy', chainId: 42161, label: 'Buy on Arbitrum', ask: 'Buy $20 of BTC on Arbitrum', best: false, ticket: { out: '0.00039 BTC' } } as never
+  const wp8 = wayPlan('market', 'BTC', 20, [buy, buyArb], { kind: 'none' }, 'chain:42161')!
+  ok('pick, no wallet: the pressed chain\'s own buy, the best quote named beside it', wp8.primary?.ask === 'Buy $20 of BTC on Arbitrum' && wp8.path.join() === 'chain:42161' && /The most BTC for \$20 right now is on Base\./.test(wp8.sentence) && wp8.facts[0].v === '0.00039 BTC' && wp8.nodes.every((n) => n.pick), [wp8.primary, wp8.sentence, wp8.facts])
+  ok('pick, no wallet: one place to buy is nothing to choose', wp3Pick(wayPlan('market', 'BTC', 20, [buy], { kind: 'none' })!))
+  const lim = (chainId: number, name: string) => ({ ...(buy as object), id: `limit:cow:${chainId}:buy`, kind: 'limit', venue: 'cow', chainId, ask: `Limit buy $20 of BTC on ${name}`, best: false }) as never
+  const wp9 = wayPlan('limit', 'BTC', 20, [buy, lim(8453, 'Base'), lim(1, 'Ethereum')], { kind: 'none' }, 'chain:1')!
+  ok('pick, limit: the order rests on the pressed chain', wp9.primary?.ask === 'Limit buy $20 of BTC on Ethereum' && wp9.path.join() === 'chain:1' && wp9.nodes.find((n) => n.key === 'chain:1')?.word === 'RESTS HERE' && wayPlan('limit', 'BTC', 20, [buy, lim(8453, 'Base'), lim(1, 'Ethereum')], { kind: 'none' })!.path.join() === 'chain:8453', [wp9.primary, wp9.path])
+
   // No wallet: no balance anywhere.
   const wp3 = wayPlan('market', 'BTC', 20, [buy], { kind: 'none' })!
   ok('no wallet: nodes carry quotes, never a balance', wp3.nodes.every((n) => n.tone === 'venue') && !/\$\d+ (USDC|ETH)/.test(JSON.stringify(wp3.nodes)), wp3.nodes)
@@ -76,6 +110,10 @@ export function assetWaysPins(check: Check): void {
   ok('every button carries data-ask and sends that ask', /data-ask=\{a\.ask\}/.test(comp) && /onAsk\(a\.ask\)/.test(comp))
   ok('the full table is one press away', /<RouteTable symbol=\{symbol\} pair=\{pair\} onAsk=\{onAsk\}/.test(comp) && /data-routes-all/.test(comp))
   ok('the stylesheet is flat: no gradient, shadow blur, filter or infinite loop', !/gradient\(|blur\(|drop-shadow|infinite/.test(css) && !/box-shadow:(?! inset 0 -1px 0)/.test(css))
+  // A node to press is a real button: a role, a tab stop, the keyboard, a hit area that takes a press; it sends only its key.
+  ok('pick: a node the plan marks is a button for a mouse, a finger and a keyboard', /role=\{pick \? 'button' : undefined\}/.test(radar) && /tabIndex=\{pick \? 0 : undefined\}/.test(radar) && /aria-pressed=\{pick \? isLead : undefined\}/.test(radar) && /e\.key !== 'Enter' && e\.key !== ' '/.test(radar) && /className="wta-hit"/.test(radar) && /\.wta-hit \{[^}]*pointer-events: all/.test(css) && /className="wta-seat"/.test(radar) && /:focus-visible \.wta-seat/.test(css))
+  ok('pick: the picture is not one image when it holds buttons', /role=\{canPick \? 'group' : 'img'\}/.test(radar))
+  ok('pick: a press only chooses; the plan is made again from it and nothing is sent', /onPick=\{pickNode\}/.test(comp) && /wayPlan\(mode, sym, usd, routes, buyShut \? \{ kind: 'none' \} : wallet, pick\)/.test(comp) && !/onAsk/.test(radar) && (comp.match(/onAsk\(/g) ?? []).length === 1)
   ok('motion only for a visitor who has not asked for less', /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*\.wta--play \.wta-arm/.test(css) && !/^\.wta--play/m.test(css.split('@media (prefers-reduced-motion: no-preference)')[0]))
 }
 

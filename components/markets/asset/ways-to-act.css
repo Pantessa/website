@@ -50,6 +50,18 @@
 .wta-tile-flat--unread { fill: none; stroke: var(--muted-2); stroke-width: 1; stroke-dasharray: 3 3; }
 .wta-node[data-quiet] .wta-node__in { opacity: 0.6; }
 
+/* A node the story can start from is a button (ways-radar). The press takes the
+   tile and its words. A hairline seat round the tile says so without a hover
+   (a finger has none); it lights for the pointer and the keyboard, and the
+   chosen one wears the tick instead. */
+.wta-hit { fill: transparent; stroke: none; pointer-events: all; }
+.wta-seat { fill: none; stroke: var(--muted-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wta-node[data-pick] { outline: 0; -webkit-tap-highlight-color: transparent; }
+.wta-node[data-pick]:not([data-lead]) { cursor: pointer; }
+.wta-node[data-pick][data-lead] .wta-seat { stroke: none; }
+.wta-node[data-pick]:not([data-lead]):hover .wta-seat { stroke: var(--fg); }
+.wta-node[data-pick]:focus-visible .wta-seat { stroke: var(--fg); stroke-width: 2; }
+
 .wta-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; stroke-dasharray: 1; stroke-dashoffset: 0; }
 .wta-line--pay { stroke: var(--up); }
 .wta-check { transform-box: fill-box; transform-origin: center; }
@@ -165,6 +177,12 @@
   .wta--play .wta-core__out { animation: wta-show 0.3s calc(var(--wta-sweep) + 0.65s) ease-out both; }
   .wta--play .wta-check { animation: wta-pop 0.22s calc(var(--wta-sweep) + 0.6s) ease-out both; }
   .wta--play .wta-step__fill { animation: wta-fill 0.3s calc(var(--wta-sweep) + 0.45s + var(--wta-i) * 0.14s) ease-out both; }
+
+  /* After a press in the picture nothing waits for a sweep: the line leaves the pressed node at once. */
+  .wta--play.wta--quick .wta-line { animation-delay: 0s; }
+  .wta--play.wta--quick .wta-check { animation-delay: 0.1s; }
+  .wta--play.wta--quick .wta-node[data-quiet] .wta-node__in { animation-delay: 0s; }
+  .wta--play.wta--quick .wta-step__fill { animation-delay: calc(0.2s + var(--wta-i) * 0.1s); }
 }
 
 @keyframes wta-turn { from { transform: rotate(var(--wta-from)); } to { transform: rotate(calc(var(--wta-from) + 360deg)); } }
