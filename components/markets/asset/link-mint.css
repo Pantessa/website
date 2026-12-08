@@ -1,0 +1,132 @@
+/* THE LINK MINT (squad asset-page, lane share). Prefix `lmt-`.
+ *
+ * "Buy $20 of BTC" as a link a visitor can make theirs. The card is the
+ * object a friend receives; the section around it says what it is in one
+ * display line, what its maker gets in one sentence, and offers ONE button.
+ * The Share dialog draws the same card, compact.
+ *
+ * Sleek kit rules: flat fills, hairlines, hard edges, the cut corner. Violet
+ * is the button. Magenta is the one brand moment: the card's top edge, and the
+ * whole edge once the link is the visitor's. No green here: nothing is bought.
+ */
+
+.lmt {
+  container-type: inline-size;
+  min-width: 0;
+}
+.lmt__in {
+  display: grid;
+  gap: 18px;
+  padding: 24px 0 8px;
+  border-top: 1px solid var(--line);
+}
+.lmt__words { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.lmt__title { margin: 0; font-size: 1.75rem; color: var(--fg); text-wrap: balance; }
+.lmt__lead { margin: 0; max-width: 46ch; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); }
+.lmt__earn { margin: 0; max-width: 46ch; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.lmt__earn b { font-weight: 600; color: var(--fg); }
+.lmt__foot { display: grid; gap: 12px; min-width: 0; }
+
+@container (min-width: 720px) {
+  .lmt__in {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+    grid-template-areas: 'words card' 'foot card';
+    column-gap: 40px;
+    row-gap: 18px;
+    align-items: start;
+    padding: 36px 0 20px;
+  }
+  .lmt__words { grid-area: words; }
+  .lmt__card { grid-area: card; align-self: center; }
+  .lmt__foot { grid-area: foot; }
+  .lmt__title { font-size: 2.125rem; }
+  .lmt__card .lmt-obj { gap: 18px; padding: 18px 20px 22px; }
+  .lmt__card .lmt-obj__ask { font-size: 1.875rem; gap: 14px; }
+}
+
+/* ── The card ────────────────────────────────────────────────────────── */
+
+.lmt-obj {
+  --sk-cut: 14px;
+  --sk-fill: var(--surf-1);
+  --sk-edge: var(--line-2);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px 16px 18px;
+  color: var(--fg);
+}
+/* The brand moment: a flat magenta rule along the card's top edge. */
+.lmt-obj::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--hot);
+}
+.lmt-obj.is-mine { --sk-edge: var(--hot); }
+
+.lmt-obj__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding-top: 2px; }
+.lmt-obj__brand { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.lmt-obj__word { font-family: var(--sk-display); font-weight: 600; font-size: var(--fs-base); letter-spacing: -0.015em; line-height: 1; }
+.lmt-obj__eyebrow { min-width: 0; text-align: right; font-size: var(--fs-xs); line-height: 1.3; }
+.lmt-obj.is-mine .lmt-obj__eyebrow { color: var(--hot); }
+
+.lmt-obj__ask {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 6px 0 0;
+  font-family: var(--font-sans);
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+.lmt-obj__ask > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+
+.lmt-obj__url { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; font-size: var(--fs-md); color: var(--muted); }
+.lmt-obj__url > span { min-width: 0; overflow-wrap: anywhere; }
+.lmt-obj__url svg { flex: none; color: var(--muted-2); }
+.lmt-obj.is-mine .lmt-obj__url svg { color: var(--hot); }
+.lmt-obj__url i { font-style: normal; color: var(--muted-2); letter-spacing: 0.08em; }
+.lmt-obj.is-mine .lmt-obj__url { color: var(--fg); }
+
+.lmt-obj__sizes { display: flex; width: 100%; }
+.lmt-obj__sizes > * { flex: 1 1 0; min-width: 0; padding: 0 6px; letter-spacing: 0.02em; min-height: var(--sk-tap, 44px); }
+
+/* The Share dialog's row: the same card, tighter. */
+.lmt-obj--compact { --sk-cut: 12px; gap: 12px; padding: 14px 14px 14px; }
+.lmt-obj--compact .lmt-obj__ask { margin-top: 2px; font-size: var(--fs-xl); gap: 10px; }
+.lmt-obj--compact .lmt-obj__url { font-size: var(--fs-sm); }
+@media (pointer: fine) {
+  .lmt-obj--compact .lmt-obj__sizes > * { min-height: 36px; }
+}
+
+/* ── The actions ─────────────────────────────────────────────────────── */
+
+.lmt-acts { display: grid; gap: 10px; min-width: 0; justify-items: start; }
+.lmt-acts__row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.lmt-go { min-height: 48px; padding: 0 22px; }
+.lmt-go:disabled { opacity: 0.6; cursor: default; }
+.lmt-go--block { width: 100%; }
+/* An outline in the brand violet: a real choice, without a second filled button beside the surface's own. */
+.lmt-go--quiet { background: var(--accent); color: var(--accent); position: relative; isolation: isolate; }
+.lmt-go--quiet::before { content: ''; position: absolute; inset: 1px; z-index: -1; background: var(--surf-1); clip-path: polygon(calc(var(--sk-cut) - 0.6px) 0, 100% 0, 100% calc(100% - var(--sk-cut) + 0.6px), calc(100% - var(--sk-cut) + 0.6px) 100%, 0 100%, 0 calc(var(--sk-cut) - 0.6px)); }
+.lmt-acts:has(.lmt-go--block) { justify-items: stretch; }
+.lmt-acts__row:has(.lmt-go--block) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.lmt-fine { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+.lmt-fine--err { color: var(--sell); }
+.lmt-a { display: inline-block; margin: -14px 0; padding: 14px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+@container (max-width: 479.98px) {
+  .lmt .lmt-acts { justify-items: stretch; }
+  .lmt .lmt-go { width: 100%; }
+  .lmt .lmt-acts__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@container (min-width: 480px) and (max-width: 719.98px) {
+  .lmt__card { max-width: 440px; }
+}
