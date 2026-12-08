@@ -32456,9 +32456,11 @@ async function main() {
 
     // ── the published contract ───────────────────────────────────────────
     const routeSrc = await readSrc('app/api/broker/[transport]/route.ts', 'utf8')
-    const manifestRaw = JSON.parse(await readSrc('registry/desk.server.json', 'utf8')) as { version: string; description: string; _meta?: Record<string, { tools?: string[] }> }
-    // The registry's schema has no `tools` key: a publisher's own fields live under `_meta` (2025-12-11).
-    const manifest = { ...manifestRaw, tools: manifestRaw._meta?.['io.modelcontextprotocol.registry/publisher-provided']?.tools ?? [] }
+    const manifestRaw = JSON.parse(await readSrc('registry/desk.server.json', 'utf8')) as { version: string; description: string; _meta?: Record<string, { tools?: string[]; about?: string }> }
+    // The registry's schema has no `tools` key and caps `description` at 100 characters: a publisher's own
+    // fields, the long account of the desk among them, live under `_meta` (2025-12-11).
+    const manifestOwn = manifestRaw._meta?.['io.modelcontextprotocol.registry/publisher-provided']
+    const manifest = { ...manifestRaw, tools: manifestOwn?.tools ?? [], about: manifestOwn?.about ?? '' }
     const deskVersion = routeSrc.match(/export const DESK_VERSION = '([\d.]+)'/)?.[1] ?? ''
     const registered = [...routeSrc.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((m) => m[1])
     check(
@@ -32473,8 +32475,8 @@ async function main() {
     const BATCH_RULE = 'Round-trip across every settlement boundary, batched within one.'
     check(
       'desk prose: the batch rule rides verbatim in the capability list, the capability tool\'s own description, the execute description and the manifest',
-      routeSrc.split(BATCH_RULE).length - 1 >= 3 && manifest.description.includes(BATCH_RULE),
-      `route=${routeSrc.split(BATCH_RULE).length - 1} manifest=${manifest.description.includes(BATCH_RULE)}`,
+      routeSrc.split(BATCH_RULE).length - 1 >= 3 && manifest.about.includes(BATCH_RULE),
+      `route=${routeSrc.split(BATCH_RULE).length - 1} manifest=${manifest.about.includes(BATCH_RULE)}`,
     )
     check(
       'desk prose: M1\'s blanket "no transaction material travels through this MCP surface" is GONE from broker_execute\'s description, and the header explains the revision instead',
