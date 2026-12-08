@@ -216,22 +216,21 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
                   : 'Reading the live quotes for this size.'}
           </p>
 
-          {
-            <dl className="wta__facts" aria-busy={plan ? undefined : true}>
-              {(plan?.facts ?? WAITING_FACTS).map((f) => (
-                <div key={f.k}>
-                  <dt className="sk-label">{f.k}</dt>
-                  <dd className="sk-num">{f.v}</dd>
-                </div>
-              ))}
-            </dl>
-          }
+          <dl className="wta__facts" aria-busy={plan ? undefined : true}>
+            {(plan?.facts ?? WAITING_FACTS).map((f) => (
+              <div key={f.k}>
+                <dt className="sk-label">{f.k}</dt>
+                <dd className="sk-num">{f.v}</dd>
+              </div>
+            ))}
+          </dl>
 
           <div className={`wta__acts ${twoSided ? 'wta__acts--two' : ''}`}>
             {plan?.primary ? (
               actButton(plan.primary, plan.primaryQuiet ? 'sk-btn--quiet wta__go' : 'sk-btn--buy wta__go')
             ) : (
-              <span className="sk-btn sk-btn--quiet wta__go wta__go--ghost" aria-hidden="true" />
+              // The button's place, held until the first quotes land.
+              !data && state !== 'error' && <span className="sk-btn sk-btn--quiet wta__go wta__go--ghost" aria-hidden="true" />
             )}
             {plan?.secondary && actButton(plan.secondary, twoSided ? 'sk-btn--sell wta__go' : 'wta__sell')}
           </div>
@@ -249,24 +248,22 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
             !data && !oneWay && <div className="wta__modes wta__modes--hold" aria-hidden="true" />
           )}
 
-          {
-            <div className="wta__rest">
-              <span className="sk-label wta__rest-label">We do the rest</span>
-              <ol className="wta__steps" key={playKey}>
-                {(plan?.steps ?? WAITING_STEPS).map((s, i) => (
-                  <li key={s.label} className="wta-step" data-done={s.done ? '1' : undefined} style={{ ['--wta-i' as string]: i }}>
-                    <span className="wta-step__bar" aria-hidden="true">
-                      <span className="wta-step__fill" />
-                    </span>
-                    <span className="wta-step__label sk-num">
-                      {s.label}
-                      {s.done ? ' ✓' : ''}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          }
+          <div className="wta__rest">
+            <span className="sk-label wta__rest-label">We do the rest</span>
+            <ol className="wta__steps" key={playKey}>
+              {(plan?.steps ?? WAITING_STEPS).map((s, i) => (
+                <li key={s.label} className="wta-step" data-done={s.done ? '1' : undefined} style={{ ['--wta-i' as string]: i }}>
+                  <span className="wta-step__bar" aria-hidden="true">
+                    <span className="wta-step__fill" />
+                  </span>
+                  <span className="wta-step__label sk-num">
+                    {s.label}
+                    {s.done ? ' ✓' : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </div>
 
