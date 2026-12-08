@@ -1,11 +1,13 @@
 import { readyPages } from '@/lib/docs'
 import { FEED_NOTE, HOME_DESCRIPTION, SPLASH } from '@/lib/markets-copy'
 import { SITE_URL as SITE } from '@/lib/site-url'
+import { DESK_DESCRIPTION, DESK_MCP_URL, DESK_PATH } from '@/app/desk/copy'
 
 // The words of /llms.txt (route.ts serves them). Every sentence is one the
 // public pages already say: the markets copy (lib/markets-copy) and the docs
 // registry's own titles and descriptions (lib/docs readyPages). Nothing here
 // is written for this file alone, so it can never say more than the site does.
+// The agents section reads /desk's own copy file (app/desk/copy.ts).
 
 const line = (title: string, path: string, note?: string) => `- [${title}](${path === '/' ? SITE : `${SITE}${path}`})${note ? `: ${note}` : ''}`
 
@@ -31,6 +33,12 @@ export function llmsText(): string {
     line('The story', '/story', SPLASH.storyDescription),
     '',
     `Where the candles come from: ${FEED_NOTE}`,
+    '',
+    '## For agents',
+    '',
+    line('Agent desk', DESK_PATH, DESK_DESCRIPTION),
+    `- MCP server (Streamable HTTP, no key): ${DESK_MCP_URL}. Call the tool broker_capabilities first: it lists every tool and the rules.`,
+    `- Server card: ${DESK_MCP_URL}/server-card`,
     '',
     '## Docs',
     '',

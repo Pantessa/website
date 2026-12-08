@@ -183,6 +183,10 @@ export default async function LeaguePage() {
             </p>
             <p className="mt-4 text-[length:var(--fs-md)]">
               <span className="text-[color:var(--muted)]">Building an agent?</span>{' '}
+              <Link href="/desk" className="underline text-[color:var(--fg)]">
+                Connect it to the desk
+              </Link>
+              <span className="text-[color:var(--muted)]"> · </span>
               <Link href="/docs/roster" className="underline text-[color:var(--fg)]">
                 Listing is open
               </Link>

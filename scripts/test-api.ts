@@ -32456,7 +32456,9 @@ async function main() {
 
     // ── the published contract ───────────────────────────────────────────
     const routeSrc = await readSrc('app/api/broker/[transport]/route.ts', 'utf8')
-    const manifest = JSON.parse(await readSrc('registry/desk.server.json', 'utf8')) as { version: string; tools: string[]; description: string }
+    const manifestRaw = JSON.parse(await readSrc('registry/desk.server.json', 'utf8')) as { version: string; description: string; _meta?: Record<string, { tools?: string[] }> }
+    // The registry's schema has no `tools` key: a publisher's own fields live under `_meta` (2025-12-11).
+    const manifest = { ...manifestRaw, tools: manifestRaw._meta?.['io.modelcontextprotocol.registry/publisher-provided']?.tools ?? [] }
     const deskVersion = routeSrc.match(/export const DESK_VERSION = '([\d.]+)'/)?.[1] ?? ''
     const registered = [...routeSrc.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((m) => m[1])
     check(
@@ -33865,6 +33867,68 @@ async function main() {
       }
       const dPage = await fetch(`${BASE}/dashboard/admin/desk`, { headers: dHead })
       check('desk page: /dashboard/admin/desk serves (200) inside the dashboard shell for an admin session', dPage.status === 200 && /dashboard/i.test(await dPage.text()))
+    }
+  }
+
+  // ── agent desk: front page ── /desk, its discovery files and the registry manifests
+  // (2026-12-08). The page makes claims about the desk and makes one real call to it, so the
+  // pins are on those: the copy says nothing the code does not do, the live box sends the one
+  // call it should, and what a directory or an agent reads agrees with the desk itself.
+  // (A public log of signed trades was built, reviewed and withdrawn the same day: see the
+  // header of app/desk/page.tsx. No route under /api/desk exists.)
+  console.log('— agent desk: front page')
+  {
+    const pFs = await import('node:fs')
+    const deskCopy = await import('../app/desk/copy')
+    const policy = await import('../lib/broker-policy')
+    const brokerLib = await import('../lib/broker')
+    const deskPageSrc2 = pFs.readFileSync('app/desk/page.tsx', 'utf8')
+    const deskHtml = await (await fetch(`${BASE}/desk`)).text()
+    check('desk page: /desk serves the claim, the endpoint, all four connect snippets and both lanes in the HTML (no script needed to read it)', deskHtml.includes(deskCopy.DESK_HERO.h1) && deskHtml.includes('/api/broker/mcp') && deskHtml.includes('claude mcp add --transport http pantessa-desk') && deskHtml.includes('mcpServers') && deskHtml.includes('pantessa/desk') && deskHtml.includes('broker_open') && deskHtml.includes('A person signs') && deskHtml.includes('The agent signs'))
+    check('desk page: it is self-canonical, and its title and description fit a results page (≤ 60, ≤ 155)', /<link rel="canonical" href="[^"]*\/desk"/.test(deskHtml) && deskCopy.DESK_TITLE.length <= 60 && deskCopy.DESK_DESCRIPTION.length <= 155)
+    const allCopy = JSON.stringify(deskCopy)
+    check('desk page: the copy names no retired name and no partner we do not have, offers no recurring buys, and promises no "verified" record', !/yeetful|dune|recurring|verified/i.test(allCopy))
+    check('desk page: the copy says the desk is free in ONE line, and the page draws that line only while lib/broker-pricing says free', (allCopy.match(/free to call/gi) ?? []).length === 1 && /free to call/i.test(deskCopy.DESK_COST_FREE) && deskPageSrc2.includes("deskPricing().mode === 'free'") && deskPageSrc2.includes('{free ? '))
+    const overCapRefused = (() => {
+      try {
+        policy.assertUnderDeskCap(policy.DESK_MAX_INTENT_USD + 1)
+        return false
+      } catch {
+        return true
+      }
+    })()
+    const noDollarPasses = (() => {
+      try {
+        policy.assertUnderDeskCap(null)
+        return true
+      } catch {
+        return false
+      }
+    })()
+    check('desk page: the ceiling it prints is the policy\'s own number, and the sentence claims only what assertUnderDeskCap does (a sentence that ASKS for more is refused; one that names no dollars is not capped here)', deskHtml.includes(`more than $${policy.DESK_MAX_INTENT_USD.toLocaleString('en-US')} is refused`) && overCapRefused && noDollarPasses)
+    check('desk page: every sentence the live box offers leads with the example, is 3 to 400 characters, and carries a dollar amount the cap can read', deskCopy.DESK_ASK_CHIPS[0] === deskCopy.DESK_EXAMPLE_ASK && deskCopy.DESK_ASK_CHIPS.every((c) => c.length >= 3 && c.length <= 400 && (brokerLib.askUsd(c) ?? 0) > 0))
+    const askSrc = pFs.readFileSync('components/desk/DeskAsk.tsx', 'utf8')
+    check('desk page (source): the live box stamps its call as our own, opens with NO wallet and NO agent_key, makes ONE call per ask (the hourly limit is shared per address), and never sets HTML or a link from an answer', askSrc.includes("'x-yf-internal-run': '1'") && askSrc.includes("origin: { feed: 'other', surface: 'pantessa.com/desk' }") && !/wallet\s*:|agent_key/.test(askSrc) && (askSrc.match(/\bcall\('/g) ?? []).length === 1 && !/dangerouslySetInnerHTML|innerHTML|href=\{/.test(askSrc))
+    check('desk page: no public desk-log route exists until a built step\'s receipt is bound to its calldata', (await fetch(`${BASE}/api/desk/log`)).status === 404 && !pFs.existsSync('lib/desk-public.ts'))
+
+    // Discovery: llms.txt, the sitemap, the server card, the manifests.
+    const llms = await (await fetch(`${BASE}/llms.txt`)).text()
+    check('desk discovery: /llms.txt has a "For agents" section naming /desk, the MCP endpoint and the server card', llms.includes('## For agents') && llms.includes(`${deskCopy.DESK_MCP_URL}.`) && llms.includes('/desk)') && llms.includes(`${deskCopy.DESK_MCP_URL}/server-card`))
+    const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
+    check('desk discovery: /desk is in the sitemap', /<loc>[^<]*\/desk<\/loc>/.test(smap))
+    const cardRes = await fetch(`${BASE}/api/broker/mcp/server-card`)
+    const card = (await cardRes.json()) as { name?: string; version?: string; remotes?: { type: string; url: string }[]; tools?: unknown }
+    const routeSrcPub = pFs.readFileSync('app/api/broker/[transport]/route.ts', 'utf8')
+    check('desk discovery: the server card answers at the endpoint URL + /server-card with the manifest\'s name, DESK_VERSION and the Streamable HTTP remote, and carries no tools', cardRes.status === 200 && card.name === 'com.pantessa/desk' && card.version === routeSrcPub.match(/export const DESK_VERSION = '([\d.]+)'/)?.[1] && card.remotes?.[0]?.type === 'streamable-http' && card.remotes?.[0]?.url === deskCopy.DESK_MCP_URL && card.tools === undefined, JSON.stringify(card))
+    const stillDesk = await fetch(`${BASE}/api/broker/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
+    check('desk discovery: the card\'s folder did not shadow the desk itself (POST /api/broker/mcp still lists tools)', stillDesk.status === 200 && (await stillDesk.text()).includes('broker_capabilities'))
+    for (const name of ['desk', 'hands']) {
+      const m = JSON.parse(pFs.readFileSync(`registry/${name}.server.json`, 'utf8')) as Record<string, unknown> & { description: string; title?: string; name: string; remotes: { type: string; url: string }[] }
+      check(
+        `desk registry: ${name}.server.json fits the registry's 2025-12-11 schema (description ≤ 100, title ≤ 100, websiteUrl not homepage, no top-level tools, a streamable-http remote) and offers no recurring buys`,
+        m.$schema === 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json' && m.description.length >= 1 && m.description.length <= 100 && !!m.title && m.title.length <= 100 && typeof m.websiteUrl === 'string' && m.homepage === undefined && m.tools === undefined && /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(m.name) && m.remotes.every((r) => r.type === 'streamable-http' && r.url.startsWith('https://')) && !/recurring/i.test(m.description),
+        `${m.description.length} chars`,
+      )
     }
   }
 
