@@ -6,6 +6,7 @@
 // wallet: nothing here can place an order.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import DialCoinbase from '@/components/dial/DialCoinbase'
 import { DIAL_PHASES, DIAL_PRESETS, fmtPx, type DialDay, type DialFill, type DialLimits, type DialOrder, type DialPhase, type DialPreset, type DialStart } from '@/lib/dial'
 
 export interface DialFormState {
@@ -202,6 +203,8 @@ export default function DialDesk({ initial }: { initial: DialFormState }) {
           <p className="dial-paper">Paper only. This replays fixed rules on past prices. It places no orders and needs no wallet.</p>
         </div>
       </form>
+
+      <DialCoinbase coins={form.coins} />
 
       <div aria-live="polite" data-dial="answer" data-state={answer === null ? 'waiting' : answer.ok ? 'ok' : 'refused'}>
         {answer === null ? <div className="pg__board dial-wait">Running the rules on past prices.</div> : answer.ok ? <Answer a={answer} /> : <p className="dial-refusal" data-dial="refusal">{answer.refusal}</p>}

@@ -76,3 +76,18 @@ html[data-theme='light'] .dial { --dial-ink: #ffffff; }
 .dial-notes li { font-size: 12.5px; line-height: 1.5; color: var(--muted); padding-left: 14px; position: relative; }
 .dial-notes li::before { content: ''; position: absolute; left: 0; top: 0.62em; width: 5px; height: 5px; background: var(--muted-2); }
 .dial-wait { padding: 26px 14px; font-size: 13px; color: var(--muted); }
+
+/* The owner's Coinbase account: a read, never a control that trades. */
+.dial-cb { padding: 16px; margin: 0 0 18px; }
+.dial-cb__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+.dial-cb__h { font-size: 14px; font-weight: 700; color: var(--fg); margin: 0; }
+.dial-cb__again { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.dial-cb__again:disabled { opacity: 0.6; cursor: default; }
+.dial-cb__p { font-size: 13.5px; line-height: 1.5; color: var(--fg); max-width: 78ch; margin: 0 0 10px; overflow-wrap: anywhere; }
+.dial-cb__p--stop { border-left: 3px solid var(--mk-down); padding-left: 12px; }
+.dial-cb__p--quiet { color: var(--muted); font-size: 12.5px; margin: 10px 0 0; }
+.dial-cb__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.dial-cb__cell { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.dial-cb__k { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.dial-cb__v { font-family: var(--mk-font-mono); font-variant-numeric: tabular-nums; font-size: 15px; color: var(--fg); overflow-wrap: anywhere; }
+.dial-cb__s { font-size: 11.5px; color: var(--muted); }

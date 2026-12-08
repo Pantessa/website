@@ -386,6 +386,7 @@ import { creatorSplitPins } from './creator-split-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
+import { runCoinbaseAccountPins } from './coinbase-account-pins'
 import { hlHip3LivePins, hlHip3Pins, hlHip3ServedPins, hlHip3SignPins } from './hl-hip3-pins'
 import { chartCallsPins } from './chart-calls-pins'
 import { battlefieldPins } from './battlefield-pins'
@@ -36395,6 +36396,18 @@ async function main() {
     }
     const route = readFileSync('app/api/dial/replay/route.ts', 'utf8') + readFileSync('lib/dial-server.ts', 'utf8') + readFileSync('lib/dial.ts', 'utf8')
     check('dial: the paper run writes nothing, signs nothing and calls no model', !/prisma|@\/lib\/db|privateKey|signTypedData|anthropic|openai|sendTransaction|ExchangeClient/i.test(route))
+    // The owner's Coinbase account beside the paper run (2026-12-08): a read,
+    // answered to a signed-in owner session only. A stranger learns nothing.
+    const cb = await runCoinbaseAccountPins()
+    check(`dial coinbase: ${cb.pass} pins, a key that can move money out is never used and the reader only reads`, cb.fail === 0, cb.failures.join(' ; '))
+    const cbAnon = await fetch(`${BASE}/api/dial/coinbase?coins=near,uni,eth`)
+    const cbAnonBody = await cbAnon.text()
+    check('dial coinbase (served): a visitor with no session gets 401 and no word about a key', cbAnon.status === 401 && !/state|keyTail|organizations|malformed|"off"/.test(cbAnonBody) && /no-store/.test(cbAnon.headers.get('cache-control') ?? ''), `${cbAnon.status} ${cbAnonBody.slice(0, 120)}`)
+    const cbBearer = await fetch(`${BASE}/api/dial/coinbase?coins=near,uni,eth`, { headers: { authorization: 'Bearer yf_not_a_real_key' } })
+    check('dial coinbase (served): a Bearer token is not a session here', cbBearer.status === 401, String(cbBearer.status))
+    const cbPost = await fetch(`${BASE}/api/dial/coinbase`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    check('dial coinbase (served): there is nothing to post to', cbPost.status === 405, String(cbPost.status))
+    check('dial coinbase (served): the page does not carry the block for a visitor', !pageHtml.includes('data-dial="coinbase"'))
   }
   // Orders on Hyperliquid's builder-deployed (HIP-3) dexes (2026-11-09): "Long $25 of SP500 on Hyperliquid"
   // builds a guarded order on `xyz:SP500`. Pure pins over the venue's own answers (asset ids, the market
