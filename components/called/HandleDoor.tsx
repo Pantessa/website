@@ -110,9 +110,11 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     }
   }, [variant, plotted.length])
 
-  const go = (h: string, s: CalledSide, on: string, sure = !!symbol || marketChosen) => {
+  // `mark` false: a tap on an "Already plotted" chip. It opens a record that is there and asks for no scan, so it leaves
+  // no mark: the mark is the door's Plot press, and on a plotted record an admin's replot starts on it (AdminReplot).
+  const go = (h: string, s: CalledSide, on: string, sure = !!symbol || marketChosen, mark = true) => {
     if (onPlot) return onPlot(h, s)
-    if (variant === 'page') {
+    if (variant === 'page' && mark) {
       // The press IS the ask: the record's page scans a handle nobody has scanned without a second button (ScanNow reads this
       // once). Only when the market was the visitor's choice: on the door's default market the page asks first (`sure` false).
       try {
@@ -127,7 +129,7 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   const rail = (
     <span className="xcc-door__chips sk-rail" ref={railRef}>
       {plotted.map((p) => (
-        <button key={p.handle} type="button" className="xcc-chip" title={p.name ? `${p.name} (@${p.handle})` : `@${p.handle}`} onClick={() => go(p.handle, side, symbol ? sym : (p.symbol ?? sym))} data-journey="called_plot_suggested">
+        <button key={p.handle} type="button" className="xcc-chip" title={p.name ? `${p.name} (@${p.handle})` : `@${p.handle}`} onClick={() => go(p.handle, side, symbol ? sym : (p.symbol ?? sym), undefined, false)} data-journey="called_plot_suggested">
           @{p.handle}
         </button>
       ))}

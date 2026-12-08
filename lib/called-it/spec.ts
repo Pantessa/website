@@ -284,8 +284,8 @@ export const SCAN_POST_CAP = 150
 /**
  * THE DEEP SETTING (2026-12-07): how far back, and how many posts, a scan reads when Nate runs it by hand for an account
  * he is about to write to (scripts/called-batch-scan.ts --deep). 800 posts = $4.01 at worst. A prolific account fills
- * the ordinary cap in five months, and a record that short says little beside two years of price. No route and no
- * visitor can ask for it: only a ScanInput built in a script carries `deep`.
+ * the ordinary cap in five months, and a record that short says little beside two years of price. No visitor can
+ * ask for it: a ScanInput carries `deep` only from that script, or from the scan route for an admin's replot (DEEP_SCAN, below).
  */
 export const DEEP_SCAN_WINDOW_DAYS = 730
 export const DEEP_SCAN_POST_CAP = 800
@@ -298,6 +298,11 @@ export interface DeepScan {
   postCap: number
 }
 
+/**
+ * The house's deep setting. Two things read with it: `scripts/called-batch-scan.ts --deep`, and an ADMIN's replot on the
+ * site (POST /api/x/scan `replot: true` from a wallet session on the admin list; nobody else's request can carry it).
+ */
+export const DEEP_SCAN: DeepScan = { windowDays: DEEP_SCAN_WINDOW_DAYS, postCap: DEEP_SCAN_POST_CAP }
 /** A deep setting inside its bounds, or null when it is not one. Pure; pinned. */
 export function cleanDeep(d: unknown): DeepScan | null {
   if (!d || typeof d !== 'object') return null

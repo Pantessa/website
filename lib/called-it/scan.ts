@@ -32,6 +32,7 @@ import { historyFor, marketFor, type HistoryDoor, type MarketDoor } from './mark
 import { takenDown } from './takedown'
 import {
   cleanDeep,
+  DEEP_SCAN,
   MIN_CALL_CONVICTION,
   RESCAN_AFTER_MS,
   SCAN_WINDOW_DAYS,
@@ -116,8 +117,9 @@ export interface ScanInput {
   /** The request said to spend answers. Without it a scan that needs them is refused with the offer. */
   pay?: boolean
   /**
-   * THE DEEP SETTING (spec DEEP_SCAN_*): read further back, under a larger cap of posts. Only a script Nate runs
-   * builds an input with it (scripts/called-batch-scan.ts --deep); the scan route never does (pinned). On a pair
+   * THE DEEP SETTING (spec DEEP_SCAN_*): read further back, under a larger cap of posts. Two callers build an input
+   * with it: a script Nate runs (scripts/called-batch-scan.ts --deep), and the scan route for an ADMIN's replot (a
+   * wallet session on the admin list that sent `replot: true`; pinned: no other request reaches it). On a pair
    * with no finished scan it reads the whole deep window. On a pair already scanned it reads only the stretch
    * OLDER than what the finished scans reached (a backfill) and leaves the newer posts to an ordinary scan. Every
    * cap still decides it: the row reserves the deep cap's worst case against the day's pool.
@@ -127,7 +129,12 @@ export interface ScanInput {
   ipHash?: string | null
 }
 
-export { cleanDeep, type DeepScan } from './spec'
+export { cleanDeep, DEEP_SCAN, type DeepScan } from './spec'
+
+/** Where a deep window starts: `windowDays` before the start of today, UTC. Pure. */
+export function deepFromMs(nowMs: number, deep: Pick<DeepScan, 'windowDays'> = DEEP_SCAN): number {
+  return utcDayStart(nowMs) - deep.windowDays * DAY_MS
+}
 
 type Reached = Pick<Store.FinishedScan, 'windowFrom' | 'windowTo' | 'truncated' | 'oldestPostAt'>
 
@@ -148,6 +155,14 @@ export function deepPlan(scans: readonly Reached[], deepFromMs: number, nowMs: n
   if (reach === null) return { fromMs: deepFromMs, toMs: nowMs }
   if (reach <= deepFromMs + DAY_MS) return null
   return { fromMs: deepFromMs, toMs: reach }
+}
+
+/**
+ * Has a record whose scans reach back to `reachMs` (its coverage's `from`) an older stretch a deep scan would read?
+ * deepPlan's own rule, for a surface that holds the coverage and not the scan rows (the record page's replot control). Pure; pinned.
+ */
+export function deepLeft(reachMs: number, nowMs: number, deep: Pick<DeepScan, 'windowDays'> = DEEP_SCAN): boolean {
+  return Number.isFinite(reachMs) && reachMs > deepFromMs(nowMs, deep) + DAY_MS
 }
 
 type Refused = Extract<RecordResponse, { status: 'refused' }>
@@ -303,8 +318,8 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   const prior = await store.finishedScans(handle, symbol)
   // Labels reach as far back as any finished scan of this pair read: a deep scan's older posts are finished by an
   // ordinary ask too, never left unlabeled because the ordinary window is a year.
-  const windowFrom = Math.min(deep ? utcDayStart(nowMs) - deep.windowDays * DAY_MS : scanWindowFrom(nowMs), ...prior.map((p) => p.windowFrom))
-  const plan = deep ? deepPlan(prior, utcDayStart(nowMs) - deep.windowDays * DAY_MS, nowMs) : null
+  const windowFrom = Math.min(deep ? deepFromMs(nowMs, deep) : scanWindowFrom(nowMs), ...prior.map((p) => p.windowFrom))
+  const plan = deep ? deepPlan(prior, deepFromMs(nowMs, deep), nowMs) : null
 
   const last = await store.latestScan(handle, symbol)
   if (last?.status === 'running' && nowMs - last.startedAt < RUNNING_STALE_MS) return { kind: 'joined', scan: last }
@@ -314,7 +329,9 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   if (last?.status === 'done') {
     const pending = await unlabeledIn(store, handle, symbol, windowFrom)
     const fresh = !!last.finishedAt && nowMs - last.finishedAt < RESCAN_AFTER_MS
-    if (pending.todo.length && (fresh || !source)) {
+    // A deep scan with an older stretch to read goes on to read it: the read labels these posts too, and a deep ask
+    // answered by a free finish would leave the caller believing the older posts were read.
+    if (pending.todo.length && (fresh || !source) && !(plan && source)) {
       // The same lock as a scan (review R11a): a second request joins, it does not label the same posts again.
       const lease = await store.openFinish({ handle, symbol, requestedBy: requester, isInternal: internal, nowMs })
       if (lease.kind === 'joined') return { kind: 'joined', scan: lease.scan }
@@ -391,8 +408,12 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     nowMs,
     payer,
     // A scan of this handle and market that finished while this request was on its way answers for it (the store
-    // looks again under the lock): one press, one scan, one charge.
-    freshAfterMs: nowMs - RESCAN_AFTER_MS,
+    // looks again under the lock): one press, one scan, one charge. A DEEP BACKFILL reads what no finished scan
+    // read, so a record scanned inside the day does not answer it: only a scan that finished AFTER this request
+    // began does (the second of two presses; one that finished before it is already in `prior`, and so in the
+    // plan). With the day-long rule here, the store answered `fresh` to every backfill of a pair scanned that
+    // day, and the batch's own top-up made every pair one: no backfill ever read.
+    freshAfterMs: plan ? nowMs + 1 : nowMs - RESCAN_AFTER_MS,
     ipHash: input.ipHash ?? null,
     // THE FREE SCAN IS ALSO COUNTED PER CONNECTION: lib/called-it/budget allowanceFor decides it (the look asks the same
     // function), from the connection's count read under the lock. A request that named no connection is not counted.

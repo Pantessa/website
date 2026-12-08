@@ -1,15 +1,19 @@
 // POST /api/x/scan { handle, sym, pay? }  →  the record after the scan (RecordResponse).
 // `pay: true` lets a scan past the free one spend the wallet session's answers; without it the refusal carries the price.
+// `replot: true` (ADMINS ONLY, Nate 2026-12-08): read a pair further back with the deep setting (spec DEEP_SCAN: two
+// years, 800 posts a pass). On a pair already plotted it reads only the stretch older than what the finished scans
+// reached. It is honoured for a wallet SESSION on the admin list (lib/admin) and refused for everyone else.
 // GET  /api/x/scan?id=               →  one scan's status and note (a second viewer polls this).
 // Same-origin JSON only. The scan runs inside the request (lib/called-it/scan runScan).
 import { NextResponse } from 'next/server'
 import { readRecord } from '@/lib/called-it/record'
-import { CROSS_SITE, SCAN_TIME_BUDGET_MS, isInternalRun, readWriteBody, requesterOf, runScan } from '@/lib/called-it/scan'
+import { CROSS_SITE, DEEP_SCAN, SCAN_TIME_BUDGET_MS, isInternalRun, readWriteBody, requesterOf, runScan } from '@/lib/called-it/scan'
 import { getScan } from '@/lib/called-it/store'
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { marketFor } from '@/lib/called-it/market'
 import { payerOf } from '@/lib/called-it/budget'
-import { normalizeHandle } from '@/lib/called-it/spec'
+import { normalizeHandle, recordHref } from '@/lib/called-it/spec'
+import { isAdminAddress } from '@/lib/admin'
 import { clientIpFrom, hashIp } from '@/lib/turn-limits'
 import { connectionKey } from '@/lib/called-it/connection'
 
@@ -50,12 +54,20 @@ export async function POST(req: Request) {
   // The fixture needs no scan; a market with no chart is refused before anything is read from X.
   if (handle === FIXTURE_HANDLE) return recordAfter({ handle, symbol: sym, side: body.side, requester })
 
+  // THE ADMIN'S REPLOT. The deep setting reaches runScan only from here, and only for the SIWE-proven wallet of an
+  // admin (never a claimed address, never an X sign-in alone). Anyone else who sends the flag is told so; nothing runs.
+  const owner = await payerOf()
+  const replot = body.replot === true
+  if (replot && !isAdminAddress(owner)) {
+    return json({ status: 'refused', reason: 'Reading a record further back is for Pantessa admins. Sign in with an admin wallet and press it again.', next: [{ label: `Open @${handle} on ${sym}`, href: recordHref(handle, sym) }] }, 403)
+  }
+
   let outcome
   try {
     // The connection, as a salted hash (never the address): the free scan is counted per connection as well as per identity.
     // An IPv6 address counts as its /64 (lib/called-it/connection): a new address in the same /64 is the same connection.
     const ip = connectionKey(clientIpFrom(req.headers))
-    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner: await payerOf(), pay: body.pay === true, ipHash: ip ? hashIp(ip) : null })
+    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner, pay: body.pay === true, ipHash: ip ? hashIp(ip) : null, ...(replot ? { deep: DEEP_SCAN } : {}) })
   } catch {
     // runScan finishes its own row whatever fails after it opens; a throw here is from BEFORE a row opened (the store
     // did not answer), so nothing was read, spent or counted.

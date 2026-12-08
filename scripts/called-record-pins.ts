@@ -239,7 +239,9 @@ export function calledRecordPins(check: Check): void {
         !plotIntentMatches(null, 'a', 'BTC', t) && !plotIntentMatches('', 'a', 'BTC', t) && !plotIntentMatches('{not json', 'a', 'BTC', t) && !plotIntentMatches('"a|BTC"', 'a', 'BTC', t) && !plotIntentMatches('x'.repeat(500), 'a', 'BTC', t) &&
         // RE-PINNED (squad scan-gtm, lane limits, 2026-12-01): the mark also says whether the visitor chose the market (`sure`), and the
         // page scans by itself only for a sure mark AND after a look that says the scan is free. A link still never scans on load.
-        /variant === 'page'\) \{[\s\S]{0,520}sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentValue\(h, on, Date\.now\(\), sure\)\)/.test(door) &&
+        // RE-PINNED (2026-12-08, the admin's replot): the mark is the Plot press alone. A tap on an "Already plotted" chip leaves none
+        // (`mark` false), since on a plotted record an admin's replot starts on it (scripts/called-deep-pins.ts pins the chip).
+        /variant === 'page' && mark\) \{[\s\S]{0,520}sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentValue\(h, on, Date\.now\(\), sure\)\)/.test(door) &&
         /removeItem\(PLOT_INTENT_KEY\)/.test(scanNow) && /const pressed = auto && plotIntentMatches\(raw, handle, symbol, now\)/.test(scanNow) && /if \(pressed && l\?\.canScan && !l\.pay\) void start\(\)/.test(scanNow) && /if \(auto\) \{[\s\S]{0,160}getItem\(PLOT_INTENT_KEY\)/.test(scanNow) && (scanNow.match(/void start\(\)/g) ?? []).length === 2,
     )
     check(

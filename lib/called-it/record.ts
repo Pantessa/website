@@ -14,7 +14,7 @@ import * as Store from './store'
 import { refreshGone, scansAvailable } from './source'
 import { scanAllowance } from './budget'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts, fixtureServed } from './fixture'
-import { MISSING_NEXT, RUNNING_STALE_MS, missingRemembered, missingWords, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
+import { MISSING_NEXT, RUNNING_STALE_MS, missingRemembered, missingWords, scanMayLabel, scanNext, scanWindowFrom, type AllowanceFn, type StoreApi } from './scan'
 import { marketFor, thinHistory, type MarketDoor } from './market'
 import { takenDown } from './takedown'
 import { circulatingSupply } from './supply'
@@ -330,7 +330,11 @@ export async function readRecord(q: RecordQuery, deps: RecordDeps = defaultRecor
     }
   }
   // Posts kept but not yet labeled for this symbol (a scan that ran out of time): the UI offers to finish them, free.
-  const winFrom = Math.max(fromMs, scanWindowFrom(nowMs))
-  const unlabeled = cached.filter((p) => p.postedAt >= winFrom && !anyLabel.has(p.id)).length
+  // The window is the one a scan labels in (lib/called-it/scan runScan `windowFrom`): a year, or as far back as a
+  // finished scan of this pair read. A deep read's older posts are counted too, so the page offers to finish them.
+  const winFrom = Math.max(fromMs, Math.min(scanWindowFrom(nowMs), ...finished.map((f) => f.windowFrom)))
+  // Only a post a scan may label (scanMayLabel): a post somebody pasted on another market is never labeled here by a
+  // finish, so counting it offered a "Finish" that could not finish.
+  const unlabeled = cached.filter((p) => p.postedAt >= winFrom && !anyLabel.has(p.id) && scanMayLabel(p)).length
   return { http: 200, body: unlabeled > 0 ? { status: 'ready', record, unlabeled } : { status: 'ready', record } }
 }

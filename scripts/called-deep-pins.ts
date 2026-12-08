@@ -1,11 +1,14 @@
 // Pins for THE DEEP SETTING of a Called it scan (2026-12-07): two years and 800 posts for an account Nate is about
 // to write to, where the ordinary scan stops at a year and 150 posts. Pure and in-memory: no network, no database.
+// Since 2026-12-08 also THE ADMIN'S REPLOT: the one way the site reaches that setting (POST /api/x/scan `replot: true`
+// from a wallet session on the admin list), and the "fresh" rule that used to answer every backfill with the old record.
 //   npx tsx scripts/called-deep-pins.ts            (npm run pins:called-deep)
+//   BASE=http://localhost:PORT npx tsx scripts/called-deep-pins.ts   (adds the served check)
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEEP_SCAN_MAX_DAYS, DEEP_SCAN_MAX_POSTS, DEEP_SCAN_POST_CAP, DEEP_SCAN_WINDOW_DAYS, SCAN_POST_CAP, SCAN_WINDOW_DAYS, cleanDeep, type ScanRow, type StoredLabel, type XPost, type XProfile, type XSearchQuery, type XSource } from '../lib/called-it/spec'
 import type { Candle } from '../lib/charts'
-import { deepPlan, reachOf, runScan, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
+import { DEEP_SCAN, deepFromMs, deepLeft, deepPlan, reachOf, runScan, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
 import { coverageOf, readRecord, type RecordDeps } from '../lib/called-it/record'
 import { maxScanCostUsd } from '../lib/called-it/budget'
 import { parseBatchArgs, pairsThatFit, DEEP_PASS_MS } from './called-batch-scan'
@@ -62,7 +65,10 @@ class Mem {
   async startScan(): Promise<never> {
     throw new Error('unused')
   }
-  async openScan<A extends { ok: boolean }>(r: { handle: string; symbol: string; requestedBy: string; isInternal: boolean; windowFrom: number; windowTo: number; reserveUsd: number; decide: (c: { spentTodayUsd: number; scansToday: number; lookupsToday: number; paidSpentTodayUsd: number; paidScansToday: number; answers: number }) => A }) {
+  async openScan<A extends { ok: boolean }>(r: { handle: string; symbol: string; requestedBy: string; isInternal: boolean; windowFrom: number; windowTo: number; reserveUsd: number; freshAfterMs?: number; decide: (c: { spentTodayUsd: number; scansToday: number; lookupsToday: number; paidSpentTodayUsd: number; paidScansToday: number; answers: number }) => A }) {
+    // As the real store (openScan, under its lock): a finished scan of this pair that ended at or after `freshAfterMs` answers for the ask.
+    const fresh = r.freshAfterMs === undefined ? null : [...this.scans].reverse().find((x) => x.handle === r.handle && x.symbol === r.symbol && x.status === 'done' && (x.finishedAt ?? 0) >= r.freshAfterMs!)
+    if (fresh) return { kind: 'fresh' as const, scan: { ...fresh } }
     const allowance = r.decide({ spentTodayUsd: 0, scansToday: 0, lookupsToday: 0, paidSpentTodayUsd: 0, paidScansToday: 0, answers: 0 })
     this.postCaps.push((allowance as unknown as { postCap?: number }).postCap ?? -1)
     if (!allowance.ok) return { kind: 'refused' as const, allowance }
@@ -151,7 +157,33 @@ export function calledDeepPins(check: Check): void {
   // ── nobody but the script can ask for it ──
   const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
   const route = read('app/api/x/scan/route.ts')
-  check('deep: the scan route calls runScan and never passes a deep setting', /runScan\(\{/.test(route) && !/\bdeep\b/i.test(route))
+  // THE ONE DOOR ON THE SITE (2026-12-08): an admin's replot. The route hands runScan the deep setting in exactly one
+  // place, under a flag it has already refused for every wallet session that is not on the admin list.
+  const gate = route.indexOf('if (replot && !isAdminAddress(owner))')
+  const call = route.indexOf('runScan({')
+  check(
+    'deep: the scan route passes the deep setting only for an admin session\'s replot (the flag is refused 403 for anyone else, before runScan)',
+    gate > 0 && call > gate && /const owner = await payerOf\(\)/.test(route) && /const replot = body\.replot === true/.test(route) && /if \(replot && !isAdminAddress\(owner\)\) \{\s*return json\([^\n]+, 403\)/.test(route) && (route.match(/\bdeep:/g) ?? []).length === 1 && /\.\.\.\(replot \? \{ deep: DEEP_SCAN \} : \{\}\)/.test(route) && /import \{ isAdminAddress \} from '@\/lib\/admin'/.test(route),
+  )
+  check('deep: the site\'s replot reads with the house setting, the batch\'s default', DEEP_SCAN.windowDays === DEEP_SCAN_WINDOW_DAYS && DEEP_SCAN.postCap === DEEP_SCAN_POST_CAP)
+  {
+    const now = Date.UTC(2026, 11, 8, 15)
+    const from = deepFromMs(now)
+    check('replot: a record is offered the deep read while its scans reach less far back than the deep window (deepPlan\'s own rule)', from === Date.UTC(2026, 11, 8) - 730 * DAY && deepLeft(now - 150 * DAY, now) && deepLeft(now - 365 * DAY, now) && !deepLeft(from, now) && !deepLeft(from + DAY / 2, now) && !deepLeft(Number.NaN, now) && deepLeft(now - 150 * DAY, now) === !!deepPlan([{ windowFrom: now - 365 * DAY, windowTo: now, truncated: true, oldestPostAt: now - 150 * DAY }], from, now))
+  }
+  const page = read('app/x/[handle]/[symbol]/page.tsx')
+  check(
+    'replot: the record page mounts the control only for a wallet session on the admin list, decided on the server',
+    /const admin = record\.scanned && isAdminAddress\(await getSessionAddress\(\)\.catch\(\(\) => null\)\)/.test(page) && /const replot = admin && reach !== null && deepLeft\(reach, Date\.now\(\)\) && \(/.test(page) && (page.match(/<AdminReplot /g) ?? []).length === 1 && page.indexOf('<AdminReplot ') > page.indexOf('const replot = admin &&') && !/^'use client'/.test(page),
+  )
+  const control = read('components/called/AdminReplot.tsx')
+  check(
+    'replot: the control never decides who is an admin, sends the flag on ONE ask, and finishes labels with ordinary asks',
+    !/isAdminAddress|OWNER_WALLETS|lib\/admin/.test(control) && (control.match(/await ask\(true\)/g) ?? []).length === 1 && /replot \? \{ handle, sym: symbol, replot: true \} : \{ handle, sym: symbol \}/.test(control) && /beginScan\(handle, symbol\)/.test(control) && /endScan\(handle, symbol\)/.test(control),
+  )
+  check('replot: it starts by itself only on the door\'s own Plot press (a fresh mark for this pair, read once)', /if \(!auto\) return/.test(control) && /plotIntentMatches\(raw, handle, symbol, Date\.now\(\)\)\) window\.sessionStorage\.removeItem\(PLOT_INTENT_KEY\)/.test(control) && /if \(raw\) void start\(\)/.test(control))
+  const door = read('components/called/HandleDoor.tsx')
+  check('replot: an "Already plotted" chip leaves no mark (a tap opens the record and starts nothing)', /if \(variant === 'page' && mark\) \{/.test(door) && /go\(p\.handle, side, symbol \? sym : \(p\.symbol \?\? sym\), undefined, false\)/.test(door) && /go\(handle, side, sym\)\n/.test(door))
   const batch = read('scripts/called-batch-scan.ts')
   check('deep: the batch keeps its fences (dry run by default, --max-usd, internal runs, the host check)', /internal: !args\.publicRun/.test(batch) && !/internal: false/.test(batch) && /if \(args\.deep\) return deepBatch/.test(batch) && /--host-ok=/.test(batch))
   check('deep: after its one deep pass a pair is only finished by ordinary asks (a pass cut at its cap is never repeated in the same run)', (batch.match(/pass\(true\)/g) ?? []).length === 1 && /at = await pass\(false\)/.test(batch))
@@ -214,6 +246,9 @@ async function deepScanPins(check: Check): Promise<void> {
     const after = coverageOf(await store.finishedScans(HANDLE, 'BTC'))
     check('deep scan: the record\'s coverage now starts two years back, whole and with no gap', before?.from === cutAt && before.truncated && after?.from === deepFrom && !after.truncated && !after.gap, JSON.stringify(after))
     check('deep scan: the older posts are labeled', [...store.posts.values()].every((p) => store.labels.has(`${p.id}:BTC`)) && store.posts.size > 120)
+    // The pair was scanned a moment ago, so by the day-long rule it is "fresh": the store used to answer the backfill
+    // with that record and nothing older was ever read (this double now answers `fresh` as the real store does).
+    check('deep scan: a backfill is not answered by a record scanned inside the day', store.scans.length === 2 && x.searches.length === 2 && store.scans[0].finishedAt !== null && now - store.scans[0].finishedAt! < DAY)
 
     // The record of that pair: it asks for bars back to its coverage, and shows a call older than a year.
     let askedFrom: number | undefined
@@ -242,6 +277,40 @@ async function deepScanPins(check: Check): Promise<void> {
     check('deep scan: the next pass continues below it', x.searches[1]?.toMs === r1.oldestPostAt && x.searches[1].fromMs === deepFrom && store.scans[1]?.windowTo === r1.oldestPostAt)
   }
 
+  // 3b. The second of two presses: a backfill that finished after this request began answers for it (one press, one read).
+  {
+    const store = new Mem()
+    const x = new FakeX(all)
+    await runScan(ask(), deps(store, x))
+    let clock = Date.now()
+    const frozen = deps(store, x, { now: () => clock })
+    await runScan(ask({ deep: DEEP }), frozen)
+    const reads = x.searches.length
+    // Asked "before" that backfill finished (the clock is put back), with the plan a slow request would still hold.
+    clock = store.scans[1].startedAt - 1
+    const stale = store.finishedScans.bind(store)
+    store.finishedScans = async (h: string, sym: string) => (await stale(h, sym)).slice(0, 1)
+    const second = await runScan(ask({ deep: DEEP }), frozen)
+    check('deep scan: a backfill that finished while a second press was on its way answers for it (no second read)', second.kind === 'done' && x.searches.length === reads && store.scans.length === 2, `${x.searches.length} ${store.scans.length}`)
+  }
+
+  // 3c. A deep ask on a pair with labels still to write reads the older stretch (and labels them all); it is not answered by a free finish.
+  {
+    const store = new Mem()
+    const x = new FakeX(all)
+    await runScan(ask(), deps(store, x))
+    const some = [...store.posts.values()][0]
+    store.labels.delete(`${some.id}:BTC`)
+    const out = await runScan(ask({ deep: DEEP }), deps(store, x))
+    check('deep scan: labels still to write do not stand in for the older read', out.kind === 'done' && x.searches.length === 2 && store.scans.length === 2 && store.labels.has(`${some.id}:BTC`) && [...store.posts.values()].every((p) => store.labels.has(`${p.id}:BTC`)))
+    // The record counts what a finish would label: a deep pair's unlabeled post older than a year is in it.
+    const old = [...store.posts.values()].sort((a, b) => a.postedAt - b.postedAt)[0]
+    store.labels.delete(`${old.id}:BTC`)
+    const recDeps: RecordDeps = { store: store as unknown as RecordDeps['store'], candles: async () => candles(now, 800), scansAvailable: () => true, now: Date.now, market: async () => ({ ok: true as const, symbol: 'BTC' }) as never }
+    const rec = await readRecord({ handle: HANDLE, symbol: 'BTC' }, recDeps)
+    check('deep record: a post older than a year still to label is counted, so the page offers to finish it', old.postedAt < day0 - 366 * DAY && rec.body.status === 'ready' && rec.body.unlabeled === 1, JSON.stringify(rec.body.status === 'ready' ? rec.body.unlabeled : rec.body.status))
+  }
+
   // 4. The house's refusal still stands.
   {
     const store = new Mem()
@@ -250,6 +319,15 @@ async function deepScanPins(check: Check): Promise<void> {
     const out = await runScan(ask({ deep: DEEP }), deps(store, x))
     check('deep scan: a refusal by the day\'s caps stops it before X is read', out.kind === 'refused' && x.searches.length === 0)
   }
+}
+
+/** Against a running server: the replot flag from a browser with no admin session runs nothing. */
+export async function calledDeepPinsServed(check: Check, BASE: string): Promise<void> {
+  const r = await fetch(`${BASE}/api/x/scan`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-yf-internal-run': '1' }, body: JSON.stringify({ handle: 'zz_pin_replot', sym: 'BTC', replot: true }) })
+  const body = (await r.json().catch(() => null)) as { status?: string; reason?: string; next?: { href: string }[] } | null
+  check('replot (served): the flag without an admin session is refused 403 in words, with a way on, and no scan row opens', r.status === 403 && body?.status === 'refused' && /admins/.test(body.reason ?? '') && (body.next?.length ?? 0) > 0, `${r.status} ${JSON.stringify(body)}`)
+  const row = await fetch(`${BASE}/api/x/record?handle=zz_pin_replot&sym=BTC`).then((x) => x.json()).catch(() => null) as { status?: string } | null
+  check('replot (served): the refused pair is still unscanned', row?.status === 'unscanned', JSON.stringify(row))
 }
 
 if (process.argv[1]?.endsWith('called-deep-pins.ts')) {
@@ -263,6 +341,7 @@ if (process.argv[1]?.endsWith('called-deep-pins.ts')) {
     }
     calledDeepPins(check)
     await calledDeepPinsAsync(check)
+    if (process.env.BASE) await calledDeepPinsServed(check, process.env.BASE)
     console.log(failed ? `\n${failed} of ${n} called-it deep pins failed` : `\nall ${n} called-it deep pins green`)
     process.exit(failed ? 1 : 0)
   })()
