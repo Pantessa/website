@@ -212,10 +212,17 @@ export default function AiBrief({ symbol, pair, tf = '1h' }: AiBriefProps) {
             {caretInLead ? <span className="mk-ai__caret" aria-hidden /> : null}
           </p>
         ) : failed ? null : (
-          <p className="mk-ai__lead mk-ai__lead--wait">
-            Reading {symbol}&rsquo;s price, chart and headlines
-            {streaming ? <span className="mk-ai__caret" aria-hidden /> : null}
-          </p>
+          <>
+            <p className="mk-ai__lead mk-ai__lead--wait">
+              Reading {symbol}&rsquo;s price, chart and headlines
+              {streaming ? <span className="mk-ai__caret" aria-hidden /> : null}
+            </p>
+            {/* The lines the lead will take, held as flat bars: the wait is a drawn state, not a blank box. */}
+            <span className="mk-ai__hold" aria-hidden>
+              <i />
+              <i />
+            </span>
+          </>
         )}
         {error ? (
           <p className="mk-ai__err" role="status">

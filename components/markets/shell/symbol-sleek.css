@@ -158,6 +158,8 @@
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip > .sym__quote { order: 4; flex: 1 0 100%; align-items: baseline; gap: 10px; min-width: 0; margin-top: 2px; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__last { font-size: 34px; line-height: 1.1; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__chg { font-size: 14px; }
+  /* An index states its change in words ("−2.9 bp since the last close"): at 375 that line may wrap; it must not run off the edge. */
+  .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip > .sym__quote:has(.sym__last[data-unit]) .sym__chg { min-width: 0; white-space: normal; line-height: 1.25; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__feed { font-size: 10px; letter-spacing: 0.12em; }
   /* The day's facts: the range bar alone (it prints the low and the high). Its
      height is held from the first paint (SymbolPage's empty data-pending seat

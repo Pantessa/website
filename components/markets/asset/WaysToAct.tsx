@@ -160,8 +160,7 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
     >
       <div className="wta__grid">
         <div className="wta__head">
-          <span className="sk-label">Ways in · live quotes</span>
-          <h2 className="wta__headline sk-display">{headline}</h2>
+          <h2 className="wta__headline asp-h sk-display">{headline}</h2>
 
           <div className="wta__sizes" role="group" aria-label="Order size">
             {ROUTE_USD_PRESETS.map((a) => (
