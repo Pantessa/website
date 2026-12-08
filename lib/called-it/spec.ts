@@ -279,21 +279,30 @@ export const X_POST_COST_USD = 0.005
 export const X_USER_COST_USD = 0.01
 /** A scan reads back as far as the daily chart holds. */
 export const SCAN_WINDOW_DAYS = 365
-/** Posts one scan may read (env XCALLS_SCAN_POST_CAP). 150 posts = $0.75. It was 400 ($2): four real scans cost $2.22, and a prolific account alone read 326 posts. The record says how far back the cap let it read. */
-export const SCAN_POST_CAP = 150
 /**
- * THE DEEP SETTING: the WHOLE YEAR, under a cap large enough to reach it. 800 posts = $4.01 at worst. A prolific
- * account fills the ordinary cap in five months, so its record stopped there.
+ * Posts one scan may read (env XCALLS_SCAN_POST_CAP). 800 posts = $4.01 at worst, with the profile read.
+ *
+ * 800 FOR EVERYONE (Nate, 2026-12-08: "Raise to 800"). It was 150 ($0.76), which a prolific account fills in five
+ * months, so a visitor's scan of one stopped there while the window said a year. It was 400 ($2) before that. A scan
+ * costs what it READS, not its cap: an account with 40 posts about a market still costs $0.21. What moved is the worst
+ * case, and the free pool holds a whole worst case back before a free scan starts (budget allowanceFor `poolOk`). The
+ * record still says how far back the cap let it read.
+ */
+export const SCAN_POST_CAP = 800
+/**
+ * THE DEEP SETTING: the WHOLE YEAR, under a cap large enough to reach it. 800 posts = $4.01 at worst. Since
+ * 2026-12-08 every scan has that cap; what the deep setting still adds is the BACKFILL of a pair already scanned
+ * (a record plotted under the old 150-post cap stops at five months of a prolific account).
  *
  * ONE YEAR FOR ALL (Nate, 2026-12-08): "let's just do 1 year limit for all, that way we can do a year in review of
  * calls". It was two years for a day (2026-12-07); nothing was ever read that far. The deep window IS the ordinary
  * window now, and no setting, on the site or from the command line, reads past it (DEEP_SCAN_MAX_DAYS).
  *
- * No visitor can ask for it: a ScanInput carries `deep` only from scripts/called-batch-scan.ts --deep, or from the
- * scan route for an admin session (an admin's first scan of a pair, and an admin's replot; DEEP_SCAN, below).
+ * No visitor can ask for the backfill: a ScanInput carries `deep` only from scripts/called-batch-scan.ts --deep, or
+ * from the scan route for an admin session (an admin's first scan of a pair, and an admin's replot; DEEP_SCAN, below).
  */
 export const DEEP_SCAN_WINDOW_DAYS = SCAN_WINDOW_DAYS
-export const DEEP_SCAN_POST_CAP = 800
+export const DEEP_SCAN_POST_CAP = SCAN_POST_CAP
 /** The outer bounds of a deep scan, whatever the command line says: never past the year, never more posts than this. */
 export const DEEP_SCAN_MAX_DAYS = SCAN_WINDOW_DAYS
 export const DEEP_SCAN_MAX_POSTS = 3000
@@ -330,9 +339,10 @@ export const GUEST_SCANS_PER_DAY = 0
 /** Free new scans a signed-in requester (X or wallet) may start in a UTC day (env XCALLS_FREE_SCANS). It was 10: one person could spend $7.60 of the house's day. */
 export const FREE_SCANS_PER_DAY = 1
 /**
- * What a new scan costs beyond the free one, in house answers (env XCALLS_SCAN_ANSWERS). A scan costs the house at most
- * $0.76; 100 answers sell for $1 in the pack (lib/plans ANSWER_PACK), and Plus's month holds six scans. Drawn from the
- * plan's month first, then the bank, for a wallet session only.
+ * What a new scan costs beyond the free one, in house answers (env XCALLS_SCAN_ANSWERS). 100 answers sell for $1 in
+ * the pack (lib/plans ANSWER_PACK), and Plus's month holds six scans. Since the cap went to 800 posts (2026-12-08) a
+ * scan costs the house up to $4.01, so a paid scan of a very active account costs more than its price; the price is
+ * Nate's to move. Drawn from the plan's month first, then the bank, for a wallet session only.
  */
 export const SCAN_ANSWER_PRICE = 100
 /** Paid scans one wallet may start in a UTC day (under the lookup limit below). */

@@ -623,7 +623,7 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
             {response.progress || progress || `Reading ${who}'s posts about ${symbol}.`}
           </p>,
         )}
-        <p className="xcc__line">It reads up to {SCAN_POST_CAP} posts, so it can take up to a minute. The pins land here when it is done; you can keep using the chart.</p>
+        <p className="xcc__line">It reads up to {SCAN_POST_CAP} posts. Most scans take under a minute; a very active account takes a few. The pins land here when it is done; you can keep using the chart.</p>
       </>
     )
   } else if (response?.status === 'unscanned') {

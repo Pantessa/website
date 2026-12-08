@@ -341,7 +341,7 @@ export function plotStatus(s: { plot: Pick<Plot, 'handle'> | null; symbol: strin
     // The scan's own note joins the sentence only when it adds something ("Read 42 posts", "Labeling 42 posts"): its first note says the same thing as this line.
     const raw = (r?.status === 'scanning' ? r.progress : s.progress).trim().replace(/[.\s]+$/, '')
     const note = raw && !/^(reading|starting)\b/i.test(raw) ? `${raw}. ` : ''
-    return { ...none, kind: 'scanning', pill: 'reading posts', line: `Reading ${who}'s posts about ${s.symbol}. ${note}It takes up to a minute.` }
+    return { ...none, kind: 'scanning', pill: 'reading posts', line: `Reading ${who}'s posts about ${s.symbol}. ${note}${scanTail(raw)}` }
   }
   if (s.record) {
     const rec = s.record
@@ -445,6 +445,40 @@ async function getJson(url: string, init?: RequestInit): Promise<{ status: numbe
   } finally {
     clearTimeout(timer)
   }
+}
+
+// ── A large scan finishes its labels on the same press ──────────────────
+// A scan may read 800 posts (spec SCAN_POST_CAP, 2026-12-08) and one request has time to label about half of them.
+// The rest are kept unlabeled, and an ordinary ask on a fresh record labels them for free: it reads nothing from X
+// and counts no scan (lib/called-it/scan, "finish"). It used to be a "Finish" press per pass. The press that started
+// the scan now asks again by itself until none are left, so a visitor lands on the whole record.
+
+/** Finishing asks one press may make after its scan. Each labels what a request has time for. */
+export const FINISH_PASSES = 12
+/** The running note while a press finishes a large scan's labels. */
+export const finishNote = (left: number): string => `Labeling the posts it read, ${left} to go`
+/** The last sentence of a running scan's line: the read takes a minute; finishing a very active account's labels takes more. */
+export const scanTail = (note: string): string => (/^Labeling the posts it read,/.test(note) ? 'A very active account takes a few minutes.' : 'It takes up to a minute.')
+/**
+ * Ask again until the record has no unlabeled posts. Ends when none are left, when two asks in a row label nothing,
+ * after `passes` asks, or on any answer that is not a record (a refusal, a scan somebody else runs, no answer): what
+ * is labeled so far stands and the page's own "Finish" offers the rest. Returns the last record read, never a worse
+ * answer than the one it was given. `ask` is ONE ordinary scan request: no `pay`, no flag.
+ */
+export async function finishLabels(first: RecordResponse, ask: () => Promise<RecordResponse | null>, say: (left: number) => void = () => undefined, passes = FINISH_PASSES): Promise<RecordResponse> {
+  let last = first
+  let left = first.status === 'ready' ? (first.unlabeled ?? 0) : 0
+  let stalls = 0
+  for (let i = 0; left > 0 && stalls < 2 && i < passes; i++) {
+    say(left)
+    const a = await ask().catch(() => null)
+    if (a?.status !== 'ready') break
+    const now = a.unlabeled ?? 0
+    stalls = now >= left ? stalls + 1 : 0
+    left = now
+    last = a
+  }
+  return last
 }
 
 // ── One scan per intent, in this browser ────────────────────────────────
@@ -716,11 +750,25 @@ export const useCalled = create<CalledState>((set, get) => {
       }
       tick()
       try {
-        const { status, body } = await getJson('/api/x/scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: plot.handle, sym: symbol, side: plot.side, ...(opts?.pay ? { pay: true } : {}) }) })
+        const post = (pay: boolean) => getJson('/api/x/scan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: plot.handle, sym: symbol, side: plot.side, ...(pay ? { pay: true } : {}) }) })
+        const { status, body } = await post(opts?.pay === true)
+        let answer = asRecordResponse(body)
+        // A large scan kept posts it had no time to label: this press finishes them with ordinary asks (free, nothing
+        // more is read from X, and never `pay`) before the record is drawn. Another plot chosen meanwhile ends it.
+        if (answer?.status === 'ready' && answer.unlabeled && my === seq) {
+          answer = await finishLabels(
+            answer,
+            async () => (my === seq ? asRecordResponse((await post(false)).body) : null),
+            (left) => {
+              if (my !== seq) return
+              const progress = finishNote(left)
+              set((s) => ({ progress, ...(s.response?.status === 'scanning' ? { response: { ...s.response, progress } } : {}) }))
+            },
+          )
+        }
         endScan(plot.handle, symbol)
         if (my !== seq) return
         stopPoll()
-        const answer = asRecordResponse(body)
         cache.delete(cacheKey(symbol, plot))
         set({ scanning: false })
         const had = get().record

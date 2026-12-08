@@ -33,7 +33,7 @@ import ScanDoors from '@/components/called/ScanDoors'
 import { PAID_LOOK_EVENT, PAID_SCAN_EVENT, type PaidLookDetail, type PaidScanDetail } from '@/components/called/PaidReturn'
 import { FREE_SCANS_PER_DAY, SCAN_ANSWER_PRICE, type RecordResponse } from '@/lib/called-it/spec'
 import { withComesBack } from '@/lib/called-it/next-path'
-import { asRecordResponse, beginScan, clearScanMark, endScan, plotIntentAsks, plotIntentMatches, PLOT_INTENT_KEY, safeNextHref } from '@/lib/called-it/use-record'
+import { asRecordResponse, beginScan, clearScanMark, endScan, finishLabels, finishNote, plotIntentAsks, plotIntentMatches, PLOT_INTENT_KEY, safeNextHref, scanTail } from '@/lib/called-it/use-record'
 
 export interface ScanNowProps {
   handle: string
@@ -107,8 +107,11 @@ export default function ScanNow({ handle, symbol, label, variant = 'lead', auto 
         })
       }, 2500)
       try {
-        const res = await fetch('/api/x/scan', { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pay ? { handle, sym: symbol, pay: true } : { handle, sym: symbol }) })
-        const answer = asRecordResponse(await res.json().catch(() => null))
+        const post = async (paid: boolean): Promise<RecordResponse | null> => {
+          const res = await fetch('/api/x/scan', { method: 'POST', cache: 'no-store', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(paid ? { handle, sym: symbol, pay: true } : { handle, sym: symbol }) })
+          return asRecordResponse(await res.json().catch(() => null))
+        }
+        const answer = await post(pay)
         if (answer?.status === 'refused') {
           setPhase({ kind: 'refused', reason: answer.reason, next: safe(answer.next), pay: answer.pay })
           return
@@ -117,6 +120,10 @@ export default function ScanNow({ handle, symbol, label, variant = 'lead', auto 
           setPhase({ kind: 'refused', reason: 'The scan did not finish. Nothing was plotted. Try again in a moment.', next: [] })
           return
         }
+        // A large scan kept posts it had no time to label: this press finishes them with ordinary asks (free, nothing
+        // more is read from X, never `pay`) so the page reloads onto the whole record. What cannot be finished stays
+        // behind the page's own "Finish".
+        if (answer.status === 'ready' && answer.unlabeled) await finishLabels(answer, () => post(false), (left) => setPhase({ kind: 'scanning', note: finishNote(left) }))
         // Ready, or still running for somebody else: the page itself draws either one.
         window.location.reload()
       } catch {
@@ -189,7 +196,7 @@ export default function ScanNow({ handle, symbol, label, variant = 'lead', auto 
     const note = phase.note.trim().replace(/[.\s]+$/, '')
     return (
       <span className="xrc-scan" role="status" data-scan="running">
-        Reading @{handle}&apos;s posts about {symbol}. {note && !/^(reading|starting)\b/i.test(note) ? `${note}. ` : ''}It takes up to a minute.
+        Reading @{handle}&apos;s posts about {symbol}. {note && !/^(reading|starting)\b/i.test(note) ? `${note}. ` : ''}{scanTail(note)}
       </span>
     )
   }
