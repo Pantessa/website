@@ -125,6 +125,7 @@ export default function SymbolPage({
   initialTf,
   initialVs = null,
   initialPlotted = false,
+  scannedExpect,
   tradable: seeded,
   below = null,
   seed = null,
@@ -136,6 +137,8 @@ export default function SymbolPage({
   /** The address plots an X handle (`?x=`): the server's read, so the first
    *  paint already wears the compact header a plotted page gets on a phone. */
   initialPlotted?: boolean
+  /** How many X accounts the server knows are scanned here: the strip's held height while it reads (never drawn). */
+  scannedExpect?: number
   /** The measured venue verdicts from the server render (lib/tradability-store),
    *  so the act strip is right on the first paint. */
   tradable?: TradabilityMap
@@ -837,7 +840,7 @@ export default function SymbolPage({
         {/* The seat gives the strip its air under the chart and takes no room while the strip draws nothing (symbol-sleek.css). */}
         {pair && (
           <div className="sym__scanned" data-seat="ScannedStrip">
-            <ScannedStrip symbol={sym} parked={!showChart} />
+            <ScannedStrip symbol={sym} parked={!showChart} expect={scannedExpect} />
           </div>
         )}
 

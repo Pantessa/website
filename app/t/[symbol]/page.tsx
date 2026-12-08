@@ -1,3 +1,5 @@
+import { unstable_cache } from 'next/cache'
+import { readPlotted } from '@/app/x/_lib/plotted'
 import type { Metadata } from 'next'
 import { permanentRedirect, redirect } from 'next/navigation'
 import { CHART_TFS, HL_PERPS_HANDOFF_GLOBAL, chartPairFor, chartSymbolByName, isLiveOnlyHlPair, isLookOnlyPair, liveHlPerpNames, normalizeChartSymbol, perpTwinOf, resolveChartPair, warmHlPerps, type ChartTf } from '@/lib/charts'
@@ -82,6 +84,14 @@ export async function generateMetadata({ params, searchParams }: Params): Promis
   }
 }
 
+/** How many X accounts are scanned on this market, for the strip under the chart: it only picks the height
+ *  the strip holds while its own read is on the way (never drawn as a number). Held five minutes, given 400ms,
+ *  and undefined when the list is slow or down: the strip then holds one line, as before. */
+const scannedCount = unstable_cache(async (symbol: string) => (await readPlotted({ symbol, limit: 6 })).rows.length, ['asset-scanned-count-v1'], { revalidate: 300 })
+function scannedExpectFor(symbol: string): Promise<number | undefined> {
+  return Promise.race([scannedCount(symbol).catch(() => undefined), new Promise<undefined>((r) => setTimeout(() => r(undefined), 400))])
+}
+
 export default async function TokenPage({ params, searchParams }: Params) {
   const { symbol } = await params
   const sp = await searchParams
@@ -148,7 +158,7 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // So such a page warms the table (one read per ten minutes per process,
   // never thrown) and hands it down below, exactly like a stock's perp twin.
   const nearLive = isLookOnlyPair(pair) && lookOnlyNear(pair!.symbol).some((n) => !chartPairFor(n.symbol))
-  const [tradable, live] = await Promise.all([readTradability(), readAssetLive(pair), nearLive ? warmHlPerps() : null])
+  const [tradable, live, , scannedExpect] = await Promise.all([readTradability(), readAssetLive(pair), nearLive ? warmHlPerps() : null, pair ? scannedExpectFor(pair.symbol) : undefined])
   // A perp only the live table knows (ZK, AZTEC, an xyz market…): the
   // browser's table is cold until a universe lands, and every client reader
   // calls the SYNC chartPairFor — the root-level ask-door pill before this
@@ -194,7 +204,7 @@ export default async function TokenPage({ params, searchParams }: Params) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <HlPerpsPrime hlPerps={hlPerps}>
         <MarketsShell sym>
-          <SymbolPage symbol={norm} initialTab={initialTab} initialTf={initialTf} initialVs={initialVs} initialPlotted={initialPlotted} tradable={tradable} below={below} seed={seed} />
+          <SymbolPage symbol={norm} initialTab={initialTab} initialTf={initialTf} initialVs={initialVs} initialPlotted={initialPlotted} tradable={tradable} below={below} seed={seed} scannedExpect={scannedExpect} />
           <div className="mkt-frame__foot">
             <Footer />
           </div>
