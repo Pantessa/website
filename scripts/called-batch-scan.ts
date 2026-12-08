@@ -3,7 +3,7 @@
 //   DATABASE_URL=... npx tsx scripts/called-batch-scan.ts <handles.csv>                       (dry run: the default)
 //   DATABASE_URL=... npx tsx scripts/called-batch-scan.ts <handles.csv> --apply --max-usd=5   (spends real money on X)
 //   ... --public                                                                               (lists every finished scan at once; see below)
-//   ... --deep [--deep-days=730] [--deep-posts=800]                                            (THE DEEP SETTING; see below)
+//   ... --deep [--deep-days=365] [--deep-posts=800]                                            (THE DEEP SETTING; see below)
 //
 // The CSV is `handle,symbol` (more columns are ignored; a `handle` header line and `#` lines are skipped).
 //
@@ -21,9 +21,10 @@
 // --apply run needs XCALLS_GUEST_SCANS=<n> in THIS process's environment, and the house's free pool
 // (XCALLS_DAILY_USD_CAP, $5 a day) bounds it too. Only Nate runs --apply: it is his money.
 //
-// --deep (2026-12-07): for accounts about to be written to. A scan reads two years back under a cap of 800 posts
-// (spec DEEP_SCAN_*; --deep-days / --deep-posts change them inside spec's outer bounds), where the ordinary scan
-// stops at a year and 150 posts, which a prolific account fills in five months. A pair ALREADY scanned is not
+// --deep (2026-12-07; ONE YEAR since 2026-12-08, Nate: "1 year limit for all"): for accounts about to be written to. A
+// scan reads the whole year under a cap of 800 posts (spec DEEP_SCAN_*; --deep-days shortens it, never past a year;
+// --deep-posts changes the cap inside spec's outer bound), where the ordinary scan stops at 150 posts, which a
+// prolific account fills in five months. A pair ALREADY scanned is not
 // skipped: its newer posts are topped up by an ordinary scan when the record is a day old, then ONE deep pass reads
 // only the stretch older than what the finished scans reached. A deep pass that stops at its cap leaves the rest
 // for the next --deep run. The worst case of one deep pass is $4.01 at the defaults, so an --apply --deep run needs

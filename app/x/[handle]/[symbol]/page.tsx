@@ -8,11 +8,16 @@ import CallLead, { BestCall } from '@/components/called/CallLead'
 import RecordChart from '@/components/called/RecordChart'
 import PaidReturn from '@/components/called/PaidReturn'
 import ScanNow from '@/components/called/ScanNow'
+import AdminReplot from '@/components/called/AdminReplot'
 import ShareRow from '@/components/called/ShareRow'
 import ScoreBar from '@/components/sleek/ScoreBar'
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { getXIdentity } from '@/lib/called-it/x-auth'
-import { ADDED_MARK, RESCAN_AFTER_MS, SCAN_ANSWER_PRICE, SCAN_WINDOW_DAYS, VERDICT_WORDS, chartHref, recordHref, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
+import { getSessionAddress } from '@/lib/auth'
+import { isAdminAddress } from '@/lib/admin'
+import { deepFromMs, deepLeft } from '@/lib/called-it/scan'
+import { maxScanCostUsd } from '@/lib/called-it/budget'
+import { ADDED_MARK, DEEP_SCAN, RESCAN_AFTER_MS, SCAN_ANSWER_PRICE, SCAN_WINDOW_DAYS, VERDICT_WORDS, chartHref, fmtDay, recordHref, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
 import { recordScope, scannedAgoWords } from '@/lib/called-it/next-path'
 import { CALL_PARAM, bestCallOf, callHref, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
 import { callDescription, callHeadline, calledImageHref, cleanLine, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
@@ -388,6 +393,22 @@ export default async function RecordPage(props: Props) {
       <ScanNow handle={record.handle} symbol={record.symbol} label="Check for new posts" variant="refresh" />
     </div>
   )
+  // THE ADMIN'S REPLOT (Nate, 2026-12-08). A plotted record answers every new ask with itself, and a re-scan reads only
+  // what was posted since: nothing on the site read FURTHER BACK, so a record cut at its cap of posts never reached the
+  // year. For a wallet session on the admin list (decided here, on the server; the scan route decides it again and
+  // refuses the flag from anybody else), while the scans stop short of a year, the page offers the read back to the
+  // year's start. It starts by itself when the admin typed this handle into the door a moment ago. Nobody else is sent
+  // a byte of it.
+  const admin = record.scanned && isAdminAddress(await getSessionAddress().catch(() => null))
+  const reach = record.coverage?.from ?? null
+  const replot = admin && reach !== null && deepLeft(reach, Date.now()) && (
+    <div className="xcc-refresh" data-admin-replot>
+      <p className="xcc-refresh__line">
+        Admin only. This record reads back to {fmtDay(reach)}, short of a year. A replot reads the posts before that, back to {fmtDay(deepFromMs(Date.now()))}: at most {DEEP_SCAN.postCap} posts a pass, ${maxScanCostUsd(DEEP_SCAN.postCap).toFixed(2)} on X at the most, paid by the house and counted in today&rsquo;s free pool.{sinceScan > RESCAN_AFTER_MS ? ' It reads the posts since the last scan first.' : ''} A pass that stops at its cap leaves the rest for the next press.
+      </p>
+      <AdminReplot handle={record.handle} symbol={record.symbol} stale={sinceScan > RESCAN_AFTER_MS} auto />
+    </div>
+  )
   const facts = (record.words.coverage || record.words.added || unlabeled > 0) && (
     <div className="xrc-facts">
       {record.words.coverage && <p data-coverage>{record.words.coverage}</p>}
@@ -419,6 +440,7 @@ export default async function RecordPage(props: Props) {
                   </h2>
                   {facts}
                   {refresh}
+                  {replot}
                   {pasteOnly && (
                     <p className="xrc-next">
                       <ScanNow handle={record.handle} symbol={record.symbol} label={`Scan @${record.handle} on ${record.symbol}`} />
@@ -453,6 +475,7 @@ export default async function RecordPage(props: Props) {
                   {facts}
                 </div>
                 {refresh}
+                {replot}
                 {pasteOnly && (
                   <p className="xrc-next">
                     <ScanNow handle={record.handle} symbol={record.symbol} label={`Scan @${record.handle} on ${record.symbol}`} auto />

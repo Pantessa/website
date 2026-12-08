@@ -1,11 +1,16 @@
-// Pins for THE DEEP SETTING of a Called it scan (2026-12-07): two years and 800 posts for an account Nate is about
-// to write to, where the ordinary scan stops at a year and 150 posts. Pure and in-memory: no network, no database.
+// Pins for THE DEEP SETTING of a Called it scan (2026-12-07): the whole year under 800 posts for an account Nate is
+// about to write to, where the ordinary scan stops at 150 posts. Pure and in-memory: no network, no database.
+// Since 2026-12-08: ONE YEAR FOR ALL (the deep window is the ordinary year; it was two for a day), and THE ADMIN'S
+// SCANS: the one way the site reaches that setting (POST /api/x/scan from a wallet session on the admin list: its first
+// scan of a pair, and `replot: true` on a plotted one), and the "fresh" rule that used to answer every backfill with
+// the old record.
 //   npx tsx scripts/called-deep-pins.ts            (npm run pins:called-deep)
+//   BASE=http://localhost:PORT npx tsx scripts/called-deep-pins.ts   (adds the served check)
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEEP_SCAN_MAX_DAYS, DEEP_SCAN_MAX_POSTS, DEEP_SCAN_POST_CAP, DEEP_SCAN_WINDOW_DAYS, SCAN_POST_CAP, SCAN_WINDOW_DAYS, cleanDeep, type ScanRow, type StoredLabel, type XPost, type XProfile, type XSearchQuery, type XSource } from '../lib/called-it/spec'
 import type { Candle } from '../lib/charts'
-import { deepPlan, reachOf, runScan, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
+import { DEEP_SCAN, deepFromMs, deepLeft, deepPlan, reachOf, runScan, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
 import { coverageOf, readRecord, type RecordDeps } from '../lib/called-it/record'
 import { maxScanCostUsd } from '../lib/called-it/budget'
 import { parseBatchArgs, pairsThatFit, DEEP_PASS_MS } from './called-batch-scan'
@@ -62,7 +67,10 @@ class Mem {
   async startScan(): Promise<never> {
     throw new Error('unused')
   }
-  async openScan<A extends { ok: boolean }>(r: { handle: string; symbol: string; requestedBy: string; isInternal: boolean; windowFrom: number; windowTo: number; reserveUsd: number; decide: (c: { spentTodayUsd: number; scansToday: number; lookupsToday: number; paidSpentTodayUsd: number; paidScansToday: number; answers: number }) => A }) {
+  async openScan<A extends { ok: boolean }>(r: { handle: string; symbol: string; requestedBy: string; isInternal: boolean; windowFrom: number; windowTo: number; reserveUsd: number; freshAfterMs?: number; decide: (c: { spentTodayUsd: number; scansToday: number; lookupsToday: number; paidSpentTodayUsd: number; paidScansToday: number; answers: number }) => A }) {
+    // As the real store (openScan, under its lock): a finished scan of this pair that ended at or after `freshAfterMs` answers for the ask.
+    const fresh = r.freshAfterMs === undefined ? null : [...this.scans].reverse().find((x) => x.handle === r.handle && x.symbol === r.symbol && x.status === 'done' && (x.finishedAt ?? 0) >= r.freshAfterMs!)
+    if (fresh) return { kind: 'fresh' as const, scan: { ...fresh } }
     const allowance = r.decide({ spentTodayUsd: 0, scansToday: 0, lookupsToday: 0, paidSpentTodayUsd: 0, paidScansToday: 0, answers: 0 })
     this.postCaps.push((allowance as unknown as { postCap?: number }).postCap ?? -1)
     if (!allowance.ok) return { kind: 'refused' as const, allowance }
@@ -120,29 +128,31 @@ function candles(nowMs: number, days: number): Candle[] {
 export function calledDeepPins(check: Check): void {
   const now = Date.UTC(2026, 11, 7, 10)
   const day0 = Math.floor(now / DAY) * DAY
-  const deepFrom = day0 - 730 * DAY
+  const deepFrom = day0 - 365 * DAY
 
-  check('deep: the setting is two years and 800 posts, $4.01 at worst', DEEP_SCAN_WINDOW_DAYS === 730 && DEEP_SCAN_POST_CAP === 800 && Math.abs(maxScanCostUsd(DEEP_SCAN_POST_CAP) - 4.01) < 1e-9)
+  // ONE YEAR FOR ALL (Nate, 2026-12-08): the deep window is the ordinary year, and no setting reads past it.
+  check('deep: the setting is one year and 800 posts, $4.01 at worst', DEEP_SCAN_WINDOW_DAYS === 365 && DEEP_SCAN_WINDOW_DAYS === SCAN_WINDOW_DAYS && DEEP_SCAN_POST_CAP === 800 && Math.abs(maxScanCostUsd(DEEP_SCAN_POST_CAP) - 4.01) < 1e-9)
   check('deep: the ordinary scan is unchanged (a year, 150 posts)', SCAN_WINDOW_DAYS === 365 && SCAN_POST_CAP === 150)
-  check('deep: a setting is held inside its outer bounds', cleanDeep({ windowDays: 99_999, postCap: 99_999 })?.windowDays === DEEP_SCAN_MAX_DAYS && cleanDeep({ windowDays: 99_999, postCap: 99_999 })?.postCap === DEEP_SCAN_MAX_POSTS)
+  check('deep: no setting reads past a year, and none past the outer cap of posts', DEEP_SCAN_MAX_DAYS === 365 && cleanDeep({ windowDays: 99_999, postCap: 99_999 })?.windowDays === 365 && cleanDeep({ windowDays: 730, postCap: 800 })?.windowDays === 365 && cleanDeep({ windowDays: 99_999, postCap: 99_999 })?.postCap === DEEP_SCAN_MAX_POSTS)
   check('deep: nonsense is not a setting', cleanDeep(undefined) === null && cleanDeep(true) === null && cleanDeep({ windowDays: 0, postCap: 800 }) === null && cleanDeep({ windowDays: 730, postCap: 5 }) === null && cleanDeep({ windowDays: 'x', postCap: 800 }) === null)
 
   const whole = { windowFrom: day0 - 365 * DAY, windowTo: now, truncated: false, oldestPostAt: null }
   const cut = { windowFrom: day0 - 365 * DAY, windowTo: now, truncated: true, oldestPostAt: day0 - 150 * DAY }
   check('deep plan: a pair never scanned reads the whole deep window', JSON.stringify(deepPlan([], deepFrom, now)) === JSON.stringify({ fromMs: deepFrom, toMs: now }))
   check('deep plan: a scan cut at its cap is backfilled from its oldest post', JSON.stringify(deepPlan([cut], deepFrom, now)) === JSON.stringify({ fromMs: deepFrom, toMs: day0 - 150 * DAY }))
-  check('deep plan: a whole year is backfilled from where it began', deepPlan([whole], deepFrom, now)?.toMs === day0 - 365 * DAY)
+  check('deep plan: a scan that read the whole year leaves nothing to read', deepPlan([whole], deepFrom, now) === null && deepPlan([{ ...whole, windowFrom: day0 - 395 * DAY, windowTo: now - 30 * DAY }], deepFrom, now) === null)
   check('deep plan: nothing to read once the reach is that old (a day of slack)', deepPlan([cut, { windowFrom: deepFrom + DAY / 2, windowTo: day0 - 150 * DAY, truncated: false, oldestPostAt: null }], deepFrom, now) === null)
-  check('deep plan: a backfill cut at ITS cap is continued from its oldest post', deepPlan([cut, { windowFrom: deepFrom, windowTo: day0 - 150 * DAY, truncated: true, oldestPostAt: day0 - 400 * DAY }], deepFrom, now)?.toMs === day0 - 400 * DAY)
+  check('deep plan: a backfill cut at ITS cap is continued from its oldest post', deepPlan([cut, { windowFrom: deepFrom, windowTo: day0 - 150 * DAY, truncated: true, oldestPostAt: day0 - 300 * DAY }], deepFrom, now)?.toMs === day0 - 300 * DAY)
   check('deep plan: reach is the earliest moment read, as the record words it', reachOf([cut]) === coverageOf([{ ...cut, postsRead: 1 }])?.from && reachOf([]) === null)
 
   // ── the batch script ──
   const plain = parseBatchArgs(['list.csv'])
   const deep = parseBatchArgs(['list.csv', '--deep'])
-  const own = parseBatchArgs(['list.csv', '--deep', '--deep-days=1000', '--deep-posts=1200'])
+  const own = parseBatchArgs(['list.csv', '--deep', '--deep-days=200', '--deep-posts=1200'])
+  const far = parseBatchArgs(['list.csv', '--deep', '--deep-days=1000'])
   check('batch: deep is off unless asked for', !('error' in plain) && plain.deep === null)
-  check('batch: --deep is the spec setting', !('error' in deep) && deep.deep?.windowDays === 730 && deep.deep.postCap === 800)
-  check('batch: --deep-days and --deep-posts change it', !('error' in own) && own.deep?.windowDays === 1000 && own.deep.postCap === 1200)
+  check('batch: --deep is the spec setting', !('error' in deep) && deep.deep?.windowDays === 365 && deep.deep.postCap === 800)
+  check('batch: --deep-days and --deep-posts change it, and no number of days reads past a year', !('error' in own) && own.deep?.windowDays === 200 && own.deep.postCap === 1200 && !('error' in far) && far.deep?.windowDays === 365)
   check('batch: a deep number without --deep is an error, never a silent ordinary run', 'error' in parseBatchArgs(['list.csv', '--deep-posts=1200']) && 'error' in parseBatchArgs(['list.csv', '--deep', '--deep-days=two']))
   check('batch: --deep --apply still needs --max-usd', 'error' in parseBatchArgs(['list.csv', '--deep', '--apply']))
   check('batch: pairs fit in order, each at its own worst case', pairsThatFit([4.01, 4.77, 4.01], 10) === 2 && pairsThatFit([4.01], 4) === 0 && pairsThatFit([], 5) === 0 && pairsThatFit([4.01, 4.01], 8.02) === 2)
@@ -151,7 +161,36 @@ export function calledDeepPins(check: Check): void {
   // ── nobody but the script can ask for it ──
   const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
   const route = read('app/api/x/scan/route.ts')
-  check('deep: the scan route calls runScan and never passes a deep setting', /runScan\(\{/.test(route) && !/\bdeep\b/i.test(route))
+  // THE ONE DOOR ON THE SITE (2026-12-08): an admin session. The route hands runScan the deep setting in exactly one
+  // place, under a switch that is only ever true for a wallet session on the admin list: its replot (a flag already
+  // refused 403 for everyone else), or its first scan of a pair.
+  const gate = route.indexOf('if (replot && !admin) {')
+  const call = route.indexOf('runScan({')
+  check(
+    'deep: the scan route passes the deep setting only for an admin session (its replot, refused 403 for anyone else before runScan, and its first scan of a pair)',
+    gate > 0 && call > gate && /const owner = await payerOf\(\)\n\s*const admin = isAdminAddress\(owner\)\n\s*const replot = body\.replot === true/.test(route) && /if \(replot && !admin\) \{\s*return json\([^\n]+, 403\)/.test(route) &&
+      /let fullYear = replot\n\s*if \(admin && !replot\) \{\s*try \{\s*fullYear = \(await finishedScans\(handle, sym\)\)\.length === 0\s*\} catch \{\s*fullYear = false\s*\}\s*\}/.test(route) && (route.match(/fullYear = /g) ?? []).length === 3 &&
+      (route.match(/\bdeep:/g) ?? []).length === 1 && /\.\.\.\(fullYear \? \{ deep: DEEP_SCAN \} : \{\}\)/.test(route) && /import \{ isAdminAddress \} from '@\/lib\/admin'/.test(route),
+  )
+  check('deep: the site\'s replot reads with the house setting, the batch\'s default', DEEP_SCAN.windowDays === DEEP_SCAN_WINDOW_DAYS && DEEP_SCAN.postCap === DEEP_SCAN_POST_CAP)
+  {
+    const now = Date.UTC(2026, 11, 8, 15)
+    const from = deepFromMs(now)
+    check('replot: a record is offered the read back a year while its scans stop short of it, and never once they reach it (deepPlan\'s own rule)', from === Date.UTC(2026, 11, 8) - 365 * DAY && deepLeft(now - 150 * DAY, now) && deepLeft(from + 2 * DAY, now) && !deepLeft(now - 365 * DAY, now) && !deepLeft(from - 40 * DAY, now) && !deepLeft(from, now) && !deepLeft(from + DAY / 2, now) && !deepLeft(Number.NaN, now) && deepLeft(now - 150 * DAY, now) === !!deepPlan([{ windowFrom: now - 365 * DAY, windowTo: now, truncated: true, oldestPostAt: now - 150 * DAY }], from, now))
+  }
+  const page = read('app/x/[handle]/[symbol]/page.tsx')
+  check(
+    'replot: the record page mounts the control only for a wallet session on the admin list, decided on the server',
+    /const admin = record\.scanned && isAdminAddress\(await getSessionAddress\(\)\.catch\(\(\) => null\)\)/.test(page) && /const replot = admin && reach !== null && deepLeft\(reach, Date\.now\(\)\) && \(/.test(page) && (page.match(/<AdminReplot /g) ?? []).length === 1 && page.indexOf('<AdminReplot ') > page.indexOf('const replot = admin &&') && !/^'use client'/.test(page),
+  )
+  const control = read('components/called/AdminReplot.tsx')
+  check(
+    'replot: the control never decides who is an admin, sends the flag on ONE ask, and finishes labels with ordinary asks',
+    !/isAdminAddress|OWNER_WALLETS|lib\/admin/.test(control) && (control.match(/await ask\(true\)/g) ?? []).length === 1 && /replot \? \{ handle, sym: symbol, replot: true \} : \{ handle, sym: symbol \}/.test(control) && /beginScan\(handle, symbol\)/.test(control) && /endScan\(handle, symbol\)/.test(control),
+  )
+  check('replot: it starts by itself only on the door\'s own Plot press (a fresh mark for this pair, read once)', /if \(!auto\) return/.test(control) && /plotIntentMatches\(raw, handle, symbol, Date\.now\(\)\)\) window\.sessionStorage\.removeItem\(PLOT_INTENT_KEY\)/.test(control) && /if \(raw\) void start\(\)/.test(control))
+  const door = read('components/called/HandleDoor.tsx')
+  check('replot: an "Already plotted" chip leaves no mark (a tap opens the record and starts nothing)', /if \(variant === 'page' && mark\) \{/.test(door) && /go\(p\.handle, side, symbol \? sym : \(p\.symbol \?\? sym\), undefined, false\)/.test(door) && /go\(handle, side, sym\)\n/.test(door))
   const batch = read('scripts/called-batch-scan.ts')
   check('deep: the batch keeps its fences (dry run by default, --max-usd, internal runs, the host check)', /internal: !args\.publicRun/.test(batch) && !/internal: false/.test(batch) && /if \(args\.deep\) return deepBatch/.test(batch) && /--host-ok=/.test(batch))
   check('deep: after its one deep pass a pair is only finished by ordinary asks (a pass cut at its cap is never repeated in the same run)', (batch.match(/pass\(true\)/g) ?? []).length === 1 && /at = await pass\(false\)/.test(batch))
@@ -172,9 +211,9 @@ export async function calledDeepPinsAsync(check: Check): Promise<void> {
 async function deepScanPins(check: Check): Promise<void> {
   const now = Date.now()
   const day0 = Math.floor(now / DAY) * DAY
-  const deepFrom = day0 - 730 * DAY
-  // One post every 5 days for three years.
-  const all = Array.from({ length: 220 }, (_, k) => post(k * 5 + 1, now))
+  const deepFrom = day0 - 365 * DAY
+  // A prolific account: one post every 2 days for three years (182 inside the year, more than the ordinary cap of 150).
+  const all = Array.from({ length: 548 }, (_, k) => post(k * 2 + 1, now))
 
   // 1. A pair never scanned: the whole deep window under the deep cap.
   {
@@ -183,10 +222,10 @@ async function deepScanPins(check: Check): Promise<void> {
     const out = await runScan(ask({ deep: DEEP }), deps(store, x))
     const row = store.scans[0]
     const q = x.searches[0]
-    const inTwoYears = all.filter((p) => p.postedAt >= deepFrom).length
-    check('deep scan: a new pair is searched two years back, under the deep cap', out.kind === 'done' && q?.fromMs === deepFrom && q.cap === DEEP_SCAN_POST_CAP && Math.abs(q.toMs - now) < 5000, JSON.stringify(q))
+    const inYear = all.filter((p) => p.postedAt >= deepFrom).length
+    check('deep scan: a new pair is searched a year back, under the deep cap', out.kind === 'done' && q?.fromMs === deepFrom && q.cap === DEEP_SCAN_POST_CAP && Math.abs(q.toMs - now) < 5000, JSON.stringify(q))
     check('deep scan: the row holds the deep worst case and the allowance is decided on the deep cap', row?.reservedUsd === maxScanCostUsd(DEEP_SCAN_POST_CAP) && store.postCaps[0] === DEEP_SCAN_POST_CAP, `${row?.reservedUsd} ${store.postCaps}`)
-    check('deep scan: every post in the window is read and labeled, none older', row.postsRead === inTwoYears && store.labels.size === inTwoYears && inTwoYears > 140, `${row.postsRead} ${store.labels.size} ${inTwoYears}`)
+    check('deep scan: every post in the window is read and labeled, none older', row.postsRead === inYear && store.labels.size === inYear && inYear > SCAN_POST_CAP && all.length > inYear * 2, `${row.postsRead} ${store.labels.size} ${inYear}`)
     const again = await runScan(ask({ deep: DEEP }), deps(store, x))
     check('deep scan: asked again, there is nothing older to read and nothing is spent', again.kind === 'done' && x.searches.length === 1 && store.scans.length === 1)
   }
@@ -196,13 +235,14 @@ async function deepScanPins(check: Check): Promise<void> {
     const store = new Mem()
     const x = new FakeX(all)
     const first = await runScan(ask(), deps(store, x))
-    // The ordinary cap is read from the environment; stand in for a prolific account by cutting the row by hand.
+    // The ordinary scan stopped at its cap by itself (182 posts in the year, 150 read); cut it shorter by hand so the stretch to backfill is long.
     const r0 = store.scans[0]
+    const cutByCap = r0.truncated && r0.postsRead === SCAN_POST_CAP
     const kept = [...store.posts.values()].sort((a, b) => b.postedAt - a.postedAt).slice(0, 20)
     const cutAt = kept[kept.length - 1].postedAt
     for (const p of [...store.posts.values()]) if (p.postedAt < cutAt) { store.posts.delete(p.id); store.labels.delete(`${p.id}:BTC`) }
     Object.assign(r0, { truncated: true, oldestPostAt: cutAt, postsRead: 20 })
-    check('deep scan: the ordinary scan read a year under the ordinary cap', first.kind === 'done' && x.searches[0].fromMs === day0 - SCAN_WINDOW_DAYS * DAY && x.searches[0].cap === SCAN_POST_CAP)
+    check('deep scan: the ordinary scan asked for a year under the ordinary cap, and the cap stopped it short of the year', first.kind === 'done' && x.searches[0].fromMs === day0 - SCAN_WINDOW_DAYS * DAY && x.searches[0].cap === SCAN_POST_CAP && cutByCap)
 
     const before = coverageOf(await store.finishedScans(HANDLE, 'BTC'))
     const out = await runScan(ask({ deep: DEEP }), deps(store, x))
@@ -212,34 +252,73 @@ async function deepScanPins(check: Check): Promise<void> {
     check('deep scan: the backfill row says what it read (its own window, never up to now)', row?.windowFrom === deepFrom && row.windowTo === cutAt && row.status === 'done' && !row.truncated)
     check('deep scan: no post is read twice', row.postsRead === all.filter((p) => p.postedAt >= deepFrom && p.postedAt < cutAt).length && row.postsRead > 100, String(row.postsRead))
     const after = coverageOf(await store.finishedScans(HANDLE, 'BTC'))
-    check('deep scan: the record\'s coverage now starts two years back, whole and with no gap', before?.from === cutAt && before.truncated && after?.from === deepFrom && !after.truncated && !after.gap, JSON.stringify(after))
+    check('deep scan: the record\'s coverage now starts a year back, whole and with no gap', before?.from === cutAt && before.truncated && after?.from === deepFrom && !after.truncated && !after.gap, JSON.stringify(after))
     check('deep scan: the older posts are labeled', [...store.posts.values()].every((p) => store.labels.has(`${p.id}:BTC`)) && store.posts.size > 120)
+    // The pair was scanned a moment ago, so by the day-long rule it is "fresh": the store used to answer the backfill
+    // with that record and nothing older was ever read (this double now answers `fresh` as the real store does).
+    check('deep scan: a backfill is not answered by a record scanned inside the day', store.scans.length === 2 && x.searches.length === 2 && store.scans[0].finishedAt !== null && now - store.scans[0].finishedAt! < DAY)
 
-    // The record of that pair: it asks for bars back to its coverage, and shows a call older than a year.
+    // The record of that pair: it asks for bars back to its coverage, and shows the calls from the start of the year.
     let askedFrom: number | undefined
     const recDeps: RecordDeps = { store: store as unknown as RecordDeps['store'], candles: async (_s, from) => ((askedFrom = from), candles(now, 800)), scansAvailable: () => true, now: Date.now, market: async () => ({ ok: true as const, symbol: 'BTC' }) as never }
     const rec = await readRecord({ handle: HANDLE, symbol: 'BTC' }, recDeps)
     const calls = rec.body.status === 'ready' ? rec.body.record.calls : []
     check('deep record: the candles are asked for back to where the scans reached', askedFrom === deepFrom, String(askedFrom))
-    check('deep record: calls older than a year are on the record', calls.some((c) => c.postedAt < day0 - 500 * DAY) && rec.body.status === 'ready' && rec.body.record.coverage?.from === deepFrom, `${calls.length}`)
+    check('deep record: calls from the start of the year are on the record, and none from before it', calls.some((c) => c.postedAt < day0 - 350 * DAY) && calls.every((c) => c.postedAt >= deepFrom) && rec.body.status === 'ready' && rec.body.record.coverage?.from === deepFrom, `${calls.length}`)
 
-    // An ordinary ask on a deep pair labels a post the deep pass had no time for, even one older than a year.
+    // An ordinary ask on a deep pair labels a post the deep pass had no time for, the oldest of the year included.
     const old = [...store.posts.values()].sort((a, b) => a.postedAt - b.postedAt)[0]
     store.labels.delete(`${old.id}:BTC`)
     const fin = await runScan(ask(), deps(store, x))
-    check('deep scan: an ordinary ask finishes a deep pair\'s unlabeled posts, free, older than a year included', fin.kind === 'done' && store.labels.has(`${old.id}:BTC`) && old.postedAt < day0 - 366 * DAY && x.searches.length === 2 && store.scans.length === 2)
+    check('deep scan: an ordinary ask finishes a deep pair\'s unlabeled posts, free, the oldest of the year included', fin.kind === 'done' && store.labels.has(`${old.id}:BTC`) && old.postedAt < day0 - 360 * DAY && x.searches.length === 2 && store.scans.length === 2)
   }
 
   // 3. A deep pass cut at ITS cap: the row says so, and the next run continues from there.
   {
     const store = new Mem()
     const x = new FakeX(all)
-    const small = { windowDays: 730, postCap: 30 }
+    const small = { windowDays: 365, postCap: 30 }
     await runScan(ask({ deep: small }), deps(store, x))
     const r1 = store.scans[0]
     check('deep scan: a pass cut at its cap is marked, with the time it is complete from', r1.truncated && r1.postsRead === 30 && typeof r1.oldestPostAt === 'number')
     await runScan(ask({ deep: small }), deps(store, x))
     check('deep scan: the next pass continues below it', x.searches[1]?.toMs === r1.oldestPostAt && x.searches[1].fromMs === deepFrom && store.scans[1]?.windowTo === r1.oldestPostAt)
+  }
+
+  // 3b. The second of two presses: a backfill that finished after this request began answers for it (one press, one read).
+  {
+    const store = new Mem()
+    const x = new FakeX(all)
+    await runScan(ask(), deps(store, x))
+    let clock = Date.now()
+    const frozen = deps(store, x, { now: () => clock })
+    await runScan(ask({ deep: DEEP }), frozen)
+    const reads = x.searches.length
+    // Asked "before" that backfill finished (the clock is put back), with the plan a slow request would still hold.
+    clock = store.scans[1].startedAt - 1
+    const stale = store.finishedScans.bind(store)
+    store.finishedScans = async (h: string, sym: string) => (await stale(h, sym)).slice(0, 1)
+    const second = await runScan(ask({ deep: DEEP }), frozen)
+    check('deep scan: a backfill that finished while a second press was on its way answers for it (no second read)', second.kind === 'done' && x.searches.length === reads && store.scans.length === 2, `${x.searches.length} ${store.scans.length}`)
+  }
+
+  // 3c. A deep ask on a pair with labels still to write reads the older stretch (and labels them all); it is not answered by a free finish.
+  {
+    const store = new Mem()
+    const x = new FakeX(all)
+    await runScan(ask(), deps(store, x))
+    const some = [...store.posts.values()][0]
+    store.labels.delete(`${some.id}:BTC`)
+    const out = await runScan(ask({ deep: DEEP }), deps(store, x))
+    check('deep scan: labels still to write do not stand in for the older read', out.kind === 'done' && x.searches.length === 2 && store.scans.length === 2 && store.labels.has(`${some.id}:BTC`) && [...store.posts.values()].every((p) => store.labels.has(`${p.id}:BTC`)))
+    // The record counts what a finish would label. Ten days on, the year has moved and the oldest post the scan read
+    // is older than a year: it is still one a finish labels (the scans' own window), so it is still counted.
+    const old = [...store.posts.values()].sort((a, b) => a.postedAt - b.postedAt)[0]
+    store.labels.delete(`${old.id}:BTC`)
+    const later = Date.now() + 10 * DAY
+    const recDeps: RecordDeps = { store: store as unknown as RecordDeps['store'], candles: async () => candles(later, 800), scansAvailable: () => true, now: () => later, market: async () => ({ ok: true as const, symbol: 'BTC' }) as never }
+    const rec = await readRecord({ handle: HANDLE, symbol: 'BTC' }, recDeps)
+    check('deep record: a post the scans read, older than a year by the day the record is opened, is still counted as to label', old.postedAt < later - 366 * DAY && old.postedAt >= deepFrom && rec.body.status === 'ready' && rec.body.unlabeled === 1, JSON.stringify(rec.body.status === 'ready' ? rec.body.unlabeled : rec.body.status))
   }
 
   // 4. The house's refusal still stands.
@@ -250,6 +329,15 @@ async function deepScanPins(check: Check): Promise<void> {
     const out = await runScan(ask({ deep: DEEP }), deps(store, x))
     check('deep scan: a refusal by the day\'s caps stops it before X is read', out.kind === 'refused' && x.searches.length === 0)
   }
+}
+
+/** Against a running server: the replot flag from a browser with no admin session runs nothing. */
+export async function calledDeepPinsServed(check: Check, BASE: string): Promise<void> {
+  const r = await fetch(`${BASE}/api/x/scan`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-yf-internal-run': '1' }, body: JSON.stringify({ handle: 'zz_pin_replot', sym: 'BTC', replot: true }) })
+  const body = (await r.json().catch(() => null)) as { status?: string; reason?: string; next?: { href: string }[] } | null
+  check('replot (served): the flag without an admin session is refused 403 in words, with a way on, and no scan row opens', r.status === 403 && body?.status === 'refused' && /admins/.test(body.reason ?? '') && /a year/.test(body.reason ?? '') && (body.next?.length ?? 0) > 0, `${r.status} ${JSON.stringify(body)}`)
+  const row = await fetch(`${BASE}/api/x/record?handle=zz_pin_replot&sym=BTC`).then((x) => x.json()).catch(() => null) as { status?: string } | null
+  check('replot (served): the refused pair is still unscanned', row?.status === 'unscanned', JSON.stringify(row))
 }
 
 if (process.argv[1]?.endsWith('called-deep-pins.ts')) {
@@ -263,6 +351,7 @@ if (process.argv[1]?.endsWith('called-deep-pins.ts')) {
     }
     calledDeepPins(check)
     await calledDeepPinsAsync(check)
+    if (process.env.BASE) await calledDeepPinsServed(check, process.env.BASE)
     console.log(failed ? `\n${failed} of ${n} called-it deep pins failed` : `\nall ${n} called-it deep pins green`)
     process.exit(failed ? 1 : 0)
   })()

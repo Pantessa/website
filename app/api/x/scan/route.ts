@@ -1,15 +1,23 @@
 // POST /api/x/scan { handle, sym, pay? }  →  the record after the scan (RecordResponse).
 // `pay: true` lets a scan past the free one spend the wallet session's answers; without it the refusal carries the price.
+// ONE YEAR FOR ALL (Nate, 2026-12-08). Every scan reads back a year at most. A visitor's scan reads it under the
+// ordinary cap of posts, so a prolific account's record can stop short of the year (the record says so). An ADMIN's
+// scan (a wallet SESSION on the admin list, lib/admin) reads with the deep setting (spec DEEP_SCAN: the same year,
+// 800 posts a pass), so it reaches the year's start:
+//   · an admin's FIRST scan of a pair reads the whole year;
+//   · `replot: true` backfills a pair ALREADY plotted: only the stretch between the year's start and what the
+//     finished scans reached. It is refused for everyone else.
 // GET  /api/x/scan?id=               →  one scan's status and note (a second viewer polls this).
 // Same-origin JSON only. The scan runs inside the request (lib/called-it/scan runScan).
 import { NextResponse } from 'next/server'
 import { readRecord } from '@/lib/called-it/record'
-import { CROSS_SITE, SCAN_TIME_BUDGET_MS, isInternalRun, readWriteBody, requesterOf, runScan } from '@/lib/called-it/scan'
-import { getScan } from '@/lib/called-it/store'
+import { CROSS_SITE, DEEP_SCAN, SCAN_TIME_BUDGET_MS, isInternalRun, readWriteBody, requesterOf, runScan } from '@/lib/called-it/scan'
+import { finishedScans, getScan } from '@/lib/called-it/store'
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { marketFor } from '@/lib/called-it/market'
 import { payerOf } from '@/lib/called-it/budget'
-import { normalizeHandle } from '@/lib/called-it/spec'
+import { normalizeHandle, recordHref } from '@/lib/called-it/spec'
+import { isAdminAddress } from '@/lib/admin'
 import { clientIpFrom, hashIp } from '@/lib/turn-limits'
 import { connectionKey } from '@/lib/called-it/connection'
 
@@ -50,12 +58,32 @@ export async function POST(req: Request) {
   // The fixture needs no scan; a market with no chart is refused before anything is read from X.
   if (handle === FIXTURE_HANDLE) return recordAfter({ handle, symbol: sym, side: body.side, requester })
 
+  // THE ADMIN'S FULL YEAR. The deep setting reaches runScan only from here, and only for the SIWE-proven wallet of an
+  // admin (never a claimed address, never an X sign-in alone). Anyone else who sends the flag is told so; nothing runs.
+  const owner = await payerOf()
+  const admin = isAdminAddress(owner)
+  const replot = body.replot === true
+  if (replot && !admin) {
+    return json({ status: 'refused', reason: 'Replotting a record back a year is for Pantessa admins. Sign in with an admin wallet and press it again.', next: [{ label: `Open @${handle} on ${sym}`, href: recordHref(handle, sym) }] }, 403)
+  }
+  // An admin's first scan of a pair reads the whole year too. On a pair with a finished scan a plain ask stays an
+  // ordinary one (the newer posts), since a deep ask there means the backfill and nothing else. A read that fails
+  // here decides nothing: the scan runs as an ordinary one.
+  let fullYear = replot
+  if (admin && !replot) {
+    try {
+      fullYear = (await finishedScans(handle, sym)).length === 0
+    } catch {
+      fullYear = false
+    }
+  }
+
   let outcome
   try {
     // The connection, as a salted hash (never the address): the free scan is counted per connection as well as per identity.
     // An IPv6 address counts as its /64 (lib/called-it/connection): a new address in the same /64 is the same connection.
     const ip = connectionKey(clientIpFrom(req.headers))
-    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner: await payerOf(), pay: body.pay === true, ipHash: ip ? hashIp(ip) : null })
+    outcome = await runScan({ handle, symbol: sym, requester, internal: isInternalRun(req), deadlineMs: startedAt + SCAN_TIME_BUDGET_MS, owner, pay: body.pay === true, ipHash: ip ? hashIp(ip) : null, ...(fullYear ? { deep: DEEP_SCAN } : {}) })
   } catch {
     // runScan finishes its own row whatever fails after it opens; a throw here is from BEFORE a row opened (the store
     // did not answer), so nothing was read, spent or counted.
