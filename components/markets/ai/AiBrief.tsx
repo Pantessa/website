@@ -7,7 +7,10 @@
 //   · a LEAD of one or two sentences in the display face, the section's one
 //     display moment, with its lines reserved so nothing jumps while it loads;
 //   · "Read more" opens the DETAIL (the indicators, the headlines, what the
-//     page can do) in body type, ending in at most two quiet acts;
+//     page can do) in body type. It draws NO act buttons: the ways to buy sit
+//     in the section right below with live numbers, and a "Short BTC" button
+//     picked by a model under a bearish paragraph reads as advice. The
+//     brief's chips still feed the Ask door's suggestions (lib/ask-door);
 //   · "Your position", only for a wallet that holds the symbol;
 //   · ONE credit line: when it was written, that a model wrote it from
 //     Pantessa's own data, which model, and that it is not advice.
@@ -16,9 +19,9 @@
 // that came in one piece the same way.
 //
 // Unchanged: the brief streams from `POST /api/markets/brief`, shared and
-// cached per symbol+tf; nothing is asked until a hand touches the page; an
-// act is a chip-send (a click sends through `onAsk`; the wallet signature is
-// the gate); the position paragraph is its own uncached, address-keyed call.
+// cached per symbol+tf; nothing is asked until a hand touches the page; the
+// position paragraph is its own uncached, address-keyed call. `onAsk` stays
+// on the props (the slot contract) though the brief no longer sends.
 
 import { shownError } from '@/lib/fetch-words'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -38,10 +41,6 @@ export type AiBriefProps = { symbol: string; pair: ChartPair; tf?: ChartTf; onAs
 
 type Phase = 'idle' | 'streaming' | 'done' | 'error'
 
-/** The acts the opened brief draws. The ways to buy sit right below this
- *  section, so the brief keeps to two quiet ones. */
-export const BRIEF_ACTS_MAX = 2
-
 /** The byline names the model the way a reader would ("Claude Haiku"), not by
  *  its API id (pre-gtm POLISH, GTM WRAP decision 1); the raw id stays in the
  *  title attribute for anyone who wants it. */
@@ -57,7 +56,7 @@ export function modelLabel(id: string): string {
 export const BRIEF_CREDIT_SOURCE = 'from Pantessa\u2019s own market data'
 export const BRIEF_CREDIT_NOT_ADVICE = 'Not advice.'
 
-export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps) {
+export default function AiBrief({ symbol, pair, tf = '1h' }: AiBriefProps) {
   const { walletAddress } = useSession()
   const human = useHumanInput()
   const [phase, setPhase] = useState<Phase>('idle')
@@ -177,18 +176,17 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
   const shown = useMemo(() => chips.filter((c) => canSellAsk(c.ask, held) && canTradeAsk(c.ask, tradable)), [chips, held, tradable])
 
   // The ⌘K door's suggestion row shows this brief's chips while the page is
-  // up (lib/ask-door askDoorChips merges them on /t/<sym>): all of them, not
-  // only the two the opened brief draws.
+  // up (lib/ask-door askDoorChips merges them on /t/<sym>). That door is where
+  // the brief's chips live now; the brief itself draws none.
   const setBriefChips = useAskDoor((s) => s.setBriefChips)
   useEffect(() => {
     setBriefChips(shown.length ? { symbol: pair.symbol, chips: shown.map((c) => ({ label: c.label, ask: c.ask })) } : null)
     return () => setBriefChips(null)
   }, [shown, pair.symbol, setBriefChips])
 
-  const { lead, more } = useMemo(() => splitBrief(text), [text])
+  const { lead, more } = useMemo(() => splitBrief(typeset(text)), [text])
   const streaming = phase === 'streaming'
   const failed = phase === 'error'
-  const acts = shown.slice(0, BRIEF_ACTS_MAX)
   const reread = () => setNonce((n) => n + 1)
   // The caret rides the end of whatever is being written, where it can be seen.
   const caretInLead = streaming && (!more.length || !open)
@@ -226,13 +224,6 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
         ) : null}
       </div>
 
-      {position ? (
-        <p className="mk-ai__mine" data-held="1">
-          <span className="mk-ai__mine-label">Your position</span>
-          {position.text}
-        </p>
-      ) : null}
-
       {/* One row, one control: "Read more" for a written brief, "Try again" for one that failed. */}
       <div className="mk-ai__row">
         {failed ? (
@@ -255,16 +246,15 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
               {streaming && i === more.length - 1 ? <span className="mk-ai__caret" aria-hidden /> : null}
             </p>
           ))}
-          {acts.length ? (
-            <div className="mk-ai__acts" role="group" aria-label={`Act on ${symbol}`}>
-              {acts.map((c) => (
-                <button key={c.id} type="button" className="sk-btn sk-btn--quiet mk-ai__act" onClick={() => onAsk(c.ask)} title={c.ask} data-ask={c.ask}>
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
         </div>
+      ) : null}
+
+      {/* The wallet's own line sits under the brief, so "Read more" never moves when it arrives. */}
+      {position ? (
+        <p className="mk-ai__mine" data-held="1">
+          <span className="mk-ai__mine-label">Your position</span>
+          {typeset(position.text)}
+        </p>
       ) : null}
 
       <footer className="mk-ai__credit">
@@ -276,7 +266,7 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
 }
 
 /** A figure standing as its own word: "$46,897", "-1.50%", "(46,512)", "48.2". */
-const FIGURE_RE = /^([("']*)([+\-−]?\$?\d[\d,]*(?:\.\d+)?%?)([)"'.,:!?]*)$/
+const FIGURE_RE = /^([("'\u201C\u2018]*)([+\-\u2212]?\$?\d[\d,]*(?:\.\d+)?%?)([)"'\u201D\u2019.,:!?]*)$/
 
 /** The detail's figures in the mono face (tabular, so a row of levels reads
  *  as data); the words around them stay in the body face. "1h" and "24h" are
@@ -296,6 +286,17 @@ function withNumbers(p: string) {
       </Fragment>
     )
   })
+}
+
+/** Typewriter quotes and apostrophes become the real ones ("Fed's" reads as
+ *  set type in the display face). Words only: nothing else is touched. */
+function typeset(s: string): string {
+  return s
+    .replace(/(\w)'(?=\w)/g, '$1\u2019')
+    .replace(/(^|[\s(\[])"(?=\S)/g, '$1\u201C')
+    .replace(/"/g, '\u201D')
+    .replace(/(^|[\s(\[])'(?=\S)/g, '$1\u2018')
+    .replace(/'/g, '\u2019')
 }
 
 function ageWords(asOfSec: number): string {
