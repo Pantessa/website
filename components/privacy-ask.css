@@ -1,0 +1,106 @@
+/* ── THE PRIVACY QUESTION (components/PrivacyAsk) ──────────────────────────
+   One bar in the ask pill's seat: same place, same width, same border, site
+   tokens only, so both themes come free. The pill steps aside while it is up
+   and comes back on the press that answers it. Flat fill, hard edges, two
+   buttons of one size (Decline is never the smaller one). No scrim, no
+   focus trap, nothing behind it is blocked. */
+
+.pask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 36; /* one above the ask pill (35), under every sheet and modal */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(720px, calc(100vw - 32px));
+  padding: 9px 9px 9px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  animation: pask-in .24s ease;
+}
+.pask__text { flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.pask__more { color: var(--fg); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; white-space: nowrap; }
+.pask__more:hover { text-decoration-color: var(--fg); }
+.pask__acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.pask__btn {
+  min-width: 84px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+.pask__btn:hover { border-color: var(--fg); }
+.pask__btn--yes { border-color: var(--accent); color: var(--accent); }
+.pask__btn--yes:hover { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+/* Reopened by someone who already answered: their answer is the filled one. */
+.pask__btn[data-on] { border-color: var(--fg); background: var(--fg); color: var(--bg); }
+.pask__btn--yes[data-on] { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+.pask__btn:focus-visible, .pask__close:focus-visible, .pask__more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pask__close { display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.pask__close:hover { color: var(--fg); }
+
+/* A page that is its own composer (the chat, an intent link) owns the bottom
+   edge: there the question sits under the top bar. */
+.pask[data-seat='top'] { top: calc(env(safe-area-inset-top, 0px) + 64px); bottom: auto; }
+
+/* The pill gives up its seat while the question is up. */
+body:has(.pask) .askdoor-pill { display: none; }
+
+/* Only a small rise: nothing here starts invisible, so a paused animation
+   (a background tab) can never hide the question. */
+@keyframes pask-in { from { transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .pask { animation: none; } }
+
+/* Inside the app on a desktop the bottom centre is working space (a symbol
+   page's Ask the chart field): there the question is a small card in the
+   bottom right corner, over the rail's quiet end. */
+@media (min-width: 1024px) {
+  body:has([data-app-frame]) .pask:not([data-seat='top']) { left: auto; right: 18px; margin-inline: 0; width: 340px; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+  body:has([data-app-frame]) .pask:not([data-seat='top']) .pask__btn { flex: 1; }
+}
+
+/* Below the app's desktop width the bottom edge can belong to a bar: the
+   spine's tab bar (its height is --tabbar-h, 0 where none is drawn), and on a
+   symbol page the Buy / Long / Short dock on top of it (61px,
+   symbol-sleek.css --symx-dock-h). The question sits clear of both: it never
+   covers a button that builds a trade. */
+@media (max-width: 1023px) {
+  .pask:not([data-seat='top']) { bottom: calc(max(var(--tabbar-h, 0px), env(safe-area-inset-bottom, 0px)) + 12px); }
+  body:has(.sym__exec .sym__act-chips) .pask:not([data-seat='top']) { bottom: calc(var(--tabbar-h, 0px) + 61px + 12px); }
+}
+
+/* A phone: the sentence over the two buttons, which share the row. */
+@media (max-width: 640px) {
+  .pask { flex-direction: column; align-items: stretch; gap: 10px; padding: 11px 12px 12px; }
+  .pask__text { font-size: 12.5px; line-height: 1.4; }
+  .pask__acts { gap: 8px; }
+  .pask__btn { flex: 1; height: 40px; }
+  .pask__close { width: 40px; height: 40px; }
+  /* The landing's own bottom bar (MobileCtaBar, 74px + the home indicator)
+     is up: sit on top of it, not under it. */
+  :root[data-mcta="show"] .pask:not([data-seat='top']) { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* The footer's "Privacy choices" row: a button that reads as its sibling links. */
+.footer__choice { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; text-align: left; cursor: pointer; transition: color .15s; }
+.footer__choice:hover { color: var(--fg); }
+@media (max-width: 1023px) { .footer__choice { display: inline-flex; align-items: center; min-height: 44px; } }
+
+/* The privacy page's control (section 7). */
+.pask-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border: 1px solid var(--line); }
+.pask-control__btn { height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: transparent; color: var(--fg); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.pask-control__btn:hover { border-color: var(--fg); }
