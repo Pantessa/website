@@ -136,27 +136,28 @@ export default function DeskAsk({ open }: { open: boolean }) {
           disabled={!open}
           aria-label="A sentence for the desk"
         />
-        <button className="agd-btn agd-btn--solid" type="submit" disabled={!open || busy || ask.trim().length < 3} data-journey="Ask the desk">
-          {busy ? 'Asking' : 'Ask the desk'}
-        </button>
-      </form>
-
-      <div className="agd-ask__chips">
-        {DESK_ASK_CHIPS.map((c) => (
-          <button
-            key={c}
-            type="button"
-            className="agd-chip"
-            disabled={!open || busy}
-            onClick={() => {
-              setAsk(c)
-              void run(c)
-            }}
-          >
-            {c}
+        <div className="agd-ask__row">
+          <div className="agd-ask__chips">
+            {DESK_ASK_CHIPS.filter((c) => c !== ask).map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="agd-chip"
+                disabled={!open || busy}
+                onClick={() => {
+                  setAsk(c)
+                  void run(c)
+                }}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <button className="agd-btn agd-btn--solid" type="submit" disabled={!open || busy || ask.trim().length < 3} data-journey="Ask the desk">
+            {busy ? 'Asking' : 'Ask the desk'}
           </button>
-        ))}
-      </div>
+        </div>
+      </form>
 
       <div className="agd-ask__out" aria-live="polite">
         {!open ? (

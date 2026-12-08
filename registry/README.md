@@ -12,9 +12,9 @@ ownership.
 | `com.pantessa/desk` | `desk.server.json` | `https://www.pantessa.com/api/broker/mcp` | `/docs/desk` |
 
 The `.server.json` files follow the official MCP registry `server.schema.json`
-shape (a starting point — each target registry has its own submission form).
+(schema `2025-12-11`; each other registry has its own submission form).
 
-## What an agent can do with the desk (v0.2.0)
+## What an agent can do with the desk (v0.3.0)
 
 Two ways to close one intent, and an agent picks per intent:
 
@@ -36,15 +36,44 @@ batched within one.**
 
 ## Submission targets, in leverage order
 
-1. **Official MCP registry** (`registry.modelcontextprotocol.io`) — publish via
-   the `mcp-publisher` CLI. Namespace `com.pantessa/*` needs domain verification
-   (a DNS TXT or an `.well-known` file on `pantessa.com`); do this once and both
-   servers publish under it.
+1. **Official MCP registry** (`registry.modelcontextprotocol.io`). Checked
+   2026-12-08: neither server is listed. The manifests follow the registry's
+   current schema (`2025-12-11`: `description` is at most 100 characters,
+   `websiteUrl` not `homepage`, our tool list under `_meta`). The
+   `com.pantessa/*` name needs proof that we own `pantessa.com`. Use **DNS**,
+   not the HTTP file: the registry fetches `/.well-known/mcp-registry-auth`
+   from the apex with no redirects, and our apex redirects to `www`.
+
+   ```bash
+   # once: a key pair. Keep key.pem out of every repo and folder that syncs.
+   openssl genpkey -algorithm Ed25519 -out key.pem
+   PUB="$(openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64)"
+   echo "pantessa.com. IN TXT \"v=MCPv1; k=ed25519; p=${PUB}\""   # add this TXT record at the apex
+   # after the record is live:
+   PRIV="$(openssl pkey -in key.pem -noout -text | grep -A3 'priv:' | tail -n +2 | tr -d ' :\n')"
+   mcp-publisher login dns --domain pantessa.com --private-key "${PRIV}"
+   mcp-publisher publish registry/desk.server.json
+   mcp-publisher publish registry/hands.server.json
+   ```
+
+   Read the registry's own page before running these
+   (`modelcontextprotocol.io/registry/authentication`): the key commands above
+   are its script as of 2026-12-08, and macOS needs Homebrew `openssl@3`.
 2. **Smithery** (`smithery.ai`) — connect the GitHub repos and add a
    `smithery.yaml` per server, or submit the hosted URL directly.
 3. **mcp.so** — submit the hosted endpoint + description via its add form.
-4. **Anthropic connector directory** — once the desk is out of preview
-   (`BROKER_DESK_ENABLED=true` in prod) and the hands MCP has a stable listing.
+4. **Anthropic connector directory** — once the hands MCP has a stable listing.
+
+## What is already findable without a registry
+
+- `https://www.pantessa.com/desk` — the front page: what the desk is, a live
+  `broker_open` box, four ways to connect, the public log.
+- `https://www.pantessa.com/llms.txt` — a "For agents" section naming the MCP
+  endpoint and the log.
+- `https://www.pantessa.com/api/broker/mcp/server-card` — the desk's MCP server
+  card (SEP-2127's recommended place: the endpoint URL plus `/server-card`),
+  generated from `desk.server.json` so it cannot drift.
+- `https://www.pantessa.com/api/desk/log` — the verified-trades log as JSON.
 
 ## Before submitting the desk
 
@@ -77,8 +106,9 @@ never a paid path that serves for nothing.
 
 ## Keeping these current
 
-Bump `version` when the tool set changes, and keep the `tools` arrays in sync
-with what the servers actually register (`services/hands/lib/tools.ts` and
+Bump `version` when the tool set changes, and keep the `tools` arrays (under
+`_meta`, the schema's place for a publisher's own fields) in sync with what
+the servers actually register (`services/hands/lib/tools.ts` and
 `app/api/broker/[transport]/route.ts`). A stale manifest misdescribes the
 product to every agent that reads it — the exact bug M2 fixed on the hands
 contract. The desk's manifest `version` must equal `DESK_VERSION` in the route
