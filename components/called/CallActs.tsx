@@ -19,7 +19,8 @@
 //
 // The label is the sentence. No "follow", no "copy": the button says the order.
 import { useCallback, useMemo } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { callActCaption, callActsFor } from '@/lib/called-it/acts'
 import { chartPairFor } from '@/lib/charts'

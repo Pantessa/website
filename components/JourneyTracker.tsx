@@ -13,7 +13,7 @@
 // The flows screen (/dashboard/admin/flows) reads these back as a timeline.
 
 import { useEffect, useRef } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useAccount } from 'wagmi'
 import { isAdminAddress } from '@/lib/admin'
 import { flushJourney, journeyOff, labelOfClick, markTeamBrowser, observeFetch, setJourneyWallet, shouldLogScriptError, trackJourney } from '@/lib/journey'

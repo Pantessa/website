@@ -16,7 +16,7 @@
 // a MetaMask account switch the visitor made here).
 
 import { useEffect, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { RefreshCw, Loader2, X } from 'lucide-react'
 import { useSession } from '@/lib/session'
 

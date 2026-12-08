@@ -70,8 +70,8 @@ import { ARRIVAL_DISMISS_LABEL, ARRIVAL_EYEBROW, ARRIVAL_FADE_MS, ARRIVAL_HOLD_T
 import { ARRIVAL_TTL_MS as UX_ARRIVAL_TTL_MS } from '../lib/arrival-intent'
 import { MK_TOKEN_NAMES, deltaTone, fmtCompact, fmtPct as mkFmtPct, seriesVar } from '../lib/markets-look'
 import { cellFill, mapItems, polarity, squarify, marketMapLayout, labelTier } from '../lib/viz/market-map'
-import { readFlow as vizReadFlow, FLOW_TTL_MS } from '../lib/viz/flow'
-import { usdOf } from '../lib/viz/flow-readers'
+import { readFlow as vizReadFlow, FLOW_TTL_MS, isFlowSymbol } from '../lib/viz/flow'
+import { usdOf, hlFlowCoin } from '../lib/viz/flow-readers'
 import { rankMovers } from '../lib/viz/movers'
 import { profileBins } from '../components/markets/chart/volume-profile'
 import { cleanSparkSymbols, SPARKS_MAX_SYMBOLS } from '../lib/viz/sparks'
@@ -87,7 +87,7 @@ import { ensureTokenList, primeTokenList } from '../lib/token-list'
 import { pairStockToken, stockChipLabel } from '../lib/stock-pairing'
 import { chartPairFor, changePct24h, aggregateCandles, parseChartAsk, isChartedStock, type Candle } from '../lib/charts'
 import { HERO_REEL } from '../lib/markets-copy'
-import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder } from '../lib/ask-door'
+import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorPlaceholderFirst } from '../lib/ask-door'
 import {
   marketSections,
   marketTabUrl,
@@ -22192,6 +22192,31 @@ async function main() {
         askDoorPlaceholder('/t/weth') === 'Ask anything about ETH — buy it, protect it, chart it…' &&
         askDoorPlaceholder('/').startsWith('Ask Pantessa'),
     )
+    // The home route's server name (landing sweep, 2026-12-08). Production
+    // serves the cached home page rendered under the pathname `/index`; the
+    // browser reads `/`. Every "is this the home page" test (the brochure nav,
+    // the ask pill) then drew one thing on the server and another in the
+    // browser: React #418 and the whole page redrawn on every load of `/`.
+    // lib/page-path is the one reader of Next's usePathname and maps it back.
+    const { normalizePagePath } = await import('../lib/page-path')
+    const { readdir } = await import('node:fs/promises')
+    const rawPathReaders: string[] = []
+    for (const dir of ['app', 'components', 'lib']) {
+      for (const f of await readdir(dir, { recursive: true })) {
+        if (!/\.tsx?$/.test(f)) continue
+        const rel = `${dir}/${f}`
+        if (rel === 'lib/page-path.ts') continue
+        if (/import \{[^}]*\busePathname\b[^}]*\} from 'next\/navigation'/.test(await readFile(rel, 'utf8'))) rawPathReaders.push(rel)
+      }
+    }
+    const pagePathSrc = await readFile('lib/page-path.ts', 'utf8')
+    const pagePath = (p: string | null): string | null => normalizePagePath(p)
+    check(
+      'page path: `/index` (the home route\'s name on the server) reads as `/`, every other path and null pass through, and lib/page-path is the ONLY file that imports usePathname from next/navigation (a raw reader draws the home page differently on the server and in the browser)',
+      pagePath('/index') === '/' && pagePath('/') === '/' && pagePath('/t/ETH') === '/t/ETH' && pagePath('/index/x') === '/index/x' && pagePath(null) === null &&
+        /usePathname as useNextPathname \} from 'next\/navigation'/.test(pagePathSrc) && /return normalizePagePath\(useNextPathname\(\)\)/.test(pagePathSrc) && rawPathReaders.length === 0,
+      `raw readers: ${rawPathReaders.join(', ') || 'none'}`,
+    )
   }
 
   // ── Live Hyperliquid perps (2026-10-13 — the GTM squad's ALERTS finding 3) ─
@@ -22248,6 +22273,44 @@ async function main() {
     check(
       'live HL perps: the sitemap set (chartableSymbols) never carries a live-only perp — venue listings chart on demand, the index stays the static set',
       chartableSymbols().every((s) => !isLiveOnlyHlPair(chartPairFor(s))) && !chartableSymbols().includes('ZK'),
+    )
+    resetHlUniverse()
+
+    // The ask pill's FIRST words, and the venues panel's Hyperliquid coin
+    // (landing sweep, 2026-12-08). The pill is drawn in the root layout before
+    // a market page has the venue's listing: a cold server wrote the plain line
+    // on /t/TTWOPERP while the browser, handed the listing, wanted the symbol's
+    // line (React #418, the page redrawn, on every perp-twin and builder-market
+    // page). The first render must not depend on the table's warmth.
+    const coldFirst = [askDoorPlaceholderFirst('/t/ZK'), askDoorPlaceholderFirst('/t/TTWOPERP'), askDoorPlaceholderFirst('/t/GOLD')]
+    const coldCoin = hlFlowCoin('GOLD')
+    primeHlPerps({ main: ['ZK', 'MOVE', ...Array.from({ length: 20 }, (_, i) => `FIXT${i}`)], xyz: ['xyz:GOLD', 'xyz:TTWO', ...Array.from({ length: 20 }, (_, i) => `xyz:FIXX${i}`)] })
+    const plainLine = askDoorPlaceholder('/')
+    const { needsLiveHlTable } = await import('../lib/charts')
+    const doorSrc = await readFile('components/AskDoor.tsx', 'utf8')
+    check(
+      'ask door: the pill\'s first words are the same on a cold table and a warm one — a market only the venue\'s live listing knows (ZK, the TTWOPERP twin, the GOLD builder market) draws the plain line first and its own line once hydrated; a static symbol, a static perp and a board perp name the symbol from the first render; AskDoor draws the first words until useHydrated',
+      coldFirst.every((l) => l === plainLine) &&
+        ['/t/ZK', '/t/TTWOPERP', '/t/GOLD'].every((p) => askDoorPlaceholderFirst(p) === plainLine && askDoorPlaceholder(p) !== plainLine && needsLiveHlTable(chartPairFor(p.slice(3)))) &&
+        ['/t/ETH', '/t/HYPE', '/t/ASTER', '/t/TTWO', '/pricing', '/'].every((p) => askDoorPlaceholderFirst(p) === askDoorPlaceholder(p)) &&
+        askDoorPlaceholderFirst('/t/ETH').includes('about ETH') && !needsLiveHlTable(chartPairFor('HYPE')) && !needsLiveHlTable(chartPairFor('ASTER')) && !needsLiveHlTable(chartPairFor('ETH')) &&
+        /const hydrated = useHydrated\(\)/.test(doorSrc) && /\{hydrated \? askDoorPlaceholder\(pathname\) : askDoorPlaceholderFirst\(pathname\)\}/.test(doorSrc),
+      `cold=${JSON.stringify(coldFirst.map((l) => l.slice(0, 12)))} warm ZK first="${askDoorPlaceholderFirst('/t/ZK').slice(0, 12)}" then="${askDoorPlaceholder('/t/ZK').slice(0, 22)}"`,
+    )
+    const flowReadersSrc = await readFile('lib/viz/flow-readers.ts', 'utf8')
+    check(
+      'viz flow: the Hyperliquid reader asks the venue for the coin the page charts — a builder market under its dex (GOLD → xyz:GOLD on xyz, the TTWOPERP twin → xyz:TTWO), a main-book perp and a spot coin under their own name on the main book (never the dex), a cold table falls back to the symbol; the Uniswap reader skips a builder market (a same-named ERC-20 is not that market)',
+      JSON.stringify(hlFlowCoin('GOLD')) === '{"coin":"xyz:GOLD","dex":"xyz"}' && JSON.stringify(hlFlowCoin('TTWOPERP')) === '{"coin":"xyz:TTWO","dex":"xyz"}' &&
+        JSON.stringify(hlFlowCoin('ZK')) === '{"coin":"ZK","dex":null}' && JSON.stringify(hlFlowCoin('HYPE')) === '{"coin":"HYPE","dex":null}' && JSON.stringify(hlFlowCoin('ETH')) === '{"coin":"ETH","dex":null}' &&
+        JSON.stringify(coldCoin) === '{"coin":"GOLD","dex":null}' &&
+        /dex \? \{ type: 'metaAndAssetCtxs', dex \} : \{ type: 'metaAndAssetCtxs' \}/.test(flowReadersSrc) && /if \(isHip3Pair\(pair\)\) return null/.test(flowReadersSrc),
+      `GOLD=${JSON.stringify(hlFlowCoin('GOLD'))} twin=${JSON.stringify(hlFlowCoin('TTWOPERP'))} cold=${JSON.stringify(coldCoin)}`,
+    )
+    const flowGate = [await isFlowSymbol('GOLD'), await isFlowSymbol('TTWOPERP'), await isFlowSymbol('ZK'), await isFlowSymbol('ZEC'), await isFlowSymbol('ETH'), await isFlowSymbol('US10Y'), await isFlowSymbol('ZZZZQ')]
+    check(
+      'viz flow: the route\'s gate is "a market page charts it", not "the Markets index lists it" — a builder market, a perp twin, a live-only perp and a spot coin off the index all pass (each has a page that draws the panel); a look-only index and a stranger\'s string do not',
+      JSON.stringify(flowGate) === '[true,true,true,true,true,false,false]',
+      JSON.stringify(flowGate),
     )
     resetHlUniverse()
 
@@ -27888,16 +27951,26 @@ async function main() {
     const noSym = await fetch(`${BASE}/api/markets/viz/flow`)
     const badSym = await fetch(`${BASE}/api/markets/viz/flow?symbol=${encodeURIComponent('../etc')}`)
     const strangerSym = await fetch(`${BASE}/api/markets/viz/flow?symbol=ZZZZQ`)
+    // Off the Markets index, on a page (landing sweep, 2026-12-08): ZEC charts on Coinbase and has /t/ZEC; US10Y is a look-only index whose page hides the panel.
+    const offIndexFlow = await fetch(`${BASE}/api/markets/viz/flow?symbol=ZEC`)
+    const offIndexBody = (await offIndexFlow.json().catch(() => ({}))) as { symbol?: string; sources?: unknown[] }
+    const lookOnlyFlow = await fetch(`${BASE}/api/markets/viz/flow?symbol=US10Y`)
     type FlowBody = { symbol?: string; sources?: { id: string; usd: number | null; gap?: string; venue: string; measure: string }[]; cached?: boolean; error?: string }
     const ethFlow = (await (await fetch(`${BASE}/api/markets/viz/flow?symbol=eth`)).json()) as FlowBody
     const ethFlow2 = (await (await fetch(`${BASE}/api/markets/viz/flow?symbol=ETH`)).json()) as FlowBody
     const ethSources = ethFlow.sources ?? []
     check(
-      'viz flow route: 400 without a symbol (and for junk), 404 for a ticker the index does not list (no reader fan-out for strangers), 200 for ETH with every source carrying either a number or a gap (never a bare null, never a zero from a failed read), the symbol upper-cased, and the second read cached',
-      noSym.status === 400 && badSym.status === 400 && strangerSym.status === 404 && ethFlow.symbol === 'ETH' && Array.isArray(ethFlow.sources) &&
+      'viz flow route: 400 without a symbol (and for junk), 404 for a ticker no market page charts and for a look-only index (no reader fan-out for strangers), 200 for a charted symbol the Markets index does not list (ZEC: its page draws the panel), 200 for ETH with every source carrying either a number or a gap (never a bare null, never a zero from a failed read), the symbol upper-cased, and the second read cached',
+      noSym.status === 400 && badSym.status === 400 && strangerSym.status === 404 && lookOnlyFlow.status === 404 && offIndexFlow.status === 200 && offIndexBody.symbol === 'ZEC' && Array.isArray(offIndexBody.sources) &&
+        ethFlow.symbol === 'ETH' && Array.isArray(ethFlow.sources) &&
         ethSources.every((s) => (typeof s.usd === 'number' && Number.isFinite(s.usd)) || (s.usd === null && typeof s.gap === 'string' && s.gap.length > 0)) &&
         ethSources.every((s) => s.venue && s.measure) && ethFlow2.cached === true,
       `sources=${ethSources.map((s) => `${s.id}${s.usd == null ? '(gap)' : ''}`).join(',') || '-'} error=${ethFlow.error ?? '-'}`,
+    )
+    const flowPanelSrc = await readFile('components/markets/viz/FlowPanel.tsx', 'utf8')
+    check(
+      'viz flow panel: a 404 from the route is "no venue reads this symbol", an empty frame — never the failed-read line with a retry that cannot work; any other failure still offers the retry',
+      /r\.ok \? \(\(await r\.json\(\)\) as FlowResponse\) : r\.status === 404 \? \(\{ symbol, sources: \[\], asOf: Date\.now\(\) \} satisfies FlowResponse\) : null/.test(flowPanelSrc),
     )
     check(
       'viz flow route: ETH names the dapps a wallet can act on — Uniswap v3 (a pool read or a labelled gap), Hyperliquid open interest, Aave, Lido — each a separate row, or the route\'s own reader-down error',

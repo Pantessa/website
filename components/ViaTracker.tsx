@@ -8,7 +8,8 @@
 // about the visitor is recorded until they sign in themselves.
 
 import { useEffect } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 
 const VIA_RE = /^[a-z0-9]{4,16}$/
 const MAX_AGE = 60 * 60 * 24 * 30 // 30 days — first touch wins server-side anyway

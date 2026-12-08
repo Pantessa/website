@@ -18,7 +18,7 @@
 //     curated example prompts.
 
 import { create } from 'zustand'
-import { chartPairFor, isLookOnlySymbol, normalizeChartSymbol, parseChartAsk } from '@/lib/charts'
+import { chartPairFor, isLookOnlySymbol, needsLiveHlTable, normalizeChartSymbol, parseChartAsk } from '@/lib/charts'
 import { parseMarketsNavAsk } from '@/lib/markets'
 import { EXAMPLE_PROMPTS } from '@/lib/examples'
 import { tradeAsks } from '@/lib/trade-asks'
@@ -157,6 +157,24 @@ export function askDoorPlaceholder(pathname: string): string {
   // A look-only index (lib/charts): the bar never suggests buying what nothing here trades.
   if (sym && isLookOnlySymbol(sym)) return `Ask anything about ${sym} — why it is moving, its levels, an alert…`
   return sym ? `Ask anything about ${sym} — buy it, protect it, chart it…` : 'Ask Pantessa — swaps, stocks, stop-losses, anything…'
+}
+
+/**
+ * The pill's words on its FIRST render: the server's, and the browser's while
+ * it hydrates. The same as askDoorPlaceholder, except on the page of a market
+ * only the venue's live listing knows (`/t/TTWOPERP`, `/t/GOLD`, `/t/ZK`):
+ * there it is the plain line. The pill sits in the root layout and is drawn
+ * before the page has the listing, so a cold server wrote "Ask Pantessa…"
+ * while the browser, handed the listing by the symbol layout, wanted "Ask
+ * anything about TTWOPERP…": React #418 and the whole page redrawn, on every
+ * load of every such page in production (2026-12-08). A cold server, a warm
+ * one and a hydrating browser all agree on this line; the pill names the
+ * symbol once it has hydrated.
+ */
+export function askDoorPlaceholderFirst(pathname: string): string {
+  const sym = askDoorSymbol(pathname)
+  if (sym && needsLiveHlTable(chartPairFor(sym))) return askDoorPlaceholder('/')
+  return askDoorPlaceholder(pathname)
 }
 
 // ── The pill as a native FAB on a document-scrolling page (squad

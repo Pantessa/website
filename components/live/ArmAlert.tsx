@@ -33,7 +33,7 @@
 // tap holds its LIST and resumes through watchPlan (QA-A2).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { Bell, BellRing } from 'lucide-react'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { useSharedAlerts } from '@/components/markets/watchlist/alerts-context'

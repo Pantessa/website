@@ -58,7 +58,10 @@ export default function FlowPanel({ symbol, pair, className = '' }: FlowPanelPro
     setState('loading')
     setData(null)
     fetch(`/api/markets/viz/flow?symbol=${encodeURIComponent(symbol)}`, { cache: 'no-store' })
-      .then(async (r) => (r.ok ? ((await r.json()) as FlowResponse) : null))
+      // A 404 is the route saying no venue lists this symbol. That is an
+      // answer, not a failed read: the empty state says so, and no retry is
+      // offered that could never work.
+      .then(async (r) => (r.ok ? ((await r.json()) as FlowResponse) : r.status === 404 ? ({ symbol, sources: [], asOf: Date.now() } satisfies FlowResponse) : null))
       .then((body) => {
         if (!alive) return
         if (body) {

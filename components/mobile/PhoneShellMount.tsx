@@ -25,7 +25,7 @@
 //      (a belt for a head that lost the script).
 
 import { useEffect, useRef } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { appScrollTop, hasAppScroller, scrollAppTo } from '@/lib/app-scroller'
 import { KB_INSET_VAR, KEYBOARD_ATTR, historyUrlChangesPath, scrollKindFor, scrollMemoryKey, themeColorFor, type HistoryOp } from '@/lib/phone-shell'
 import { SHEET_PUSH_AS_REPLACE_EVENT } from '@/lib/sheet-history'

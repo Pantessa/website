@@ -27,7 +27,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import SpineLink from '@/components/SpineLink'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { useAccount } from 'wagmi'
 import { ArrowUp, ArrowUpRight, Mic, X } from 'lucide-react'
 import { PantessaMark } from '@/components/Logo'
@@ -36,7 +37,8 @@ import VoiceButton from '@/components/VoiceButton'
 import Sheet from '@/components/mobile/Sheet'
 import { PHONE_MQ, isPhoneViewport } from '@/lib/phone-shell'
 import { analytics } from '@/lib/analytics'
-import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorSymbol, askPillInitial, askPillStep, useAskDoor } from '@/lib/ask-door'
+import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorPlaceholderFirst, askDoorSymbol, askPillInitial, askPillStep, useAskDoor } from '@/lib/ask-door'
+import { useHydrated } from '@/lib/use-hydrated'
 import type { CtaBarState } from '@/lib/cta-bar'
 import { appScrollTop, getAppScroller, onAppScroll } from '@/lib/app-scroller'
 import { normalizeSpokenAsk } from '@/lib/voice-ask'
@@ -126,6 +128,10 @@ export function AskDoorTrigger({ variant = 'nav' }: { variant?: 'nav' | 'drawer'
  *  foot reserve (`body:has(.askdoor-pill)`) never flickers. */
 function AskDoorPill() {
   const pathname = usePathname()
+  // The first render (server, hydration) draws the words every one of them
+  // agrees on; the symbol's own line follows once hydrated (lib/ask-door
+  // askDoorPlaceholderFirst has the production failure this prevents).
+  const hydrated = useHydrated()
   const open = useAskDoor((s) => s.open)
   const openDoor = useAskDoor((s) => s.openDoor)
   const opener = useDoorSheetOpener()
@@ -181,7 +187,7 @@ function AskDoorPill() {
       <span className="askdoor-pill__mark" aria-hidden="true">
         <PantessaMark size={22} />
       </span>
-      <span className="askdoor-pill__text">{askDoorPlaceholder(pathname)}</span>
+      <span className="askdoor-pill__text">{hydrated ? askDoorPlaceholder(pathname) : askDoorPlaceholderFirst(pathname)}</span>
       <span className="askdoor-pill__short">Ask</span>
       <span className="askdoor-pill__mic" aria-hidden="true">
         <Mic className="h-3.5 w-3.5" />

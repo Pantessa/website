@@ -4,7 +4,7 @@
 
 import type { FlowResponse, FlowSource } from '@/components/markets/viz/FlowPanel'
 import { FLOW_READERS_LIVE } from '@/lib/viz/flow-readers'
-import { chartPairFor } from '@/lib/charts'
+import { chartPairFor, isLookOnlyPair, resolveChartPair } from '@/lib/charts'
 import { marketSections } from '@/lib/markets'
 
 export type { FlowResponse, FlowSource }
@@ -21,6 +21,23 @@ export function isIndexSymbol(symbol: string): boolean {
   indexSet ??= new Set(marketSections().flatMap((s) => s.rows.map((r) => r.symbol)))
   const pair = chartPairFor(symbol)
   return !!pair && indexSet.has(pair.symbol)
+}
+
+/**
+ * True for a symbol whose page draws "Where the money lives": anything the
+ * chart resolver lists that is not a look-only index. Wider than the Markets
+ * index on purpose. The route used to ask isIndexSymbol, and the index holds
+ * only the featured rows: every perp twin (`TTWOPERP`), every builder market
+ * (`GOLD`, `SP500`) and the newer spot listings (`TOSHI`) have a page and are
+ * not on it, so their panel answered "Couldn't read the venues" behind a retry
+ * that could never work (seen on production 2026-12-08). A stranger's string
+ * still reaches no reader: it has to name a market a table here lists. Async
+ * because a perp only the venue's live listing knows resolves after one warm
+ * read (resolveChartPair: at most one per ten minutes per process).
+ */
+export async function isFlowSymbol(symbol: string): Promise<boolean> {
+  const pair = await resolveChartPair(symbol)
+  return !!pair && !isLookOnlyPair(pair)
 }
 const inflight = new Map<string, Promise<FlowResponse>>()
 

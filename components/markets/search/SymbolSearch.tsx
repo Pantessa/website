@@ -24,7 +24,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { ArrowUpRight, Clock, CornerDownLeft, Search, TrendingUp, Wallet, X } from 'lucide-react'
 import { PantessaMark } from '@/components/Logo'
 import TokenIcon from '@/components/TokenIcon'
