@@ -434,9 +434,9 @@ export function macroPins(check: Check): void {
       rail.includes('if (isLookOnlyPair(pair)) return <LookOnlyCard pair={pair} seat="rail" onAsk={onBuild} onSay={onSay} />') && rail.indexOf('if (isLookOnlyPair(pair)) return <LookOnlyCard') < rail.indexOf('className="mkt-railticket"'),
   )
   check(
-    'macro (page): the chart engine mounts no book, no tape, no Wall, no positioning map and no executions strip for an index (whatever the page asks), falls a minute or print frame back to 15m, and its foot says delayed index data; the Overview drops the money-flow panel and the venue table and states the latest session without a volume',
+    'macro (page): the chart engine mounts no book, no tape, no Wall, no positioning map and no executions strip for an index (whatever the page asks), falls a minute or print frame back to 15m, and its foot says delayed index data; the Overview drops the money-flow row and the ways to act and states no volume (RE-PINNED 2026-12-08, squad asset-page: the high and low of the session are in the strip, the Overview no longer repeats them)',
     engine.includes('const battlefield = battlefieldProp && !lookOnly') && engine.includes('battlefield: battlefieldProp = false') && engine.includes("if (pair?.source === 'index' && !sourceHasTf('index', tf)) setTf('15m')") && /feed · index data · delayed/.test(engine) &&
-      overview.includes('lookOnly ? lastSessionStats(hourly) : stats24h(hourly)') && /\{!lookOnly && \(\s*<div className="mk-overview__flow">/.test(overview) && /\{!lookOnly && \(\s*<div className="mk-overview__routes">/.test(overview),
+      overview.includes('const dayVolume = !lookOnly && hourly ?') && !/lastSessionStats|stats24h\(hourly\)\?\.(?:high|low)/.test(overview) && /\{!lookOnly && \(\s*<div className="mk-overview__flow">/.test(overview) && /\{!lookOnly && \(\s*<div className="mk-overview__routes">/.test(overview),
   )
   const index = code('components/markets/shell/MarketsIndex.tsx')
   check(

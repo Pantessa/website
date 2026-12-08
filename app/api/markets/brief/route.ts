@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { BRIEF_MAX_TOKENS, BRIEF_TTL_MS, POSITION_MAX_TOKENS, POSITION_SYSTEM, BRIEF_SYSTEM, TAPE_MAX_SYMBOLS, TAPE_MAX_TOKENS, TAPE_SYSTEM, briefCacheKey, briefUserPrompt, cleanChunk, cleanProse, positionFallback, positionHeld, positionUserPrompt, tapeCacheKey, tapeSymbols, tapeUserPrompt, type AiChip, type BriefEvent } from '@/lib/markets-ai'
+import { BRIEF_MAX_TOKENS, BRIEF_TTL_MS, POSITION_MAX_TOKENS, POSITION_SYSTEM, BRIEF_SYSTEM, TAPE_MAX_SYMBOLS, TAPE_MAX_TOKENS, TAPE_SYSTEM, briefCacheKey, briefChunk, briefUserPrompt, cleanChunk, cleanProse, positionFallback, positionHeld, positionUserPrompt, tapeCacheKey, tapeSymbols, tapeUserPrompt, type AiChip, type BriefEvent } from '@/lib/markets-ai'
 import { finishBrief, modelAvailable, modelLabel, modelMocked, modelText, streamModelText } from '@/lib/markets-ai-model'
 import { admitMarketsAi } from '@/lib/markets-ai-fence'
 import { composeBriefContext, composeTapeContext, readSymbolPosition, readTape } from '@/lib/markets-ai-context'
@@ -23,6 +23,13 @@ export const dynamic = 'force-dynamic'
 // context); every chip it ends with is one WE composed and the ladder
 // replica approved (lib/markets-ai-ladder). Headlines reach the model as
 // data inside a delimited block (renderNewsBlock).
+//
+// The brief has two parts since 2026-12-08: a lead a stranger reads and a
+// detail behind "Read more". The model writes them with a blank line between
+// (BRIEF_SYSTEM rule 1) and the wire is unchanged: one run of `text` events,
+// which the page splits with lib/markets-ai `splitBrief` (it also reads a
+// brief that came in one piece). The cache lives in this process only, so a
+// deploy starts with none of the old one-part briefs.
 
 const Body = z.object({
   symbol: z.string().min(1).max(16).optional(),
@@ -69,7 +76,7 @@ export async function POST(req: NextRequest) {
   try {
     tape = await readTape(body.symbol, body.tf)
   } catch {
-    return NextResponse.json({ error: 'The tape is unavailable right now — try again in a minute.' }, { status: 503 })
+    return NextResponse.json({ error: 'The price feed is not answering right now. Try again in a minute.' }, { status: 503 })
   }
   if (!tape) return NextResponse.json({ error: `${body.symbol.toUpperCase()} has no chart here, so there is no brief to write.` }, { status: 404 })
 
@@ -87,7 +94,7 @@ export async function POST(req: NextRequest) {
       const adm = await admitMarketsAi(req.headers, body, 'markets-position')
       if (!adm.wall) text = await modelText({ system: POSITION_SYSTEM, user: positionUserPrompt(pos), maxTokens: POSITION_MAX_TOKENS, surface: 'markets-position', apiKey: adm.apiKey, owner: adm.owner, mock: { scenario } })
     }
-    return NextResponse.json({ text: cleanProse(text ?? positionFallback(pos), 600), held }, { headers: { 'cache-control': 'no-store' } })
+    return NextResponse.json({ text: briefChunk(cleanProse(text ?? positionFallback(pos), 600)), held }, { headers: { 'cache-control': 'no-store' } })
   }
 
   // ── The shared brief ─────────────────────────────────────────────────────
@@ -96,7 +103,7 @@ export async function POST(req: NextRequest) {
   const now = Date.now()
   if (hit && now - hit.at < BRIEF_TTL_MS && !scenario) return replay(hit, tape.pair.symbol, tape.tf, true)
 
-  if (!modelAvailable()) return NextResponse.json({ error: 'The brief is off right now — the chart, the chips and the ask bar all still work.' }, { status: 503 })
+  if (!modelAvailable()) return NextResponse.json({ error: 'The brief is off right now. The chart and the ask bar still work.' }, { status: 503 })
 
   // One writer per key; a concurrent reader waits for it and replays.
   let pending = scenario ? null : inflight.get(key)
@@ -104,7 +111,7 @@ export async function POST(req: NextRequest) {
     try {
       return replay(await pending, tape.pair.symbol, tape.tf, true)
     } catch {
-      return NextResponse.json({ error: 'The brief could not be written just now — try again.' }, { status: 503 })
+      return NextResponse.json({ error: 'The brief could not be written just now. Try again.' }, { status: 503 })
     }
   }
 
@@ -118,7 +125,7 @@ export async function POST(req: NextRequest) {
   try {
     composed = await composeBriefContext(tape)
   } catch {
-    return NextResponse.json({ error: 'The tape is unavailable right now — try again in a minute.' }, { status: 503 })
+    return NextResponse.json({ error: 'The price feed is not answering right now. Try again in a minute.' }, { status: 503 })
   }
   const { ctx } = composed
   if (composed.dropped.length) console.warn('[markets/brief] menu chips dropped by the ladder', composed.dropped)
@@ -152,15 +159,15 @@ export async function POST(req: NextRequest) {
           // line is never shown as text.
           const cut = safeCut(full, sent)
           if (cut > sent) {
-            c.enqueue(line({ type: 'text', text: cleanChunk(full.slice(sent, cut)) }))
+            c.enqueue(line({ type: 'text', text: briefChunk(full.slice(sent, cut)) }))
             sent = cut
           }
         }
         const { body: prose, chips } = finishBrief(full, menu)
         const rest = prose.length > sent ? prose.slice(sent) : ''
-        if (rest.trim()) c.enqueue(line({ type: 'text', text: cleanChunk(rest) }))
+        if (rest.trim()) c.enqueue(line({ type: 'text', text: briefChunk(rest) }))
         c.enqueue(line({ type: 'chips', chips }))
-        const entry: CachedBrief = { at: Date.now(), body: cleanProse(prose, 6000), chips, model, feed }
+        const entry: CachedBrief = { at: Date.now(), body: briefChunk(cleanProse(prose, 6000)), chips, model, feed }
         if (!scenario) cache.set(key, entry)
         resolve(entry)
       } catch (e) {

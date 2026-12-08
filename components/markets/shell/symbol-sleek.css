@@ -70,7 +70,7 @@
 .mkt-frame.mkt-frame--sym .sym__body .mkt-card__title { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg); }
 .mkt-frame.mkt-frame--sym .sym__body .mkt-card__eyebrow { font-size: 10px; letter-spacing: 0.12em; color: var(--muted-2); }
 .mkt-frame.mkt-frame--sym .sym__body .mkt-card__rows { margin-inline: 0; }
-.mkt-frame.mkt-frame--sym .sym__body .mk-overview, .mkt-frame.mkt-frame--sym .sym__body .mk-trade { gap: 0 28px; }
+.mkt-frame.mkt-frame--sym .sym__body .mk-trade { gap: 0 28px; }
 /* A tab without the chart opens straight under the tabs' own hairline: its first section draws none. */
 .mkt-frame.mkt-frame--sym .sym[data-chart='parked'] .sym__body .mk-trade > .mkt-card:first-child,
 .mkt-frame.mkt-frame--sym .sym[data-chart='parked'] .sym__body .mk-trade > :first-child > .mkt-card:first-child { border-top: 0; padding-top: 4px; }
@@ -93,22 +93,29 @@
 .mkt-frame.mkt-frame--sym .sym .mk-ai__eyebrow { font-size: 10px; letter-spacing: 0.12em; }
 .mkt-frame.mkt-frame--sym .sym .mk-ai__chip, .mkt-frame.mkt-frame--sym .sym .mk-ai__ghost, .mkt-frame.mkt-frame--sym .sym .mk-ai__caret { border-radius: 0; }
 .mkt-frame.mkt-frame--sym .sym .mk-ai__chip:hover { transform: none; }
-/* Performance: a ruled row of numbers, not six little boxes. */
-.mkt-frame.mkt-frame--sym .sym__body .mkt-perf:not(.mkt-perf--compact) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 0; }
-.mkt-frame.mkt-frame--sym .sym__body .mkt-perf:not(.mkt-perf--compact) .mkt-perf__tile { gap: 4px; min-width: 0; padding: 2px 0 2px 12px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; }
-.mkt-frame.mkt-frame--sym .sym__body .mkt-perf:not(.mkt-perf--compact) .mkt-perf__key { font-size: 10px; }
-.mkt-frame.mkt-frame--sym .sym__body .mkt-perf:not(.mkt-perf--compact) .mkt-perf__val { font-family: var(--font-mono); font-size: 15px; }
-.mkt-frame.mkt-frame--sym .sym__body .mkt-perf:not(.mkt-perf--compact) .mkt-perf__note { grid-column: 1 / -1; }
 .mkt-frame.mkt-frame--sym .sym__body .mkt-kv--grid dd { font-family: var(--font-mono); font-size: 17px; letter-spacing: -0.01em; }
 
-/* Ask the chart: a hairline section too, folded to one row. */
-/* (No rule under it: the section that follows draws the next hairline.) */
-.mkt-frame.mkt-frame--sym .mk-askdock { margin-top: 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+/* The scanned accounts' seat, under the chart (squad asset-page, lane called fills it): the same 14px step the
+   ask line takes, and no room at all while the strip draws nothing. */
+.mkt-frame.mkt-frame--sym .sym__scanned { min-width: 0; margin-top: 14px; }
+.mkt-frame.mkt-frame--sym .sym__scanned:empty { display: none; }
+
+/* Ask the chart: ONE quiet line that reads as a thing to press (squad
+   asset-page): a hairline field, the label in plain type, what it does beside
+   it, the chevron in the accent. Opened, the ask box sits inside the same field. */
+.mkt-frame.mkt-frame--sym .mk-askdock { margin-top: 14px; border: 1px solid var(--line); border-radius: 0; background: none; }
+.mkt-frame.mkt-frame--sym .mk-askdock:hover, .mkt-frame.mkt-frame--sym .mk-askdock.is-open { border-color: var(--line-2); }
 .mkt-frame.mkt-frame--sym .sym .mk-ai :is(button, input, textarea, form, a) { border-radius: 0; }
-.mkt-frame.mkt-frame--sym .mk-askdock__bar { padding: 12px 0; }
+.mkt-frame.mkt-frame--sym .mk-askdock__bar { min-height: 48px; padding: 0 14px; gap: 12px; }
 .mkt-frame.mkt-frame--sym .mk-askdock__bar:hover { background: none; }
-.mkt-frame.mkt-frame--sym .mk-askdock__k { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: var(--fg); }
-.mkt-frame.mkt-frame--sym .mk-askdock__body { padding: 0 0 14px; }
+.mkt-frame.mkt-frame--sym .mk-askdock__bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mkt-frame.mkt-frame--sym .mk-askdock__k { font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--fg); }
+.mkt-frame.mkt-frame--sym .mk-askdock__hint { font-size: 13px; color: var(--muted-2); }
+.mkt-frame.mkt-frame--sym .mk-askdock__icon { width: 16px; height: 16px; color: var(--accent); }
+.mkt-frame.mkt-frame--sym .mk-askdock__body { padding: 0 14px 14px; }
+/* Opened, the bar is the ask box's heading: the box's own (the same words again) stays for a reader only. */
+.mkt-frame.mkt-frame--sym .mk-askdock .mk-ai--ask > .mk-ai__head { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.mkt-frame.mkt-frame--sym .mk-askdock { position: relative; }
 .mkt-frame.mkt-frame--sym .sym--cockpit .sym__main { margin-top: 0; }
 /* A tab without the chart: air between the tabs' hairline and its first line. */
 .mkt-frame.mkt-frame--sym .sym--cockpit .mk-askdock.is-parked + .sym__main { margin-top: 14px; }
@@ -151,6 +158,8 @@
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip > .sym__quote { order: 4; flex: 1 0 100%; align-items: baseline; gap: 10px; min-width: 0; margin-top: 2px; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__last { font-size: 34px; line-height: 1.1; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__chg { font-size: 14px; }
+  /* An index states its change in words ("−2.9 bp since the last close"): at 375 that line may wrap; it must not run off the edge. */
+  .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip > .sym__quote:has(.sym__last[data-unit]) .sym__chg { min-width: 0; white-space: normal; line-height: 1.25; }
   .mkt-frame.mkt-frame--sym .sym--cockpit .sym__strip .sym__feed { font-size: 10px; letter-spacing: 0.12em; }
   /* The day's facts: the range bar alone (it prints the low and the high). Its
      height is held from the first paint (SymbolPage's empty data-pending seat
@@ -196,8 +205,8 @@
 
   /* Sections: a phone's rhythm. */
   .mkt-frame.mkt-frame--sym .sym__body .mkt-card, .mkt-frame.mkt-frame--sym .sym__body .mk-ai, .mkt-frame.mkt-frame--sym .sym__body .mk-panel { padding: 16px 0 18px; }
-  .mkt-frame.mkt-frame--sym .sym__body .mkt-perf:not(.mkt-perf--compact) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .mkt-frame.mkt-frame--sym .mk-askdock__hint { font-size: 12px; }
+  /* One line on a phone: what it does; the trade note is said again when it opens. */
+  .mkt-frame.mkt-frame--sym .mk-askdock__tail { display: none; }
 }
 
 /* ── THE ACT BAR (phone and tablet: wherever the tab bar is) ──────────── */

@@ -1,0 +1,100 @@
+/* The Overview's rhythm on /t/<symbol> (squad asset-page, lane page, 2026-12-08).
+ *
+ * One calm column under the chart: the brief, the ways to act, the link to
+ * share, the numbers. Each is a SEAT: a hairline over it and the same air above
+ * and below. A seat's inside belongs to its lane; this sheet only places it.
+ *
+ * THE SEAT CONTRACT (for the lanes that fill one):
+ *   · the seat draws the hairline and the vertical air. A component's own root
+ *     brings no outer border, background or vertical padding (the three roots
+ *     the page already had, `.mk-ai`, `.mkt-card`, `.mk-panel`, are cleared here);
+ *   · a seat whose component renders nothing takes no room and draws no line;
+ *   · a section's ONE display line is `.asp-h` with the kit's `.sk-display`:
+ *     Fraunces 600, sentence case, 22px (20px on a phone).
+ *
+ * Prefix `asp` (asset page): checked against every stylesheet in the repo.
+ * (`apg` was this lane's assigned prefix; components/apps already uses it.)
+ * Flat fills, hairlines, hard edges. Green and red on a figure only.
+ */
+
+.mk-overview.asp { display: block; --asp-air: 40px; --asp-label: 220px; }
+.mk-overview.asp > * { min-width: 0; padding: var(--asp-air) 0; border-top: 1px solid var(--line); }
+.mk-overview.asp > :first-child { padding-top: 30px; border-top: 0; }
+.mk-overview.asp > :last-child { padding-bottom: calc(var(--asp-air) + 4px); }
+.mk-overview.asp > :empty { display: none; }
+/* A seat's root: the seat is the section, so the root is bare. */
+.mkt-frame.mkt-frame--sym .sym__body .mk-overview.asp > div > :is(.mk-ai, .mkt-card, .mk-panel) { padding-top: 0; padding-bottom: 0; border-top: 0; }
+
+/* The section's one display line. */
+.asp-h { margin: 0 0 22px; font-size: 22px; color: var(--fg); text-wrap: balance; }
+
+/* ── The numbers band ────────────────────────────────────────────────── */
+
+/* Performance: one row of small figures. The label is quiet; the colour is on the figure. */
+.mk-overview.asp .mkt-perf.asp-perf { display: grid; grid-template-columns: repeat(6, minmax(0, 128px)); gap: 16px 0; align-items: start; min-height: 46px; }
+.asp-fig { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.asp-fig__k { font-size: 12px; line-height: 1; color: var(--muted-2); }
+.asp-fig__v { font-size: 18px; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--fg); }
+.asp-fig.is-up .asp-fig__v { color: var(--up); }
+.asp-fig.is-down .asp-fig__v { color: var(--sell); }
+.asp-perf[data-pending] .asp-fig__v { color: var(--muted-2); }
+.asp-perf .fetchfail, .asp-perf__none { grid-column: 1 / -1; margin: 0; }
+.asp-perf__none { font-size: 13px; color: var(--muted); }
+
+/* The rows under it: a label, then what the feed says. Hairlines, no boxes. */
+.asp-rows { display: grid; margin: 26px 0 0; }
+.asp-rows:empty { display: none; }
+.asp-row, .asp-flow { display: grid; grid-template-columns: var(--asp-label) minmax(0, 1fr); gap: 4px 24px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line); }
+.asp-row dt, .asp-flow__k { margin: 0; font-family: var(--font-sans); font-size: 13.5px; font-weight: 400; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
+.asp-row dd { margin: 0; min-width: 0; font-size: 15px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--fg); }
+/* With no row above it, the money line keeps the band's air. */
+.asp-rows:empty + .mk-overview__flow { margin-top: 26px; }
+
+/* The range the daily series covers: one hairline, one hard tick where the last close sits. */
+.asp-span { display: flex; align-items: center; gap: 14px; max-width: 480px; }
+.asp-span > .mono { flex: none; font-size: 15px; }
+.asp-span__bar { position: relative; flex: 1 1 auto; min-width: 48px; height: 1px; background: var(--line-2); }
+.asp-span__tick { position: absolute; top: 50%; width: 3px; height: 11px; margin: -5.5px 0 0 -1.5px; background: var(--fg); }
+
+/* Where the money lives: a line for one venue; the total, a thin ribbon and the venues for several. */
+.asp-flow__v { min-width: 0; max-width: 560px; }
+.asp-flow__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; }
+.asp-flow__amt { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--fg); }
+.asp-flow__amt.is-gap { font-size: 13px; color: var(--muted-2); }
+.asp-flow__venue { font-size: 14px; color: var(--fg); }
+.asp-flow__what, .asp-flow__quiet { min-width: 0; font-size: 13px; line-height: 1.45; color: var(--muted-2); overflow-wrap: anywhere; }
+.asp-flow__ribbon { margin: 12px 0 4px; }
+.asp-flow__ribbon .mk-ribbon, .asp-flow__ribbon .mk-ribbon__seg { border-radius: 0; }
+.asp-flow__rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.asp-flow__row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; grid-template-areas: 'sw venue amt' '. what what'; gap: 1px 10px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); }
+.asp-flow__rows:first-of-type > .asp-flow__row:first-child { border-top: 0; }
+.asp-flow__row > i { grid-area: sw; align-self: center; width: 8px; height: 8px; }
+.asp-flow__row > .asp-flow__venue { grid-area: venue; }
+.asp-flow__row > .asp-flow__amt { grid-area: amt; }
+.asp-flow__row > .asp-flow__what { grid-area: what; font-size: 12.5px; }
+.asp-flow__more > summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 500; color: var(--accent); cursor: pointer; list-style: none; }
+.asp-flow__more > summary::-webkit-details-marker { display: none; }
+.asp-flow__more > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.asp-flow__more[open] > summary { order: 2; }
+.asp-flow__more[open] { display: flex; flex-direction: column; }
+.asp-flow__more[open] > .asp-flow__rows { order: 1; border-top: 1px solid var(--line); }
+.asp-flow__more:not([open]) .asp-flow__more-shut, .asp-flow__more[open] .asp-flow__more-open { display: none; }
+
+/* Where each number comes from: one quiet line. */
+.asp-src { margin: 0; padding: 14px max(0px, calc(100% - 76ch)) 0 0; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--muted-2); }
+
+/* ── Phone ───────────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .mk-overview.asp { --asp-air: 28px; }
+  .mk-overview.asp > :first-child { padding-top: 24px; }
+  .asp-h { margin-bottom: 18px; font-size: 20px; }
+  .mk-overview.asp .mkt-perf.asp-perf { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .asp-fig__v { font-size: 15px; }
+  .asp-rows { margin-top: 22px; }
+  .asp-rows:empty + .mk-overview__flow { margin-top: 22px; }
+  /* A short figure sits beside its label; anything longer goes under it. */
+  .asp-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .asp-row:has(.asp-span), .asp-flow { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .asp-span, .asp-flow__v { max-width: none; }
+}

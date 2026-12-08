@@ -6244,6 +6244,79 @@
 }
 .mkt-share__form input:focus { outline: none; border-color: var(--line-2); }
 @media (hover: none) { .mkt-share__form input { min-height: 44px; font-size: 16px; } }
+/* ── The chart's Share dialog, sleek (squad asset-page, lane share, 2026-12-08) ──
+   Scoped to `.mkt-share--sheet` (components/markets/chart/ChartShare): the call
+   page and the call popover reuse the classes above and keep their look.
+   Flat and hard-edged: no blur, no shadow. ONE filled action (`__go`); the
+   rest are quiet hairline cells (`__q`). The link row (`__link`) holds the
+   same card the symbol page's LinkMint draws. On a phone it is a bottom sheet. */
+.mkt-share--sheet { background: color-mix(in oklch, var(--bg) 78%, transparent); backdrop-filter: none; }
+.mkt-share--sheet > .mkt-share__card {
+  width: min(720px, 100%); gap: 14px; padding: 18px; border-radius: 0; background: var(--surf-1); border: 1px solid var(--line-2); box-shadow: none;
+}
+/* The card is a scrolling column: nothing in it squeezes (a squeezed picture was cropped, not scaled). */
+.mkt-share--sheet > .mkt-share__card > * { flex-shrink: 0; }
+.mkt-share--sheet .mkt-share__x { width: 32px; height: 32px; margin: -6px -6px -6px 0; }
+.mkt-share--sheet .mkt-share__shot { border-radius: 0; min-height: 120px; }
+.mkt-share--sheet .mkt-share__shot img { max-height: min(46dvh, 420px); object-fit: contain; }
+.mkt-share__acts { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; min-width: 0; }
+.mkt-share__go { flex: 0 0 auto; min-height: 44px; padding: 0 20px; }
+.mkt-share__go:disabled { opacity: .6; cursor: default; }
+.mkt-share__quiet { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0; min-width: 0; border: 1px solid var(--line); }
+.mkt-share__q {
+  display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 12px; border: 0; border-left: 1px solid var(--line);
+  background: transparent; color: var(--muted); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; cursor: pointer; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+.mkt-share__q:first-child { border-left: 0; }
+.mkt-share__q:hover { color: var(--fg); background: var(--surf-2); }
+.mkt-share__q:disabled { opacity: .45; pointer-events: none; }
+.mkt-share__q--solo { flex: 0 0 auto; border: 1px solid var(--line-2); color: var(--fg); font-weight: 600; min-height: 44px; padding: 0 16px; }
+.mkt-share__q--solo:first-child { border-left: 1px solid var(--line-2); }
+.mkt-share__note--said { color: var(--fg); }
+.mkt-share__a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.mkt-share--sheet .mkt-share__call { gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* The link row: words and the one press on the left, the card on the right. */
+.mkt-share__link { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 18px; align-items: center; min-width: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.mkt-share__link-words { display: grid; gap: 10px; min-width: 0; align-content: center; justify-items: start; }
+.mkt-share__link-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--fg); }
+.mkt-share__link .lmt-go { min-height: 44px; }
+/* The publishing words behind one press (a chart with no drawings). */
+.mkt-share__more { border-top: 1px solid var(--line); }
+.mkt-share__more > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: -4px; list-style: none; cursor: pointer; font-size: var(--fs-md); color: var(--muted); }
+.mkt-share__more > summary::-webkit-details-marker { display: none; }
+.mkt-share__more > summary:hover { color: var(--fg); }
+.mkt-share__more[open] > summary svg { transform: rotate(180deg); }
+.mkt-share__more-body { display: grid; gap: 8px; padding: 4px 0 4px; }
+@media (max-width: 640px) {
+  .mkt-share--sheet { place-items: end stretch; padding: 0; }
+  .mkt-share--sheet > .mkt-share__card { width: 100%; max-height: 92dvh; padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-width: 1px 0 0; }
+  /* The sheet's grip: a flat bar, so it reads as something that slid up. */
+  .mkt-share--sheet > .mkt-share__card::before { content: ''; flex: none; align-self: center; width: 36px; height: 3px; background: var(--line-2); }
+  .mkt-share--sheet .mkt-share__x { width: 44px; height: 44px; margin: -10px -12px -10px 0; }
+  .mkt-share--sheet .mkt-share__shot { min-height: 96px; }
+  .mkt-share--sheet .mkt-share__shot img { max-height: 26dvh; }
+  .mkt-share__go { flex: 1 1 100%; min-height: 48px; }
+  .mkt-share__quiet { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mkt-share__q { min-height: 44px; padding: 0 8px; }
+  .mkt-share__quiet > .mkt-share__q:nth-child(odd) { border-left: 0; }
+  .mkt-share__quiet > .mkt-share__q:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .mkt-share__quiet > .mkt-share__q:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .mkt-share__q--solo { flex: 1 1 100%; }
+  .mkt-share__link { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .mkt-share__link > .lmt-obj { order: 2; }
+  .mkt-share__link-words { display: contents; }
+  .mkt-share__link-title { order: 1; }
+  .mkt-share__link-words > .mkt-share__note { order: 3; }
+  .mkt-share__link .lmt-acts { order: 4; justify-items: stretch; }
+  .mkt-share__link .lmt-go { width: 100%; min-height: 48px; }
+  .mkt-share__link .lmt-acts__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .mkt-share__more > summary { font-size: var(--fs-base); }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 640px) {
+  .mkt-share--sheet > .mkt-share__card { animation: mkt-share-rise .22s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes mkt-share-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
 
 /* /c/<id> — a call: full width, the chart + replies left, the ticket docked right */
 .callpg { width: 100%; max-width: 1680px; margin: 0 auto; padding: 24px 24px 104px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px 24px; align-items: start; }

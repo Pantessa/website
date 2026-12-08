@@ -1,17 +1,24 @@
 'use client'
 
-// Overview — the symbol's numbers and the "what you can do" row. Real
-// (SHELL). MK2 (2026-09-15): AI's brief LEADS (AiBrief slot), then VIZ's
-// FlowPanel (where the money lives across dapps), the performance tiles +
-// key stats, and EXEC's RouteTable (every venue a wallet can act on the
-// symbol, one chip each). Slots come from components/markets/slots/*; the
-// real components replace the stubs at integration. Every chip's ask goes
-// through the page's act door (`onAskText`).
+// Overview: one calm column under the chart (squad asset-page, lane page,
+// 2026-12-08). Top to bottom, a hairline and air between each:
+//
+//   the brief        (lane brief's AiBrief)
+//   the ways to act  (lane ways' WaysToAct)       not on a look-only index
+//   the link mint    (lane share's LinkMint)      not on a look-only index
+//   the numbers      performance, the day's volume, the range the daily
+//                    series covers, and where the money lives (VIZ's FlowPanel)
+//
+// This file owns the ORDER and the seats; `overview-page.css` (`asp-`) owns the
+// rhythm. A seat's inside is its lane's. The numbers band prints only what the
+// strip above does not: the last price and the day's high and low live there.
+// A figure this page cannot state is not drawn (no "—" tile). Every chip's ask
+// goes through the page's act door (`onAskText`).
 
 import { useEffect, useState } from 'react'
-import { chartUnitOf, isLookOnlyPair, type Candle, type ChartPair } from '@/lib/charts'
+import { CHART_FEED_LABELS, chartUnitOf, isLookOnlyPair, type Candle, type ChartFeed, type ChartPair } from '@/lib/charts'
 import { fmtIndexStat } from '@/lib/macro'
-import { lastSessionStats, stats24h } from '@/lib/markets'
+import { stats24h } from '@/lib/markets'
 import PerformanceTiles from '@/components/markets/chart/PerformanceTiles'
 import { fmtQuotePrice } from '@/lib/markets-quotes'
 import type { TradeAsk } from '@/lib/trade-asks'
@@ -19,15 +26,18 @@ import AiBrief from '@/components/markets/slots/AiBrief'
 import FlowPanel from '@/components/markets/slots/FlowPanel'
 import WaysToAct from '@/components/markets/asset/WaysToAct'
 import LinkMint from '@/components/markets/asset/LinkMint'
+import './overview-page.css'
 
-async function readCandles(symbol: string, tf: '1h' | '1d'): Promise<Candle[]> {
+type Series = { candles: Candle[]; feed: ChartFeed | null }
+
+async function readCandles(symbol: string, tf: '1h' | '1d'): Promise<Series> {
   try {
     const res = await fetch(`/api/charts/candles?symbol=${encodeURIComponent(symbol)}&tf=${tf}`, { cache: 'no-store' })
-    if (!res.ok) return []
-    const body = (await res.json()) as { candles?: Candle[]; error?: string }
-    return body.error ? [] : (body.candles ?? [])
+    if (!res.ok) return { candles: [], feed: null }
+    const body = (await res.json()) as { candles?: Candle[]; feed?: ChartFeed; error?: string }
+    return body.error ? { candles: [], feed: null } : { candles: body.candles ?? [], feed: body.feed ?? null }
   } catch {
-    return []
+    return { candles: [], feed: null }
   }
 }
 
@@ -41,6 +51,23 @@ function fmtVolume(v: number, last: number | null): string {
   if (n >= 1e6) return `${unit}${(n / 1e6).toFixed(2)}M`
   if (n >= 1e3) return `${unit}${(n / 1e3).toFixed(1)}K`
   return `${unit}${n.toFixed(0)}`
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** The low and the high of a daily series, and the UTC day it starts ("12 Jun", with the year when it is not this one). */
+function seriesRange(candles: Candle[]): { low: number; high: number; since: string } | null {
+  let low = Infinity
+  let high = -Infinity
+  for (const c of candles) {
+    if (c.l < low) low = c.l
+    if (c.h > high) high = c.h
+  }
+  if (!Number.isFinite(low) || !Number.isFinite(high) || low <= 0) return null
+  const first = new Date(candles[0].t * 1000)
+  const last = new Date(candles[candles.length - 1].t * 1000)
+  const year = first.getUTCFullYear() === last.getUTCFullYear() ? '' : ` ${first.getUTCFullYear()}`
+  return { low, high, since: `${first.getUTCDate()} ${MONTHS[first.getUTCMonth()]}${year}` }
 }
 
 export default function OverviewTab({
@@ -61,15 +88,19 @@ export default function OverviewTab({
   const ask = onAskText ?? (() => {})
   const [daily, setDaily] = useState<Candle[] | null>(null)
   const [hourly, setHourly] = useState<Candle[] | null>(null)
+  // Which upstream served the daily bars (a stock can fall back to another tape): the source line names it.
+  const [served, setServed] = useState<ChartFeed | null>(null)
 
   useEffect(() => {
     let stopped = false
     setDaily(null)
     setHourly(null)
+    setServed(null)
     void Promise.all([readCandles(pair.symbol, '1d'), readCandles(pair.symbol, '1h')]).then(([d, h]) => {
       if (stopped) return
-      setDaily(d)
-      setHourly(h)
+      setDaily(d.candles)
+      setHourly(h.candles)
+      setServed(d.feed ?? h.feed)
     })
     return () => {
       stopped = true
@@ -78,77 +109,80 @@ export default function OverviewTab({
 
   const last = hourly?.length ? hourly[hourly.length - 1].c : daily?.length ? daily[daily.length - 1].c : null
   // A look-only index (lib/charts isLookOnlyPair): its numbers in its own
-  // unit, its latest SESSION rather than a mostly-closed 24 hours, no volume
-  // (an index has none to state), and neither the money-flow panel nor the
-  // venue table — nothing on-chain holds or trades an index.
+  // unit, no volume (an index has none to state), and neither the money row
+  // nor the ways to act: nothing on-chain holds or trades an index. Its
+  // session's high and low are the strip's.
   const lookOnly = isLookOnlyPair(pair)
   const unit = chartUnitOf(pair)
-  const day = hourly ? (lookOnly ? lastSessionStats(hourly) : stats24h(hourly)) : null
   const dayVolume = !lookOnly && hourly ? (stats24h(hourly)?.volume ?? 0) : 0
   const money = (v: number) => (lookOnly ? fmtIndexStat(pair, v) : `${unit === 'usd' ? '$' : ''}${fmtQuotePrice(v)}`)
 
+  // What the daily series covers: its low, its high, where the last close
+  // sits between them, and the day it starts (said in the label, so the row
+  // never claims a window the feed does not reach).
+  const span = daily && daily.length > 1 ? seriesRange(daily) : null
+  const spanAt = span && last != null && span.high > span.low ? Math.min(1, Math.max(0, (last - span.low) / (span.high - span.low))) : null
+  const feed = CHART_FEED_LABELS[served ?? pair.source]
+  const volume = dayVolume > 0 ? fmtVolume(dayVolume, last) : null
+  const headId = `asp-nums-${symbol}`
+
   return (
-    <div className="mkt-overview mk-overview" data-look-only={lookOnly ? '' : undefined}>
-      {/* The brief leads (AI) */}
+    <div className="mkt-overview mk-overview asp" data-look-only={lookOnly ? '' : undefined}>
+      {/* 1. The brief (lane brief) */}
       <div className="mk-overview__lead">
         <AiBrief symbol={symbol} pair={pair} onAsk={ask} />
       </div>
-      {/* Where the money lives (VIZ) */}
-      {!lookOnly && (
-        <div className="mk-overview__flow">
-          <FlowPanel symbol={symbol} pair={pair} />
-        </div>
-      )}
-      {/* Performance tiles */}
-      <section className="mkt-card" aria-label="Performance">
-        <header className="mkt-card__head">
-          <h2 className="mkt-card__title">Performance</h2>
-          <span className="mkt-card__eyebrow mono">CLOSE TO CLOSE · DAILY BARS</span>
-        </header>
-        {/* CHART's lib/performance.ts is the one source for these numbers. */}
-        <PerformanceTiles symbol={symbol} />
-      </section>
-
-      {/* Key stats */}
-      <section className="mkt-card" aria-label="Key stats">
-        <header className="mkt-card__head">
-          <h2 className="mkt-card__title">Key stats</h2>
-          <span className="mkt-card__eyebrow mono">{lookOnly ? 'LATEST SESSION · HOURLY BARS · DELAYED' : 'LAST 24H · HOURLY BARS'}</span>
-        </header>
-        <dl className="mkt-kv mkt-kv--grid">
-          <div>
-            <dt>Last</dt>
-            <dd className="mono">{last != null ? money(last) : hourly === null ? '…' : '—'}</dd>
-          </div>
-          <div>
-            <dt>{lookOnly ? 'Session high' : '24h high'}</dt>
-            <dd className="mono">{day ? money(day.high) : hourly === null ? '…' : '—'}</dd>
-          </div>
-          <div>
-            <dt>{lookOnly ? 'Session low' : '24h low'}</dt>
-            <dd className="mono">{day ? money(day.low) : hourly === null ? '…' : '—'}</dd>
-          </div>
-          {!lookOnly && (
-            <div>
-              <dt>24h volume</dt>
-              <dd className="mono">{dayVolume > 0 ? fmtVolume(dayVolume, last) : hourly === null ? '…' : '—'}</dd>
-            </div>
-          )}
-        </dl>
-      </section>
-
-      {/* Every venue, one chip each (EXEC). An index has no venue: the page's look-only card says so, with the closest thing listed. */}
+      {/* 2. The ways to act (lane ways). An index has no venue: the page's look-only card says so, with the closest thing listed. */}
       {!lookOnly && (
         <div className="mk-overview__routes">
           <WaysToAct symbol={symbol} pair={pair} onAsk={ask} last={lastProp ?? last ?? null} />
         </div>
       )}
-      {/* The same buy as a link to share (squad asset-page, lane share). */}
+      {/* 3. The same buy as a link to share (lane share). */}
       {!lookOnly && (
         <div className="mk-overview__mint">
           <LinkMint symbol={symbol} pair={pair} last={lastProp ?? last ?? null} />
         </div>
       )}
+      {/* 4. The numbers: one band. */}
+      <section className="asp-nums" aria-labelledby={headId}>
+        <h2 className="asp-h sk-display" id={headId}>
+          {symbol} in numbers
+        </h2>
+        {/* CHART's lib/performance.ts is the one source for these figures. */}
+        <PerformanceTiles symbol={symbol} feed={feed} />
+        <dl className="asp-rows">
+          {volume && (
+            <div className="asp-row" title={`Summed from the last 24 hourly bars (${feed})`}>
+              <dt>24h volume</dt>
+              <dd className="mono">{volume}</dd>
+            </div>
+          )}
+          {span && (
+            <div className="asp-row" title={`The lowest low and highest high of the ${daily?.length ?? 0} daily bars the feed serves (${feed})`}>
+              <dt>Range since {span.since}</dt>
+              <dd className="asp-span">
+                <span className="mono">{money(span.low)}</span>
+                <span className="asp-span__bar" aria-hidden>
+                  {spanAt !== null && <span className="asp-span__tick" style={{ left: `${(spanAt * 100).toFixed(1)}%` }} />}
+                </span>
+                <span className="mono">{money(span.high)}</span>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {/* Where the money lives (VIZ): a line for one venue, a list for several. */}
+        {!lookOnly && (
+          <div className="mk-overview__flow">
+            <FlowPanel symbol={symbol} pair={pair} />
+          </div>
+        )}
+        <p className="asp-src">
+          {lookOnly
+            ? `Close to close on daily bars. ${feed}, delayed. Numbers are what the feed said, when it said it.`
+            : `Close to close on daily bars, volume from hourly bars: ${feed}. Venue figures are each venue's own read. Numbers are what the feed said, when it said it.`}
+        </p>
+      </section>
     </div>
   )
 }

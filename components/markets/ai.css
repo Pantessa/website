@@ -59,10 +59,73 @@
 .mk-ai__chip--protect, .mk-ai__chip--stop { border-color: color-mix(in oklab, var(--gold) 55%, var(--line-2)); }
 .mk-ai__chip--limit { border-color: var(--line-2); }
 
-.mk-ai__pos { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--r-md); border: 1px dashed var(--line); background: color-mix(in oklab, var(--surf-2) 60%, transparent); position: relative; }
-.mk-ai__pos--held { border-style: solid; border-color: color-mix(in oklab, var(--up) 45%, var(--line)); }
-
 .mk-ai__foot { display: flex; flex-wrap: wrap; gap: 6px; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.04em; color: var(--muted-2); position: relative; }
+
+/* ── the brief (squad asset-page, 2026-12-08) ───────────────────────────────
+   Something a person reads. One display moment (the lead, in Fraunces), one
+   control ("Read more"), one quiet credit line. No boxes and no buttons: the
+   detail and the position sit on the section's own ground. The section is a
+   size container, so the type steps up with the column it is given, not with
+   the window. Flat: no wash, no glow, no radius of its own. */
+.mk-ai--brief { container: mk-ai-brief / inline-size; gap: 0; --mk-ai-brief-size: 21px; --mk-ai-brief-lh: 1.32; --mk-ai-brief-lines: 4; --mk-ai-brief-measure: 34rem; }
+.mk-ai--brief .mk-ai__head { flex-wrap: nowrap; justify-content: space-between; }
+.mk-ai--brief .mk-ai__ghost { border-color: transparent; color: var(--muted-2); }
+.mk-ai--brief .mk-ai__ghost:hover:not(:disabled) { color: var(--fg); border-color: transparent; }
+
+/* The lead. Its lines are reserved (min-height) so idle, writing and written are the same height. */
+.mk-ai__leadbox { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; min-height: calc(var(--mk-ai-brief-size) * var(--mk-ai-brief-lh) * var(--mk-ai-brief-lines)); max-width: var(--mk-ai-brief-measure); }
+.mk-ai__lead {
+  margin: 0; font-family: var(--sk-display, 'Fraunces', Georgia, serif); font-weight: 500; font-size: var(--mk-ai-brief-size); line-height: var(--mk-ai-brief-lh);
+  letter-spacing: -0.012em; font-variant-numeric: lining-nums; color: var(--fg); text-wrap: pretty; overflow-wrap: break-word;
+}
+.mk-ai__lead--wait { color: var(--muted-2); }
+/* Before the brief has text: the lead's remaining lines are held as two flat
+   bars, and a short one stands where "Read more" will be. Still, flat, no shimmer. */
+.mk-ai__hold { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+.mk-ai__hold > i { display: block; height: 8px; background: var(--surf-2); }
+.mk-ai__hold > i:first-child { width: 86%; }
+.mk-ai__hold > i:last-child { width: 52%; }
+.mk-ai--brief:is([data-phase='idle'], [data-phase='streaming']) .mk-ai__row:has(.mk-ai__toggle[data-ready='0'])::before { content: ''; width: 88px; height: 8px; background: var(--surf-2); }
+.mk-ai--brief .mk-ai__caret { width: 2px; height: 0.95em; margin-left: 4px; vertical-align: -0.12em; border-radius: 0; }
+.mk-ai--brief .mk-ai__err { font-size: 15px; line-height: 1.55; color: var(--fg); }
+
+/* The wallet's own line: only when it holds the symbol. A label and a sentence, no box. */
+.mk-ai__mine { margin: 6px 0 8px; padding-left: 12px; border-left: 1px solid var(--line-2); max-width: var(--mk-ai-brief-measure); font-size: 14.5px; line-height: 1.55; color: var(--fg); }
+.mk-ai__mine-label { display: block; margin-bottom: 2px; font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
+
+/* One row, one control. The row keeps its height while the brief is still being written. */
+.mk-ai__row { display: flex; align-items: center; min-height: 44px; margin-top: 2px; }
+.mk-ai__toggle {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 500; line-height: 1; color: var(--accent); -webkit-tap-highlight-color: transparent;
+}
+.mk-ai__toggle:hover { color: var(--fg); }
+.mk-ai__toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mk-ai__toggle[data-ready='0'] { visibility: hidden; }
+.mk-ai__toggle-ico { width: 15px; height: 15px; stroke-width: 2; flex: none; transition: transform .18s ease; }
+.mk-ai__toggle[aria-expanded='true'] .mk-ai__toggle-ico { transform: rotate(180deg); }
+.mk-ai--brief .mk-ai__retry { text-decoration: none; }
+
+/* The detail: body type with air, figures in the mono face. */
+.mk-ai__more { display: flex; flex-direction: column; gap: 12px; max-width: var(--mk-ai-brief-measure); padding: 6px 0 8px; animation: mk-ai-brief-in .22s ease both; }
+@keyframes mk-ai-brief-in { from { opacity: 0; transform: translateY(-4px); } }
+.mk-ai__more-p { margin: 0; font-size: 15px; line-height: 1.62; color: color-mix(in oklab, var(--fg) 88%, var(--bg)); text-wrap: pretty; }
+.mk-ai__num { font-family: var(--font-mono); font-size: 0.92em; font-variant-numeric: tabular-nums; color: var(--fg); white-space: nowrap; }
+
+/* The credit: said once, small. */
+.mk-ai__credit { margin: 8px 0 0; min-height: 3em; font-size: 12px; line-height: 1.5; color: var(--muted-2); }
+
+@container mk-ai-brief (min-width: 520px) {
+  .mk-ai__leadbox { --mk-ai-brief-size: 24px; --mk-ai-brief-lh: 1.3; --mk-ai-brief-lines: 3; }
+  .mk-ai__lead { letter-spacing: -0.015em; }
+  .mk-ai__credit { min-height: 0; }
+}
+/* A full desktop row (about 980px): the lead keeps its measure and the credit
+   sits beside it as a margin note, so the right half is not left empty. */
+@container mk-ai-brief (min-width: 860px) {
+  .mk-ai__credit { position: absolute; top: 44px; left: calc(var(--mk-ai-brief-measure) + 64px); width: min(30ch, calc(100% - var(--mk-ai-brief-measure) - 64px)); margin: 0; padding: 2px 0 2px 18px; border-left: 1px solid var(--line-2); line-height: 1.6; }
+}
+@media (prefers-reduced-motion: reduce) { .mk-ai__more { animation: none; } .mk-ai__toggle-ico { transition: none; } }
 
 /* ── the ask box ── */
 .mk-ai__form { display: flex; align-items: center; gap: 8px; position: relative; }
