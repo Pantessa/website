@@ -1,0 +1,180 @@
+/* The Ways picture and its one decision (squad asset-page, lane `ways`,
+ * 2026-12-08). Prefix `wta-`. SLEEK: black ground, hairlines, flat fills,
+ * hard edges, the cut tile. Violet is the scan and the chrome; green is only
+ * "can pay" and the buy button; red is only a sell or a short.
+ *
+ * The STILL is the plain rules below. Motion is added by two classes the
+ * component sets after mount, and only for a visitor who has not asked for
+ * less motion: `wta--wait` (not seen yet: the picture is held back) and
+ * `wta--play` (seen: the sweep runs once and rests on the still). Nothing
+ * loops. The radar keeps its box by aspect-ratio, so nothing shifts.
+ */
+
+.wta {
+  container: wta / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 16px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.wta__grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'head' 'pic' 'decide'; gap: 14px; }
+.wta__head { grid-area: head; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wta__picture { grid-area: pic; }
+.wta__decide { grid-area: decide; }
+.wta__picture { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wta__status { margin: 0; text-align: center; min-height: 1.4em; color: var(--muted); }
+
+/* ── The radar ───────────────────────────────────────────────────────── */
+
+.wta-radar { display: block; width: 100%; max-width: 540px; height: auto; aspect-ratio: 360 / 320; margin: 0 auto; overflow: hidden; }
+.wta-ring { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wta-ring--in { opacity: 0.55; }
+.wta-core { fill: var(--fg); }
+.wta-core__sym { fill: var(--bg); font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; }
+
+.wta-core__out { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.wta-node text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.wta-node__title { fill: var(--fg); font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; }
+.wta-node__value { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.wta-node__word { fill: var(--muted-2); font-family: var(--font-mono); font-size: 8.5px; font-weight: 500; letter-spacing: 0.1em; }
+.wta-node[data-tone='pays'] .wta-node__word { fill: var(--up); }
+.wta-node[data-tone='venue'][data-lead] .wta-node__word { fill: var(--accent); }
+.wta-node[data-tone='nothing'] .wta-node__value,
+.wta-node[data-tone='unread'] .wta-node__value { fill: var(--muted); }
+.wta-tile-ground { fill: var(--bg); }
+.wta-tile-flat { fill: var(--line); }
+.wta-tile-flat--unread { fill: none; stroke: var(--muted-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.wta-node[data-quiet] .wta-node__in { opacity: 0.6; }
+
+.wta-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.wta-line--pay { stroke: var(--up); }
+.wta-check { transform-box: fill-box; transform-origin: center; }
+.wta-check polygon { fill: var(--up); }
+.wta-check polyline { fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: square; }
+
+.wta-arm { opacity: 0; }
+.wta-arm__wedge { fill: var(--accent); opacity: 0.16; }
+.wta-arm__line { stroke: var(--accent); stroke-width: 2; }
+.wta-ping { fill: none; stroke: var(--fg); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
+
+/* ── The decision ────────────────────────────────────────────────────── */
+
+.wta__decide { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wta__headline { margin: -6px 0 0; font-size: clamp(28px, 7.4cqi, 40px); color: var(--fg); text-wrap: balance; }
+
+.wta__sizes { display: flex; align-items: center; gap: 2px; margin: -4px 0 0 -8px; }
+.wta-size {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 32px; padding: 0 8px; border: 0; background: none;
+  color: var(--muted-2); font-size: var(--fs-sm); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wta-size:hover { color: var(--fg); }
+.wta-size[aria-pressed='true'] { color: var(--fg); box-shadow: inset 0 -1px 0 var(--accent); }
+.wta-size:focus-visible { outline: 1px solid var(--fg); outline-offset: -2px; }
+.wta-size--custom { gap: 2px; cursor: text; }
+.wta-size--custom input { width: 5ch; min-width: 0; border: 0; background: none; color: var(--fg); font-family: inherit; font-size: inherit; outline: 0; padding: 0; }
+.wta-size--custom input::placeholder { color: var(--muted-2); }
+.wta-size--custom:focus-within { box-shadow: inset 0 -1px 0 var(--accent); }
+@media (pointer: coarse) {
+  .wta-size { min-height: var(--sk-tap); min-width: 44px; font-size: 14px; }
+  /* 16px keeps a phone from zooming the page when the box takes focus. */
+  .wta-size--custom { font-size: 16px; }
+}
+
+.wta__sentence { margin: 0; min-height: 3em; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
+
+.wta__facts { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border-top: 1px solid var(--line); }
+.wta__facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.wta__facts dt { flex: none; }
+.wta__facts dd { margin: 0; min-width: 0; font-size: var(--fs-sm); color: var(--fg); text-align: right; overflow-wrap: anywhere; }
+
+.wta__acts { display: flex; flex-direction: column; gap: 4px; }
+.wta__acts--two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wta__go { width: 100%; min-height: 52px; padding: 10px 16px; white-space: normal; text-align: center; line-height: 1.2; }
+.wta__go--ghost { cursor: default; }
+/* A sell is quiet: red words, no fill, until the visitor picks it. */
+.wta__sell { background: none; color: var(--sell); clip-path: none; min-height: var(--sk-tap); font-size: var(--fs-sm); font-weight: 500; }
+.wta__sell:hover { text-decoration: underline; }
+
+.wta__modes { align-self: flex-start; max-width: 100%; }
+.wta__modes > * { padding: 0 12px; white-space: nowrap; }
+.wta__modes--hold { min-height: 38px; }
+@media (pointer: coarse) {
+  .wta__modes--hold { min-height: calc(var(--sk-tap) + 2px); }
+}
+
+.wta__rest { display: flex; flex-direction: column; gap: 8px; }
+.wta__rest-label { color: var(--accent); }
+.wta__steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wta-step { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wta-step__bar { position: relative; display: block; height: 6px; background: var(--surf-2); }
+.wta-step__fill { position: absolute; inset: 0; background: var(--accent); transform-origin: left center; }
+.wta-step[data-done] .wta-step__fill { background: var(--up); }
+.wta-step__label { font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg); white-space: nowrap; }
+
+.wta__notes { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+
+.wta__more { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; }
+.wta__all {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: var(--sk-tap); padding: 0; border: 0; background: none;
+  color: var(--fg); font-family: var(--font-sans); font-size: var(--fs-base); font-weight: 600; cursor: pointer; text-align: left;
+}
+.wta__all:hover { color: var(--accent); }
+.wta__all:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
+.wta__all-mark { font-family: var(--font-mono); font-size: 18px; font-weight: 400; color: var(--muted); }
+.wta__foot { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); }
+
+/* The full table, inside this section: it keeps its rows and loses its own box,
+   its second size row (the page has one size, set above) and its phone cap
+   (All routes was the press; it lists every way). */
+.wta__table > .mkt-card { border: 0; border-radius: 0; background: none; padding: 8px 0 0; }
+.wta__table .mkt-routes__controls { display: none; }
+.wta .wta__table .mkt-routes__groups[data-capped] > .mkt-routes__group:nth-of-type(n + 4) { display: flex; }
+.wta .wta__table .mkt-routes__showall { display: none; }
+
+/* ── Wide: the picture beside the decision ───────────────────────────── */
+
+@container wta (min-width: 760px) {
+  .wta__grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: 'pic head' 'pic decide'; grid-template-rows: auto 1fr; gap: 18px 48px; align-items: start; }
+  .wta__picture { align-self: center; }
+  .wta__headline { font-size: 40px; }
+  .wta__more { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; }
+  .wta__all { width: auto; justify-content: flex-start; }
+  .wta__foot { text-align: right; }
+  .wta__status { text-align: center; }
+}
+@media (min-width: 900px) {
+  .wta { padding: 28px 28px 20px; }
+}
+
+/* ── Motion ──────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: no-preference) {
+  .wta--wait .wta-node { opacity: 0.16; }
+  .wta--wait .wta-line { stroke-dashoffset: 1; }
+  .wta--wait .wta-check, .wta--wait .wta-core__out { opacity: 0; }
+  .wta--wait .wta-step__fill { transform: scaleX(0); }
+
+  .wta--play .wta-arm { animation: wta-turn var(--wta-sweep) linear both, wta-arm var(--wta-sweep) linear both; }
+  .wta--play .wta-node { animation: wta-hit 0.24s var(--wta-d) ease-out both; }
+  .wta--play .wta-ping { animation: wta-ping 0.5s var(--wta-d) ease-out both; }
+  .wta--play .wta-node[data-quiet] .wta-node__in { animation: wta-quiet 0.4s calc(var(--wta-sweep) + 0.2s) ease-out both; }
+  .wta--play .wta-line { animation: wta-draw 0.55s calc(var(--wta-sweep) + 0.1s) cubic-bezier(0.6, 0, 0.2, 1) both; }
+  .wta--play .wta-core__out { animation: wta-show 0.3s calc(var(--wta-sweep) + 0.65s) ease-out both; }
+  .wta--play .wta-check { animation: wta-pop 0.22s calc(var(--wta-sweep) + 0.6s) ease-out both; }
+  .wta--play .wta-step__fill { animation: wta-fill 0.3s calc(var(--wta-sweep) + 0.45s + var(--wta-i) * 0.14s) ease-out both; }
+}
+
+@keyframes wta-turn { from { transform: rotate(var(--wta-from)); } to { transform: rotate(calc(var(--wta-from) + 360deg)); } }
+@keyframes wta-arm { 0% { opacity: 0; } 6% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes wta-hit { from { opacity: 0.16; } to { opacity: 1; } }
+@keyframes wta-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wta-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+@keyframes wta-quiet { from { opacity: 1; } to { opacity: 0.6; } }
+@keyframes wta-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes wta-pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes wta-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
