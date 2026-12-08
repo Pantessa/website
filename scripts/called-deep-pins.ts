@@ -13,12 +13,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEEP_SCAN_MAX_DAYS, DEEP_SCAN_MAX_POSTS, DEEP_SCAN_POST_CAP, DEEP_SCAN_WINDOW_DAYS, SCAN_POST_CAP, SCAN_WINDOW_DAYS, cleanDeep, type ScanRow, type StoredLabel, type XPost, type XProfile, type XSearchQuery, type XSource } from '../lib/called-it/spec'
 import type { Candle } from '../lib/charts'
-import { DEEP_SCAN, deepFromMs, deepLeft, deepPlan, reachOf, runScan, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
+import { DEEP_SCAN, deepFromMs, deepLeft, deepPlan, reachOf, replotOfferFor, runScan, withReplot, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
 import { coverageOf, readRecord, type RecordDeps } from '../lib/called-it/record'
 import { allowanceFor, maxScanCostUsd } from '../lib/called-it/budget'
-import { FINISH_PASSES, finishLabels, finishNote, plotStatus, scanTail } from '../lib/called-it/use-record'
+import { FINISH_PASSES, asRecordResponse, asReplotOffer, finishLabels, finishNote, plotStatus, scanTail } from '../lib/called-it/use-record'
 import type { CalledRecord, RecordResponse } from '../lib/called-it/spec'
 import { parseBatchArgs, pairsThatFit, DEEP_PASS_MS } from './called-batch-scan'
+import { FIXTURE_HANDLE } from '../lib/called-it/fixture'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -226,6 +227,71 @@ export function calledDeepPins(check: Check): void {
   check('deep: after its one deep pass a pair is only finished by ordinary asks (a pass cut at its cap is never repeated in the same run)', (batch.match(/pass\(true\)/g) ?? []).length === 1 && /at = await pass\(false\)/.test(batch))
 }
 
+/**
+ * THE ADMIN'S REPLOT FROM THE CHART (2026-12-08). The record page had the control; the chart (/t/<SYM>?x=<handle>) had
+ * none, so "pressing Plot again" there showed the same record. The chart draws its control from an OFFER the server
+ * puts on the record, and the server puts it there only for a wallet session on the admin list.
+ */
+export function chartReplotPins(check: Check): void {
+  const now = Date.UTC(2026, 11, 8, 12)
+  const day0 = Math.floor(now / DAY) * DAY
+  const rec = (over: Partial<Pick<CalledRecord, 'scanned' | 'scannedAt' | 'coverage'>> = {}) => ({ scanned: true, scannedAt: now - 3_600_000, coverage: { from: now - 150 * DAY, to: now, postsRead: 144, truncated: true }, ...over })
+  const offer = replotOfferFor(rec(), now)
+  check(
+    'chart replot offer: a record that stops short of the year is offered the read back to the year\'s start, with the pass\'s cap and its worst cost',
+    !!offer && offer.reach === now - 150 * DAY && offer.from === day0 - 365 * DAY && offer.from === deepFromMs(now) && offer.postCap === DEEP_SCAN_POST_CAP && Math.abs(offer.maxUsd - maxScanCostUsd(DEEP_SCAN_POST_CAP)) < 1e-9 && offer.stale === false,
+    JSON.stringify(offer),
+  )
+  check('chart replot offer: a record scanned more than a day ago says so (the press reads the newer posts first)', replotOfferFor(rec({ scannedAt: now - 2 * DAY }), now)?.stale === true && replotOfferFor(rec({ scannedAt: now - DAY + 60_000 }), now)?.stale === false)
+  check(
+    'chart replot offer: none once the scans reach the year\'s start, for a record nobody scanned, or with no coverage',
+    replotOfferFor(rec({ coverage: { from: deepFromMs(now) + DAY / 2, to: now, postsRead: 400, truncated: false } }), now) === null && replotOfferFor(rec({ scanned: false }), now) === null && replotOfferFor(rec({ coverage: null }), now) === null,
+  )
+  const ready = { status: 'ready', record: rec() as unknown as CalledRecord } as RecordResponse
+  const whole = { status: 'ready', record: rec({ coverage: { from: deepFromMs(now), to: now, postsRead: 400, truncated: false } }) as unknown as CalledRecord } as RecordResponse
+  const refusal: RecordResponse = { status: 'refused', reason: 'no', next: [] }
+  const forAdmin = withReplot(ready, true, now)
+  check(
+    'chart replot offer: only an admin\'s answer carries it. Anyone else\'s goes out as it came, and so does an answer with nothing to replot',
+    withReplot(ready, false, now) === ready && !('replot' in withReplot(ready, false, now)) && forAdmin.status === 'ready' && forAdmin.replot?.reach === now - 150 * DAY && withReplot(whole, true, now) === whole && withReplot(refusal, true, now) === refusal,
+  )
+
+  // The browser reads the offer whole or not at all.
+  const good = { reach: now - 150 * DAY, from: deepFromMs(now), stale: true, postCap: 800, maxUsd: 4.01 }
+  check(
+    'chart replot offer (client): read whole, or not at all (a missing part, a string, a start that is not before the reach)',
+    JSON.stringify(asReplotOffer(good)) === JSON.stringify(good) && asReplotOffer({ ...good, maxUsd: undefined }) === null && asReplotOffer({ ...good, reach: '1' }) === null && asReplotOffer({ ...good, stale: 'yes' }) === null && asReplotOffer({ ...good, from: good.reach }) === null && asReplotOffer(null) === null && asReplotOffer('replot') === null,
+  )
+  const full = { handle: 'saylor', symbol: 'BTC', calls: [], words: { headline: 'h', standing: 's' }, tally: {}, bySide: {}, profile: {}, scanned: true }
+  const parsed = asRecordResponse({ status: 'ready', record: full, replot: good })
+  const plain = asRecordResponse({ status: 'ready', record: full })
+  const junk = asRecordResponse({ status: 'ready', record: full, replot: { reach: 1 } })
+  check('chart replot offer (client): a record answer keeps a sound offer, and one without (or with junk) has none', parsed?.status === 'ready' && parsed.replot?.postCap === 800 && plain?.status === 'ready' && !('replot' in plain) && junk?.status === 'ready' && !('replot' in junk))
+
+  const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
+  const recordRoute = read('app/api/x/record/route.ts')
+  const scanRoute = read('app/api/x/scan/route.ts')
+  check(
+    'chart replot source (server): the look adds the offer only for the SIWE wallet of an admin, read only when there is something to offer, and never caches the answer',
+    /const admin = body\.status === 'ready' && replotOfferFor\(body\.record, Date\.now\(\)\) !== null && isAdminAddress\(await payerOf\(\)\.catch\(\(\) => null\)\)/.test(recordRoute) && /NextResponse\.json\(withReplot\(body, admin\), \{ status: http, headers: \{ 'cache-control': 'no-store' \} \}\)/.test(recordRoute) && (recordRoute.match(/withReplot\(/g) ?? []).length === 1,
+  )
+  check(
+    'chart replot source (server): the answer after a scan carries it for the same admin check the scan itself used, and for nobody by default',
+    /async function recordAfter\(q: [^)]*\}, admin = false\)/.test(scanRoute) && /return json\(withReplot\(body, admin\), http\)/.test(scanRoute) && /const admin = isAdminAddress\(owner\)/.test(scanRoute) && /return recordAfter\(\{ handle, symbol: sym, side: body\.side, requester \}, admin\)\s*\n\}/.test(scanRoute) && /if \(handle === FIXTURE_HANDLE\) return recordAfter\(\{ handle, symbol: sym, side: body\.side, requester \}\)/.test(scanRoute),
+  )
+  const panel = read('components/called/CallsPanel.tsx')
+  const store = read('lib/called-it/use-record.ts')
+  check(
+    'chart replot source (panel): the control is drawn only from the server\'s offer; the panel never asks who is an admin',
+    /\{replotOffer \? \(\s*<p className="xcc__line" role="status" data-admin-replot="">/.test(panel) && (panel.match(/data-admin-replot/g) ?? []).length === 1 && /onClick=\{\(\) => void replot\(\)\}/.test(panel) && !/isAdminAddress|lib\/admin|ADMIN_WALLETS/.test(panel) && !/isAdminAddress|lib\/admin|ADMIN_WALLETS/.test(store),
+  )
+  check(
+    'chart replot source (store): no offer, no press; the flag rides on ONE ask, the asks around it are ordinary, and the offer leaves with the record or with a refusal',
+    /if \(!plot \|\| !symbol \|\| scanning \|\| !replotOffer \|\| !get\(\)\.record\) return/.test(store) && (store.match(/\.\.\.\(flag \? \{ replot: true \} : \{\}\)/g) ?? []).length === 1 && (store.match(/\{ replot: true \}/g) ?? []).length === 1 && (store.match(/await pass\(true\)/g) ?? []).length === 1 && /answer = await pass\(false\)/.test(store) && /finishLabels\(a, \(\) => post\(false\)/.test(store) &&
+      /replotOffer: body\.status === 'ready' \? \(body\.replot \?\? null\) : null/.test(store) && (store.match(/replotOffer: null/g) ?? []).length >= 5 && /answer\?\.status === 'refused'\) set\(\{ note: answer\.reason, payOffer: null, noteNext: safeNexts\(answer\.next\), replotOffer: null \}\)/.test(store),
+  )
+}
+
 export async function calledDeepPinsAsync(check: Check): Promise<void> {
   // The batch's requester is a guest, and a guest has no free scan unless the run's environment gives it some.
   const prev = process.env.XCALLS_GUEST_SCANS
@@ -288,7 +354,9 @@ async function finishPins(check: Check): Promise<void> {
     'finish source (chart): the chart\'s scan finishes the labels the same way before the record is drawn, and stops when another plot is chosen',
     /if \(answer\?\.status === 'ready' && answer\.unlabeled && my === seq\) \{\s*answer = await finishLabels\(\s*answer,\s*async \(\) => \(my === seq \? asRecordResponse\(\(await post\(false\)\)\.body\) : null\),/.test(store) && /const \{ status, body \} = await post\(opts\?\.pay === true\)/.test(store),
   )
-  check('finish source: a finishing ask is one ordinary scan request (no replot flag in either press)', !/replot/.test(scanNow) && !/replot: true/.test(store))
+  // RE-PINNED 2026-12-08 (the chart's admin replot): the store now sends the flag, from the replot press alone (chartReplotPins
+  // pins that one ask). The Scan press and its finishing asks still carry none: their body is built with `pay` only.
+  check('finish source: a finishing ask is one ordinary scan request (the Scan press sends no replot flag, on the page or the chart)', !/replot/.test(scanNow) && /const post = \(pay: boolean\) => getJson\('\/api\/x\/scan', \{[^\n]*\.\.\.\(pay \? \{ pay: true \} : \{\}\) \}\) \}\)/.test(store))
 }
 
 async function deepScanPins(check: Check): Promise<void> {
@@ -434,6 +502,9 @@ export async function calledDeepPinsServed(check: Check, BASE: string): Promise<
   check('replot (served): the flag without an admin session is refused 403 in words, with a way on, and no scan row opens', r.status === 403 && body?.status === 'refused' && /admins/.test(body.reason ?? '') && /a year/.test(body.reason ?? '') && (body.next?.length ?? 0) > 0, `${r.status} ${JSON.stringify(body)}`)
   const row = await fetch(`${BASE}/api/x/record?handle=zz_pin_replot&sym=BTC`).then((x) => x.json()).catch(() => null) as { status?: string } | null
   check('replot (served): the refused pair is still unscanned', row?.status === 'unscanned', JSON.stringify(row))
+  // The chart's control comes from an offer on the record. A look with no session never carries one.
+  const look = (await fetch(`${BASE}/api/x/record?handle=${FIXTURE_HANDLE}&sym=BTC`).then((x) => x.json()).catch(() => null)) as Record<string, unknown> | null
+  check('chart replot (served): a record read with no admin session carries no replot offer', look?.status === 'ready' && !('replot' in look), JSON.stringify(look).slice(0, 200))
 }
 
 if (process.argv[1]?.endsWith('called-deep-pins.ts')) {
@@ -446,6 +517,7 @@ if (process.argv[1]?.endsWith('called-deep-pins.ts')) {
       if (!ok) failed++
     }
     calledDeepPins(check)
+    chartReplotPins(check)
     await calledDeepPinsAsync(check)
     if (process.env.BASE) await calledDeepPinsServed(check, process.env.BASE)
     console.log(failed ? `\n${failed} of ${n} called-it deep pins failed` : `\nall ${n} called-it deep pins green`)
