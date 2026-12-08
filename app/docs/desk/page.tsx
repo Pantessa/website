@@ -44,6 +44,11 @@ export default function DeskDocsPage() {
         <li>The desk is free to call. Pantessa earns its fee on the trades that get signed.</li>
       </DocsSummary>
 
+      <p className="docs__lead">
+        New here? <Link href="/desk">The desk&apos;s front page</Link> lets you make the first call from your browser and shows the
+        trades agents have signed.
+      </p>
+
       <div className="my-6">
         <DeskTranscript />
       </div>

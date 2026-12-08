@@ -70,6 +70,8 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     page('/links', 'daily', 0.9),
     page('/links/embed', 'monthly', 0.7),
     page('/pricing', 'monthly', 0.8),
+    // The agent desk's front door: connect an agent, and the log of what agents signed.
+    page('/desk', 'weekly', 0.8),
     page('/agents', 'daily', 0.7),
     page('/roster', 'weekly', 0.6),
     page('/mosaic', 'daily', 0.6),

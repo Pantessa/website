@@ -64,6 +64,7 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
     title: 'Devs / Claude Wizards',
     links: [
       { label: 'Docs', href: '/docs' },
+      { label: 'Agent Desk', href: '/desk' },
       { label: 'Embed Anywhere', href: '/docs/embed' },
       { label: 'Creator Earnings', href: '/docs/creator-earnings' },
       { label: 'SDK on npm', href: 'https://www.npmjs.com/package/pantessa', ext: true },
