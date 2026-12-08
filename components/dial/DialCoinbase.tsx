@@ -37,7 +37,6 @@ type Plan = Extract<CbPlanAnswer, { state: 'plan' }>
 type Ready = Extract<CbPlanLine, { state: 'ready' }>
 
 const isReady = (l: CbPlanLine): l is Ready => l.state === 'ready'
-const sideWord = (s: 'buy' | 'sell') => (s === 'buy' ? 'Buy' : 'Sell')
 
 export default function DialCoinbase({ form }: { form: DialLiveForm }) {
   const { address } = useSession()
@@ -117,7 +116,13 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
   const [quote, setQuote] = useState<CbQuote>('USD')
   const [floor, setFloor] = useState('')
   const [plan, setPlan] = useState<Plan | null>(null)
-  const [note, setNote] = useState<string | null>(null)
+  const [note, setNoteText] = useState<string | null>(null)
+  // A note is a stop unless it is said to be plain news (a cancel that worked).
+  const [noteIsNews, setNoteIsNews] = useState(false)
+  const setNote = (text: string | null, news = false) => {
+    setNoteText(text)
+    setNoteIsNews(news)
+  }
   const [results, setResults] = useState<CbPlaceResult[] | null>(null)
   const [busy, setBusy] = useState<'plan' | 'place' | 'cancel' | null>(null)
   const [confirm, setConfirm] = useState(false)
@@ -182,7 +187,7 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
       if (!('state' in body)) setNote(body.error ?? 'Nothing was cancelled.')
       else if (body.state === 'stopped') setNote(body.why)
       else {
-        setNote(`${body.cancelled} of ${body.asked} cancelled.`)
+        setNote(`${body.cancelled} of ${body.asked} cancelled.`, true)
         setPlan((p) => (p ? { ...p, open: body.open } : p))
         onChanged()
       }
@@ -220,7 +225,7 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
         </button>
       </div>
 
-      {note ? <p className="dial-cb__p dial-cb__p--stop" role="status">{note}</p> : null}
+      {note ? <p className={noteIsNews ? 'dial-cb__p' : 'dial-cb__p dial-cb__p--stop'} role="status">{note}</p> : null}
 
       {plan ? (
         <>
@@ -230,16 +235,23 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
           {plan.lines.length === 0 ? (
             <p className="dial-cb__p">The rules place nothing tonight.</p>
           ) : (
-            <div className="dial-orders">
+            <div className="dial-live__list">
               {plan.lines.map((l) => (
-                <div key={`${l.productId}-${l.side}`} className="dial-order" data-state={l.state}>
+                <div key={`${l.productId}-${l.side}`} className="dial-orow" data-state={l.state}>
+                  <span className="dial-side" data-side={l.side}>{l.side}</span>
                   <div>
                     <div className="dial-omain">
-                      {sideWord(l.side)} {isReady(l) ? `${l.baseSize} ${l.coin} at $${l.limitPrice}` : l.coin}
+                      {isReady(l) ? (
+                        <>
+                          {l.baseSize} {l.coin} <span>at ${l.limitPrice}</span>
+                        </>
+                      ) : (
+                        l.coin
+                      )}
                     </div>
                     <div className="dial-owhy">{isReady(l) ? `${l.why} Rests until ${until.format(new Date(l.endTime))} UTC.` : `Not placed. ${l.skip}`}</div>
                   </div>
-                  {isReady(l) ? <div className="dial-onum">{usd2.format(l.usd)}</div> : null}
+                  <div className="dial-onum">{isReady(l) ? usd2.format(l.usd) : ''}</div>
                 </div>
               ))}
             </div>
@@ -247,6 +259,8 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
 
           {plan.blocked ? (
             <p className="dial-cb__p dial-cb__p--stop">{plan.blocked}</p>
+          ) : ready.length === 0 ? (
+            plan.lines.length > 0 ? <p className="dial-cb__p">None of these can be placed tonight.</p> : null
           ) : confirm ? (
             <div className="dial-live__confirm" role="alertdialog" aria-label="Confirm the orders">
               <p className="dial-cb__p">
@@ -266,15 +280,17 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
           )}
 
           {results ? (
-            <div className="dial-orders" data-dial="placed">
+            <div className="dial-live__list" data-dial="placed">
               {results.map((r) => (
-                <div key={`${r.productId}-${r.side}`} className="dial-order">
+                <div key={`${r.productId}-${r.side}`} className="dial-orow">
+                  <span className="dial-side" data-side={r.side}>{r.side}</span>
                   <div>
                     <div className="dial-omain">
-                      {sideWord(r.side)} {r.coin}: {r.ok ? 'resting on Coinbase' : 'not placed'}
+                      {r.coin}: {r.ok ? 'resting on Coinbase' : 'not placed'}
                     </div>
                     <div className="dial-owhy">{r.ok ? `Order ${r.orderId}` : r.reason}</div>
                   </div>
+                  <div className="dial-onum" />
                 </div>
               ))}
             </div>
@@ -284,15 +300,17 @@ function Tonight({ form, onChanged }: { form: DialLiveForm; onChanged: () => voi
             <p className="dial-cb__p">{open.length === 0 ? 'The dial has no orders resting on Coinbase.' : `The dial has ${open.length} ${open.length === 1 ? 'order' : 'orders'} resting on Coinbase:`}</p>
             {open.length > 0 ? (
               <>
-                <div className="dial-orders">
+                <div className="dial-live__list">
                   {open.map((o) => (
-                    <div key={o.orderId} className="dial-order">
+                    <div key={o.orderId} className="dial-orow">
+                      <span className="dial-side" data-side={o.side}>{o.side}</span>
                       <div>
                         <div className="dial-omain">
-                          {sideWord(o.side)} {o.baseSize} {o.productId} at ${o.limitPrice}
+                          {o.baseSize} {o.productId} <span>at ${o.limitPrice}</span>
                         </div>
                         <div className="dial-owhy">{o.endTime ? `Until ${until.format(new Date(o.endTime))} UTC.` : 'Open.'}</div>
                       </div>
+                      <div className="dial-onum" />
                     </div>
                   ))}
                 </div>

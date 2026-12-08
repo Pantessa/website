@@ -101,6 +101,7 @@ html[data-theme='light'] .dial { --dial-ink: #ffffff; }
 .dial-live__confirm { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .dial-live__confirm .dial-cb__p { margin: 0; flex: 1 1 260px; }
 .dial-live__open { display: grid; gap: 8px; justify-items: start; }
-.dial-live__open .dial-orders { justify-self: stretch; }
-.dial-order[data-state='skipped'] .dial-omain { color: var(--muted); }
+.dial-live__list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.dial-live__open .dial-live__list { justify-self: stretch; }
+.dial-orow[data-state='skipped'] .dial-omain { color: var(--muted); }
 .dial-live .dial-run { justify-self: start; }

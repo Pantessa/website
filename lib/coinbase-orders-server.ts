@@ -34,6 +34,7 @@ import {
   cbEndTime,
   cbIsResting,
   cbLiveWallet,
+  cbMarkPlaced,
   cbOpenView,
   cbOrderBody,
   cbPlanHash,
@@ -170,7 +171,7 @@ export async function planCoinbase(ask: CbDialAsk, nowMs = Date.now()): Promise<
   const endTime = new Date(dayStart + 86_400_000).toISOString().replace('.000Z', 'Z')
   const underFloor = ask.floor > 0 && equity < ask.floor
 
-  const lines = underFloor
+  const shaped = underFloor
     ? []
     : cbShapeOrders({
         orders,
@@ -187,6 +188,7 @@ export async function planCoinbase(ask: CbDialAsk, nowMs = Date.now()): Promise<
         dayKey: cbDayKey(nowMs),
         endTime,
       })
+  const lines = cbMarkPlaced(shaped, today)
 
   const blocked = !account.canTrade
     ? 'This key cannot trade. Make a key with View and Trade, no Transfer.'
@@ -196,9 +198,7 @@ export async function planCoinbase(ask: CbDialAsk, nowMs = Date.now()): Promise<
         ? end.why
         : underFloor
           ? `The basket and cash are worth ${usd0.format(equity)}, under your floor of ${usd0.format(ask.floor)}. Nothing is placed.`
-          : cbReady(lines).length === 0
-            ? 'Nothing to place tonight.'
-            : null
+          : null
 
   return { state: 'plan', quote: ask.quote, lines, hash: cbPlanHash(lines), equity, cap, spentToday, blocked, open: cbOpenView(open), readAt: new Date(nowMs).toISOString() }
 }
@@ -216,6 +216,7 @@ export async function placeCoinbase(ask: CbDialAsk, hash: string): Promise<CbPla
   if (plan.blocked) return stopped(plan.blocked)
   if (!hash || plan.hash !== hash) return { state: 'changed', plan }
   const ready = cbReady(plan.lines)
+  if (ready.length === 0) return stopped('There is nothing to place tonight.')
   // The shaper already keeps inside the ceiling. Checked once more where the orders leave.
   const total = ready.reduce((s, l) => s + l.usd, 0)
   if (!(plan.cap > 0) || total > plan.cap - plan.spentToday + 0.01) return stopped('The orders would pass the day’s dollar ceiling. Nothing was sent.')

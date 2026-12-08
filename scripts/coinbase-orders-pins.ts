@@ -30,6 +30,7 @@ import {
   cbDialOrders,
   cbEndTime,
   cbLiveWallet,
+  cbMarkPlaced,
   cbOpenView,
   cbOrderBody,
   cbPlanHash,
@@ -196,6 +197,11 @@ export async function runCoinbaseOrdersPins(opts: { sandbox?: boolean } = {}): P
   const open = cbOpenView(rows)
   pin('the resting list is the dial’s resting orders only, so a cancel can name no other', open.length === 1 && open[0].orderId === 'a' && open[0].side === 'buy' && open[0].limitPrice === '2.5')
 
+  const again = cbMarkPlaced(both, [{ client_order_id: cbClientOrderId('9f3c', '20261208', 'NEAR-USD', 'buy') }, { client_order_id: 'my-own-order' }, {}])
+  pin('a line already placed today is not offered again; the other still is', again[0].state === 'skipped' && /Already placed today/.test(again[0].state === 'skipped' ? again[0].skip : '') && again[1].state === 'ready')
+  pin('a line placed today leaves the plan that can be sent', cbPlanHash(again) !== cbPlanHash(both) && cbReady(again).length === 1)
+  pin('with nothing placed today the plan is untouched', cbPlanHash(cbMarkPlaced(both, [])) === cbPlanHash(both))
+
   // ── the fence ────────────────────────────────────────────────────────────
   const strip = (s: string) => s.replace(/^\s*\/\/.*$/gm, '')
   const server = strip(readFileSync('lib/coinbase-orders-server.ts', 'utf8'))
@@ -207,9 +213,10 @@ export async function runCoinbaseOrdersPins(opts: { sandbox?: boolean } = {}): P
   pin('the only order body it sends is the post-only limit', (server.match(/signed<[^>]*>\(key, 'POST'/g) ?? []).length === 2 && /signed<unknown>\(key, 'POST', ORDERS, \{ body: cbOrderBody\(line\) \}\)/.test(server) && /'POST', CANCEL, \{ body: \{ order_ids:/.test(server))
   const place = server.slice(server.indexOf('export async function placeCoinbase'), server.indexOf('export async function cancelCoinbaseDial'))
   const sendAt = place.indexOf("'POST', ORDERS")
-  pin('placing builds the plan again and checks it before anything is sent', sendAt > 0 && [/const plan = await planCoinbase\(ask\)/, /if \(plan\.blocked\) return/, /plan\.hash !== hash/, /plan\.cap - plan\.spentToday/].every((re) => { const m = place.search(re); return m >= 0 && m < sendAt }))
+  pin('placing builds the plan again and checks it before anything is sent', sendAt > 0 && [/const plan = await planCoinbase\(ask\)/, /if \(plan\.blocked\) return/, /plan\.hash !== hash/, /if \(ready\.length === 0\) return/, /plan\.cap - plan\.spentToday/].every((re) => { const m = place.search(re); return m >= 0 && m < sendAt }))
   pin('no ceiling in the environment blocks placing', /cap <= 0\s*\?\s*'Placing is off/.test(server) && /cbDailyCap\(process\.env\.COINBASE_DIAL_DAILY_USD\)/.test(server))
   pin('a key that cannot trade blocks placing', /!account\.canTrade\s*\?\s*'This key cannot trade/.test(server) && /if \(account\.state !== 'ok'\) return stopped/.test(server))
+  pin('a line already placed today is taken out before the plan is hashed or sent', /const lines = cbMarkPlaced\(shaped, today\)/.test(server) && server.indexOf('cbMarkPlaced(shaped, today)') < server.indexOf('cbPlanHash(lines)'))
   pin('a cancel names only orders with the dial’s mark', /cbDialOrders\(open\)\.filter/.test(server.slice(server.indexOf('export async function cancelCoinbaseDial'))))
   pin('nothing here runs on a timer, a cron or a model', !/setInterval|setTimeout\(|cron|anthropic|openai|generateText/i.test(server + route))
   pin('no error text from the signer or the network is passed on', !/\(e as Error\)\.message|e\.message|String\(e\)/.test(server))

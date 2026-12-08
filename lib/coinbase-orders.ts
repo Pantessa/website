@@ -238,6 +238,18 @@ export function cbShapeOrders(input: {
   })
 }
 
+/**
+ * One order per coin and side a day. A line whose id Coinbase already holds
+ * from today, in any state, is not offered again: a second press must not
+ * look like it would add to the first.
+ */
+export function cbMarkPlaced(lines: CbPlanLine[], todayRows: { client_order_id?: string }[]): CbPlanLine[] {
+  const seen = new Set(todayRows.map((r) => r.client_order_id).filter(isDialOrderId))
+  return lines.map((l) =>
+    l.state === 'ready' && seen.has(l.clientOrderId) ? { state: 'skipped', coin: l.coin, side: l.side, productId: l.productId, why: l.why, skip: 'Already placed today. The dial places one order per coin and side a day.' } : l,
+  )
+}
+
 type Ready = Extract<CbPlanLine, { state: 'ready' }>
 export const cbReady = (lines: CbPlanLine[]): Ready[] => lines.filter((l): l is Ready => l.state === 'ready')
 
