@@ -45,8 +45,8 @@ export default function DeskDocsPage() {
       </DocsSummary>
 
       <p className="docs__lead">
-        New here? <Link href="/desk">The desk&apos;s front page</Link> lets you make the first call from your browser and shows the
-        trades agents have signed.
+        New here? <Link href="/desk">The desk&apos;s front page</Link> lets you make the first call from your browser and shows
+        how a trade gets signed.
       </p>
 
       <div className="my-6">
