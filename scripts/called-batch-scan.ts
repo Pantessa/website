@@ -23,7 +23,7 @@
 //
 // --deep (2026-12-07; ONE YEAR since 2026-12-08, Nate: "1 year limit for all"): for accounts about to be written to. A
 // scan reads the whole year under a cap of 800 posts (spec DEEP_SCAN_*; --deep-days shortens it, never past a year;
-// --deep-posts changes the cap inside spec's outer bound), where the ordinary scan stops at 150 posts, which a
+// --deep-posts changes the cap inside spec's outer bound), where a scan made before 2026-12-08 stopped at 150 posts (every scan reads up to 800 since), which a
 // prolific account fills in five months. A pair ALREADY scanned is not
 // skipped: its newer posts are topped up by an ordinary scan when the record is a day old, then ONE deep pass reads
 // only the stretch older than what the finished scans reached. A deep pass that stops at its cap leaves the rest

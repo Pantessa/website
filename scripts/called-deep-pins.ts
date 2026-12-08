@@ -4,6 +4,9 @@
 // SCANS: the one way the site reaches that setting (POST /api/x/scan from a wallet session on the admin list: its first
 // scan of a pair, and `replot: true` on a plotted one), and the "fresh" rule that used to answer every backfill with
 // the old record.
+// Since 2026-12-08, later that day: 800 POSTS FOR EVERYONE (Nate: "Raise to 800"). The ordinary cap is the deep cap,
+// so the scans these pins backfill are run under the OLD cap of 150 (underOldCap), as the records plotted before were;
+// and a large scan's labels are finished by the press that started it (use-record finishLabels).
 //   npx tsx scripts/called-deep-pins.ts            (npm run pins:called-deep)
 //   BASE=http://localhost:PORT npx tsx scripts/called-deep-pins.ts   (adds the served check)
 import { readFileSync } from 'node:fs'
@@ -12,12 +15,27 @@ import { DEEP_SCAN_MAX_DAYS, DEEP_SCAN_MAX_POSTS, DEEP_SCAN_POST_CAP, DEEP_SCAN_
 import type { Candle } from '../lib/charts'
 import { DEEP_SCAN, deepFromMs, deepLeft, deepPlan, reachOf, runScan, type ScanDeps, type StoreApi } from '../lib/called-it/scan'
 import { coverageOf, readRecord, type RecordDeps } from '../lib/called-it/record'
-import { maxScanCostUsd } from '../lib/called-it/budget'
+import { allowanceFor, maxScanCostUsd } from '../lib/called-it/budget'
+import { FINISH_PASSES, finishLabels, finishNote, plotStatus, scanTail } from '../lib/called-it/use-record'
+import type { CalledRecord, RecordResponse } from '../lib/called-it/spec'
 import { parseBatchArgs, pairsThatFit, DEEP_PASS_MS } from './called-batch-scan'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
 const DAY = 86_400_000
+/** The cap every scan had until 2026-12-08. A record plotted under it is what a replot backfills. */
+const OLD_CAP = 150
+/** Run one ordinary scan as it ran before the cap was raised (env XCALLS_SCAN_POST_CAP, read at the ask; put back after). */
+async function underOldCap<T>(run: () => Promise<T>): Promise<T> {
+  const prev = process.env.XCALLS_SCAN_POST_CAP
+  process.env.XCALLS_SCAN_POST_CAP = String(OLD_CAP)
+  try {
+    return await run()
+  } finally {
+    if (prev === undefined) delete process.env.XCALLS_SCAN_POST_CAP
+    else process.env.XCALLS_SCAN_POST_CAP = prev
+  }
+}
 const HANDLE = 'deep_double'
 const PROFILE: XProfile = { handle: HANDLE, name: 'Deep Double', avatarUrl: null, followers: 9000, blue: false, xUserId: '4242' }
 
@@ -132,7 +150,19 @@ export function calledDeepPins(check: Check): void {
 
   // ONE YEAR FOR ALL (Nate, 2026-12-08): the deep window is the ordinary year, and no setting reads past it.
   check('deep: the setting is one year and 800 posts, $4.01 at worst', DEEP_SCAN_WINDOW_DAYS === 365 && DEEP_SCAN_WINDOW_DAYS === SCAN_WINDOW_DAYS && DEEP_SCAN_POST_CAP === 800 && Math.abs(maxScanCostUsd(DEEP_SCAN_POST_CAP) - 4.01) < 1e-9)
-  check('deep: the ordinary scan is unchanged (a year, 150 posts)', SCAN_WINDOW_DAYS === 365 && SCAN_POST_CAP === 150)
+  // RE-PINNED 2026-12-08 (Nate: "Raise to 800"): it pinned the ordinary cap at 150. Every scan reads up to 800 posts now.
+  check('deep: every scan reads a year under 800 posts, $4.01 at worst: the ordinary cap is the deep cap', SCAN_WINDOW_DAYS === 365 && SCAN_POST_CAP === 800 && DEEP_SCAN_POST_CAP === SCAN_POST_CAP && Math.abs(maxScanCostUsd(SCAN_POST_CAP) - 4.01) < 1e-9)
+  // The free pool holds a whole worst case back, so at 800 posts a $5 day rests once about a dollar is spent, and says so truthfully.
+  {
+    const base = { requester: 'w:0xabc', scansToday: 0, capUsd: 5, postCap: SCAN_POST_CAP, handle: 'somebody', symbol: 'BTC', env: {} }
+    const open = allowanceFor({ ...base, spentTodayUsd: 0.99 })
+    const rest = allowanceFor({ ...base, spentTodayUsd: 1 })
+    check(
+      'cap 800 pool: a free scan starts only while the day\'s pool can pay a whole 800-post scan ($4.01 of $5), and the refusal no longer says the house "has spent" the pool',
+      open.ok && !rest.ok && rest.over === 'house' && /what is left of the house's \$5\.00 a day for them cannot cover a whole scan/.test(rest.reason) && !/has spent its/.test(rest.reason),
+      rest.ok ? 'ok' : rest.reason,
+    )
+  }
   check('deep: no setting reads past a year, and none past the outer cap of posts', DEEP_SCAN_MAX_DAYS === 365 && cleanDeep({ windowDays: 99_999, postCap: 99_999 })?.windowDays === 365 && cleanDeep({ windowDays: 730, postCap: 800 })?.windowDays === 365 && cleanDeep({ windowDays: 99_999, postCap: 99_999 })?.postCap === DEEP_SCAN_MAX_POSTS)
   check('deep: nonsense is not a setting', cleanDeep(undefined) === null && cleanDeep(true) === null && cleanDeep({ windowDays: 0, postCap: 800 }) === null && cleanDeep({ windowDays: 730, postCap: 5 }) === null && cleanDeep({ windowDays: 'x', postCap: 800 }) === null)
 
@@ -202,17 +232,70 @@ export async function calledDeepPinsAsync(check: Check): Promise<void> {
   process.env.XCALLS_GUEST_SCANS = '9'
   try {
     await deepScanPins(check)
+    await finishPins(check)
   } finally {
     if (prev === undefined) delete process.env.XCALLS_GUEST_SCANS
     else process.env.XCALLS_GUEST_SCANS = prev
   }
 }
 
+/**
+ * 800 FOR EVERYONE (2026-12-08): one request labels about half of a full scan, so the press that started the scan
+ * finishes the labels itself with ordinary asks (use-record finishLabels), on the record page and on the chart.
+ */
+async function finishPins(check: Check): Promise<void> {
+  const ready = (unlabeled: number): RecordResponse => (unlabeled ? { status: 'ready', record: {} as CalledRecord, unlabeled } : { status: 'ready', record: {} as CalledRecord })
+  const run = async (first: RecordResponse, answers: (RecordResponse | null)[], passes?: number) => {
+    const said: number[] = []
+    let asks = 0
+    const last = await finishLabels(first, async () => answers[asks++] ?? null, (left) => said.push(left), passes)
+    return { last, asks, said }
+  }
+  const whole = await run(ready(500), [ready(260), ready(20), ready(0)])
+  check('finish: the press asks again until no post is left to label, and says how many are left each time', whole.asks === 3 && whole.last.status === 'ready' && !whole.last.unlabeled && whole.said.join() === '500,260,20', JSON.stringify(whole))
+  const none = await run(ready(0), [ready(0)])
+  check('finish: a scan that labeled everything asks nothing more', none.asks === 0 && none.said.length === 0)
+  const stuck = await run(ready(90), [ready(90), ready(90), ready(90), ready(0)])
+  check('finish: two asks in a row that label nothing end it (posts a model cannot label do not loop)', stuck.asks === 2 && stuck.last.status === 'ready' && stuck.last.unlabeled === 90, JSON.stringify(stuck))
+  const refused = await run(ready(300), [ready(120), { status: 'refused', reason: 'no', next: [] }, ready(0)])
+  check('finish: an answer that is not a record ends it, and the last record read stands (never a worse answer than the scan gave)', refused.asks === 2 && refused.last.status === 'ready' && refused.last.unlabeled === 120, JSON.stringify(refused))
+  const silent = await run(ready(300), [null])
+  check('finish: no answer ends it with the scan\'s own record', silent.asks === 1 && silent.last.status === 'ready' && silent.last.unlabeled === 300)
+  const thrown = await finishLabels(ready(40), async () => { throw new Error('network') })
+  check('finish: an ask that throws ends it quietly', thrown.status === 'ready' && thrown.unlabeled === 40)
+  const bounded = await run(ready(10_000), Array.from({ length: 50 }, (_, k) => ready(9_999 - k)))
+  check('finish: one press makes a bounded number of asks', bounded.asks === FINISH_PASSES && FINISH_PASSES === 12, String(bounded.asks))
+
+  // The words while it runs: the read takes a minute; finishing a very active account's labels is said to take longer.
+  const base = { plot: { handle: 'saylor' }, symbol: 'BTC', phase: 'settled' as const, response: null, record: null, scanning: true, progress: '' }
+  check(
+    'finish words: the running line says the posts left to label and that a very active account takes a few minutes; a plain read still says a minute',
+    finishNote(260) === 'Labeling the posts it read, 260 to go' && scanTail(finishNote(260)) === 'A very active account takes a few minutes.' && scanTail('Read 42 posts') === 'It takes up to a minute.' && scanTail('') === 'It takes up to a minute.' &&
+      plotStatus({ ...base, progress: finishNote(260) }).line === "Reading @saylor's posts about BTC. Labeling the posts it read, 260 to go. A very active account takes a few minutes." &&
+      plotStatus({ ...base, progress: 'Read 42 posts' }).line === "Reading @saylor's posts about BTC. Read 42 posts. It takes up to a minute.",
+    plotStatus({ ...base, progress: finishNote(260) }).line,
+  )
+
+  // Both presses finish, and a finishing ask never carries `pay` or a flag.
+  const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8')
+  const scanNow = read('components/called/ScanNow.tsx')
+  const store = read('lib/called-it/use-record.ts')
+  check(
+    'finish source (record page): the Scan press finishes the labels with plain asks before it reloads onto the record',
+    /if \(answer\.status === 'ready' && answer\.unlabeled\) await finishLabels\(answer, \(\) => post\(false\), \(left\) => setPhase\(\{ kind: 'scanning', note: finishNote\(left\) \}\)\)\s*\n[^\n]*\n\s*window\.location\.reload\(\)/.test(scanNow) && /const answer = await post\(pay\)/.test(scanNow) && /\{scanTail\(note\)\}/.test(scanNow),
+  )
+  check(
+    'finish source (chart): the chart\'s scan finishes the labels the same way before the record is drawn, and stops when another plot is chosen',
+    /if \(answer\?\.status === 'ready' && answer\.unlabeled && my === seq\) \{\s*answer = await finishLabels\(\s*answer,\s*async \(\) => \(my === seq \? asRecordResponse\(\(await post\(false\)\)\.body\) : null\),/.test(store) && /const \{ status, body \} = await post\(opts\?\.pay === true\)/.test(store),
+  )
+  check('finish source: a finishing ask is one ordinary scan request (no replot flag in either press)', !/replot/.test(scanNow) && !/replot: true/.test(store))
+}
+
 async function deepScanPins(check: Check): Promise<void> {
   const now = Date.now()
   const day0 = Math.floor(now / DAY) * DAY
   const deepFrom = day0 - 365 * DAY
-  // A prolific account: one post every 2 days for three years (182 inside the year, more than the ordinary cap of 150).
+  // A prolific account: one post every 2 days for three years (182 inside the year, more than the old cap of 150).
   const all = Array.from({ length: 548 }, (_, k) => post(k * 2 + 1, now))
 
   // 1. A pair never scanned: the whole deep window under the deep cap.
@@ -225,24 +308,37 @@ async function deepScanPins(check: Check): Promise<void> {
     const inYear = all.filter((p) => p.postedAt >= deepFrom).length
     check('deep scan: a new pair is searched a year back, under the deep cap', out.kind === 'done' && q?.fromMs === deepFrom && q.cap === DEEP_SCAN_POST_CAP && Math.abs(q.toMs - now) < 5000, JSON.stringify(q))
     check('deep scan: the row holds the deep worst case and the allowance is decided on the deep cap', row?.reservedUsd === maxScanCostUsd(DEEP_SCAN_POST_CAP) && store.postCaps[0] === DEEP_SCAN_POST_CAP, `${row?.reservedUsd} ${store.postCaps}`)
-    check('deep scan: every post in the window is read and labeled, none older', row.postsRead === inYear && store.labels.size === inYear && inYear > SCAN_POST_CAP && all.length > inYear * 2, `${row.postsRead} ${store.labels.size} ${inYear}`)
+    check('deep scan: every post in the window is read and labeled, none older', row.postsRead === inYear && store.labels.size === inYear && inYear > OLD_CAP && all.length > inYear * 2, `${row.postsRead} ${store.labels.size} ${inYear}`)
     const again = await runScan(ask({ deep: DEEP }), deps(store, x))
     check('deep scan: asked again, there is nothing older to read and nothing is spent', again.kind === 'done' && x.searches.length === 1 && store.scans.length === 1)
   }
 
-  // 2. A pair an ordinary scan cut at its cap: only the older stretch is read.
+  // 1b. 800 FOR EVERYONE: an ordinary scan of that account reads its whole year now, and leaves nothing to backfill.
   {
     const store = new Mem()
     const x = new FakeX(all)
-    const first = await runScan(ask(), deps(store, x))
-    // The ordinary scan stopped at its cap by itself (182 posts in the year, 150 read); cut it shorter by hand so the stretch to backfill is long.
+    const out = await runScan(ask(), deps(store, x))
+    const row = store.scans[0]
+    const inYear = all.filter((p) => p.postedAt >= deepFrom).length
+    check('cap 800: an ordinary scan asks under 800 posts and holds $4.01 back', out.kind === 'done' && x.searches[0]?.cap === 800 && row?.reservedUsd === maxScanCostUsd(800), `${x.searches[0]?.cap} ${row?.reservedUsd}`)
+    check('cap 800: an account the old cap cut at five months is read for its whole year, uncut', row.postsRead === inYear && inYear > OLD_CAP && !row.truncated && store.labels.size === inYear, `${row.postsRead} ${inYear} ${row.truncated}`)
+    const again = await runScan(ask({ deep: DEEP }), deps(store, x))
+    check('cap 800: a replot of that record has nothing older to read', again.kind === 'done' && x.searches.length === 1 && store.scans.length === 1)
+  }
+
+  // 2. A pair an ordinary scan cut at the OLD cap (a record plotted before 2026-12-08): only the older stretch is read.
+  {
+    const store = new Mem()
+    const x = new FakeX(all)
+    const first = await underOldCap(() => runScan(ask(), deps(store, x)))
+    // The scan stopped at the old cap by itself (182 posts in the year, 150 read); cut it shorter by hand so the stretch to backfill is long.
     const r0 = store.scans[0]
-    const cutByCap = r0.truncated && r0.postsRead === SCAN_POST_CAP
+    const cutByCap = r0.truncated && r0.postsRead === OLD_CAP
     const kept = [...store.posts.values()].sort((a, b) => b.postedAt - a.postedAt).slice(0, 20)
     const cutAt = kept[kept.length - 1].postedAt
     for (const p of [...store.posts.values()]) if (p.postedAt < cutAt) { store.posts.delete(p.id); store.labels.delete(`${p.id}:BTC`) }
     Object.assign(r0, { truncated: true, oldestPostAt: cutAt, postsRead: 20 })
-    check('deep scan: the ordinary scan asked for a year under the ordinary cap, and the cap stopped it short of the year', first.kind === 'done' && x.searches[0].fromMs === day0 - SCAN_WINDOW_DAYS * DAY && x.searches[0].cap === SCAN_POST_CAP && cutByCap)
+    check('deep scan: a scan under the old cap of 150 asked for a year, and the cap stopped it short of the year', first.kind === 'done' && x.searches[0].fromMs === day0 - SCAN_WINDOW_DAYS * DAY && x.searches[0].cap === OLD_CAP && cutByCap)
 
     const before = coverageOf(await store.finishedScans(HANDLE, 'BTC'))
     const out = await runScan(ask({ deep: DEEP }), deps(store, x))
@@ -289,7 +385,7 @@ async function deepScanPins(check: Check): Promise<void> {
   {
     const store = new Mem()
     const x = new FakeX(all)
-    await runScan(ask(), deps(store, x))
+    await underOldCap(() => runScan(ask(), deps(store, x)))
     let clock = Date.now()
     const frozen = deps(store, x, { now: () => clock })
     await runScan(ask({ deep: DEEP }), frozen)
@@ -306,7 +402,7 @@ async function deepScanPins(check: Check): Promise<void> {
   {
     const store = new Mem()
     const x = new FakeX(all)
-    await runScan(ask(), deps(store, x))
+    await underOldCap(() => runScan(ask(), deps(store, x)))
     const some = [...store.posts.values()][0]
     store.labels.delete(`${some.id}:BTC`)
     const out = await runScan(ask({ deep: DEEP }), deps(store, x))

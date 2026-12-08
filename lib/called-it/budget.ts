@@ -252,7 +252,8 @@ export function allowanceFor(i: AllowanceInput): Allowance {
         ? 'Free scans are off here.'
         : 'A free scan needs a sign-in.'
       : `You have used today's free ${perDay === 1 ? 'scan' : `${perDay} scans`}.`
-    : `Free scans are resting for today: the house has spent its $${i.capUsd.toFixed(2)} on them.`
+    : // It said "the house has spent its $5.00": true when a scan's worst case was $0.76, false at 800 posts ($4.01), where the pool rests after about a dollar.
+      `Free scans are resting for today: what is left of the house's $${i.capUsd.toFixed(2)} a day for them cannot cover a whole scan.`
   if (i.owner && have >= price && paidOpen) {
     if ((i.paidScansToday ?? 0) >= PAID_SCANS_PER_DAY) {
       // Paying more does not help here either: the refusal says when it comes back and offers no pricing.
