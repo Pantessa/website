@@ -11,7 +11,7 @@
 // Same-origin JSON only. The scan runs inside the request (lib/called-it/scan runScan).
 import { NextResponse } from 'next/server'
 import { readRecord } from '@/lib/called-it/record'
-import { CROSS_SITE, DEEP_SCAN, SCAN_TIME_BUDGET_MS, isInternalRun, readWriteBody, requesterOf, runScan } from '@/lib/called-it/scan'
+import { CROSS_SITE, DEEP_SCAN, SCAN_TIME_BUDGET_MS, isInternalRun, readWriteBody, requesterOf, runScan, withReplot } from '@/lib/called-it/scan'
 import { finishedScans, getScan } from '@/lib/called-it/store'
 import { FIXTURE_HANDLE } from '@/lib/called-it/fixture'
 import { marketFor } from '@/lib/called-it/market'
@@ -32,10 +32,11 @@ const json = (body: unknown, status: number) => NextResponse.json(body, { status
  * request as a bare 500 with no words, AFTER the scan had run and been counted: the visitor saw an error and could
  * not tell that their scan was safe. It answers in words instead: the scan is kept, and where to look.
  */
-async function recordAfter(q: { handle: string; symbol: string; side: unknown; requester: Awaited<ReturnType<typeof requesterOf>> }) {
+async function recordAfter(q: { handle: string; symbol: string; side: unknown; requester: Awaited<ReturnType<typeof requesterOf>> }, admin = false) {
   try {
     const { http, body } = await readRecord(q)
-    return json(body, http)
+    // An admin's answer says whether there is still an older stretch to replot (a pass cut at its cap leaves one).
+    return json(withReplot(body, admin), http)
   } catch {
     return json({ status: 'refused', reason: `The scan of @${q.handle} on ${q.symbol} is kept, but its record did not load just now. Open it again in a moment. Nothing more is spent.`, next: [{ label: `Open @${q.handle} on ${q.symbol}`, href: `/x/${q.handle}/${encodeURIComponent(q.symbol)}` }] }, 503)
   }
@@ -91,7 +92,7 @@ export async function POST(req: Request) {
   }
   if (outcome.kind === 'refused') return json(outcome.body, outcome.http)
   if (outcome.kind === 'joined') return json({ status: 'scanning', handle, symbol: sym, scanId: outcome.scan.id, progress: outcome.scan.note ?? `Reading @${handle}'s posts` }, 202)
-  return recordAfter({ handle, symbol: sym, side: body.side, requester })
+  return recordAfter({ handle, symbol: sym, side: body.side, requester }, admin)
 }
 
 export async function GET(req: Request) {

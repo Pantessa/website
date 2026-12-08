@@ -30,7 +30,7 @@ import PaidReturn from '@/components/called/PaidReturn'
 import { withComesBack } from '@/lib/called-it/next-path'
 import { appScrollTop, scrollAppTo } from '@/lib/app-scroller'
 import { chartPairFor, chartUnitOf } from '@/lib/charts'
-import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, VERDICT_WORDS, judgedLine, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
+import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, VERDICT_WORDS, fmtDay, judgedLine, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
 import { calledImageHref, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
 import { plotStatus, safeNextHref, sideCounts, useCalled, useCalledAddress, useXViewer, viewerOwns } from '@/lib/called-it/use-record'
 import { calledPost, myCalledPost, postHref } from '@/lib/share-posts'
@@ -459,6 +459,8 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
   const scanning = useCalled((s) => s.scanning)
   const progress = useCalled((s) => s.progress)
   const unlabeled = useCalled((s) => s.unlabeled)
+  const replotOffer = useCalled((s) => s.replotOffer)
+  const replotting = useCalled((s) => s.replotting)
   const focusId = useCalled((s) => s.focusId)
   const note = useCalled((s) => s.note)
   const payOffer = useCalled((s) => s.payOffer)
@@ -473,7 +475,7 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
   const [methodOpen, setMethodOpen] = useState(false)
   useEffect(() => setFolded(true), [plot?.handle, plot?.side])
   if (!here || !plot) return null
-  const { togglePin, focus, fit, scan, retry, rulePins } = useCalled.getState()
+  const { togglePin, focus, fit, scan, replot, retry, rulePins } = useCalled.getState()
   const pair = chartPairFor(symbol)
   const px = chartUnitOf(pair) === 'usd' ? '$' : ''
   const who = `@${plot.handle}`
@@ -525,6 +527,17 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
               {scanning ? 'Labeling…' : 'Finish'}
             </button>
             {scanning && progress ? <span className="xcc__progress"> {progress}</span> : null}
+          </p>
+        ) : null}
+        {/* THE ADMIN'S REPLOT. Drawn only from an offer the server put on this record for an admin's wallet session (spec
+            ReplotOffer); nothing here decides who is an admin, and the press is checked against the session again. */}
+        {replotOffer ? (
+          <p className="xcc__line" role="status" data-admin-replot="">
+            Admin only. This record reads back to {fmtDay(replotOffer.reach)}, short of a year. A replot reads up to {replotOffer.postCap} older posts, back to {fmtDay(replotOffer.from)}. It costs at most ${replotOffer.maxUsd.toFixed(2)} on X, counted in today&rsquo;s free pool.{' '}
+            <button type="button" className="xcc-link" onClick={() => void replot()} disabled={scanning} aria-busy={scanning || undefined} data-journey="called_replot">
+              {replotting ? 'Replotting…' : 'Replot back a year'}
+            </button>
+            {replotting && progress ? <span className="xcc__progress"> {progress}. Keep this page open.</span> : null}
           </p>
         ) : null}
         {note ? (
