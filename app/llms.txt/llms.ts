@@ -1,7 +1,7 @@
 import { readyPages } from '@/lib/docs'
 import { FEED_NOTE, HOME_DESCRIPTION, SPLASH } from '@/lib/markets-copy'
 import { SITE_URL as SITE } from '@/lib/site-url'
-import { DESK_DESCRIPTION, DESK_LOG, DESK_LOG_URL, DESK_MCP_URL, DESK_PATH } from '@/app/desk/copy'
+import { DESK_DESCRIPTION, DESK_MCP_URL, DESK_PATH } from '@/app/desk/copy'
 
 // The words of /llms.txt (route.ts serves them). Every sentence is one the
 // public pages already say: the markets copy (lib/markets-copy) and the docs
@@ -38,7 +38,7 @@ export function llmsText(): string {
     '',
     line('Agent desk', DESK_PATH, DESK_DESCRIPTION),
     `- MCP server (Streamable HTTP, no key): ${DESK_MCP_URL}. Call the tool broker_capabilities first: it lists every tool and the rules.`,
-    `- [The desk log, as JSON](${DESK_LOG_URL}): ${DESK_LOG.lede}`,
+    `- Server card: ${DESK_MCP_URL}/server-card`,
     '',
     '## Docs',
     '',

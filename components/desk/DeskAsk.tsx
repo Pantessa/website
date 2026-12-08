@@ -6,13 +6,14 @@
 //
 // Nothing is built and nothing can be signed from here: an open is a quote. The call is
 // stamped as our own (x-yf-internal-run) so a visitor trying the page is never counted as
-// an agent arriving, and the intent is closed again once its answer is on screen.
+// an agent arriving. One call per ask: the desk's hourly limit is shared by everyone behind
+// one address, agents included, so the page does not spend a second call tidying up.
 //
 // Everything the desk returns is drawn as text. Nothing from the answer becomes markup, a
 // link or a style.
 
 import { useRef, useState } from 'react'
-import { DESK_ASK_CHIPS, DESK_EXAMPLE_ASK } from '@/app/desk/copy'
+import { DESK_ASK_CHIPS, DESK_ASK_KEPT, DESK_EXAMPLE_ASK } from '@/app/desk/copy'
 
 type Option = { id: string; label: string; kind?: string }
 type Answer = { say: string; gate: string | null; note: string | null; apps: string[]; options: Option[]; next: string[]; raw: string }
@@ -94,12 +95,7 @@ export default function DeskAsk({ open }: { open: boolean }) {
       const res = await call('broker_open', { ask: text.slice(0, 400), origin: { feed: 'other', surface: 'pantessa.com/desk' } })
       if (mine !== turn.current) return
       if (!res.ok) setError(res.why)
-      else {
-        setAnswer(read(res.payload, res.raw))
-        // A quote on a page is not an intent anyone is working: close it again.
-        const id = str(res.payload.intentId, 24)
-        if (id) void call('broker_close', { intent_id: id }).catch(() => {})
-      }
+      else setAnswer(read(res.payload, res.raw))
     } catch {
       if (mine === turn.current) setError('The desk could not be reached. Check your connection and try again.')
     } finally {
@@ -207,7 +203,7 @@ export default function DeskAsk({ open }: { open: boolean }) {
               ) : null}
             </dl>
             <p className="agd-ask__fine">
-              This was a quote. Nothing was built and nothing can be signed from this page.{' '}
+              This was a quote. Nothing was built and nothing can be signed from this page. {DESK_ASK_KEPT}{' '}
               <button type="button" className="agd-link" onClick={() => setShowRaw((v) => !v)} aria-expanded={showRaw}>
                 {showRaw ? 'Hide the raw answer' : 'See the raw answer your agent gets'}
               </button>

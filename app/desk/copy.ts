@@ -6,11 +6,10 @@ import { SITE_URL } from '@/lib/site-url'
 
 export const DESK_PATH = '/desk'
 export const DESK_TITLE = 'Agent desk: let your AI agent trade · Pantessa'
-export const DESK_DESCRIPTION = 'Connect any AI agent over MCP. It sends one sentence, Pantessa builds and checks the trade, and a wallet signs it. Free to call.'
+export const DESK_DESCRIPTION = 'Connect any AI agent over MCP. It sends one sentence, Pantessa builds and checks the trade, and a wallet signs it. No key to start.'
 
 /** The desk's MCP endpoint (Streamable HTTP). The registry manifest names the same URL. */
 export const DESK_MCP_URL = `${SITE_URL}/api/broker/mcp`
-export const DESK_LOG_URL = `${SITE_URL}/api/desk/log`
 
 /** The sentence the page teaches with. */
 export const DESK_EXAMPLE_ASK = 'Buy $12 worth of AAPL on Robinhood chain'
@@ -21,7 +20,7 @@ export const DESK_ASK_CHIPS = [DESK_EXAMPLE_ASK, 'Swap $5 of ETH to USDC on Base
 export const DESK_HERO = {
   eyebrow: 'AGENT DESK · MCP',
   h1: 'Give your agent a trading desk.',
-  sub: 'Your agent sends one sentence. Pantessa builds the trade, checks it, and hands it to a wallet to sign: a person’s, or the agent’s own. Free to call. No key to start.',
+  sub: 'Your agent sends one sentence. Pantessa builds the trade, checks it, and hands it to a wallet to sign: a person’s, or the agent’s own. No account and no key to start.',
 }
 
 export type DeskSnippet = { id: string; tab: string; note: string; code: string }
@@ -103,36 +102,33 @@ export const DESK_LANES: { id: 'human' | 'agent'; title: string; lede: string; s
       { tool: 'broker_execute', who: 'agent', title: 'Prove the wallet', body: 'One signed message, no gas. The desk recovers the signer, then turns the sentence into ordered steps: fund, wait, buy.' },
       { tool: 'broker_next', who: 'desk', title: 'Take the next step', body: 'A fixed builder wrote it and a guard checked it before it was offered. One step at a time.' },
       { tool: null, who: 'agent', title: 'Sign and send it', body: 'With the agent’s own key. Pantessa never holds a key and never signs.' },
-      { tool: 'broker_done', who: 'chain', title: 'Report it; the chain is checked', body: 'The agent reports the result and gets the next step. The desk reads the chain itself, so a result the chain disagrees with fails the job.' },
+      { tool: 'broker_done', who: 'chain', title: 'Report it; get the next step', body: 'For a transaction on a chain, the desk reads the receipt: the agent’s wallet sent it and it went through. When the next step waits on money arriving, the desk reads that from the chain too.' },
     ],
   },
 ]
 
-/** What holds on every trade. `{cap}` is filled from lib/broker-policy. */
+/** What holds on every trade. `${cap}` is filled from lib/broker-policy. Each line is one the
+ *  code supports as written: say less before saying more than the desk does. */
 export const DESK_RULES = [
   ['No model writes a transaction.', 'Fixed builders write every one, and each build is checked before it is offered.'],
   ['Pantessa never holds a key.', 'Only a wallet signature moves money: the person’s, or the agent’s own.'],
   ['A sign link carries no transaction.', 'The trade is built again from the sentence on the signing side.'],
-  ['Agent-signed trades are capped.', 'At most ${cap} for each one. A person’s signature has no desk cap.'],
-  ['A reported result is not proof.', 'The receipt is read from the chain before a trade counts.'],
+  ['The agent-signed path has a ceiling.', 'A sentence that asks for more than ${cap} is refused there. Hand a larger one to a person.'],
+  ['A reported result is not taken on trust.', 'A transaction the agent says it sent is looked up on its chain: the right wallet sent it, and it went through.'],
 ] as const
 
 /** What the desk builds today. Each line is one broker_capabilities also reports. */
 export const DESK_BUILDS = [
   ['Stock tokens', 'Buy AAPL, TSLA, NVDA and others on Robinhood Chain. When the money sits on Base, Ethereum or Arbitrum, the desk plans the move across.'],
-  ['Swaps', 'Uniswap and CoW Swap, including limit orders. Ask in dollars: \u201cswap $5 of ETH\u201d.'],
+  ['Swaps', 'Uniswap and CoW Swap, including limit orders. Ask in dollars: “swap $5 of ETH”.'],
   ['Position protection', 'A stop-loss or take-profit on a Hyperliquid position, watched every minute.'],
   ['Cross-chain moves', 'Through NEAR Intents, and bridging to Robinhood Chain.'],
   ['Lending and staking', 'Aave and Lido.'],
   ['Votes and NFTs', 'Snapshot votes, NFT transfers and Seaport listings.'],
 ] as const
 
-export const DESK_LOG = {
-  title: 'Trades agents brought to the desk',
-  lede: 'A row appears only after a wallet signed and the receipt was read from the chain. Our own tests are left out.',
-  empty: 'No outside agent has a verified trade here yet.',
-  emptySub: 'The first one shows on this line. A row costs one real signed trade, so nobody can write on this wall for free.',
-  failed: 'The log could not be read just now. Try again in a minute.',
-}
+/** Shown only while the desk's own pricing block says free (lib/broker-pricing). */
+export const DESK_COST_FREE = 'The desk is free to call. Pantessa’s fee is taken inside the trade that gets signed.'
 
-export const DESK_COST = 'The desk is free to call. Pantessa’s fee is taken inside the trade that gets signed, never on a call.'
+/** What the live box keeps. */
+export const DESK_ASK_KEPT = 'A sentence sent from this box is stored, marked as a test from this page.'

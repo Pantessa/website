@@ -67,13 +67,12 @@ batched within one.**
 ## What is already findable without a registry
 
 - `https://www.pantessa.com/desk` — the front page: what the desk is, a live
-  `broker_open` box, four ways to connect, the public log.
+  `broker_open` box, four ways to connect, the two signing lanes.
 - `https://www.pantessa.com/llms.txt` — a "For agents" section naming the MCP
-  endpoint and the log.
+  endpoint and the server card.
 - `https://www.pantessa.com/api/broker/mcp/server-card` — the desk's MCP server
   card (SEP-2127's recommended place: the endpoint URL plus `/server-card`),
   generated from `desk.server.json` so it cannot drift.
-- `https://www.pantessa.com/api/desk/log` — the verified-trades log as JSON.
 
 ## Before submitting the desk
 

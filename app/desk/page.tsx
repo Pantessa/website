@@ -3,21 +3,19 @@ import Link from 'next/link'
 import Footer from '@/components/Footer'
 import DeskAsk from '@/components/desk/DeskAsk'
 import DeskConnect from '@/components/desk/DeskConnect'
-import DeskLogTable from '@/components/desk/DeskLogTable'
 import { pageMeta } from '@/lib/page-meta'
 import { SITE_CARD } from '@/lib/og-defaults'
 import { DESK_MAX_INTENT_USD, deskEnabled } from '@/lib/broker-policy'
-import { readPublicDeskLog } from '@/lib/desk-public-read'
+import { deskPricing } from '@/lib/broker-pricing'
 import deskManifest from '@/registry/desk.server.json'
 import {
   DESK_ACTOR_LABEL,
   DESK_BUILDS,
-  DESK_COST,
+  DESK_COST_FREE,
   DESK_DESCRIPTION,
   DESK_EXAMPLE_ASK,
   DESK_HERO,
   DESK_LANES,
-  DESK_LOG,
   DESK_MCP_URL,
   DESK_PATH,
   DESK_RULES,
@@ -31,12 +29,16 @@ import './desk.css'
 // The desk itself has been live since September (the MCP server at /api/broker/mcp, the
 // `pantessa/desk` SDK, the reference at /docs/desk). What it lacked was a front door: a page
 // that says what it is in one screen, lets a visitor make the agent's first call from the
-// browser, shows the two ways a trade gets signed, and shows the trades agents have actually
-// brought. This is that page. It adds no power to the desk: every call the page makes is one
-// any agent can already make.
+// browser, and shows the two ways a trade gets signed. This is that page. It adds no power to
+// the desk: every call the page makes is one any agent can already make.
 //
-// Server component: the copy, the snippets and the first read of the log are in the HTML.
-// The log re-reads once a minute on the client (components/desk/DeskLogTable).
+// Server component: the copy and the snippets are in the HTML.
+//
+// NOT here, on purpose: a public log of the trades agents signed. A first cut was reviewed
+// and withdrawn. Today a person-signed row's dollars are the browser's own report, and an
+// agent-signed step is stamped `attested`, never `verified`, so such a log could not keep the
+// promise a public record makes. It comes back when a built step's receipt is bound to its
+// own calldata.
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -55,9 +57,9 @@ const JSON_LD = JSON.stringify({
 
 const capUsd = `$${DESK_MAX_INTENT_USD.toLocaleString('en-US')}`
 
-export default async function DeskPage() {
+export default function DeskPage() {
   const open = deskEnabled()
-  const log = await readPublicDeskLog()
+  const free = deskPricing().mode === 'free'
 
   return (
     <>
@@ -137,24 +139,10 @@ export default async function DeskPage() {
             </ul>
           </section>
 
-          {/* ── the log ── */}
-          <section className="agd-sec" id="log">
-            <div className="agd-sec__head">
-              <span className="agd-label">03 · THE LOG</span>
-              <h2 className="agd-h2">{DESK_LOG.title}.</h2>
-              <p className="agd-lede">{DESK_LOG.lede}</p>
-            </div>
-            <DeskLogTable initial={{ rows: log.rows, count: log.count, verifiedUsd: log.verifiedUsd, windowDays: log.windowDays, ok: log.ok }} />
-            <p className="agd-fine">
-              The same rows as JSON: <code className="mono">GET /api/desk/log</code>. Agents that earn a record are listed in{' '}
-              <Link href="/agents">the standings</Link>.
-            </p>
-          </section>
-
           {/* ── what it builds ── */}
           <section className="agd-sec" id="builds">
             <div className="agd-sec__head">
-              <span className="agd-label">04 · WHAT IT BUILDS</span>
+              <span className="agd-label">03 · WHAT IT BUILDS</span>
               <h2 className="agd-h2">One sentence, many venues.</h2>
             </div>
             <dl className="agd-builds">
@@ -166,7 +154,9 @@ export default async function DeskPage() {
               ))}
             </dl>
             <p className="agd-fine">
-              {DESK_COST} <Link href="/pricing">See pricing</Link>. Desk version <span className="mono">{deskManifest.version}</span>.
+              {free ? <>{DESK_COST_FREE} </> : null}
+              <Link href="/pricing">See pricing</Link>. Agents that earn a signed record are listed in <Link href="/agents">the standings</Link>. Desk version{' '}
+              <span className="mono">{deskManifest.version}</span>.
             </p>
           </section>
 

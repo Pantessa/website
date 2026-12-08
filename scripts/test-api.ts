@@ -33870,103 +33870,50 @@ async function main() {
     }
   }
 
-  // ── agent desk: public ── /desk, GET /api/desk/log and lib/desk-public (2026-12-08). The
-  // public log is the one place desk data leaves the admin wall, so the fold is pinned on
-  // what it REFUSES: no row without a verified receipt, no internal or team traffic, and no
-  // ask, wallet, hash, link or id in the output whatever the rows hold. Then the route's
-  // shape, the page's served HTML, the discovery files and the registry manifests.
-  console.log('— agent desk: public')
+  // ── agent desk: front page ── /desk, its discovery files and the registry manifests
+  // (2026-12-08). The page makes claims about the desk and makes one real call to it, so the
+  // pins are on those: the copy says nothing the code does not do, the live box sends the one
+  // call it should, and what a directory or an agent reads agrees with the desk itself.
+  // (A public log of signed trades was built, reviewed and withdrawn the same day: see the
+  // header of app/desk/page.tsx. No route under /api/desk exists.)
+  console.log('— agent desk: front page')
   {
-    const P = await import('../lib/desk-public')
     const pFs = await import('node:fs')
-    const T0 = Date.parse('2026-12-08T10:00:07Z')
-    const at = (s: number) => new Date(T0 + s * 1000).toISOString()
-    const H = `0x${'cd'.repeat(32)}`
-    const WALLET = '0xAaAa000000000000000000000000000000000009'
-    const SECRET_ASK = 'buy $12 of AAPL for the fixture person'
-    const swap = { txChain: { steps: [{ tx: { chainId: 4663 } }], refresh: { kind: 'uniswap-swap', params: { feeBps: '20' } } } }
-    const intent = (over: Partial<import('../lib/desk-public').PublicDeskIntentRaw> = {}) => ({ wallet: WALLET, agentKeyHash: 'f1x7ur3agent0009', isInternal: false, linkSlug: null, jobId: 'job_pub01', ...over })
-    const job = (over: Partial<import('../lib/desk-activity').DeskJobRaw> = {}): import('../lib/desk-activity').DeskJobRaw => ({
-      id: 'job_pub01', status: 'done', valueUsd: 13, failReason: null, isInternal: false, createdAt: at(5), updatedAt: at(120),
-      steps: [
-        { seq: 0, kind: 'sign', status: 'done', builder: 'native-transfer', title: `Send 1 USDC (${SECRET_ASK})`, artifact: { txRequest: { chainId: 8453 } }, result: { txHash: H, chainId: 8453 }, valueUsd: 1, expiresAt: null, createdAt: at(5), updatedAt: at(30) },
-        { seq: 1, kind: 'sign', status: 'done', builder: 'native-swap', title: 'Swap 12 USDC for AAPL', artifact: swap, result: { txHash: H, chainId: 4663 }, valueUsd: 12, expiresAt: null, createdAt: at(5), updatedAt: at(60) },
-      ],
-      ...over,
-    })
-    const turn = (seq: number, usd: number, over: Partial<import('../lib/desk-activity').DeskTurnRaw> = {}): import('../lib/desk-activity').DeskTurnRaw => ({ sessionId: `job-job_pub01-${seq}`, valueUsd: usd, verification: 'verified', txUrl: `https://example.test/tx/${H}`, isInternal: false, origin: 'https://www.pantessa.com', createdAt: at(61 + seq), ...over })
-    const row = P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(0, 1), turn(1, 12)] })
-    check(
-      'desk public: an agent-signed job with two verified receipts is ONE row: $13.00, 2 legs, settled, named after its biggest leg (Swap · Uniswap · Robinhood Chain), at the minute',
-      !!row && row.lane === 'agent' && row.stage === 'settled' && row.usd === 13 && row.legs === 2 && row.action === 'Swap' && row.venue === 'Uniswap' && row.chain === 'Robinhood Chain' && row.agent === 'f1x7ur3agent0009' && row.at === '2026-12-08T10:01:00.000Z',
-      JSON.stringify(row),
-    )
-    const wire = JSON.stringify(row)
-    check(
-      'desk public: the row carries no wallet, no hash, no job or intent id, no step title and no explorer link — its keys are EXACTLY the nine public ones',
-      !!row && Object.keys(row).sort().join(',') === 'action,agent,at,chain,lane,legs,stage,usd,venue' && !wire.toLowerCase().includes(WALLET.toLowerCase()) && !wire.includes(H) && !wire.includes('job_pub01') && !wire.includes(SECRET_ASK) && !wire.includes('example.test'),
-      wire,
-    )
-    const none = (label: string, r: unknown) => check(`desk public: no row for ${label}`, r === null, JSON.stringify(r))
-    none('a claim with no receipt row (the agent\'s word alone)', P.foldPublicDesk({ intent: intent(), job: job(), turns: [] }))
-    none('an unverified receipt', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 12, { verification: 'unverified' })] }))
-    none('an attested receipt (never read from the chain)', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 12, { verification: 'attested' })] }))
-    none('a legacy receipt with no verdict', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 12, { verification: null })] }))
-    none('a mismatch', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 12, { verification: 'mismatch' })] }))
-    none('an internal intent', P.foldPublicDesk({ intent: intent({ isInternal: true }), job: job(), turns: [turn(1, 12)] }))
-    none('a job stamped internal', P.foldPublicDesk({ intent: intent(), job: job({ isInternal: true }), turns: [turn(1, 12)] }))
-    none('a money row stamped internal, or born on localhost', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(0, 1, { isInternal: true }), turn(1, 12, { origin: 'http://localhost:3477' })] }))
-    none('a team wallet', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 12)], testers: new Set([WALLET.toLowerCase()]) }))
-    none('another job\'s receipt', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 12, { sessionId: 'job-job_other-1' })] }))
-    none('an intent that only opened', P.foldPublicDesk({ intent: intent({ jobId: null }) }))
-    none('a zero-dollar receipt', P.foldPublicDesk({ intent: intent(), job: job(), turns: [turn(1, 0)] }))
-    const ev = (over: Partial<import('../lib/desk-public').PublicDeskLinkEvent>): import('../lib/desk-public').PublicDeskLinkEvent => ({ kind: 'signed', wallet: '0xbbbb000000000000000000000000000000000002', valueUsd: 15, txHash: H, chainId: 8453, verification: 'verified', isInternal: false, createdAt: at(40), ...over })
-    const human = P.foldPublicDesk({ intent: intent({ jobId: null, linkSlug: 'lnk_pub01' }), linkEvents: [ev({}), ev({ valueUsd: 999, verification: 'mismatch' }), ev({ valueUsd: 500, verification: 'attested' }), ev({ valueUsd: 70, isInternal: true }), ev({ valueUsd: 40, verification: null })] })
-    check(
-      'desk public: a handed-off link counts ONLY its verified, non-internal signed events ($15 of $1,624 claimed), says "A person" signed, and names no venue it cannot know',
-      !!human && human.lane === 'human' && human.usd === 15 && human.legs === 1 && human.stage === 'signed' && human.action === 'Trade' && human.venue === null && human.chain === 'Base' && !JSON.stringify(human).includes('lnk_pub01') && !JSON.stringify(human).includes('0xbbbb'),
-      JSON.stringify(human),
-    )
-    none('a link nobody verifiably signed', P.foldPublicDesk({ intent: intent({ jobId: null, linkSlug: 'lnk_pub02' }), linkEvents: [ev({ verification: 'attested' }), ev({ kind: 'connect', valueUsd: null })] }))
-    none('a link signed only by a team wallet', P.foldPublicDesk({ intent: intent({ jobId: null, linkSlug: 'lnk_pub03', wallet: null }), linkEvents: [ev({})], testers: new Set(['0xbbbb000000000000000000000000000000000002']) }))
-    check('desk public: a handle that is not a plain hash prefix is not printed (markup, spaces, a long string → null)', P.publicHandle('<img src=x>') === null && P.publicHandle('a b') === null && P.publicHandle('x'.repeat(40)) === null && P.publicHandle('F1X7UR3A') === 'f1x7ur3a' && P.publicHandle(null) === null)
-    const log = P.publicDeskLog([row, null, human, { ...row!, at: at(86_400), usd: 2 }], 2)
-    check('desk public: the log is newest first and capped, while its count and dollars cover every verified row', log.rows.length === 2 && log.rows[0].usd === 2 && log.count === 3 && log.verifiedUsd === 30 && log.windowDays === P.PUBLIC_DESK_WINDOW_DAYS)
-    check('desk public: every venue with a name has an action, and nothing is named outside lib/build-path\'s venues', Object.keys(P.VENUE_NAME).every((v) => !!P.ACTION_OF_VENUE[v]) && Object.keys(P.ACTION_OF_VENUE).every((v) => !!P.VENUE_NAME[v]))
-
-    // The loader's select lists are the privacy rule in code.
-    const readSrcPub = pFs.readFileSync('lib/desk-public-read.ts', 'utf8')
-    const foldSrcPub = pFs.readFileSync('lib/desk-public.ts', 'utf8')
-    const intentSelect = readSrcPub.match(/prisma\.brokerIntent\.findMany\(\{[\s\S]*?select: \{([^}]*)\}/)?.[1] ?? ''
-    check(
-      'desk public (source): the loader never selects ask, agent, origin, a callback or the id from broker_intents, reads only non-internal intents that reached a job or a link, and caches for a minute',
-      !!intentSelect && !/\b(ask|agent|origin|plan|callbackUrl|callbackSecret|agentKey|id|state)\s*:/.test(intentSelect) && /agentKeyHash: true/.test(intentSelect) && /isInternal: false/.test(readSrcPub) && /revalidate: 60/.test(readSrcPub),
-      intentSelect,
-    )
-    check('desk public (source): the fold\'s row type has no field for a wallet, a hash, a link, an ask or an id', (() => {
-      const body = foldSrcPub.match(/export interface PublicDeskRow \{([\s\S]*?)\n\}/)?.[1] ?? ''
-      return !!body && !/\b(wallet|txHash|txUrl|hash|slug|linkSlug|intentId|jobId|ask|title|name)\??:/.test(body)
-    })())
-
-    // The route, live.
-    const logRes = await fetch(`${BASE}/api/desk/log`)
-    const logBody = (await logRes.json()) as Record<string, unknown>
-    check('desk public (route): GET /api/desk/log answers 200 with rows, count, verifiedUsd, windowDays and ok, with no session', logRes.status === 200 && Array.isArray(logBody.rows) && typeof logBody.count === 'number' && typeof logBody.verifiedUsd === 'number' && logBody.windowDays === P.PUBLIC_DESK_WINDOW_DAYS && logBody.ok === true, JSON.stringify(logBody).slice(0, 200))
-    check('desk public (route): no row on the wire carries a key outside the nine public ones, an 0x string or a slash', (logBody.rows as Record<string, unknown>[]).every((r) => Object.keys(r).every((k) => ['action', 'agent', 'at', 'chain', 'lane', 'legs', 'stage', 'usd', 'venue'].includes(k)) && !/0x[0-9a-f]{8}|\//i.test(JSON.stringify(r))), JSON.stringify(logBody.rows).slice(0, 300))
-
-    // The page, as served.
     const deskCopy = await import('../app/desk/copy')
+    const policy = await import('../lib/broker-policy')
+    const brokerLib = await import('../lib/broker')
+    const deskPageSrc2 = pFs.readFileSync('app/desk/page.tsx', 'utf8')
     const deskHtml = await (await fetch(`${BASE}/desk`)).text()
-    check('desk page: /desk serves the claim, the endpoint, all four connect snippets and both lanes in the HTML (no script needed to read it)', deskHtml.includes(deskCopy.DESK_HERO.h1) && deskHtml.includes('/api/broker/mcp') && deskHtml.includes('claude mcp add --transport http pantessa-desk') && deskHtml.includes('mcpServers') && deskHtml.includes('pantessa/desk') && deskHtml.includes('broker_open') && deskHtml.includes('A person signs') && deskHtml.includes('The agent signs') && /data-desk-log="(empty|rows)"/.test(deskHtml))
+    check('desk page: /desk serves the claim, the endpoint, all four connect snippets and both lanes in the HTML (no script needed to read it)', deskHtml.includes(deskCopy.DESK_HERO.h1) && deskHtml.includes('/api/broker/mcp') && deskHtml.includes('claude mcp add --transport http pantessa-desk') && deskHtml.includes('mcpServers') && deskHtml.includes('pantessa/desk') && deskHtml.includes('broker_open') && deskHtml.includes('A person signs') && deskHtml.includes('The agent signs'))
     check('desk page: it is self-canonical, and its title and description fit a results page (≤ 60, ≤ 155)', /<link rel="canonical" href="[^"]*\/desk"/.test(deskHtml) && deskCopy.DESK_TITLE.length <= 60 && deskCopy.DESK_DESCRIPTION.length <= 155)
-    check('desk page: the copy names no retired name, no partner we do not have, and offers no recurring buys', !/yeetful|dune|recurring/i.test(JSON.stringify(deskCopy)))
-    check('desk page: every sentence the live box offers is one the desk claims (each chip is ≤ 400 characters and the example leads)', deskCopy.DESK_ASK_CHIPS[0] === deskCopy.DESK_EXAMPLE_ASK && deskCopy.DESK_ASK_CHIPS.every((c) => c.length >= 3 && c.length <= 400))
+    const allCopy = JSON.stringify(deskCopy)
+    check('desk page: the copy names no retired name and no partner we do not have, offers no recurring buys, and promises no "verified" record', !/yeetful|dune|recurring|verified/i.test(allCopy))
+    check('desk page: the copy says the desk is free in ONE line, and the page draws that line only while lib/broker-pricing says free', (allCopy.match(/free to call/gi) ?? []).length === 1 && /free to call/i.test(deskCopy.DESK_COST_FREE) && deskPageSrc2.includes("deskPricing().mode === 'free'") && deskPageSrc2.includes('{free ? '))
+    const overCapRefused = (() => {
+      try {
+        policy.assertUnderDeskCap(policy.DESK_MAX_INTENT_USD + 1)
+        return false
+      } catch {
+        return true
+      }
+    })()
+    const noDollarPasses = (() => {
+      try {
+        policy.assertUnderDeskCap(null)
+        return true
+      } catch {
+        return false
+      }
+    })()
+    check('desk page: the ceiling it prints is the policy\'s own number, and the sentence claims only what assertUnderDeskCap does (a sentence that ASKS for more is refused; one that names no dollars is not capped here)', deskHtml.includes(`more than $${policy.DESK_MAX_INTENT_USD.toLocaleString('en-US')} is refused`) && overCapRefused && noDollarPasses)
+    check('desk page: every sentence the live box offers leads with the example, is 3 to 400 characters, and carries a dollar amount the cap can read', deskCopy.DESK_ASK_CHIPS[0] === deskCopy.DESK_EXAMPLE_ASK && deskCopy.DESK_ASK_CHIPS.every((c) => c.length >= 3 && c.length <= 400 && (brokerLib.askUsd(c) ?? 0) > 0))
     const askSrc = pFs.readFileSync('components/desk/DeskAsk.tsx', 'utf8')
-    check('desk page (source): the live box stamps its calls as our own, opens with NO wallet and NO agent_key, closes the intent it opened, and never sets HTML from an answer', /'x-yf-internal-run': '1'/.test(askSrc) && /call\('broker_open', \{ ask: [^}]*origin: \{ feed: 'other', surface: 'pantessa\.com\/desk' \} \}\)/.test(askSrc) && !/wallet\s*:|agent_key/.test(askSrc) && /call\('broker_close'/.test(askSrc) && !/dangerouslySetInnerHTML|innerHTML|href=\{/.test(askSrc))
+    check('desk page (source): the live box stamps its call as our own, opens with NO wallet and NO agent_key, makes ONE call per ask (the hourly limit is shared per address), and never sets HTML or a link from an answer', askSrc.includes("'x-yf-internal-run': '1'") && askSrc.includes("origin: { feed: 'other', surface: 'pantessa.com/desk' }") && !/wallet\s*:|agent_key/.test(askSrc) && (askSrc.match(/\bcall\('/g) ?? []).length === 1 && !/dangerouslySetInnerHTML|innerHTML|href=\{/.test(askSrc))
+    check('desk page: no public desk-log route exists until a built step\'s receipt is bound to its calldata', (await fetch(`${BASE}/api/desk/log`)).status === 404 && !pFs.existsSync('lib/desk-public.ts'))
 
     // Discovery: llms.txt, the sitemap, the server card, the manifests.
     const llms = await (await fetch(`${BASE}/llms.txt`)).text()
-    check('desk discovery: /llms.txt has a "For agents" section naming /desk, the MCP endpoint and the log', /## For agents/.test(llms) && llms.includes(`${deskCopy.DESK_MCP_URL}.`) && llms.includes('/desk)') && llms.includes(deskCopy.DESK_LOG_URL))
+    check('desk discovery: /llms.txt has a "For agents" section naming /desk, the MCP endpoint and the server card', llms.includes('## For agents') && llms.includes(`${deskCopy.DESK_MCP_URL}.`) && llms.includes('/desk)') && llms.includes(`${deskCopy.DESK_MCP_URL}/server-card`))
     const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
     check('desk discovery: /desk is in the sitemap', /<loc>[^<]*\/desk<\/loc>/.test(smap))
     const cardRes = await fetch(`${BASE}/api/broker/mcp/server-card`)
@@ -33979,7 +33926,7 @@ async function main() {
       const m = JSON.parse(pFs.readFileSync(`registry/${name}.server.json`, 'utf8')) as Record<string, unknown> & { description: string; title?: string; name: string; remotes: { type: string; url: string }[] }
       check(
         `desk registry: ${name}.server.json fits the registry's 2025-12-11 schema (description ≤ 100, title ≤ 100, websiteUrl not homepage, no top-level tools, a streamable-http remote) and offers no recurring buys`,
-        m.$schema === 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json' && m.description.length >= 1 && m.description.length <= 100 && !!m.title && m.title.length <= 100 && typeof m.websiteUrl === 'string' && m.homepage === undefined && m.tools === undefined && /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(m.name) && m.remotes.every((r) => r.type === 'streamable-http' && /^https:\/\//.test(r.url)) && !/recurring/i.test(m.description),
+        m.$schema === 'https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json' && m.description.length >= 1 && m.description.length <= 100 && !!m.title && m.title.length <= 100 && typeof m.websiteUrl === 'string' && m.homepage === undefined && m.tools === undefined && /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(m.name) && m.remotes.every((r) => r.type === 'streamable-http' && r.url.startsWith('https://')) && !/recurring/i.test(m.description),
         `${m.description.length} chars`,
       )
     }
