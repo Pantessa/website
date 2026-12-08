@@ -657,7 +657,7 @@ export default function AdvancedChart({
       const plotTop = seat.getBoundingClientRect().top + scrolled
       const dockTop = dock && getComputedStyle(dock).position === 'fixed' ? dock.getBoundingClientRect().top : window.innerHeight - 110
       const tfRow = root.querySelector<HTMLElement>('.tvx-tf')?.offsetHeight ?? 44
-      // A short phone with a handle plotted sets the tool bar under the plot (advanced-chart.css): it is room the plot gives up too.
+      // A phone with a handle plotted sets the tool bar under the plot (advanced-chart.css): it is room the plot gives up too.
       const bar = root.querySelector<HTMLElement>(':scope > .mkt-chart__bar')
       const barUnder = bar && bar.getBoundingClientRect().top > seat.getBoundingClientRect().top ? bar.offsetHeight + 8 : 0
       const h = Math.max(260, Math.min(560, Math.floor(dockTop - plotTop - tfRow - barUnder - 20)))
@@ -1019,6 +1019,13 @@ export default function AdvancedChart({
           that the call card is docked over the plot's foot (the band lane's own bottom dock). */}
       <div className={`tvx__body${fill ? ' min-h-0 flex-1' : ''}`} style={fill ? undefined : { height: heightProp }}>
         <div ref={seatRef} className="mkt-chart__canvas tvx__canvas">
+          {/* Until the chart has drawn, the pane says so (on a slow phone the library takes many seconds to arrive): under
+              the host, so the chart's own frame covers it the moment it exists. */}
+          {!ready && (
+            <p className="tvx__wait mono" role="status">
+              Loading the chart
+            </p>
+          )}
           <div ref={hostRef} className="tvx__host" />
           {/* One call, opened on the chart: a dot or a bubble pressed never scrolls the page. */}
           {!wide && <CallFocus symbol={sym} />}

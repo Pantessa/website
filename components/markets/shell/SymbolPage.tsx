@@ -126,6 +126,7 @@ export default function SymbolPage({
   initialTf,
   initialVs = null,
   initialPlotted = false,
+  initialHandle = null,
   scannedExpect,
   tradable: seeded,
   below = null,
@@ -138,6 +139,8 @@ export default function SymbolPage({
   /** The address plots an X handle (`?x=`): the server's read, so the first
    *  paint already wears the compact header a plotted page gets on a phone. */
   initialPlotted?: boolean
+  /** The handle the address plots (`?x=`), as the server read it: the band above the chart holds its seat with it until the record answers, so the chart never jumps down. */
+  initialHandle?: string | null
   /** How many X accounts the server knows are scanned here: the strip's held height while it reads (never drawn). */
   scannedExpect?: number
   /** The measured venue verdicts from the server render (lib/tradability-store),
@@ -778,7 +781,7 @@ export default function SymbolPage({
         {/* No guide card here (Nate, 2026-11-19: "a bit annoying" above the chart). */}
 
         {/* ── CALLED IT: who is plotted and their tally, as a band joined to the top of the chart card (nothing until a handle is plotted); parks with it ── */}
-        {pair && <CalledHead symbol={sym} parked={!showChart} />}
+        {pair && <CalledHead symbol={sym} parked={!showChart} hold={initialHandle} />}
 
         {/* ── the way back after a composer's "Draw it on the chart" (only while one is pending) ── */}
         {pair && showChart && <DrawForBar symbol={sym} lines={visibleLines(chartState?.lines ?? []).length} onPost={() => setTab('community')} />}
