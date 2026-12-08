@@ -25,6 +25,7 @@
 
 import { isMarketsPath } from '@/lib/markets'
 import { isProgressPath } from '@/lib/progress'
+import { isDialPath } from '@/lib/dial'
 
 /** Where a fresh login with no page to come back to goes (signInLandingFor).
  *  The signed-in home (2026-11-19): `/` is the stranger's landing, /markets
@@ -181,7 +182,8 @@ export function isPublicAppPath(href: string): boolean {
   // …and the policy pool's public ledger (/policy-pool — squad policy-pool, 2026-11-02).
   // …and the community: the feed, every room, and Telegram's Mini App entry (squad community, 2026-11-09).
   // …and Called it: the door, every account and every record (squad called-it, 2026-11-11).
-  return isMarketsPath(path) || isProgressPath(path) || isCommunityPath(path) || isTelegramEntryPath(path) || isCalledPath(path) || path === '/chat' || path === '/chat/' || path === '/policy-pool' || path === '/policy-pool/'
+  // …and the dial's paper run (/dial — 2026-12-08): it only replays rules on past prices.
+  return isDialPath(path) || isMarketsPath(path) || isProgressPath(path) || isCommunityPath(path) || isTelegramEntryPath(path) || isCalledPath(path) || path === '/chat' || path === '/chat/' || path === '/policy-pool' || path === '/policy-pool/'
 }
 
 // ── Called it (squad called-it, 2026-11-11) ─────────────────────────────
