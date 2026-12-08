@@ -1,26 +1,38 @@
 'use client'
 
 // MK2/AI — the symbol brief (README "Slots": AiBrief). TradingView's page
-// has no one in it who has read the tape; this one has. Four to six
-// sentences streamed from `POST /api/markets/brief` — our candles, our
-// 26-indicator table, our news ladder, the session — ending in two to
-// four chips that EXECUTE (the chip-send contract: a click sends through
-// `onAsk`; the wallet signature is the gate). The brief is shared and
-// cached per symbol+tf; when a wallet is connected a second, uncached,
-// address-keyed call adds "your position" underneath. Footer: the tape
-// footnote + who wrote it.
+// has no one in it who has read the tape; this one has.
+//
+// Since 2026-12-08 (squad asset-page) the brief is something a person reads:
+//   · a LEAD of one or two sentences in the display face, the section's one
+//     display moment, with its lines reserved so nothing jumps while it loads;
+//   · "Read more" opens the DETAIL (the indicators, the headlines, what the
+//     page can do) in body type. It draws NO act buttons: the ways to buy sit
+//     in the section right below with live numbers, and a "Short BTC" button
+//     picked by a model under a bearish paragraph reads as advice. The
+//     brief's chips still feed the Ask door's suggestions (lib/ask-door);
+//   · "Your position", only for a wallet that holds the symbol;
+//   · ONE credit line: when it was written, that a model wrote it from
+//     Pantessa's own data, which model, and that it is not advice.
+// The model writes the two parts on purpose (lib/markets-ai BRIEF_SYSTEM rule
+// 1); `splitBrief` reads them off the one streamed text, and reads a brief
+// that came in one piece the same way.
+//
+// Unchanged: the brief streams from `POST /api/markets/brief`, shared and
+// cached per symbol+tf; nothing is asked until a hand touches the page; the
+// position paragraph is its own uncached, address-keyed call. `onAsk` stays
+// on the props (the slot contract) though the brief no longer sends.
 
 import { shownError } from '@/lib/fetch-words'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Sparkles } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ChevronDown, RefreshCw, Sparkles } from 'lucide-react'
 import { useSession } from '@/lib/session'
 import { useHumanInput } from '@/lib/human-input'
 import { canSellAsk } from '@/lib/sell-gate'
 import { useHeld } from '@/lib/use-held'
 import { useAskDoor } from '@/lib/ask-door'
-import { TAPE_FOOTNOTE } from '@/lib/markets-copy'
+import { splitBrief, type AiChip, type BriefEvent } from '@/lib/markets-ai'
 import type { ChartPair, ChartTf } from '@/lib/charts'
-import type { AiChip, BriefEvent } from '@/lib/markets-ai'
 import '../ai.css'
 import { canTradeAsk } from '@/lib/trade-venue-gate'
 import { useTradable } from '@/lib/use-tradable'
@@ -28,8 +40,6 @@ import { useTradable } from '@/lib/use-tradable'
 export type AiBriefProps = { symbol: string; pair: ChartPair; tf?: ChartTf; onAsk: (ask: string) => void }
 
 type Phase = 'idle' | 'streaming' | 'done' | 'error'
-
-export const BRIEF_BYLINE = 'Written by a model from our own tape'
 
 /** The byline names the model the way a reader would ("Claude Haiku"), not by
  *  its API id (pre-gtm POLISH, GTM WRAP decision 1); the raw id stays in the
@@ -40,7 +50,13 @@ export function modelLabel(id: string): string {
   return id
 }
 
-export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps) {
+/** The one credit line: who writes the brief, from what, and that it is not
+ *  advice. Said once. Before a brief is on the page it says what will write
+ *  it; once one is, when it was written and by which model. */
+export const BRIEF_CREDIT_SOURCE = 'from Pantessa\u2019s own market data'
+export const BRIEF_CREDIT_NOT_ADVICE = 'Not advice.'
+
+export default function AiBrief({ symbol, pair, tf = '1h' }: AiBriefProps) {
   const { walletAddress } = useSession()
   const human = useHumanInput()
   const [phase, setPhase] = useState<Phase>('idle')
@@ -49,8 +65,10 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
   const [meta, setMeta] = useState<{ cached: boolean; asOf: number; model: string; feed: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [position, setPosition] = useState<{ text: string; held: boolean } | null>(null)
+  const [open, setOpen] = useState(false)
   const [nonce, setNonce] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
+  const moreId = useId()
 
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -100,7 +118,7 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
           }
         }
         // A stream that ended on an error is not a written brief: the
-        // eyebrow must not say JUST WRITTEN over "did not finish".
+        // credit line must not say "Written just now" over "did not finish".
         setPhase(failed ? 'error' : 'done')
       } catch (e) {
         if ((e as Error).name === 'AbortError') return
@@ -124,7 +142,9 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
   }, [load, nonce, human])
 
   // The position paragraph: only with a wallet, only after the shared brief
-  // has landed (one call, uncached, address-keyed on the server).
+  // has landed (one call, uncached, address-keyed on the server). It is kept
+  // only when the wallet HOLDS the symbol: a wallet that holds none is told
+  // nothing here (the ways to buy, right below, are the answer to that).
   useEffect(() => {
     if (!walletAddress || phase !== 'done') {
       setPosition(null)
@@ -141,7 +161,7 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
         })
         if (!res.ok) return
         const j = (await res.json()) as { text: string; held: boolean }
-        setPosition(j)
+        setPosition(j.held && j.text ? j : null)
       } catch {
         /* fail-soft */
       }
@@ -156,93 +176,132 @@ export default function AiBrief({ symbol, pair, tf = '1h', onAsk }: AiBriefProps
   const shown = useMemo(() => chips.filter((c) => canSellAsk(c.ask, held) && canTradeAsk(c.ask, tradable)), [chips, held, tradable])
 
   // The ⌘K door's suggestion row shows this brief's chips while the page is
-  // up (lib/ask-door askDoorChips merges them on /t/<sym>).
+  // up (lib/ask-door askDoorChips merges them on /t/<sym>). That door is where
+  // the brief's chips live now; the brief itself draws none.
   const setBriefChips = useAskDoor((s) => s.setBriefChips)
   useEffect(() => {
     setBriefChips(shown.length ? { symbol: pair.symbol, chips: shown.map((c) => ({ label: c.label, ask: c.ask })) } : null)
     return () => setBriefChips(null)
   }, [shown, pair.symbol, setBriefChips])
 
-  const paragraphs = text.split(/\n\n+/).filter((p) => p.trim())
+  const { lead, more } = useMemo(() => splitBrief(typeset(text)), [text])
   const streaming = phase === 'streaming'
-  const age = meta ? ageWords(meta.asOf) : null
+  const failed = phase === 'error'
+  const reread = () => setNonce((n) => n + 1)
+  // The caret rides the end of whatever is being written, where it can be seen.
+  const caretInLead = streaming && (!more.length || !open)
+  const when = meta && phase === 'done' ? ageWords(meta.asOf) : null
 
   return (
-    <section className="mk-ai mk-ai--brief" data-slot="AiBrief" data-lane="AI" data-phase={phase} aria-busy={streaming}>
+    <section className="mk-ai mk-ai--brief" data-slot="AiBrief" data-lane="AI" data-phase={phase} data-open={open ? '1' : '0'} aria-busy={streaming}>
       <header className="mk-ai__head">
         <span className="mk-ai__title">
           <Sparkles className="mk-ai__ico" aria-hidden />
           {symbol} brief
         </span>
-        <span className="mk-ai__eyebrow mono">
-          {streaming ? 'WRITING' : meta?.cached ? `WRITTEN ${age}` : phase === 'done' ? 'JUST WRITTEN' : phase === 'error' ? 'UNAVAILABLE' : 'READING THE TAPE'}
-          {' · '}
-          {tf.toUpperCase()}
-        </span>
-        <button type="button" className="mk-ai__ghost" onClick={() => setNonce((n) => n + 1)} disabled={streaming} aria-label="Reread the brief" title="Reread">
+        <button type="button" className="mk-ai__ghost" onClick={reread} disabled={streaming} aria-label="Reread the brief" title="Reread">
           <RefreshCw className={`mk-ai__ico${streaming ? ' mk-ai__ico--spin' : ''}`} aria-hidden />
         </button>
       </header>
 
-      <div className="mk-ai__body">
-        {paragraphs.length ? (
-          paragraphs.map((p, i) => (
-            <p key={i} className="mk-ai__p">
-              {p}
-              {streaming && i === paragraphs.length - 1 ? <span className="mk-ai__caret" aria-hidden /> : null}
-            </p>
-          ))
-        ) : streaming ? (
-          <p className="mk-ai__p mk-ai__p--wait">
-            Reading {symbol}&rsquo;s tape, technicals and headlines
-            <span className="mk-ai__caret" aria-hidden />
+      {/* The lead: the section's display line. Its lines are reserved from the first paint. */}
+      <div className="mk-ai__leadbox">
+        {lead ? (
+          <p className="mk-ai__lead">
+            {lead}
+            {caretInLead ? <span className="mk-ai__caret" aria-hidden /> : null}
           </p>
-        ) : null}
+        ) : failed ? null : (
+          <p className="mk-ai__lead mk-ai__lead--wait">
+            Reading {symbol}&rsquo;s price, chart and headlines
+            {streaming ? <span className="mk-ai__caret" aria-hidden /> : null}
+          </p>
+        )}
         {error ? (
-          <p className="mk-ai__err">
-            {error}{' '}
-            <button type="button" className="mk-ai__retry" onClick={() => setNonce((n) => n + 1)}>
-              Try again
-            </button>
+          <p className="mk-ai__err" role="status">
+            {error}
           </p>
         ) : null}
       </div>
 
-      {shown.length ? (
-        <div className="mk-ai__chips" role="group" aria-label={`Act on ${symbol}`}>
-          {shown.map((c) => (
-            <button key={c.id} type="button" className={`mk-ai__chip mk-ai__chip--${c.kind}`} onClick={() => onAsk(c.ask)} title={c.ask} data-ask={c.ask}>
-              {c.label}
-            </button>
+      {/* One row, one control: "Read more" for a written brief, "Try again" for one that failed. */}
+      <div className="mk-ai__row">
+        {failed ? (
+          <button type="button" className="mk-ai__toggle mk-ai__retry" onClick={reread}>
+            Try again
+          </button>
+        ) : (
+          <button type="button" className="mk-ai__toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls={moreId} disabled={!more.length} data-ready={more.length ? '1' : '0'}>
+            {open ? 'Show less' : 'Read more'}
+            <ChevronDown className="mk-ai__toggle-ico" aria-hidden />
+          </button>
+        )}
+      </div>
+
+      {open && more.length && !failed ? (
+        <div className="mk-ai__more" id={moreId}>
+          {more.map((p, i) => (
+            <p key={i} className="mk-ai__more-p">
+              {withNumbers(p)}
+              {streaming && i === more.length - 1 ? <span className="mk-ai__caret" aria-hidden /> : null}
+            </p>
           ))}
         </div>
       ) : null}
 
+      {/* The wallet's own line sits under the brief, so "Read more" never moves when it arrives. */}
       {position ? (
-        <div className={`mk-ai__pos${position.held ? ' mk-ai__pos--held' : ''}`} data-held={position.held ? '1' : '0'}>
-          <span className="mk-ai__eyebrow mono">YOUR POSITION</span>
-          <p className="mk-ai__p">{position.text}</p>
-        </div>
+        <p className="mk-ai__mine" data-held="1">
+          <span className="mk-ai__mine-label">Your position</span>
+          {typeset(position.text)}
+        </p>
       ) : null}
 
-      <footer className="mk-ai__foot mono">
-        <span>{TAPE_FOOTNOTE}</span>
-        <span>·</span>
-        <span>{BRIEF_BYLINE}</span>
-        {meta?.model ? (
-          <>
-            <span>·</span>
-            <span title={meta.model}>{modelLabel(meta.model)}</span>
-          </>
-        ) : null}
+      <footer className="mk-ai__credit">
+        {when ? `Written ${when} by a model` : 'A model writes this'}
+        {meta?.model ? <span title={meta.model}> ({modelLabel(meta.model)})</span> : null} {BRIEF_CREDIT_SOURCE}. {BRIEF_CREDIT_NOT_ADVICE}
       </footer>
     </section>
   )
 }
 
+/** A figure standing as its own word: "$46,897", "-1.50%", "(46,512)", "48.2". */
+const FIGURE_RE = /^([("'\u201C\u2018]*)([+\-\u2212]?\$?\d[\d,]*(?:\.\d+)?%?)([)"'\u201D\u2019.,:!?]*)$/
+
+/** The detail's figures in the mono face (tabular, so a row of levels reads
+ *  as data); the words around them stay in the body face. "1h" and "24h" are
+ *  words, not figures. */
+function withNumbers(p: string) {
+  const words = p.split(/(\s+)/)
+  return words.map((w, i) => {
+    const m = FIGURE_RE.exec(w)
+    // "SMA 50", "RSI 14": the number is part of the indicator's name.
+    const named = m && /^\d{1,3}$/.test(m[2]) && /^(?:SMA|EMA|MA|RSI|S|R)$/i.test(words[i - 2] ?? '')
+    if (!m || named) return <Fragment key={i}>{w}</Fragment>
+    return (
+      <Fragment key={i}>
+        {m[1]}
+        <span className="mk-ai__num">{m[2]}</span>
+        {m[3]}
+      </Fragment>
+    )
+  })
+}
+
+/** Typewriter quotes and apostrophes become the real ones ("Fed's" reads as
+ *  set type in the display face). Words only: nothing else is touched. */
+function typeset(s: string): string {
+  return s
+    .replace(/(\w)'(?=\w)/g, '$1\u2019')
+    .replace(/(^|[\s(\[])"(?=\S)/g, '$1\u201C')
+    .replace(/"/g, '\u201D')
+    .replace(/(^|[\s(\[])'(?=\S)/g, '$1\u2018')
+    .replace(/'/g, '\u2019')
+}
+
 function ageWords(asOfSec: number): string {
   const s = Math.max(0, Math.floor(Date.now() / 1000) - asOfSec)
-  if (s < 60) return 'JUST NOW'
+  if (s < 60) return 'just now'
   const m = Math.floor(s / 60)
-  return `${m} MIN AGO`
+  return `${m} min ago`
 }
