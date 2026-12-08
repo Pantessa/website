@@ -64,6 +64,7 @@
     "drill:hip3": "tsx scripts/hl-hip3-drill.ts",
     "pins:tape": "tsx scripts/tape-pins.ts",
     "pins:bot-ua": "tsx scripts/bot-ua-pins.ts",
+    "pins:consent": "tsx scripts/consent-pins.ts",
     "pins:venues": "tsx scripts/venue-manifest-pins.ts",
     "pins:heat": "tsx scripts/chart-heat-pins.ts",
     "pins:policy-pool": "tsx scripts/policy-pool-builder-pins.ts",
