@@ -394,16 +394,17 @@ export default async function RecordPage(props: Props) {
     </div>
   )
   // THE ADMIN'S REPLOT (Nate, 2026-12-08). A plotted record answers every new ask with itself, and a re-scan reads only
-  // what was posted since: nothing on the site read FURTHER BACK. For a wallet session on the admin list (decided here,
-  // on the server; the scan route decides it again and refuses the flag from anybody else), while the scans reach less
-  // far back than the deep setting, the page offers the deep read. It starts by itself when the admin typed this handle
-  // into the door a moment ago. Nobody else is sent a byte of it.
+  // what was posted since: nothing on the site read FURTHER BACK, so a record cut at its cap of posts never reached the
+  // year. For a wallet session on the admin list (decided here, on the server; the scan route decides it again and
+  // refuses the flag from anybody else), while the scans stop short of a year, the page offers the read back to the
+  // year's start. It starts by itself when the admin typed this handle into the door a moment ago. Nobody else is sent
+  // a byte of it.
   const admin = record.scanned && isAdminAddress(await getSessionAddress().catch(() => null))
   const reach = record.coverage?.from ?? null
   const replot = admin && reach !== null && deepLeft(reach, Date.now()) && (
     <div className="xcc-refresh" data-admin-replot>
       <p className="xcc-refresh__line">
-        Admin only. This record reads back to {fmtDay(reach)}. A replot reads the posts before that, back to {fmtDay(deepFromMs(Date.now()))}: at most {DEEP_SCAN.postCap} posts a pass, ${maxScanCostUsd(DEEP_SCAN.postCap).toFixed(2)} on X at the most, paid by the house and counted in today&rsquo;s free pool.{sinceScan > RESCAN_AFTER_MS ? ' It reads the posts since the last scan first.' : ''} A pass that stops at its cap leaves the rest for the next press.
+        Admin only. This record reads back to {fmtDay(reach)}, short of a year. A replot reads the posts before that, back to {fmtDay(deepFromMs(Date.now()))}: at most {DEEP_SCAN.postCap} posts a pass, ${maxScanCostUsd(DEEP_SCAN.postCap).toFixed(2)} on X at the most, paid by the house and counted in today&rsquo;s free pool.{sinceScan > RESCAN_AFTER_MS ? ' It reads the posts since the last scan first.' : ''} A pass that stops at its cap leaves the rest for the next press.
       </p>
       <AdminReplot handle={record.handle} symbol={record.symbol} stale={sinceScan > RESCAN_AFTER_MS} auto />
     </div>

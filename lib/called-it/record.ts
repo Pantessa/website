@@ -68,7 +68,7 @@ export const DAILY_OLDER_PAGES = 3
 
 /**
  * The daily series, reaching back to `fromMs` when the deep load stops short of it (a crypto deep load holds
- * 380 to 600 days; a deep scan reads two years). Older bars come from the chart's own zoom-out pages, a week of
+ * 380 to 600 days; a scan read a year back from the day it ran). Older bars come from the chart's own zoom-out pages, a week of
  * room before the first call. A page that fails or comes back empty leaves the series as far back as it got: the
  * record then starts at its first bar, as it always has. Null = no chart.
  */

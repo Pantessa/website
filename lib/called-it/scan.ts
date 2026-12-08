@@ -117,9 +117,9 @@ export interface ScanInput {
   /** The request said to spend answers. Without it a scan that needs them is refused with the offer. */
   pay?: boolean
   /**
-   * THE DEEP SETTING (spec DEEP_SCAN_*): read further back, under a larger cap of posts. Two callers build an input
-   * with it: a script Nate runs (scripts/called-batch-scan.ts --deep), and the scan route for an ADMIN's replot (a
-   * wallet session on the admin list that sent `replot: true`; pinned: no other request reaches it). On a pair
+   * THE DEEP SETTING (spec DEEP_SCAN_*): the whole year, under a larger cap of posts. Two callers build an input
+   * with it: a script Nate runs (scripts/called-batch-scan.ts --deep), and the scan route for an ADMIN session (its
+   * first scan of a pair, and its `replot: true` on a plotted one; pinned: no other request reaches it). On a pair
    * with no finished scan it reads the whole deep window. On a pair already scanned it reads only the stretch
    * OLDER than what the finished scans reached (a backfill) and leaves the newer posts to an ordinary scan. Every
    * cap still decides it: the row reserves the deep cap's worst case against the day's pool.

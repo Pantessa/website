@@ -6,8 +6,9 @@
 // A record already plotted answered every new ask with itself: inside a day
 // the record is fresh, after a day a scan reads only what was posted since.
 // Nothing on the site read FURTHER BACK, so an account whose first scan
-// stopped at its cap stayed stopped there. The deep setting (spec DEEP_SCAN:
-// two years, 800 posts a pass) could only be run from a script.
+// stopped at its cap of posts stayed stopped there, months short of the year
+// every scan is meant to cover. The deep setting (spec DEEP_SCAN: the whole
+// year, 800 posts a pass) could only be run from a script.
 //
 // This is that read, on the record's own page, for an admin. The page mounts
 // it only for a wallet session on the admin list (decided on the server; the
@@ -16,7 +17,7 @@
 //
 // One press does what the batch script does for one pair:
 //   1. the record is more than a day old: an ordinary scan reads the newer posts;
-//   2. ONE deep pass reads the stretch older than the finished scans reached;
+//   2. ONE deep pass reads the stretch between the year's start and what the finished scans reached;
 //   3. the posts a pass had no time to label are finished (free: nothing is read from X).
 // A pass that stops at its cap leaves the rest for the next press: the page
 // reloads onto the record, says how far back it now reads, and offers this again.
@@ -139,7 +140,7 @@ export default function AdminReplot({ handle, symbol, stale, auto = false }: Adm
   return (
     <span className="xrc-scan" data-scan={phase.kind === 'stopped' ? 'refused' : 'idle'} data-scan-variant="refresh" data-replot={phase.kind}>
       <button type="button" className="xrc-btn" onClick={() => void start()} data-journey="called_admin_replot">
-        Replot further back
+        Replot back a year
       </button>
       {phase.kind === 'stopped' && (
         <span className="xrc-scan__why" role="alert" data-scan-reason="">
