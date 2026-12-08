@@ -22,14 +22,15 @@ const RY = 102
 const TILE = 30
 const CORE = 62
 
-/** Where N nodes sit on the ring, in degrees (0 = right, -90 = top). */
+/** Where N nodes sit on the ring, in degrees (0 = right, -90 = top). No layout puts a
+ *  node straight above the centre: its words sit under its tile, where the line would run. */
 const ANGLES: Record<number, number[]> = {
   1: [180],
   2: [180, 0],
   3: [-150, -30, 90],
   4: [-146, -34, 34, 146],
-  5: [-90, -18, 54, 126, 198],
-  6: [-90, -30, 30, 90, 150, 210],
+  5: [-126, -54, 18, 90, 162],
+  6: [-120, -60, 0, 60, 120, 180],
 }
 export const RADAR_MAX_NODES = 6
 
@@ -73,13 +74,15 @@ export interface RadarProps {
   /** Node keys the line runs through, the paying one first. */
   path: string[]
   canPay: boolean
+  /** What the line delivers, under the asset ("0.0005330 BTC"); null for none. */
+  out?: string | null
   /** Remounts the moving parts, so the sweep plays again. */
   playKey: string
   /** The sweep's length, seconds. */
   sweep?: number
 }
 
-export default function WaysRadar({ symbol, nodes: all, path, canPay, playKey, sweep = 1.5 }: RadarProps) {
+export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playKey, sweep = 1.5 }: RadarProps) {
   const clipId = `wta-clip-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const nodes = all.slice(0, RADAR_MAX_NODES)
   const angles = ANGLES[nodes.length] ?? []
@@ -102,8 +105,17 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, playKey, s
     const k = 1 - (CORE / 2 + 5) / Math.max(Math.abs(dx), Math.abs(dy), 1)
     return { x: p.x + dx * k, y: p.y + dy * k }
   }
+  // One stop: a straight line to the asset. Two: the money first rides the ring
+  // to the chain the buy runs on (the shorter way round), then drops in.
   const last = stops[stops.length - 1]
-  const line = last ? [...stops.map((p) => pt([p.x, p.y])), pt([edge(last).x, edge(last).y])].join(' ') : null
+  let line: string | null = null
+  if (last) {
+    const e = edge(last)
+    const first = stops[0]
+    const turn = (((last.a - first.a) % 360) + 360) % 360
+    const ride = stops.length > 1 ? ` A ${RX} ${RY} 0 0 ${turn <= 180 ? 1 : 0} ${pt([last.x, last.y])}` : ''
+    line = `M ${pt([first.x, first.y])}${ride} L ${pt([e.x, e.y])}`
+  }
   const symSize = symbol.length <= 3 ? 20 : symbol.length === 4 ? 16 : symbol.length === 5 ? 13 : 10.5
 
   return (
@@ -120,13 +132,19 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, playKey, s
             <line className="wta-arm__line" x1={CX} y1={CY} x2={CX + 210} y2={CY} />
           </g>
         </g>
-        {line && <polyline className={`wta-line ${canPay ? 'wta-line--pay' : ''}`} points={line} pathLength={1} />}
+        {line && <path className={`wta-line ${canPay ? 'wta-line--pay' : ''}`} d={line} pathLength={1} />}
         {placed.map((p) => {
           const [lit, shade] = tileHalves(p.x, p.y, TILE)
           const [c0, c1] = tonesOf(p.chainId)
           const onPath = path.includes(p.key)
           const isLead = lead?.key === p.key
           const flat = p.tone === 'nothing' || p.tone === 'unread'
+          // The words sit on the tile's outer side, so a line to the centre never runs through them.
+          const above = p.y < CY - 8
+          const ty = above ? p.y - TILE / 2 - (p.word ? 32 : 20) : p.y + TILE / 2 + 14
+          // The tick sits on the corner away from both the words and the line.
+          const by = above ? p.y + TILE / 2 + 1 : p.y - TILE / 2 - 1
+          const bx = p.x < CX ? p.x - TILE / 2 - 1 : p.x + TILE / 2 + 1
           const quiet = !onPath && p.tone !== 'pays' && (p.tone !== 'venue' || path.length > 0)
           return (
             <g key={p.key} className="wta-node" data-tone={p.tone} data-lead={isLead ? '1' : undefined} data-quiet={quiet ? '1' : undefined} style={{ ['--wta-d' as string]: `${delayOf(p.a).toFixed(2)}s` }}>
@@ -142,18 +160,18 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, playKey, s
                 )}
                 {isLead && canPay && (
                   <g className="wta-check" aria-hidden="true">
-                    <polygon points={cutSquare(p.x + TILE / 2 + 1, p.y - TILE / 2 - 1, 15, 3.4)} />
-                    <polyline points={`${pt([p.x + TILE / 2 - 3, p.y - TILE / 2 - 0.6])} ${pt([p.x + TILE / 2 - 0.2, p.y - TILE / 2 + 2.2])} ${pt([p.x + TILE / 2 + 5, p.y - TILE / 2 - 4])}`} />
+                    <polygon points={cutSquare(bx, by, 15, 3.4)} />
+                    <polyline points={`${pt([bx - 4, by + 0.4])} ${pt([bx - 1.2, by + 3.2])} ${pt([bx + 4, by - 3])}`} />
                   </g>
                 )}
-                <text className="wta-node__title" x={p.x} y={p.y + TILE / 2 + 14} textAnchor="middle">
+                <text className="wta-node__title" x={p.x} y={ty} textAnchor="middle">
                   {p.title}
                 </text>
-                <text className="wta-node__value" x={p.x} y={p.y + TILE / 2 + 27} textAnchor="middle">
+                <text className="wta-node__value" x={p.x} y={ty + 13} textAnchor="middle">
                   {p.value}
                 </text>
                 {p.word && (
-                  <text className="wta-node__word" x={p.x} y={p.y + TILE / 2 + 39} textAnchor="middle">
+                  <text className="wta-node__word" x={p.x} y={ty + 25} textAnchor="middle">
                     {p.word}
                   </text>
                 )}
@@ -166,6 +184,11 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, playKey, s
       <text className="wta-core__sym" x={CX} y={CY} textAnchor="middle" dominantBaseline="central" style={{ fontSize: symSize }}>
         {symbol}
       </text>
+      {out && (
+        <text key={`out:${playKey}`} className="wta-core__out" x={CX} y={CY + CORE / 2 + 15} textAnchor="middle">
+          {out}
+        </text>
+      )}
     </svg>
   )
 }

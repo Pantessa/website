@@ -34,6 +34,7 @@
 .wta-core { fill: var(--fg); }
 .wta-core__sym { fill: var(--bg); font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; }
 
+.wta-core__out { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .wta-node text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .wta-node__title { fill: var(--fg); font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; }
 .wta-node__value { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -42,9 +43,9 @@
 .wta-node[data-tone='venue'][data-lead] .wta-node__word { fill: var(--accent); }
 .wta-node[data-tone='nothing'] .wta-node__value,
 .wta-node[data-tone='unread'] .wta-node__value { fill: var(--muted); }
-.wta-tile-flat { fill: var(--surf-2); }
+.wta-tile-flat { fill: var(--line); }
 .wta-tile-flat--unread { fill: none; stroke: var(--muted-2); stroke-width: 1; stroke-dasharray: 3 3; }
-.wta-node[data-quiet] .wta-node__in { opacity: 0.5; }
+.wta-node[data-quiet] .wta-node__in { opacity: 0.6; }
 
 .wta-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; stroke-dasharray: 1; stroke-dashoffset: 0; }
 .wta-line--pay { stroke: var(--up); }
@@ -77,12 +78,12 @@
 .wta-size--custom input::placeholder { color: var(--muted-2); }
 .wta-size--custom:focus-within { box-shadow: inset 0 -1px 0 var(--accent); }
 @media (pointer: coarse) {
-  .wta-size { min-height: var(--sk-tap); min-width: 44px; }
+  .wta-size { min-height: var(--sk-tap); min-width: 44px; font-size: 14px; }
   /* 16px keeps a phone from zooming the page when the box takes focus. */
   .wta-size--custom { font-size: 16px; }
 }
 
-.wta__sentence { margin: 0; min-height: 4.5em; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
+.wta__sentence { margin: 0; min-height: 3em; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
 
 .wta__facts { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; border-top: 1px solid var(--line); }
 .wta__facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -145,7 +146,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .wta--wait .wta-node { opacity: 0.16; }
   .wta--wait .wta-line { stroke-dashoffset: 1; }
-  .wta--wait .wta-check { opacity: 0; }
+  .wta--wait .wta-check, .wta--wait .wta-core__out { opacity: 0; }
   .wta--wait .wta-step__fill { transform: scaleX(0); }
 
   .wta--play .wta-arm { animation: wta-turn var(--wta-sweep) linear both, wta-arm var(--wta-sweep) linear both; }
@@ -153,6 +154,7 @@
   .wta--play .wta-ping { animation: wta-ping 0.5s var(--wta-d) ease-out both; }
   .wta--play .wta-node[data-quiet] .wta-node__in { animation: wta-quiet 0.4s calc(var(--wta-sweep) + 0.2s) ease-out both; }
   .wta--play .wta-line { animation: wta-draw 0.55s calc(var(--wta-sweep) + 0.1s) cubic-bezier(0.6, 0, 0.2, 1) both; }
+  .wta--play .wta-core__out { animation: wta-show 0.3s calc(var(--wta-sweep) + 0.65s) ease-out both; }
   .wta--play .wta-check { animation: wta-pop 0.22s calc(var(--wta-sweep) + 0.6s) ease-out both; }
   .wta--play .wta-step__fill { animation: wta-fill 0.3s calc(var(--wta-sweep) + 0.45s + var(--wta-i) * 0.14s) ease-out both; }
 }
@@ -160,8 +162,9 @@
 @keyframes wta-turn { from { transform: rotate(var(--wta-from)); } to { transform: rotate(calc(var(--wta-from) + 360deg)); } }
 @keyframes wta-arm { 0% { opacity: 0; } 6% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes wta-hit { from { opacity: 0.16; } to { opacity: 1; } }
+@keyframes wta-show { from { opacity: 0; } to { opacity: 1; } }
 @keyframes wta-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
-@keyframes wta-quiet { from { opacity: 1; } to { opacity: 0.5; } }
+@keyframes wta-quiet { from { opacity: 1; } to { opacity: 0.6; } }
 @keyframes wta-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wta-pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
 @keyframes wta-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }

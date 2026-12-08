@@ -102,9 +102,9 @@ function statusWord(c: WalletChain, settlePays: boolean): string {
     case 'short':
       return 'NOT ENOUGH'
     case 'idle':
-      return settlePays ? 'NOT NEEDED' : 'NO ROUTE FROM HERE'
+      return settlePays ? 'NOT NEEDED' : 'NO ROUTE'
     case 'stuck':
-      return 'NO GAS TO MOVE IT'
+      return 'NO GAS TO MOVE'
     default:
       return ''
   }
@@ -229,7 +229,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
       canPay: true,
       status,
       headline,
-      sentence: `Your ${held} on ${settle.name} pays for it, with no bridge. ${VENUE_NAME[direct.venue] ?? direct.venue} fills it there.${unreadLine}`,
+      sentence: `Your ${held} on ${settle.name} pays for it, with no bridge. ${direct.kind === 'stock' ? 'The buy fills there' : `${VENUE_NAME[direct.venue] ?? direct.venue} fills it there`}.${unreadLine}`,
       facts: buyFacts(direct),
       primary: act(direct, `Buy ${size} of ${sym} with your ${settle.token} on ${settle.name}`),
       primaryQuiet: false,
@@ -247,12 +247,23 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
     const gas = fund.venue === 'lifi' && /\+ gas/.test(fund.note ?? '')
     const how =
       fund.venue === 'lifi'
-        ? `Pantessa bridges it to ${settle?.name ?? 'Robinhood Chain'}${gas ? ', with a little ETH for gas,' : ''} then buys ${sym} there. One signed job.`
+        ? `Pantessa bridges it to ${settle?.name ?? 'Robinhood Chain'}${gas ? ', with a little ETH for gas' : ''}, then buys ${sym} there. One signed job.`
         : `NEAR Intents moves it and buys ${sym}${settle ? ` on ${settle.name}` : ''} in one deposit.`
+    // The chain the buy runs on sits beside the one that pays, so the line
+    // between them rides the ring without crossing another chain.
+    const via = settle && settle.chainId !== fund.chainId ? chainKey(settle.chainId) : null
+    const payKey = chainKey(fund.chainId)
+    const ordered = via
+      ? [
+          ...nodes.filter((n) => n.key === via).map((n) => ({ ...n, word: 'THE BUY RUNS HERE' })),
+          ...nodes.filter((n) => n.key === payKey),
+          ...nodes.filter((n) => n.key !== via && n.key !== payKey),
+        ]
+      : nodes
     return {
       mode: 'market',
-      nodes,
-      path: [chainKey(fund.chainId), ...(settle && settle.chainId !== fund.chainId ? [chainKey(settle.chainId)] : [])],
+      nodes: ordered,
+      path: [payKey, ...(via ? [via] : [])],
       canPay: true,
       status,
       headline,
@@ -276,7 +287,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
     body.state === 'unread' || (pays === 0 && unread.length === chains.length)
       ? 'Could not read your balances just now.'
       : richest
-        ? `No one chain in this wallet covers ${size} as read. The most is ${usdWord(richest.usd ?? 0)} of ${richest.token} on ${richest.name}. A smaller size may fit.`
+        ? `No one chain in this wallet covers ${size} as read. The most is ${usdWord(richest.usd ?? 0)} of ${richest.token} on ${richest.name}${richest.status === 'stuck' ? ', and it cannot move: there is no ETH there to pay the gas.' : '. A smaller size may fit.'}`
         : `This wallet holds nothing to spend on the chains read.`
   return {
     mode: 'market',

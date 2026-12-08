@@ -46,6 +46,13 @@ export type WaysToActProps = {
   last?: number | null
 }
 
+/** The picture's own line under the asset: the plan's first fact when it is an amount out, short enough to sit there. */
+function radarOut(fact: { k: string; v: string } | undefined): string | null {
+  if (!fact || fact.k !== 'You get') return null
+  const v = fact.v.replace(/^about /, '≈ ').replace(/ on [A-Z][A-Za-z ]+$/, '').replace(/ \(at-or-better\)$/, '')
+  return /\d/.test(v) && v.length <= 20 ? v : null
+}
+
 /** The sweep's length, seconds (the film's arm meets a chain every second beat; the page is quicker). */
 const SWEEP_S = 1.5
 
@@ -176,7 +183,7 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
         </div>
 
         <div className="wta__picture">
-          <WaysRadar symbol={sym} nodes={plan?.nodes ?? []} path={plan?.path ?? []} canPay={plan?.canPay ?? false} playKey={playKey} sweep={SWEEP_S} />
+          <WaysRadar symbol={sym} nodes={plan?.nodes ?? []} path={plan?.path ?? []} canPay={plan?.canPay ?? false} out={radarOut(plan?.facts[0])} playKey={playKey} sweep={SWEEP_S} />
           <p className="wta__status sk-label" aria-live="polite">
             {plan?.status ?? (state === 'error' ? 'THE QUOTES DID NOT ANSWER' : 'READING THE LIVE QUOTES')}
             {preview && address ? ` · DEV PREVIEW ${address.slice(0, 6)}…${address.slice(-4)}` : ''}
@@ -255,7 +262,7 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
 
       <div className="wta__more">
         <button type="button" className="wta__all" aria-expanded={all} aria-controls={`${sizeId}-all`} onClick={() => setAll((v) => !v)} data-routes-all="">
-          {all ? 'Hide all routes' : routes.length > 0 ? `All ${routes.length} routes` : 'All routes'}
+          {all ? 'Hide all routes' : routes.length > 1 ? `All ${routes.length} routes` : 'All routes'}
           <span aria-hidden="true" className="wta__all-mark">
             {all ? '−' : '+'}
           </span>
