@@ -232,7 +232,8 @@ export function seoAssetsPins(check: Check): void {
     'seo/assets (live): the read is raced against a short clock, never throws, and the page hands the block null when it loses (source)',
     /Promise\.race\(\[read, clock\]\)/.test(src('lib/asset-seo-live.ts')) && /\.catch\(\(\) => null\)/.test(src('lib/asset-seo-live.ts')) && /ASSET_LIVE_TIMEOUT_MS = 1_500/.test(src('lib/asset-seo-live.ts')) &&
       // RE-PINNED 2026-12-01 (fix2): a third member may warm the perp table for an index page, in the same wait.
-      /Promise\.all\(\[readTradability\(\), readAssetLive\(pair\)(?:, nearLive \? warmHlPerps\(\) : null)?\]\)/.test(src('app/t/[symbol]/page.tsx')) && /\{text && \(/.test(src('components/markets/seo/AssetAbout.tsx')),
+      // RE-PINNED 2026-12-08 (squad asset-page): a fourth member may read how many accounts were scanned on the market (the strip's held height), in the same wait.
+      /Promise\.all\(\[readTradability\(\), readAssetLive\(pair\)(?:, nearLive \? warmHlPerps\(\) : null)?(?:, pair \? scannedExpectFor\(pair\.symbol\) : undefined)?\]\)/.test(src('app/t/[symbol]/page.tsx')) && /\{text && \(/.test(src('components/markets/seo/AssetAbout.tsx')),
   )
 
   // ── Related markets ───────────────────────────────────────────────────

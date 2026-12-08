@@ -8,6 +8,10 @@
  * Sleek kit rules: flat fills, hairlines, hard edges, the cut corner. Violet
  * is the button. Magenta is the one brand moment: the card's top edge, and the
  * whole edge once the link is the visitor's. No green here: nothing is bought.
+ *
+ * The section sits in an Overview seat (overview-page.css): the seat draws
+ * the hairline and the air, so `.lmt__in` has no rule and no padding of its
+ * own, and the title is the page's `.asp-h`.
  */
 
 .lmt {
@@ -17,11 +21,9 @@
 .lmt__in {
   display: grid;
   gap: 18px;
-  padding: 24px 0 8px;
-  border-top: 1px solid var(--line);
 }
 .lmt__words { display: grid; gap: 10px; min-width: 0; align-content: start; }
-.lmt__title { margin: 0; font-size: 1.75rem; color: var(--fg); text-wrap: balance; }
+.lmt__title.asp-h { margin: 0; }
 .lmt__lead { margin: 0; max-width: 46ch; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); }
 .lmt__earn { margin: 0; max-width: 46ch; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
 .lmt__earn b { font-weight: 600; color: var(--fg); }
@@ -34,12 +36,10 @@
     column-gap: 40px;
     row-gap: 18px;
     align-items: start;
-    padding: 36px 0 20px;
   }
   .lmt__words { grid-area: words; }
   .lmt__card { grid-area: card; align-self: center; }
   .lmt__foot { grid-area: foot; }
-  .lmt__title { font-size: 2.125rem; }
   .lmt__card .lmt-obj { gap: 18px; padding: 18px 20px 22px; }
   .lmt__card .lmt-obj__ask { font-size: 1.875rem; gap: 14px; }
 }

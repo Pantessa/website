@@ -79,6 +79,13 @@
   letter-spacing: -0.012em; font-variant-numeric: lining-nums; color: var(--fg); text-wrap: pretty; overflow-wrap: break-word;
 }
 .mk-ai__lead--wait { color: var(--muted-2); }
+/* Before the brief has text: the lead's remaining lines are held as two flat
+   bars, and a short one stands where "Read more" will be. Still, flat, no shimmer. */
+.mk-ai__hold { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+.mk-ai__hold > i { display: block; height: 8px; background: var(--surf-2); }
+.mk-ai__hold > i:first-child { width: 86%; }
+.mk-ai__hold > i:last-child { width: 52%; }
+.mk-ai--brief:is([data-phase='idle'], [data-phase='streaming']) .mk-ai__row:has(.mk-ai__toggle[data-ready='0'])::before { content: ''; width: 88px; height: 8px; background: var(--surf-2); }
 .mk-ai--brief .mk-ai__caret { width: 2px; height: 0.95em; margin-left: 4px; vertical-align: -0.12em; border-radius: 0; }
 .mk-ai--brief .mk-ai__err { font-size: 15px; line-height: 1.55; color: var(--fg); }
 
@@ -112,6 +119,11 @@
   .mk-ai__leadbox { --mk-ai-brief-size: 24px; --mk-ai-brief-lh: 1.3; --mk-ai-brief-lines: 3; }
   .mk-ai__lead { letter-spacing: -0.015em; }
   .mk-ai__credit { min-height: 0; }
+}
+/* A full desktop row (about 980px): the lead keeps its measure and the credit
+   sits beside it as a margin note, so the right half is not left empty. */
+@container mk-ai-brief (min-width: 860px) {
+  .mk-ai__credit { position: absolute; top: 44px; left: calc(var(--mk-ai-brief-measure) + 64px); width: min(30ch, calc(100% - var(--mk-ai-brief-measure) - 64px)); margin: 0; padding: 2px 0 2px 18px; border-left: 1px solid var(--line-2); line-height: 1.6; }
 }
 @media (prefers-reduced-motion: reduce) { .mk-ai__more { animation: none; } .mk-ai__toggle-ico { transition: none; } }
 

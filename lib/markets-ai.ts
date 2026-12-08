@@ -374,13 +374,24 @@ export function chipMenu(input: MenuInput): AiChip[] {
         for (const o of composeLineActions({ symbol: pair.symbol, source: pair.source, price: level, last })) {
           // The line chips say "Buy here"; a brief chip has no line to point
           // at, so it names the symbol and the price.
-          const label = o.label === 'Buy here' ? `Buy ${pair.symbol} at $${askPrice(level)}` : o.label === 'Sell here' ? `Sell ${pair.symbol} at $${askPrice(level)}` : `Stop under $${askPrice(level)}`
+          // The LABEL is for a person ("$45,906.22"); the ASK keeps the
+          // parsers' own price (askPrice: no separator, lib/technicals).
+          const at = labelPrice(level)
+          const label = o.label === 'Buy here' ? `Buy ${pair.symbol} at $${at}` : o.label === 'Sell here' ? `Sell ${pair.symbol} at $${at}` : `Stop under $${at}`
           if (o.action.kind === 'limit' || o.action.kind === 'stop') push(o.action.kind, label, o.action.ask)
         }
       }
     }
   }
   return out
+}
+
+/** askPrice's own digits with a thousands separator, for a label a person
+ *  reads. Never for an ask: a "$2,410" reads as $2 to the spot-guard grammar. */
+export function labelPrice(price: number): string {
+  const [whole, frac] = askPrice(price).split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return frac ? `${grouped}.${frac}` : grouped
 }
 
 function venueChipKind(r: VenueRoute): AiChip['kind'] {

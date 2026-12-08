@@ -35,6 +35,20 @@ const wp2 = wayPlan('market', 'BTC', 20, [buy], { kind: 'read', body: { ...body,
 ok('bridge: the button sends the funding row\'s own ask', wp2.primary?.ask === plan2.routes[0].ask && wp2.canPay && wp2.path.join() === 'chain:42161,chain:8453', [wp2.primary, wp2.path])
 ok('bridge: the settle chain sits first, the payer second', wp2.nodes[0].title === 'Base' && wp2.nodes[1].title === 'Arbitrum')
 
+// Enough ETH on the buy's own chain (squad asset-page, lane polish): the funding plan makes no row from it
+// (it counts USDC there, and rows only from other chains), so it never pays in the picture, and the words say why.
+const scan4 = { sources: [src(42161, 'Arbitrum', 'USDC', 60), src(8453, 'Base', 'ETH', 4428)], stranded: [], failedChains: [] }
+const plan4 = coinFundRoutes({ sym: 'BTC', usd: 20, destChainId: 8453, scan: scan4 })
+const chains4 = coinWalletChains({ sym: 'BTC', usd: 20, destChainId: 8453, scan: scan4, routes: plan4.routes })
+const wp4 = wayPlan('market', 'BTC', 20, [buy], { kind: 'read', body: { ...body, ...plan4, chains: chains4 } })!
+ok('ETH on the buy\'s chain: the plan gives it no row, so it does not pay', plan4.routes.every((r) => r.chainId !== 8453) && chains4.find((c) => c.settle)?.status === 'idle', chains4)
+ok('ETH on the buy\'s chain, another chain pays: the sentence says it is left alone and why', /Your \$4,428 of ETH on Base is left alone: the buy on Base pays in USDC, not ETH\./.test(wp4.sentence) && wp4.nodes[0].word === 'RUNS HERE · NOT SPENT', [wp4.sentence, wp4.nodes[0]])
+const scan5 = { sources: [src(8453, 'Base', 'ETH', 4428)], stranded: [], failedChains: [] }
+const plan5 = coinFundRoutes({ sym: 'BTC', usd: 20, destChainId: 8453, scan: scan5 })
+const chains5 = coinWalletChains({ sym: 'BTC', usd: 20, destChainId: 8453, scan: scan5, routes: plan5.routes })
+const wp5 = wayPlan('market', 'BTC', 20, [buy], { kind: 'read', body: { ...body, ...plan5, chains: chains5 } })!
+ok('only ETH on the buy\'s chain: never "no chain covers it", the token is the reason, the button stays quiet', !/No one chain/.test(wp5.sentence) && /is more than \$20, but the buy on Base pays in USDC/.test(wp5.sentence) && wp5.primaryQuiet && !wp5.canPay && wp5.nodes.find((n) => n.title === 'Base')?.word === 'NOT USDC', [wp5.sentence, wp5.nodes])
+
 // No wallet: no balance anywhere.
 const wp3 = wayPlan('market', 'BTC', 20, [buy], { kind: 'none' })!
 ok('no wallet: nodes carry quotes, never a balance', wp3.nodes.every((n) => n.tone === 'venue') && !/\$\d+ (USDC|ETH)/.test(JSON.stringify(wp3.nodes)), wp3.nodes)
