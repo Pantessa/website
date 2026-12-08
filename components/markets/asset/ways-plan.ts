@@ -1,0 +1,402 @@
+// The Ways picture's story, PURE (squad asset-page, lane `ways`, 2026-12-08).
+//
+// Rows in (GET /api/markets/routes, already gated by lib/sell-gate and
+// lib/trade-venue-gate the way the route table gates them) plus the wallet's
+// own funding answer (GET /api/markets/routes/funding, with its per-chain
+// reads) -> ONE picture and ONE decision per way in:
+//
+//   market   the best spot / stock buy for this visitor at this size
+//   limit    a resting order on CoW Swap
+//   perp     long or short on Hyperliquid
+//   card     the card on-ramp, when it is open
+//
+// Nothing here prices, invents or re-words a route's sentence: every button
+// carries a row's own `ask`, every number is a row's own quote, ticket or
+// balance. No wallet means no balance is drawn: the nodes are then the places
+// this asset trades, with the live quote each one gave.
+
+import { DEFAULT_ROUTE_LIMIT_PCT, VENUE_NAME, venueChainLabel, type RouteQuote } from '@/lib/symbol-venues'
+import type { FundRoutesWithChains, WalletChain } from './ways-wallet'
+
+export type WayMode = 'market' | 'limit' | 'perp' | 'card'
+export const WAY_MODE_LABEL: Record<WayMode, string> = { market: 'Market', limit: 'Limit', perp: 'Long / Short', card: 'Card' }
+
+/** The wallet's side, as the page knows it right now. */
+export type WalletRead =
+  /** Nobody connected: no balance is drawn. */
+  | { kind: 'none' }
+  /** A wallet is here and its read has not landed. */
+  | { kind: 'pending' }
+  /** The read failed. Unknown, never empty. */
+  | { kind: 'unread' }
+  | { kind: 'read'; body: FundRoutesWithChains }
+
+export type NodeTone = 'pays' | 'short' | 'idle' | 'stuck' | 'nothing' | 'unread' | 'venue'
+
+export interface WayNode {
+  key: string
+  /** Picks the tile's two tones. */
+  chainId: number
+  title: string
+  /** The node's number, or the words that stand where a number would. */
+  value: string
+  /** The small capitals under it ("CAN PAY", "BEST OUT"); '' for none. */
+  word: string
+  tone: NodeTone
+}
+
+export interface WayAct {
+  label: string
+  /** A row's own sentence (the chip-send contract). */
+  ask: string
+  side: 'buy' | 'sell'
+  /** The route id the ask came from (the table's data-route). */
+  route: string
+}
+
+export interface WayStep {
+  label: string
+  done: boolean
+}
+
+export interface WayPlan {
+  mode: WayMode
+  nodes: WayNode[]
+  /** Node keys the money travels through, the paying one first. [] = no line. */
+  path: string[]
+  /** The line is a wallet's money that can pay (green); else it is a venue's quote (violet). */
+  canPay: boolean
+  /** One mono line under the picture. */
+  status: string
+  headline: string
+  sentence: string
+  facts: { k: string; v: string }[]
+  primary: WayAct | null
+  /** The primary is only a way to ask: the wallet cannot cover it as read. */
+  primaryQuiet: boolean
+  secondary: WayAct | null
+  steps: WayStep[]
+}
+
+const feeWord = (bps: number): string => (bps > 0 ? `${(bps / 100).toFixed(2)}%` : 'no fee')
+const usdWord = (n: number): string => (n >= 100 ? `$${Math.floor(n).toLocaleString('en-US')}` : Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`)
+/** "≈ $49.90 of BTC on Base" -> "about $49.90 of BTC on Base": a visitor reads words. */
+const plain = (s: string): string => s.replace(/^≈\s*/, 'about ').replace(/\s+—\s+/g, ', ').replace(/\s*→\s*/g, ' to ')
+const outOf = (r: RouteQuote): string | null => (r.ticket?.out ? plain(r.ticket.out) : null)
+const isBuy = (r: RouteQuote) => r.side === 'buy'
+const isSell = (r: RouteQuote) => r.side === 'sell'
+const act = (r: RouteQuote, label: string): WayAct => ({ label, ask: r.ask, side: r.side === 'sell' ? 'sell' : 'buy', route: r.id })
+const chainKey = (chainId: number) => `chain:${chainId}`
+
+/** What stands where a balance would, by status. */
+function holdingWords(c: WalletChain): string {
+  if (c.status === 'unread') return 'could not read'
+  if (c.usd == null || !c.token) return 'nothing to spend'
+  return `${usdWord(c.usd)} ${c.token}`
+}
+
+function statusWord(c: WalletChain, settlePays: boolean): string {
+  switch (c.status) {
+    case 'pays':
+      return 'CAN PAY'
+    case 'short':
+      return 'NOT ENOUGH'
+    case 'idle':
+      return settlePays ? 'NOT NEEDED' : 'NO ROUTE FROM HERE'
+    case 'stuck':
+      return 'NO GAS TO MOVE IT'
+    default:
+      return ''
+  }
+}
+
+const walletNode = (c: WalletChain, settlePays: boolean): WayNode => ({
+  key: chainKey(c.chainId),
+  chainId: c.chainId,
+  title: c.name,
+  value: holdingWords(c),
+  word: statusWord(c, settlePays),
+  tone: c.status,
+})
+
+/** The ways this market has, in the order the choice shows them. */
+export function wayModes(routes: readonly RouteQuote[]): WayMode[] {
+  const out: WayMode[] = []
+  if (routes.some((r) => (r.kind === 'spot' || r.kind === 'stock') && isBuy(r))) out.push('market')
+  if (routes.some((r) => r.kind === 'limit' && isBuy(r))) out.push('limit')
+  if (routes.some((r) => r.kind === 'perp')) out.push('perp')
+  if (routes.some((r) => r.venue === 'card')) out.push('card')
+  return out
+}
+
+export function wayPlan(mode: WayMode, sym: string, usd: number, routes: readonly RouteQuote[], wallet: WalletRead): WayPlan | null {
+  switch (mode) {
+    case 'market':
+      return marketPlan(sym, usd, routes, wallet)
+    case 'limit':
+      return limitPlan(sym, usd, routes)
+    case 'perp':
+      return perpPlan(sym, usd, routes)
+    case 'card':
+      return cardPlan(sym, usd, routes)
+  }
+}
+
+// ── Market: the best buy for this visitor at this size ──────────────────────
+
+function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wallet: WalletRead): WayPlan | null {
+  const buys = routes.filter((r) => (r.kind === 'spot' || r.kind === 'stock') && isBuy(r))
+  if (buys.length === 0) return null
+  const sells = routes.filter((r) => (r.kind === 'spot' || r.kind === 'stock') && isSell(r))
+  const best = buys.find((r) => r.best) ?? buys[0]
+  const size = usdWord(usd)
+  const headline = `Buy ${size} of ${sym}`
+  const sellOn = (chainId: number): WayAct | null => {
+    const s = sells.find((r) => r.chainId === chainId)
+    return s ? act(s, `Sell ${size} of ${sym}`) : null
+  }
+  const venueOf = (r: RouteQuote) => `${VENUE_NAME[r.venue] ?? r.venue}${r.kind === 'stock' ? '' : ` on ${venueChainLabel(r.chainId)}`}`
+  const buyFacts = (r: RouteQuote) => [
+    { k: 'You get', v: outOf(r) ?? 'quoted when you send' },
+    { k: 'Fee', v: feeWord(r.feeBps) },
+    { k: 'Fills on', v: venueOf(r) },
+  ]
+
+  const chains = wallet.kind === 'read' ? wallet.body.chains : undefined
+
+  // ── No wallet read to draw: what is true for anyone ──
+  if (!chains || chains.length === 0 || wallet.kind !== 'read') {
+    const nodes: WayNode[] = buys.map((r) => ({
+      key: chainKey(r.chainId),
+      chainId: r.chainId,
+      title: venueChainLabel(r.chainId),
+      value: outOf(r) ?? (r.quote && r.quote.kind !== 'none' ? r.quote.label : 'no quote now'),
+      word: r.best ? 'BEST OUT' : (VENUE_NAME[r.venue] ?? r.venue).toUpperCase(),
+      tone: 'venue',
+    }))
+    const where =
+      buys.length > 1
+        ? `${venueOf(best)} gives the most ${sym} for ${size} right now, the best of ${buys.length} chains.`
+        : `${venueOf(best)} fills it at the market price.`
+    const own =
+      wallet.kind === 'none'
+        ? ' Connect a wallet and this picture shows your own chains, your balances and which one can pay.'
+        : wallet.kind === 'pending'
+          ? ' Reading which chains your money is on.'
+          : wallet.kind === 'unread'
+            ? ' Could not read your balances just now. The buy still plans the funding when you send it.'
+            : ''
+    return {
+      mode: 'market',
+      nodes,
+      path: [chainKey(best.chainId)],
+      canPay: false,
+      status:
+        wallet.kind === 'pending'
+          ? 'READING YOUR WALLET'
+          : wallet.kind === 'unread'
+            ? 'COULD NOT READ YOUR BALANCES'
+            : `${buys.length} ${buys.length === 1 ? 'PLACE' : 'PLACES'} TO BUY · LIVE QUOTES`,
+      headline,
+      sentence: where + own,
+      facts: buyFacts(best),
+      primary: act(best, wallet.kind === 'none' ? `Connect and buy ${size} of ${sym}` : headline),
+      primaryQuiet: false,
+      secondary: sellOn(best.chainId),
+      steps: steps(['Scan', 'Route', 'Swap'], 0),
+    }
+  }
+
+  // ── The wallet's own chains ──
+  const body = wallet.body
+  const settle = chains.find((c) => c.settle) ?? null
+  const settlePays = settle?.status === 'pays'
+  const nodes = chains.map((c) => walletNode(c, settlePays))
+  const pays = chains.filter((c) => c.status === 'pays').length
+  const unread = chains.filter((c) => c.status === 'unread')
+  const status = `SCANNED ${chains.length - unread.length} OF ${chains.length} CHAINS · ${pays > 0 ? `${pays} CAN PAY` : 'NONE CAN PAY YET'}`
+  const unreadLine = unread.length > 0 ? ` Could not read ${unread.map((c) => c.name).join(' and ')} just now.` : ''
+  // The buy itself: on the chain it settles on when the map quotes one there.
+  const direct = (settle && buys.find((r) => r.chainId === settle.chainId)) || best
+
+  // 1. The money is already where the buy runs.
+  if (settle && settlePays) {
+    const held = `${usdWord(settle.usd ?? 0)} of ${settle.token}`
+    return {
+      mode: 'market',
+      nodes,
+      path: [chainKey(settle.chainId)],
+      canPay: true,
+      status,
+      headline,
+      sentence: `Your ${held} on ${settle.name} pays for it, with no bridge. ${VENUE_NAME[direct.venue] ?? direct.venue} fills it there.${unreadLine}`,
+      facts: buyFacts(direct),
+      primary: act(direct, `Buy ${size} of ${sym} with your ${settle.token} on ${settle.name}`),
+      primaryQuiet: false,
+      secondary: sellOn(direct.chainId),
+      steps: steps(['Scan', 'Route', 'Swap'], 1),
+    }
+  }
+
+  // 2. Another chain can pay: the wallet's own funding row, a stable first.
+  const fund = body.routes.find((r) => r.id.endsWith(':usdc')) ?? body.routes.find((r) => chains.some((c) => c.chainId === r.chainId && c.token?.startsWith('USD'))) ?? body.routes[0]
+  if (fund) {
+    const from = chains.find((c) => c.chainId === fund.chainId)
+    const token = from?.token ?? 'money'
+    const name = venueChainLabel(fund.chainId)
+    const gas = fund.venue === 'lifi' && /\+ gas/.test(fund.note ?? '')
+    const how =
+      fund.venue === 'lifi'
+        ? `Pantessa bridges it to ${settle?.name ?? 'Robinhood Chain'}${gas ? ', with a little ETH for gas,' : ''} then buys ${sym} there. One signed job.`
+        : `NEAR Intents moves it and buys ${sym}${settle ? ` on ${settle.name}` : ''} in one deposit.`
+    return {
+      mode: 'market',
+      nodes,
+      path: [chainKey(fund.chainId), ...(settle && settle.chainId !== fund.chainId ? [chainKey(settle.chainId)] : [])],
+      canPay: true,
+      status,
+      headline,
+      sentence: `Your ${usdWord(from?.usd ?? fund.quote?.value ?? 0)} of ${token} on ${name} pays for it. ${how}${unreadLine}`,
+      facts: [
+        { k: 'You get', v: outOf(fund.venue === 'lifi' ? direct : fund) ?? 'quoted when you send' },
+        // A LiFi funding leg is fee-free; the buy it feeds pays the swap tier.
+        { k: 'Fee', v: feeWord(fund.venue === 'lifi' ? direct.feeBps : fund.feeBps) },
+        { k: 'Route', v: `${name} to ${settle?.name ?? venueChainLabel(direct.chainId)}, ${VENUE_NAME[fund.venue] ?? fund.venue}` },
+      ],
+      primary: act(fund, `Buy ${size} of ${sym} with your ${token} on ${name}`),
+      primaryQuiet: false,
+      secondary: null,
+      steps: steps(fund.venue === 'lifi' ? ['Scan', ...(gas ? ['Gas'] : []), 'Bridge', 'Swap'] : ['Scan', 'Bridge', 'Swap'], 1),
+    }
+  }
+
+  // 3. Nothing this wallet holds covers the size, as read.
+  const richest = chains.filter((c) => c.usd != null && c.status !== 'unread').sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0))[0]
+  const why =
+    body.state === 'unread' || (pays === 0 && unread.length === chains.length)
+      ? 'Could not read your balances just now.'
+      : richest
+        ? `No one chain in this wallet covers ${size} as read. The most is ${usdWord(richest.usd ?? 0)} of ${richest.token} on ${richest.name}. A smaller size may fit.`
+        : `This wallet holds nothing to spend on the chains read.`
+  return {
+    mode: 'market',
+    nodes,
+    path: [],
+    canPay: false,
+    status,
+    headline,
+    sentence: `${why}${unread.length < chains.length ? unreadLine : ''} You can still send the buy: Pantessa plans the funding and tells you what is missing before anything is signed.`,
+    facts: buyFacts(direct),
+    primary: act(direct, headline),
+    primaryQuiet: true,
+    secondary: sellOn(direct.chainId),
+    steps: steps(['Scan', 'Route', 'Swap'], 1),
+  }
+}
+
+// ── Limit: a resting order on CoW Swap ──────────────────────────────────────
+
+function limitPlan(sym: string, usd: number, routes: readonly RouteQuote[]): WayPlan | null {
+  const buys = routes.filter((r) => r.kind === 'limit' && isBuy(r))
+  if (buys.length === 0) return null
+  // The chain the spot group calls best leads here too, so the two agree.
+  const bestChain = routes.find((r) => r.kind === 'spot' && r.best)?.chainId
+  const lead = buys.find((r) => r.chainId === bestChain) ?? buys[0]
+  const sell = routes.find((r) => r.kind === 'limit' && isSell(r) && r.chainId === lead.chainId)
+  const price = lead.quote && lead.quote.kind !== 'none' ? lead.quote.label : null
+  const venue = VENUE_NAME[lead.venue] ?? lead.venue
+  return {
+    mode: 'limit',
+    nodes: buys.map((r) => ({
+      key: chainKey(r.chainId),
+      chainId: r.chainId,
+      title: venueChainLabel(r.chainId),
+      value: r.quote && r.quote.kind !== 'none' ? r.quote.label : 'no quote now',
+      word: r === lead ? 'RESTS HERE' : venue.toUpperCase(),
+      tone: 'venue',
+    })),
+    path: [chainKey(lead.chainId)],
+    canPay: false,
+    status: `${buys.length} ${buys.length === 1 ? 'CHAIN' : 'CHAINS'} TO REST ON · ${venue.toUpperCase()}`,
+    headline: price ? `Buy ${sym} at ${price}` : `Buy ${sym} lower`,
+    sentence: `A resting order on ${venue}, ${venueChainLabel(lead.chainId)}, ${DEFAULT_ROUTE_LIMIT_PCT}% under the market now. It fills at that price or better, or not at all. Placing it costs no gas.`,
+    facts: [
+      { k: 'You get', v: outOf(lead) ?? 'quoted when you send' },
+      { k: 'Fee', v: feeWord(lead.feeBps) },
+      { k: 'Rests on', v: `${venue}, ${venueChainLabel(lead.chainId)}` },
+    ],
+    primary: act(lead, price ? `Place a limit buy at ${price}` : `Place a limit buy`),
+    primaryQuiet: false,
+    secondary: sell ? act(sell, sell.quote && sell.quote.kind !== 'none' ? `Limit sell at ${sell.quote.label}` : 'Limit sell') : null,
+    steps: steps(['Sign', 'Rest', 'Fill'], 0),
+  }
+}
+
+// ── Perp: long or short on Hyperliquid ──────────────────────────────────────
+
+function perpPlan(sym: string, usd: number, routes: readonly RouteQuote[]): WayPlan | null {
+  const perps = routes.filter((r) => r.kind === 'perp')
+  const long = perps.find(isBuy)
+  const short = perps.find(isSell)
+  const lead = long ?? short
+  if (!lead) return null
+  const size = usdWord(usd)
+  const venue = VENUE_NAME[lead.venue] ?? lead.venue
+  const mark = lead.quote && lead.quote.kind !== 'none' ? lead.quote.label : null
+  const funding = lead.quote?.sub?.split('·')[0]?.trim() ?? ''
+  const seen = new Set<string>()
+  const nodes: WayNode[] = []
+  for (const r of perps) {
+    const key = `venue:${r.venue}:${r.chainId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    nodes.push({ key, chainId: r.chainId, title: VENUE_NAME[r.venue] ?? r.venue, value: r.quote && r.quote.kind !== 'none' ? `${r.quote.label} mark` : 'no quote now', word: funding.toUpperCase(), tone: 'venue' })
+  }
+  return {
+    mode: 'perp',
+    nodes,
+    path: [nodes[0].key],
+    canPay: false,
+    status: `PERP · ${venue.toUpperCase()}`,
+    headline: `Long or short ${size} of ${sym}`,
+    sentence: `A perp on ${venue}${mark ? `, opened at the mark price, ${mark}` : ''}. It follows the price without holding the coin, at your account's leverage. Leverage raises the loss as much as the gain.`,
+    facts: [
+      { k: 'Size', v: outOf(lead)?.split('·')[0]?.trim() ?? size },
+      { k: 'Fee', v: feeWord(lead.feeBps) },
+      { k: 'Funding', v: funding.replace(/^funding\s*/i, '') || 'shown on the card' },
+    ],
+    primary: long ? act(long, `Long ${size} of ${sym}`) : null,
+    primaryQuiet: false,
+    secondary: short ? act(short, `Short ${size} of ${sym}`) : null,
+    steps: steps(['Sign', 'Order', 'Fill'], 0),
+  }
+}
+
+// ── Card: the on-ramp, when the server says it is open ──────────────────────
+
+function cardPlan(sym: string, usd: number, routes: readonly RouteQuote[]): WayPlan | null {
+  const card = routes.find((r) => r.venue === 'card')
+  if (!card) return null
+  const size = usdWord(usd)
+  const node: WayNode = { key: 'venue:card', chainId: 0, title: 'Card or bank', value: size, word: `LANDS ON ${venueChainLabel(card.chainId).toUpperCase()}`, tone: 'venue' }
+  return {
+    mode: 'card',
+    nodes: [node],
+    path: [node.key],
+    canPay: false,
+    status: 'CARD OR BANK · NO CRYPTO NEEDED',
+    headline: `Buy ${size} of ${sym} with a card`,
+    sentence: card.note ? plain(card.note) : `Pay by card or bank. The money lands in your own wallet on ${venueChainLabel(card.chainId)}, then the buy runs.`,
+    facts: [
+      { k: 'You pay', v: size },
+      { k: 'Fee', v: card.feeBps > 0 ? `${feeWord(card.feeBps)} plus the card checkout's own` : "the card checkout's own" },
+      { k: 'Lands on', v: venueChainLabel(card.chainId) },
+    ],
+    primary: act(card, `Buy ${size} of ${sym} with a card`),
+    primaryQuiet: false,
+    secondary: null,
+    steps: steps(['Checkout', 'Deliver', 'Swap'], 0),
+  }
+}
+
+const steps = (labels: string[], done: number): WayStep[] => labels.map((label, i) => ({ label, done: i < done }))
