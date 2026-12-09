@@ -112,6 +112,16 @@ const account = privateKeyToAccount(burnerKey())
 const session = await signIn(account)
 console.log(`signed in as ${account.address.slice(0, 6)}…${account.address.slice(-4)} on ${BASE}${REAL ? ' (REAL turns: built on the server, never signed)' : ''}`)
 
+// The burner's saved apps are whatever the last run on this database left.
+// Start every door from a set WITHOUT the venue's app, so "the venue's app is
+// on the page" proves the buy turned it on and it stayed on.
+async function resetSavedApps() {
+  const rows = await (await fetch(`${BASE}/api/servers`, { headers: HDR })).json()
+  const ids = (Array.isArray(rows) ? rows : []).filter((r) => ['uniswap-free', 'snapshot-free', 'hyperliquid-free'].includes(r.slug) && !VENUE.test(r.slug)).map((r) => r.id)
+  const res = await fetch(`${BASE}/api/working-set`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie: `yf_session=${session}`, ...HDR }, body: JSON.stringify({ serviceIds: ids }) })
+  if (!res.ok || ids.length === 0) throw new Error(`could not reset the burner's saved apps (${res.status}, ${ids.length} ids)`)
+}
+
 fs.rmSync(PROFILE, { recursive: true, force: true })
 const chrome = spawn(CHROME, [`--remote-debugging-port=${PORT}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore' })
 async function version() {
@@ -272,6 +282,7 @@ const landsOnApp = async (t, name, sel) => {
 
 try {
   // ── 1. the order ticket's Buy ─────────────────────────────────────────
+  await resetSavedApps()
   const a = await tab()
   await a.go(`/t/${SYM}`)
   const one = await landsOnApp(a, 'the order ticket', TICKET)
@@ -282,6 +293,7 @@ try {
   }
 
   // ── 2. the "ways to act" picture's button ─────────────────────────────
+  await resetSavedApps()
   const b = await tab()
   await b.go(`/t/${SYM}`)
   const hasWay = await b.until(`!!document.querySelector(${JSON.stringify(WAY)})`, 30000)
