@@ -2786,7 +2786,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
                       (() => {
                         const clarify = clarifyRequestOf(msg.meta)
                         return clarify ? (
-                          <ClarifyChips clarify={clarify} disabled={loading} onLink={!!intentLinkSlug} onPick={(resume) => sendChip(resume)} />
+                          <ClarifyChips clarify={clarify} disabled={loading} onPick={(resume) => sendChip(resume)} />
                         ) : null
                       })()}
                     {/* A spend-policy refusal (blocked build) is fixable right

@@ -1,11 +1,10 @@
 // asset-ways pins (squad asset-page, lane ways, 2026-12-08): the honesty rules of the Ways picture, pure.
 // A chain whose read failed is unread, never nothing; a chain pays only when the plan gave it a row;
 // every button carries a row's own ask; no wallet draws no balance. Run: npx tsx scripts/asset-ways-pins.ts
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { coinWalletChains, stockWalletChains } from '../components/markets/asset/ways-wallet'
 import { CARD_NODE_KEY, wayModes, wayPlan } from '../components/markets/asset/ways-plan'
-import { optionForPlan, optionsBesidePicture } from '../components/markets/asset/ways-chat-rules'
-import { clarifyOf } from '../lib/clarify'
+import { fundingRowOf } from '../lib/funding-row'
 import { coinFundRoutes, stockFundRoutes } from '../lib/fund-routes'
 
 
@@ -130,19 +129,14 @@ export function assetWaysPins(check: Check): void {
     { label: 'Pay with a card or bank instead', resume: 'Buy $25 of ANT with a card' },
     { label: 'Not now', resume: 'Never mind — leave my USDC where it is.' },
   ]
-  const node = (key: string, title: string) => ({ key, chainId: 1, title, value: '', word: '', tone: 'pays' as const, pick: null })
-  const fromOp = { mode: 'market' as const, nodes: [node('chain:4663', 'Robinhood Chain'), node('chain:10', 'Optimism')], path: ['chain:10', 'chain:4663'] }
-  ok('chat: the button sends the turn\'s own option for the chain the line starts on', optionForPlan(fromOp, opts)?.resume === opts[1].resume && optionForPlan({ ...fromOp, path: ['chain:8453'], nodes: [node('chain:8453', 'Base')] }, opts) === null)
-  ok('chat: the card way in sends the card option', optionForPlan({ mode: 'card', nodes: [], path: [] }, opts)?.resume === 'Buy $25 of ANT with a card')
-  ok('chat: an option the picture does not draw stays a button', optionsBesidePicture(opts).map((o) => o.label).join() === 'Not now' && optionsBesidePicture([opts[0], { label: 'All my Ethereum USDC ($40)', resume: 'Fund robinhood chain with $40 from ethereum, then buy $25 of ANT' }]).map((o) => o.label).join() === 'All my Ethereum USDC ($40)')
-  const cw = clarifyOf({ question: 'Fund it from another chain?', options: opts, ways: { symbol: 'ant', usd: 25 } })
-  ok('chat: the hint is a plain ticker and a sane size, or it is dropped', cw?.ways?.symbol === 'ANT' && cw.ways.usd === 25 && !clarifyOf({ question: 'q', options: opts, ways: { symbol: '<x>', usd: 25 } })?.ways && !clarifyOf({ question: 'q', options: opts, ways: { symbol: 'ANT', usd: -1 } })?.ways && !clarifyOf({ question: 'q', options: opts })?.ways)
-  const inChat = readFileSync(new URL('../components/markets/asset/WaysInChat.tsx', import.meta.url), 'utf8')
+  const r0 = fundingRowOf(opts[0])
+  ok('list: a chain option reads the chain, the amount that leaves it, and what happens next', r0?.kind === 'chain' && r0.from === 'Ethereum' && r0.chainKey === 'ethereum' && r0.amount === '$25 USDC' && r0.then === 'Bridge to Robinhood Chain, then buy $25 of ANT', r0)
+  ok('list: the card is a row and Not now is the way out', fundingRowOf(opts[2])?.kind === 'card' && fundingRowOf(opts[3])?.kind === 'decline')
+  ok('list: a longer job keeps the full path, an on-ramp chip keeps its own cell, a plain question stays plain', fundingRowOf({ resume: 'swap 0.001 ETH from ethereum to base, then fund robinhood chain with $14 from base, then buy $12 of AAPL' }) === null && fundingRowOf({ resume: 'Buy $25 of ANT with a card', fund: { presetFiatUsd: 30, asset: 'ETH', network: 'base' } }) === null && fundingRowOf({ resume: 'Swap 12 USDC for ETH on Base' }) === null && fundingRowOf({ resume: 'Vote for proposal 12' }) === null)
   const chips = readFileSync(new URL('../components/ClarifyChips.tsx', import.meta.url), 'utf8')
-  ok('chat: the size is the turn\'s (no presets, no box) and acting is onPick alone', !/ROUTE_USD_PRESETS|<input|useOrderSize/.test(inChat) && !/useConnectModal|wagmi|sendTransaction|signMessage|fetch\(/.test(inChat) && /onClick=\{\(\) => onPick\(ask\)\}/.test(inChat))
-  ok('chat: the option list is the fallback, and a link reads the link fee', /fallback=\{list\}/.test(chips) && /linkFeePct=\{onLink \? LINK_FEE_PCT : undefined\}/.test(chips) && /if \(!usable \|\| !plan\) \{\n\s+if \(!reading\) return <>\{fallback\}<\/>/.test(inChat))
+  ok('list: the chat draws rows, not the picture, and a press sends the option\'s own resume', !/WaysInChat|clarify\.ways/.test(chips) && /data-fund-row=\{row\.kind\}\n\s+onClick=\{\(\) => onPick\(o\.resume\)\}/.test(chips) && !existsSync(new URL('../components/markets/asset/WaysInChat.tsx', import.meta.url)))
   const chatRoute = readFileSync(new URL('../app/api/chat/route.ts', import.meta.url), 'utf8')
-  ok('chat: the funding offer carries the hint and the card option only behind the open card door', /onrampEnabled\(\)\s*\n\s*\? \{ label: 'Pay with a card or bank instead', resume: cardBuyResume\(/.test(chatRoute) && /ways: \{ symbol: buySym, usd: buyUsd \}/.test(chatRoute))
+  ok('list: the funding offer carries the card option only behind the open card door', /onrampEnabled\(\)\s*\n\s*\? \{ label: 'Pay with a card or bank instead', resume: cardBuyResume\(/.test(chatRoute) && !/ways: \{ symbol/.test(chatRoute))
   ok('motion only for a visitor who has not asked for less', /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*\.wta--play \.wta-arm/.test(css) && !/^\.wta--play/m.test(css.split('@media (prefers-reduced-motion: no-preference)')[0]))
 }
 
