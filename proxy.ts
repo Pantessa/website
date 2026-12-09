@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { canonicalAssetSegment } from '@/lib/asset-seo-path'
 import { UNLISTED_HEADER, UNLISTED_REWRITE_PATH, unlistedSymbol } from '@/lib/asset-unlisted'
+import { campaignLanding, isRouterFetch } from '@/lib/campaign-landing'
 
 // One address per asset page (squad seo, 2026-11-30): `/t/btc`, `/t/Btc` and
 // `/t/ANT-PERP` answer 308 to `/t/BTC` and `/t/ANTPERP`, query kept, so a
@@ -24,7 +25,31 @@ import { UNLISTED_HEADER, UNLISTED_REWRITE_PATH, unlistedSymbol } from '@/lib/as
 // hold, the venue's live perp listing (one read per ten minutes per process). A sub-path
 // (`/t/BTC/opengraph-image`) is never decided here. The matcher keeps all of
 // it off every other route.
+//
+// A CALLED IT LINK (2026-12-09): `/x/<handle>/<SYMBOL>` and `/t/<SYMBOL>?x=<handle>`
+// send a person arriving from outside to the account's page on a phone and to
+// the live chart on a desktop (lib/campaign-landing has the rule and who it
+// leaves alone). Decided first, so a phone on `/t/btc?x=…` takes one hop, not two.
 export async function proxy(request: NextRequest) {
+  const h = request.headers
+  const landing = campaignLanding({
+    method: request.method,
+    pathname: request.nextUrl.pathname,
+    search: request.nextUrl.searchParams,
+    host: h.get('host'),
+    userAgent: h.get('user-agent'),
+    chMobile: h.get('sec-ch-ua-mobile'),
+    referer: h.get('referer'),
+    routerFetch: isRouterFetch((n) => h.get(n)),
+  })
+  if (landing) {
+    const res = NextResponse.redirect(new URL(landing, request.url), 307)
+    // One address, two answers by device: no cache may keep either.
+    res.headers.set('Cache-Control', 'private, no-store')
+    res.headers.set('Vary', 'User-Agent, Sec-CH-UA-Mobile, Referer')
+    return res
+  }
+  if (request.nextUrl.pathname.startsWith('/x/')) return NextResponse.next()
   const match = /^\/t\/([^/]+)(\/.*)?$/.exec(request.nextUrl.pathname)
   if (!match) return NextResponse.next()
   const want = canonicalAssetSegment(match[1])
@@ -41,4 +66,4 @@ export async function proxy(request: NextRequest) {
   return NextResponse.rewrite(new URL(UNLISTED_REWRITE_PATH, request.url), { request: { headers } })
 }
 
-export const config = { matcher: ['/t/:path*'] }
+export const config = { matcher: ['/t/:path*', '/x/:handle/:symbol'] }
