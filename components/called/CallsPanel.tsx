@@ -208,12 +208,6 @@ function CountText({ text }: { text: string }) {
   )
 }
 
-/** A line's first sentence, to the letter (its full stop included); the whole line when it is one sentence. */
-function leadOf(line: string): string {
-  const cut = line.indexOf('. ')
-  return cut < 0 ? line : line.slice(0, cut + 1)
-}
-
 /** How many rows a phone shows before "Show all" when no call is pinned. */
 const FOLD_ROWS = 5
 /** Where the strip's top lands when it folds: under the phone's top bar and the stuck tabs. */
@@ -394,33 +388,21 @@ export function CalledHead({ symbol, parked = false, hold = null }: { symbol: st
               </span>
             </h2>
           )}
-          <p className="xch__facts">
-            <span className="xch__factstext" id="xch-facts">
-              {record ? (
-                <>
-                  {/* The standing's own first sentence is what a phone shows; the rest of it and what was read open with "more". No word is changed. */}
-                  <span className="xch__standing" data-called-standing="" data-verified={record.verified ? '' : undefined}>
-                    <span className="xch__lead">{leadOf(record.words.standing)}</span>
-                    <span className="xch__rest">{record.words.standing.slice(leadOf(record.words.standing).length)}</span>
-                  </span>
-                  {record.words.coverage ? (
-                    <span className="xch__rest" data-called-coverage="">
-                      {' '}
-                      {record.words.coverage}
-                    </span>
-                  ) : null}
-                </>
-              ) : (
+          {/* The record's standing ("Not verified. Plotted by a viewer…") and what the scans read are NOT on the band
+              (Nate, 2026-12-09: not important here); the record page, the share post and the image still say them, and a
+              verified account keeps its check beside the name. A state's line (loading, scanning, a refusal) is shown whole.
+              "more" stays for a short phone's one-row band, where it opens the follower count and Share. */}
+          {record ? (
+            <button type="button" className="xch__more" aria-expanded={factsOpen} onClick={() => setFactsOpen((o) => !o)} data-journey="called_head_more">
+              {factsOpen ? 'less' : 'more'}
+            </button>
+          ) : (
+            <p className="xch__facts">
+              <span className="xch__factstext">
                 <span role={status.kind === 'scanning' ? 'status' : undefined}>{blocked ? withComesBack(status.line, Date.now()) : status.line}</span>
-              )}
-            </span>
-            {/* A state's line is short and is shown whole; the record's standing and coverage are one clamped line on a phone. */}
-            {record ? (
-              <button type="button" className="xch__more" aria-expanded={factsOpen} aria-controls="xch-facts" onClick={() => setFactsOpen((o) => !o)} data-journey="called_head_more">
-                {factsOpen ? 'less' : 'more'}
-              </button>
-            ) : null}
-          </p>
+              </span>
+            </p>
+          )}
         </div>
 
         <div className="xch__tools">
