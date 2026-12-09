@@ -40,7 +40,7 @@ import { syncTfParam, type ChartView } from '@/lib/markets'
 import { seriesVar } from '@/lib/markets-look'
 import { SCENARIO_DISCLAIMER, recordLine, scenarioDrawing, scenarioOffered, scenarioTfOk, scenarioView, type Scenario, type ScenarioMode, type ScenarioRecord, type ScenarioView } from '@/lib/scenario'
 import { loadScenarioCandles } from '@/lib/scenario-read'
-import { canSellAsk } from '@/lib/sell-gate'
+import { canSellAsk, heldChainIdsOf } from '@/lib/sell-gate'
 import { canTradeAsk } from '@/lib/trade-venue-gate'
 import { useHeld } from '@/lib/use-held'
 import { useTradable } from '@/lib/use-tradable'
@@ -812,7 +812,7 @@ export default function AdvancedChart({
   const plan = useMemo<(Omit<PlanItem, 'rows'> & { rows: (PlanItem['rows'][number] & { needsHolding: boolean })[] })[]>(() => {
     if (!pair || last === null || lookOnly) return []
     const ok = (o: LineActionOffer) => canSellAsk(o.action.ask, held) && canTradeAsk(o.action.ask, tradable)
-    return planFor(shapes, { symbol: pair.symbol, source: pair.source, last, usd: actionUsd, pricescale: feedRef.current?.pricescale() ?? 10_000 })
+    return planFor(shapes, { symbol: pair.symbol, source: pair.source, last, usd: actionUsd, pricescale: feedRef.current?.pricescale() ?? 10_000, heldChainIds: heldChainIdsOf(held, pair.symbol) })
       .map((it) => ({
         ...it,
         whole: it.whole && ok(it.whole) ? it.whole : undefined,
@@ -832,16 +832,21 @@ export default function AdvancedChart({
   // ── Where a limit fills (lib/fills-on) ────────────────────────────────────
   // The chart draws one market and a resting order fills in another: each card
   // that offers a limit says which chain it rests on, and what that chain's
-  // best pool pays right now. A level's sentence names no chain, so it rests
-  // where the chat route puts it: the chain picker's chain, else the default.
+  // best pool pays right now. The chain is the one the sentence names (the
+  // coin's own, lib/chart-actions chartLimitChain); a coin the home table
+  // does not list has a chainless sentence, which rests where the chat route
+  // puts it: the chain picker's chain, else the default.
   const pickedChainId = useYeetfulStore((s) => s.selectedChainId)
   const restByShape = useMemo(() => {
     const out = new Map<string, LimitRest>()
     for (const it of plan) {
       const offers = [...(it.whole ? [it.whole] : []), ...it.rows.flatMap((r) => r.offers)]
-      const ask = offers.find((o) => isLimitAsk(o.action.ask))?.action.ask
-      const rest = ask ? limitRestChain(ask, pickedChainId) : null
-      if (rest) out.set(it.shapeId, rest)
+      // One line per card: when a card's limits rest on different chains (a
+      // buy on the coin's own chain, a sell where the wallet holds it), no
+      // single line is true for the card, so it carries none.
+      const rests = offers.filter((o) => isLimitAsk(o.action.ask)).map((o) => limitRestChain(o.action.ask, pickedChainId))
+      const rest = rests[0]
+      if (rest && rests.every((r) => r?.chainId === rest.chainId)) out.set(it.shapeId, rest)
     }
     return out
   }, [plan, pickedChainId])

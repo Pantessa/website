@@ -31,6 +31,14 @@
 //    get Hyperliquid perp long/short only — a spot ask on them can only
 //    ever answer with the HL door, so the level says the perp out loud.
 //
+//  • a limit rests on the coin's OWN chain and says so in its sentence
+//    ("… on Ethereum"), the way the order ticket does. A sentence that names
+//    no chain builds on the default chain (the chat route infers no home for
+//    a limit), which for UNI was Base: a bridged copy, not UNI's market. A
+//    limit SELL goes where the wallet holds the coin when that is not its
+//    own chain. A coin the home table does not list keeps a chainless
+//    sentence: nothing here knows where it trades.
+//
 //  Prices inside asks carry NO thousands separators: the guardian and spot
 //  grammars capture `[\d.]+`, so "$2,400" would parse as $2.
 // ─────────────────────────────────────────────────────────────────────────
@@ -38,7 +46,7 @@
 import type { ChartSource } from './charts'
 import { autoSellLive } from './autopilot-live'
 import type { ChartAction, ChartActionKind } from './chart-state'
-import { tokenHome } from './token-home'
+import { spotChainsFor, tokenHome } from './token-home'
 
 export interface LineActionOffer {
   action: ChartAction
@@ -57,9 +65,39 @@ export interface ComposeLineInput {
   last: number
   /** Dollar size for limit / market asks (default $25). */
   usd?: number
+  /** The chains this wallet holds the coin on (lib/sell-gate heldChainIdsOf).
+   *  A limit SELL rests where the coin is; absent = no wallet read yet. */
+  heldChainIds?: readonly number[]
 }
 
 export const DEFAULT_ACTION_USD = 25
+
+/** The chains a CoW limit order can rest on, in the order ticket's order.
+ *  The same rows as lib/symbol-venues SPOT_CHAINS with a CoW book: that file
+ *  imports this one, so the three rows are written here and pinned equal
+ *  (scripts/fills-on-pins). */
+export const CHART_LIMIT_CHAINS: ReadonlyArray<{ id: number; word: string }> = [
+  { id: 8453, word: 'Base' },
+  { id: 1, word: 'Ethereum' },
+  { id: 42161, word: 'Arbitrum' },
+]
+
+/**
+ * The chain a limit drawn on the chart rests on: the coin's own chain
+ * (lib/token-home, the table the order ticket and the chat route's home-chain
+ * inference read), or Base when its own chain has no CoW book. A SELL rests
+ * where the wallet holds the coin when that is somewhere else. Null for a
+ * coin the table does not list: its sentence stays chainless, as before.
+ */
+export function chartLimitChain(symbol: string, side: 'buy' | 'sell', heldChainIds?: readonly number[]): { id: number; word: string } | null {
+  const listed = spotChainsFor(symbol)
+  if (!listed) return null
+  const home = CHART_LIMIT_CHAINS.find((c) => c.id === listed[0]) ?? CHART_LIMIT_CHAINS[0]
+  if (side === 'sell' && heldChainIds && heldChainIds.length > 0 && !heldChainIds.includes(home.id)) {
+    return CHART_LIMIT_CHAINS.find((c) => heldChainIds.includes(c.id)) ?? home
+  }
+  return home
+}
 
 /** A price the grammars read back verbatim: plain digits, a dot, no
  *  separators, no exponent, precision by magnitude. */
@@ -184,16 +222,20 @@ export function composeLineActions(input: ComposeLineInput): LineActionOffer[] {
 
   // Spot on Base/Ethereum/Arbitrum — CoW limit orders + the Spot Guardian.
   const units = fmtAskUnits(usd, price)
+  const onChain = (side: 'buy' | 'sell'): string => {
+    const c = chartLimitChain(sym, side, input.heldChainIds)
+    return c ? ` on ${c.word}` : ''
+  }
   if (below && units) {
     out.push({
-      action: { kind: 'limit', ask: `limit order: buy ${units} ${sym} for at most ${usd} USDC` },
+      action: { kind: 'limit', ask: `limit order: buy ${units} ${sym} for at most ${usd} USDC${onChain('buy')}` },
       label: 'Buy here',
       hint: `A CoW limit order: ${units} ${sym} at $${px} — rests until the market gets there, nothing moves before.`,
     })
   }
   if (above && units) {
     out.push({
-      action: { kind: 'limit', ask: `limit order: sell ${units} ${sym} for at least ${usd} USDC` },
+      action: { kind: 'limit', ask: `limit order: sell ${units} ${sym} for at least ${usd} USDC${onChain('sell')}` },
       label: 'Sell here',
       hint: `A CoW limit order: ${units} ${sym} at $${px} — fills at-or-better when the market reaches it.`,
     })
@@ -219,6 +261,8 @@ export interface ComposeZoneInput {
   p2: number
   last: number
   usd?: number
+  /** As ComposeLineInput.heldChainIds. */
+  heldChainIds?: readonly number[]
 }
 
 /**

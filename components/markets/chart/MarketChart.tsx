@@ -80,7 +80,7 @@ import { hasPerpCold } from '@/lib/symbol-venues'
 import DepthChart from './DepthChart'
 import TapeView from './TapeView'
 import { DEFAULT_DEPTH_SETTINGS, parseDepthSettings, type DepthSettings } from '@/lib/depth'
-import { canSellAsk } from '@/lib/sell-gate'
+import { canSellAsk, heldChainIdsOf } from '@/lib/sell-gate'
 import { useHeld } from '@/lib/use-held'
 import { canTradeAsk } from '@/lib/trade-venue-gate'
 import { useTradable } from '@/lib/use-tradable'
@@ -1677,9 +1677,9 @@ export default function MarketChart({
       if (!pair || last === null) return []
       const offers =
         line.kind === 'h'
-          ? composeLineActions({ symbol: pair.symbol, source: pair.source, price: line.price, last, usd: actionUsd })
+          ? composeLineActions({ symbol: pair.symbol, source: pair.source, price: line.price, last, usd: actionUsd, heldChainIds: heldChainIdsOf(held, pair.symbol) })
           : line.kind === 'zone'
-            ? composeZoneActions({ symbol: pair.symbol, source: pair.source, p1: line.p1, p2: line.p2, last, usd: actionUsd })
+            ? composeZoneActions({ symbol: pair.symbol, source: pair.source, p1: line.p1, p2: line.p2, last, usd: actionUsd, heldChainIds: heldChainIdsOf(held, pair.symbol) })
             : []
       return offers.filter((o) => canSellAsk(o.action.ask, held) && canTradeAsk(o.action.ask, tradable))
     },

@@ -62,6 +62,9 @@ export interface PlanContext {
   /** 10^decimals of the chart's price scale: a position box stores its stop
    *  and target as a count of ticks from the entry. */
   pricescale: number
+  /** The chains this wallet holds the coin on: a limit sell rests there
+   *  (lib/chart-actions chartLimitChain). */
+  heldChainIds?: readonly number[]
 }
 
 const H_TOOLS = new Set(['horizontal_line', 'horizontal_ray'])
@@ -109,7 +112,7 @@ function positionItem(s: ShapeSnapshot, ctx: PlanContext): PlanItem | null {
   const long = s.name === 'long_position'
   const sym = ctx.symbol.toUpperCase()
   const usd = ctx.usd ?? 25
-  const base = { symbol: ctx.symbol, source: ctx.source, last: ctx.last, usd }
+  const base = { symbol: ctx.symbol, source: ctx.source, last: ctx.last, usd, heldChainIds: ctx.heldChainIds }
   const rr = Math.abs(lv.target - lv.entry) / Math.abs(lv.entry - lv.stop)
   const note = `Reward to risk ${rr >= 10 ? rr.toFixed(0) : rr.toFixed(1)} : 1 · stop ${stopPercent(lv.entry, lv.stop) ?? '?'}% from entry`
   const item: PlanItem = { shapeId: s.id, kind: long ? 'long' : 'short', title: long ? 'Long plan' : 'Short plan', rows: [], note }
@@ -159,7 +162,7 @@ function positionItem(s: ShapeSnapshot, ctx: PlanContext): PlanItem | null {
 /** One drawing → what it can do, or null when it names no price to act on. */
 export function planItemFor(s: ShapeSnapshot, ctx: PlanContext): PlanItem | null {
   if (!(ctx.last > 0)) return null
-  const base = { symbol: ctx.symbol, source: ctx.source, last: ctx.last, usd: ctx.usd }
+  const base = { symbol: ctx.symbol, source: ctx.source, last: ctx.last, usd: ctx.usd, heldChainIds: ctx.heldChainIds }
   const label = s.props.showLabel === false ? undefined : text(s.props.text)
   if (H_TOOLS.has(s.name)) {
     const price = num(s.points[0]?.price)

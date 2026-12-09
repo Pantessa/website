@@ -72,6 +72,15 @@ export function chainNamedInAsk(ask: string): { named: boolean; chainId: number 
   return { named: true, chainId: CHAIN_WORDS.get(on[1].toLowerCase().replace(/\s+/g, ' ')) ?? null }
 }
 
+/** The chains a wallet holds a coin on, by id, or undefined when the wallet
+ *  has not been read or holds none: what a chart limit sell rests on
+ *  (lib/chart-actions chartLimitChain). */
+export function heldChainIdsOf(held: readonly HeldSymbol[] | null | undefined, symbol: string): number[] | undefined {
+  const sym = normalizeWatchSymbol(symbol)
+  const h = sym ? held?.find((x) => x.symbol === sym) : undefined
+  return h && h.amount > 0 && h.chainIds.length > 0 ? h.chainIds : undefined
+}
+
 /** True when the sentence sells the token itself ("Sell …", "limit order: sell …"). */
 export function isSellAsk(ask: string): boolean {
   return SELL_VERB_RE.test(ask)
