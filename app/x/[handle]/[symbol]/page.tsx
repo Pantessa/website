@@ -17,7 +17,7 @@ import { getSessionAddress } from '@/lib/auth'
 import { isAdminAddress } from '@/lib/admin'
 import { deepFromMs, deepLeft } from '@/lib/called-it/scan'
 import { maxScanCostUsd } from '@/lib/called-it/budget'
-import { ADDED_MARK, DEEP_SCAN, RESCAN_AFTER_MS, SCAN_ANSWER_PRICE, SCAN_WINDOW_DAYS, VERDICT_WORDS, chartHref, fmtDay, recordHref, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
+import { ADDED_MARK, DEEP_SCAN, RESCAN_AFTER_MS, SCAN_ANSWER_PRICE, SCAN_WINDOW_DAYS, VERDICT_WORDS, LEAN_WORDS, chartHref, fmtDay, leanDetail, leanOf, recordHref, type CalledCall, type CalledRecord } from '@/lib/called-it/spec'
 import { recordScope, scannedAgoWords } from '@/lib/called-it/next-path'
 import { CALL_PARAM, bestCallOf, callHref, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
 import { callDescription, callHeadline, calledImageHref, cleanLine, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
@@ -30,7 +30,7 @@ import DockShare from '../../_lib/DockShare'
 import '@/components/called/called-record.css'
 import '@/components/called/called-call.css'
 
-// /x/<handle>/<SYMBOL>[?side=bull|bear][&pins=id,id] — ONE RECORD: an X
+// /x/<handle>/<SYMBOL>[?pins=id,id] — ONE RECORD: an X
 // handle's calls on one market, each pinned to the day it was posted and
 // judged by what the price did next (squad called-it, lane RECORD).
 //
@@ -40,7 +40,12 @@ import '@/components/called/called-call.css'
 // lib/called-it/record readRecord (the function the API answers with, never a
 // fetch of our own API) and loads no chart library.
 //
-// DYNAMIC, ON PURPOSE. The address carries the toggle and a viewer's own pins
+// EVERY CALL, ALWAYS (Nate, 2026-12-09). The record is read whole: the
+// All / Bull / Bear toggle is gone, and an old `?side=` address redirects to
+// the plain record. In its place the account's lean (spec leanOf) is printed
+// beside the tally: Bull, Bear or Mixed, with the counts behind it.
+//
+// DYNAMIC, ON PURPOSE. The address carries a viewer's own pins
 // in its query, so the page reads searchParams; and the standing line must
 // flip to "Verified" the moment the account's owner comes back from X, so the
 // record is read on every request rather than held in a cache (readRecord
@@ -103,19 +108,21 @@ function decode(raw: string): string {
   }
 }
 
-async function viewOf(props: Props): Promise<{ view: RecordView; rawHandle: string; rawSymbol: string; call: CalledCall | null }> {
+async function viewOf(props: Props): Promise<{ view: RecordView; rawHandle: string; rawSymbol: string; call: CalledCall | null; sided: boolean }> {
   const [p, q] = await Promise.all([props.params, props.searchParams])
   const rawHandle = decode(p.handle)
   const rawSymbol = decode(p.symbol)
+  // An old `?side=` link: the page reads every call whatever it says, and the address loses it.
+  const sided = q.side !== undefined
   // One call's address: read the WHOLE record (no side) and lead with the call it holds.
   const callId = parseCallParam(q[CALL_PARAM])
   if (callId) {
     const whole = await loadRecordView(rawHandle, rawSymbol, '', first(q.pins))
     // Only a call the SCAN found on a SCANNED record leads (review F1): a pasted post's id falls back to the plain record.
     const call = whole.body.status === 'ready' ? leadCallOf(whole.body.record, callId) : null
-    if (call) return { view: whole, rawHandle, rawSymbol, call }
+    if (call) return { view: whole, rawHandle, rawSymbol, call, sided }
   }
-  return { view: await loadRecordView(rawHandle, rawSymbol, first(q.side), first(q.pins)), rawHandle, rawSymbol, call: null }
+  return { view: await loadRecordView(rawHandle, rawSymbol, '', first(q.pins)), rawHandle, rawSymbol, call: null, sided }
 }
 
 /** A record with more calls than this shows its pinned calls and folds the rest behind "Show all". */
@@ -205,23 +212,16 @@ function Headline({ record }: { record: CalledRecord }) {
   )
 }
 
-function Sides({ record }: { record: CalledRecord }) {
-  const all = record.bySide.bull.total + record.bySide.bear.total
-  const tabs: { side: CalledSide; label: string; n: number }[] = [
-    { side: 'all', label: 'All', n: all },
-    { side: 'bull', label: 'Bull', n: record.bySide.bull.total },
-    { side: 'bear', label: 'Bear', n: record.bySide.bear.total },
-  ]
+/** The account's lean on this market, from what the scan found: a sign, not a control. */
+function Lean({ record }: { record: CalledRecord }) {
+  const l = leanOf(record.bySide)
+  if (!l) return null
   return (
-    <nav className="xrc-sides" aria-label="Which calls">
-      <div className="sk-seg">
-        {tabs.map((t) => (
-          <Link key={t.side} href={recordHref(record.handle, record.symbol, t.side)} className={`xrc-sides__tab${t.side === record.side ? ' is-on' : ''}`} aria-current={t.side === record.side ? 'page' : undefined} prefetch={false} data-journey={`called_side_${t.side}`}>
-            {t.label} <span className="xrc-sides__n">{t.n}</span>
-          </Link>
-        ))}
-      </div>
-    </nav>
+    <p className="xrc-lean" data-lean={l.lean}>
+      <span className="xrc-lean__mark" aria-hidden>{l.lean === 'bull' ? '▲' : l.lean === 'bear' ? '▼' : '◆'}</span>
+      <span className="xrc-lean__word">{LEAN_WORDS[l.lean]}</span>
+      <span className="xrc-lean__n">{leanDetail(l)}</span>
+    </p>
   )
 }
 
@@ -252,11 +252,11 @@ function Who({ view, record }: { view: RecordView; record: CalledRecord | null }
 }
 
 export default async function RecordPage(props: Props) {
-  const { view, rawHandle, rawSymbol, call } = await viewOf(props)
+  const { view, rawHandle, rawSymbol, call, sided } = await viewOf(props)
   const { handle, symbol, side, pins, body } = view
 
   // One address per record: @Name, a mixed-case symbol and friends land on the canonical spelling (a call keeps its id).
-  if (handle && symbol && (rawHandle !== handle || rawSymbol !== symbol)) redirect(withPins(call ? callHref(handle, symbol, call.postId) : recordHref(handle, symbol, side), pins))
+  if (handle && symbol && (rawHandle !== handle || rawSymbol !== symbol || sided)) redirect(withPins(call ? callHref(handle, symbol, call.postId) : recordHref(handle, symbol, side), pins))
 
   // ── Not a handle, or not a market: the refusal, and the door ──
   if (!handle || !symbol || body.status === 'refused') {
@@ -447,7 +447,7 @@ export default async function RecordPage(props: Props) {
                       <ScanNow handle={record.handle} symbol={record.symbol} label={`Scan @${record.handle} on ${record.symbol}`} />
                     </p>
                   )}
-                  {found > 0 && <Sides record={record} />}
+                  {found > 0 && <Lean record={record} />}
                 </header>
               </>
             ) : (
@@ -463,11 +463,12 @@ export default async function RecordPage(props: Props) {
                   <div className="xrc-tally" data-score>
                     <p className="xrc-tally__total" aria-hidden>
                       <b>{record.tally.total}</b> {record.tally.total === 1 ? 'call' : 'calls'}
-                      {record.side !== 'all' && <span> {record.side === 'bull' ? 'bullish' : 'bearish'}</span>}
                     </p>
                     <ScoreBar counts={record.tally} words={VERDICT_WORDS} size="lg" />
                   </div>
                 )}
+                {/* Which way the account leans on this market: a sign beside the tally (the side filter it replaced is gone; every call is shown). */}
+                {found > 0 && <Lean record={record} />}
                 <div className="xrc-fine">
                   <p className={`xrc-standing${record.verified ? ' is-verified' : ''}`} data-standing>
                     {record.words.standing}
@@ -494,7 +495,6 @@ export default async function RecordPage(props: Props) {
                     </DockShare>
                   )}
                 </div>
-                {found > 0 && <Sides record={record} />}
               </header>
             )}
 
@@ -557,15 +557,13 @@ export default async function RecordPage(props: Props) {
               </section>
             )}
             {record.scanned && scannedCalls.length === 0 && (
-              <div className="xrc-none" data-empty={found === 0 ? 'record' : 'side'}>
+              <div className="xrc-none" data-empty="record">
                 <p>
-                  {found > 0
-                    ? `No ${record.side === 'bull' ? 'bullish' : 'bearish'} calls on ${record.symbol} in what the scan read. The other side has ${found}.`
-                    : record.postsRead > 0
+                  {record.postsRead > 0
                       ? `The scan read ${record.postsRead} ${record.postsRead === 1 ? 'post' : 'posts'} about ${record.symbol}. None took a side.`
                       : `The scan found no posts by @${record.handle} about ${record.symbol}.`}
                 </p>
-                <p>{found > 0 ? 'The toggle above shows them.' : 'Know of one? Paste its link on the live chart. It is shown here, marked as added, and not counted.'}</p>
+                <p>Know of one? Paste its link on the live chart. It is shown here, marked as added, and not counted.</p>
               </div>
             )}
 

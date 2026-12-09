@@ -43,6 +43,8 @@ import {
   standingVerified,
   type CalledRecord,
   type RecordResponse,
+  leanOf,
+  leanDetail,
 } from '../lib/called-it/spec'
 import {
   AVATAR_HOSTS,
@@ -460,6 +462,14 @@ export function calledRecordPins(check: Check): void {
       calledImageHref('cz_binance', 'BTC', 'all', ['123456', '234567']) === '/api/og/called?handle=cz_binance&sym=BTC&pins=123456%2C234567' && recordHref('cz_binance', 'BTC', 'bull') === '/x/cz_binance/BTC?side=bull' && chartHref('cz_binance', 'BTC') === '/t/BTC?x=cz_binance',
   )
 
+  // The lean (2026-12-09): two calls in three on one side is that side; closer is mixed; no calls, no lean.
+  const lean = (bull: number, bear: number) => leanOf({ bull: { total: bull }, bear: { total: bear } })
+  check(
+    'called-it lean: 43 bull and 1 bear is Bull; 2 bull and 1 bear is Bull (two in three); 6 and 4 is Mixed; 1 bull and 3 bear is Bear; none is no lean; the words carry the counts',
+    lean(43, 1)?.lean === 'bull' && lean(2, 1)?.lean === 'bull' && lean(6, 4)?.lean === 'mixed' && lean(1, 3)?.lean === 'bear' && lean(0, 0) === null && leanOf(null) === null &&
+      leanDetail(lean(43, 1)!) === '43 of 44 calls bullish' && leanDetail(lean(0, 1)!) === '1 of 1 call bearish' && leanDetail(lean(6, 4)!) === '6 bullish, 4 bearish',
+  )
+
   // ── Avatars ──
   check(
     `called-it avatar rule: an avatar is fetched only over https from pbs.twimg.com or abs.twimg.com, exactly (a look-alike host, another host with X's name in its path, a port, credentials, http, a data: or javascript: address and an address literal are all refused); X's 48px file is swapped for its 200px sibling; the wait is ${AVATAR_TIMEOUT_MS / 1000} seconds`,
@@ -638,10 +648,11 @@ export async function calledRecordPinsServed(check: Check, BASE: string): Promis
     const t = textOf(p.html)
     const picked = rec ? rec.calls.filter((c) => c.picked).length : -1
     check(
-      'called-it landing (served, the fixture on BTC): the page a stranger opens carries the record\'s headline to the letter, its standing line, every call\'s full text, a card and a chart mark per call (a numbered flag that links to its card for each pinned one, a dot for the rest), the toggle with both sides\' counts, what the scan read in the record\'s own words (and nothing that says "since"), the share row, the door, and how it is judged (what a label is, that a label can be wrong, that a deleted post leaves); nothing on it links to X (the fixture\'s posts are not real posts)',
+      'called-it landing (served, the fixture on BTC): the page a stranger opens carries the record\'s headline to the letter, its standing line, every call\'s full text, a card and a chart mark per call (a numbered flag that links to its card for each pinned one, a dot for the rest), the account\'s lean as a sign with the counts behind it (the fixture is 6 bull, 4 bear: Mixed) and no side toggle, what the scan read in the record\'s own words (and nothing that says "since"), the share row, the door, and how it is judged (what a label is, that a label can be wrong, that a deleted post leaves); nothing on it links to X (the fixture\'s posts are not real posts)',
       p.status === 200 && !!rec && t.includes(rec.words.headline) && t.includes(rec.words.standing) && rec.calls.every((c) => t.includes(c.text)) && (p.html.match(/<li class="xrc-call /g) ?? []).length === rec.calls.length &&
         (p.html.match(/class="xrc-pin is-/g) ?? []).length === picked && (p.html.match(/class="xrc-dot is-/g) ?? []).length === rec.calls.length - picked && rec.calls.every((c, i) => p.html.includes(`id="call-${i + 1}"`) && p.html.includes(`href="#call-${i + 1}"`) === c.picked) &&
-        /All <span class="xrc-sides__n">10<\/span>/.test(p.html.replace(/<!--[\s\S]*?-->/g, '')) && p.html.includes('data-share="row"') && p.html.includes('id="plot"') && t.includes('How this is judged') && t.includes('Not investment advice. Posts belong to their authors.') &&
+        // RE-PINNED 2026-12-09 (Nate): the All / Bull / Bear toggle is gone; every read is every call, and the lean is printed instead.
+        p.html.includes('data-lean="mixed"') && t.includes('6 bullish, 4 bearish') && !p.html.includes('xrc-sides') && !/aria-label="Which calls"/.test(p.html) && p.html.includes('data-share="row"') && p.html.includes('id="plot"') && t.includes('How this is judged') && t.includes('Not investment advice. Posts belong to their authors.') &&
         (p.html.match(/<mark class="xrc-call__quote">/g) ?? []).length === rec.calls.length && !/https:\/\/x\.com\/pantessa_test\/status/.test(p.html) && !t.includes('View on X') && p.html.includes(`href="/t/BTC?x=${FIXTURE_HANDLE}"`) &&
         !!rec.words.coverage && t.includes(rec.words.coverage) && !/ since \d/i.test(t) && t.includes(METHOD_LINE) && t.includes(LABEL_CAVEAT) && t.includes(DELETED_NOTE) && !p.html.includes('data-added-group') && p.html.includes('data-scanned="yes"'),
       `${p.status} ${rec?.calls.length ?? '-'} calls, ${picked} pinned, headline ${rec ? t.includes(rec.words.headline) : '-'}`,
@@ -655,15 +666,15 @@ export async function calledRecordPinsServed(check: Check, BASE: string): Promis
       og,
     )
     const bear = await page(`/x/${FIXTURE_HANDLE}/BTC?side=bear`)
-    const bearOg = metaOf(bear.html, 'og:image') ?? ''
     const onePin = rec ? rec.calls[0].postId : '1'
     const pinsPage = await page(`/x/${FIXTURE_HANDLE}/BTC?pins=${onePin},junk`)
     check(
-      'called-it landing toggle and pins (served): the bear address shows only the four bear calls under a bearish headline and its image address carries side=bear; an address with its own pin draws that one flag, says a viewer chose it and that the tally counts every call, hands the pin to the image, and is not indexed',
-      bear.status === 200 && (bear.html.match(/<li class="xrc-call /g) ?? []).length === 4 && textOf(bear.html).includes('@pantessa_test, bearish on BTC: 4 calls') && /\/api\/og\/called\?handle=pantessa_test&sym=BTC&side=bear$/.test(bearOg) && bear.html.includes('aria-current="page"') &&
+      // RE-PINNED 2026-12-09 (Nate): a side address no longer filters; it redirects to the plain record, every call.
+      'called-it landing side and pins (served): an old ?side=bear address redirects to the plain record (every call, one address); an address with its own pin draws that one flag, says a viewer chose it and that the tally counts every call, hands the pin to the image, and is not indexed',
+      [307, 308].includes(bear.status) && /\/x\/pantessa_test\/BTC$/.test(bear.location ?? '') &&
         pinsPage.status === 200 && (pinsPage.html.match(/class="xrc-pin is-/g) ?? []).length === 1 && textOf(pinsPage.html).includes('pins were chosen by a viewer. The tally counts every call the scan found.') && textOf(pinsPage.html).includes('10 calls') &&
         (metaOf(pinsPage.html, 'og:image') ?? '').endsWith(`&pins=${onePin}`) && /noindex/.test(metaOf(pinsPage.html, 'robots') ?? ''),
-      `${bear.status} ${bearOg} · ${pinsPage.status} ${metaOf(pinsPage.html, 'og:image')}`,
+      `${bear.status}→${bear.location} · ${pinsPage.status} ${metaOf(pinsPage.html, 'og:image')}`,
     )
 
     const iRec = await image(`?handle=${FIXTURE_HANDLE}&sym=BTC`)
@@ -702,7 +713,7 @@ export async function calledRecordPinsServed(check: Check, BASE: string): Promis
         // RE-PINNED 2026-11-11 (review R5): the one market resolver (lib/called-it/market) words a string that is not a ticker itself; the page prints its reason.
         badSym.status === 200 && textOf(badSym.html).includes('Name a market by its ticker: letters and numbers only, like BTC or AAPL.') && !badSym.html.includes('<img src=x') && !badSym.html.includes('onerror=alert') &&
         badAcct.status === 200 && textOf(badAcct.html).includes('That is not an X handle.') && !badAcct.html.includes('<svg onload') &&
-        [307, 308].includes(canon.status) && (canon.location ?? '').endsWith(`/x/${FIXTURE_HANDLE}/BTC?side=bear`) && [307, 308].includes(canonAcct.status) && (canonAcct.location ?? '').endsWith(`/x/${FIXTURE_HANDLE}`),
+        [307, 308].includes(canon.status) && /\/x\/pantessa_test\/BTC$/.test(canon.location ?? '') && [307, 308].includes(canonAcct.status) && (canonAcct.location ?? '').endsWith(`/x/${FIXTURE_HANDLE}`),
       `${door.status} ${acct.status} ${nobody.status} ${script.status} ${badSym.status} ${badAcct.status} ${canon.status}→${canon.location} ${canonAcct.status}→${canonAcct.location}`,
     )
     const sm = await (await fetch(`${BASE}/sitemap.xml`, { headers: HEAD })).text()
@@ -788,8 +799,8 @@ export async function calledRecordPinsServed(check: Check, BASE: string): Promis
       `${ih.status} ${ih.headers.get('x-pantessa-card')} text:${th.includes(evil)} raw:${ph.includes('<img src=x onerror')} bdi:${/<bdi>&lt;b&gt;Name/.test(ph)}`,
     )
     check(
-      'called-it landing (served, a scanned record with a pasted post): the tally counts what the scan found and nothing else (one call, in the headline and on the toggle); the pasted post is shown in its own group under the scanned call, wears spec\'s mark, and the record\'s own sentence says it is shown and not counted; the coverage line is the record\'s own',
-      th.includes(`@${H} on BTC: 1 call`) && !th.includes(`@${H} on BTC: 2 calls`) && /All <span class="xrc-sides__n">1<\/span>/.test(ph.replace(/<!--[\s\S]*?-->/g, '')) && th.includes('1 more post was added by viewers. It is shown and not counted.') &&
+      'called-it landing (served, a scanned record with a pasted post): the tally counts what the scan found and nothing else (one call, in the headline and in the lean); the pasted post is shown in its own group under the scanned call, wears spec\'s mark, and the record\'s own sentence says it is shown and not counted; the coverage line is the record\'s own',
+      th.includes(`@${H} on BTC: 1 call`) && !th.includes(`@${H} on BTC: 2 calls`) && ph.includes('data-lean="bull"') && th.includes('1 of 1 call bullish') && th.includes('1 more post was added by viewers. It is shown and not counted.') &&
         ph.includes('data-added-group="1"') && (beforeGroup.match(/<li class="xrc-call /g) ?? []).length === 1 && beforeGroup.includes(`data-call="${id1}"`) && (group.match(/<li class="xrc-call /g) ?? []).length === 1 && group.includes(`data-call="${id2}"`) && group.includes('data-origin="added"') &&
         (th.match(new RegExp(ADDED_MARK, 'g')) ?? []).length >= 2 && /Read 2 matching posts from \d+ [A-Z][a-z]{2} \d{4} to \d+ [A-Z][a-z]{2} \d{4}\./.test(th) && ph.includes('data-coverage') && ph.includes('class="xrc-dot is-') && /xrc-dot is-(right|wrong|flat|open) is-added/.test(ph),
       `${th.includes(`@${H} on BTC: 1 call`)} group:${ph.includes('data-added-group="1"')} before:${(beforeGroup.match(/<li class="xrc-call /g) ?? []).length} in:${(group.match(/<li class="xrc-call /g) ?? []).length}`,

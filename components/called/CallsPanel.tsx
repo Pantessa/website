@@ -5,8 +5,10 @@
 //
 //   CalledHead   the band ABOVE the chart, joined to its card: who the account
 //                is (picture, name, followers, standing), the tally as chips,
-//                what the scans read, and the plot's controls (All / Bull /
-//                Bear, Share, Clear). It is the record page's header, on the
+//                what the scans read, the account's lean (Bull / Bear /
+//                Mixed, a sign beside "Called it"; every call is always
+//                plotted, the side filter went 2026-12-09) and the plot's
+//                controls (Share, Clear). It is the record page's header, on the
 //                chart (Nate, 2026-11-16: the /x tiles open the chart directly).
 //   CallsPanel   the strip UNDER the chart: every call with its whole text, and
 //                the doors that act on one (add a post, fit, pin).
@@ -24,15 +26,14 @@ import { BadgeCheck, ExternalLink, Heart, Maximize, Pin, Share2, X } from 'lucid
 import ScoreBar from '@/components/sleek/ScoreBar'
 import VerdictTile from '@/components/sleek/VerdictTile'
 import { fmtPrice } from '@/components/CandleChart'
-import { SIDES } from '@/components/called/HandleDoor'
 import ScanDoors from '@/components/called/ScanDoors'
 import PaidReturn from '@/components/called/PaidReturn'
 import { withComesBack } from '@/lib/called-it/next-path'
 import { appScrollTop, scrollAppTo } from '@/lib/app-scroller'
 import { chartPairFor, chartUnitOf } from '@/lib/charts'
-import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, VERDICT_WORDS, fmtDay, judgedLine, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord, type CalledSide } from '@/lib/called-it/spec'
+import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, LEAN_WORDS, VERDICT_WORDS, fmtDay, judgedLine, leanDetail, leanOf, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord } from '@/lib/called-it/spec'
 import { calledImageHref, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
-import { plotStatus, safeNextHref, sideCounts, useCalled, useCalledAddress, useXViewer, viewerOwns } from '@/lib/called-it/use-record'
+import { plotStatus, safeNextHref, useCalled, useCalledAddress, useXViewer, viewerOwns } from '@/lib/called-it/use-record'
 import { calledPost, myCalledPost, postHref } from '@/lib/share-posts'
 import { cleanPostText, pinDate } from '@/lib/tv/called-pins'
 import './called-chart.css'
@@ -71,22 +72,16 @@ export function PostText({ call }: { call: Pick<CalledCall, 'text' | 'quote'> })
   )
 }
 
-function SideToggle({ record, side, onSide, busy }: { record: CalledRecord | null; side: CalledSide; onSide: (s: CalledSide) => void; busy: boolean }) {
-  // What the scan found on each side. A record nobody has scanned has no tally, so the toggle shows no counts.
-  const counts = sideCounts(record)
-  const count = (s: CalledSide): number | null => (counts ? counts[s] : null)
+/** The account's lean on this market (spec leanOf): a sign in the head's kicker, not a control. Every call is always plotted. */
+function LeanMark({ record }: { record: CalledRecord | null }) {
+  const l = record?.scanned ? leanOf(record.bySide) : null
+  if (!l) return null
   return (
-    <div className="sk-seg xch__sides" role="group" aria-label="Which calls are plotted" aria-busy={busy || undefined}>
-      {SIDES.map((s) => {
-        const n = count(s.side)
-        return (
-          <button key={s.side} type="button" className="xch__side" aria-pressed={side === s.side} title={s.title} onClick={() => onSide(s.side)} data-side={s.side}>
-            {s.label}
-            {n !== null ? <span className="xch__siden">{n}</span> : null}
-          </button>
-        )
-      })}
-    </div>
+    <span className="xch__lean" data-lean={l.lean} title={leanDetail(l)}>
+      {' · '}
+      <span aria-hidden>{l.lean === 'bull' ? '▲' : l.lean === 'bear' ? '▼' : '◆'}</span> {LEAN_WORDS[l.lean]}
+      <span className="xch-sr">: {leanDetail(l)}</span>
+    </span>
   )
 }
 
@@ -232,8 +227,7 @@ const FOLD_LANDS_AT = 112
  * headline to the letter).
  *
  * SLEEK (2026-11-24): one row of who, the tally as the kit's ScoreBar with
- * the counts on one line under it, the side filter as the kit's segmented
- * control, and the standing and coverage as ONE line a phone clamps behind
+ * the counts on one line under it, and the standing and coverage as ONE line a phone clamps behind
  * "more" (the disclosure opens in place; it is never dropped).
  */
 /**
@@ -310,7 +304,7 @@ export function CalledHead({ symbol, parked = false, hold = null }: { symbol: st
 
   if (!opened && hold && !parked) return <HeldHead symbol={symbol} handle={hold} />
   if (!here || !plot) return null
-  const { setSide, clear, scan } = useCalled.getState()
+  const { clear, scan } = useCalled.getState()
   const who = `@${plot.handle}`
   const status = plotStatus({ plot, symbol, phase, response, record, scanning, progress })
   const avatar = record ? avatarOf(record.profile.avatarUrl) : null
@@ -352,6 +346,7 @@ export function CalledHead({ symbol, parked = false, hold = null }: { symbol: st
           <span className="xch__idtext">
             <span className="xch__k sk-label">
               Called it <span className="xch__ksym">· {symbol}</span>
+              <LeanMark record={record} />
             </span>
             <span className="xch__nameline">
               <span className="xch__name">
@@ -442,7 +437,6 @@ export function CalledHead({ symbol, parked = false, hold = null }: { symbol: st
           ) : null}
           {/* A scan that cannot run as a plain press: the ONE door that fits the visitor sits where the Scan button sits (the strip under the chart carries the rest). */}
           {blocked ? <ScanDoors only="primary" goClassName="sk-btn xch__scan" handle={plot.handle} symbol={symbol} side={plot.side} place="chart" next={status.next} pay={status.pay} busy={scanning} onPay={() => void scan({ pay: true })} /> : null}
-          {record ? <SideToggle record={record} side={plot.side} onSide={setSide} busy={phase === 'loading'} /> : null}
           {record && post && record.calls.length > 0 ? (
             <span className="xcc-share" ref={shareRef}>
               <button type="button" className="xch__tool" aria-haspopup="menu" aria-expanded={shareOpen} aria-label={`Share ${who} on ${symbol}`} title="Share this record" onClick={() => setShareOpen((o) => !o)} data-journey="called_share">

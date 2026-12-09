@@ -1,6 +1,6 @@
 'use client'
 
-// The one door: type a handle, pick a side, plot it (squad called-it, lane
+// The one door: type a handle, plot it (squad called-it, lane
 // CHART). Two seats, one form:
 //
 //   variant="chart"   on the symbol page, inside the popover that the chart
@@ -9,8 +9,9 @@
 //   variant="page"    on /x (lane RECORD mounts it). It goes to the record's
 //                     own page, and asks for the market when none is given.
 //
-// The form is three things and nothing else: the handle (`@name`, `name` or a
-// pasted profile link), All · Bull · Bear, and Plot. Under it, handles that
+// The form is two things and nothing else: the handle (`@name`, `name` or a
+// pasted profile link) and Plot. Every plot is every call (the All · Bull ·
+// Bear picker was removed 2026-12-09). Under it, handles that
 // are already plotted (one tap, no scan) and "Plot yourself" (Verify with X,
 // lane AUTH's button, mounted as it is). Enter plots.
 import { useEffect, useId, useRef, useState } from 'react'
@@ -29,6 +30,7 @@ export interface HandleDoorProps {
   /** The market the page variant opens on when `symbol` is left out (the visitor can still change it). Default BTC. */
   initialMarket?: string
   initialHandle?: string
+  /** Ignored: every plot is every call (kept so older callers still type-check). */
   side?: CalledSide
   /** `chart` lives on the symbol page and plots in place; `page` lives on /x and navigates to the record. */
   variant: 'chart' | 'page'
@@ -39,12 +41,6 @@ export interface HandleDoorProps {
   quiet?: boolean
 }
 
-export const SIDES: readonly { side: CalledSide; label: string; title: string }[] = [
-  { side: 'all', label: 'All', title: 'Every call, bullish or bearish' },
-  { side: 'bull', label: 'Bull', title: 'Only the posts where the account was bullish' },
-  { side: 'bear', label: 'Bear', title: 'Only the posts where the account was bearish' },
-]
-
 const MARKET_RE = /^[A-Za-z0-9.:^-]{1,24}$/
 
 interface Suggestion {
@@ -53,9 +49,10 @@ interface Suggestion {
   name: string | null
 }
 
-export default function HandleDoor({ symbol, initialMarket, initialHandle = '', side: sideProp = 'all', variant, onPlot, className, quiet = false }: HandleDoorProps) {
+export default function HandleDoor({ symbol, initialMarket, initialHandle = '', variant, onPlot, className, quiet = false }: HandleDoorProps) {
   const [value, setValue] = useState(initialHandle ? `@${initialHandle}` : '')
-  const [side, setSide] = useState<CalledSide>(sideProp)
+  // Every plot is every call.
+  const side: CalledSide = 'all'
   const [market, setMarket] = useState(symbol ?? initialMarket ?? 'BTC')
   // The visitor chose the market themself: the page they are on names it, or they typed in the market field. A market the
   // door merely opened on (BTC) is not a choice, and a scan is not spent on it without a second press.
@@ -76,7 +73,6 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   // The accent fill is for a handle the visitor can plot, unless the page keeps its primary elsewhere for this very handle.
   const filled = !!handle && marketOk && !(quiet && handle === normalizeHandle(initialHandle))
 
-  useEffect(() => setSide(sideProp), [sideProp])
   useEffect(() => {
     let alive = true
     // Handles somebody already plotted (on this market, when the door knows it): a tap draws them at once, no scan.
@@ -182,13 +178,6 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
         <button type="submit" className={`xcc-btn xcc-btn--go sk-btn${filled ? '' : ' sk-btn--quiet'}`} data-ready={filled ? 'yes' : 'no'} data-journey="called_plot">
           Plot
         </button>
-      </div>
-      <div className="xcc-seg sk-seg" role="group" aria-label="Which calls to plot">
-        {SIDES.map((s) => (
-          <button key={s.side} type="button" className="xcc-seg__btn mono" aria-pressed={side === s.side} title={s.title} onClick={() => setSide(s.side)}>
-            {s.label}
-          </button>
-        ))}
       </div>
       {typed && !handle ? (
         <p className="xcc-door__err" id={`${id}-e`} role="status">

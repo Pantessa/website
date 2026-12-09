@@ -348,11 +348,11 @@ export async function calledGtmCallPinsServed(check: Check, base: string): Promi
     const at = (needle: string) => html.indexOf(needle)
     const chartLink = `href="${chartCallHref(H, 'BTC', best.postId).replace(/&/g, '&amp;')}"`
     check(
-      'called-gtm call (served, the fixture\'s hit): the call\'s address answers a page that LEADS with that call: the verdict in spec\'s word as the page\'s one h1, who and the day, the post in full with the labeled span marked, the price that day and the record\'s own move words; then, before the button, the record\'s own headline to the letter and its standing line; then ONE button onto the live chart with this call open; then the whole record as always (every call\'s card, the chart, the toggle, the door, how it is judged)',
+      'called-gtm call (served, the fixture\'s hit): the call\'s address answers a page that LEADS with that call: the verdict in spec\'s word as the page\'s one h1, who and the day, the post in full with the labeled span marked, the price that day and the record\'s own move words; then, before the button, the record\'s own headline to the letter and its standing line; then ONE button onto the live chart with this call open; then the whole record as always (every call\'s card, the chart, the lean, the door, how it is judged)',
       p.status === 200 && html.includes('data-lead="call"') && html.includes(`data-xcl="lead" data-call="${best.postId}" data-verdict="right"`) && (html.match(/<h1[ >]/g) ?? []).length === 1 && /<h1 class="xcl-verdict">.*?<span class="xcl-verdict__word">Called it\.<\/span>/.test(html) &&
         t.includes(flat(best.text)) && html.includes('<mark class="xcl-quote">') && t.includes(moveLine(best)) && t.includes(rec.words.headline) && t.includes(rec.words.standing) && t.includes(`This is call ${scannedN} of ${rec.tally.total}`) &&
         at('data-xcl="lead"') > 0 && at('data-xcl="lead"') < at('data-record-headline') && at('data-record-headline') < at('data-standing') && at('data-standing') < at(chartLink) && at(chartLink) < at('<li class="xrc-call ') &&
-        (html.match(/<li class="xrc-call /g) ?? []).length === rec.calls.length && (html.match(/data-lead="yes"/g) ?? []).length === 1 && html.includes(`id="call-${n}" data-call="${best.postId}"`) && html.includes('class="xrc-sides"') && html.includes('id="plot"') && t.includes('How this is judged') &&
+        (html.match(/<li class="xrc-call /g) ?? []).length === rec.calls.length && (html.match(/data-lead="yes"/g) ?? []).length === 1 && html.includes(`id="call-${n}" data-call="${best.postId}"`) && html.includes('class="xrc-lean"') && !html.includes('xrc-sides') && html.includes('id="plot"') && t.includes('How this is judged') &&
         !!rec.words.coverage && t.includes(rec.words.coverage) && !/https:\/\/x\.com\/pantessa_test\/status/.test(html) && !t.includes('Open the post on X'),
       `${p.status} lead ${at('data-xcl="lead"')} headline ${at('data-record-headline')} button ${at(chartLink)} cards ${(html.match(/<li class="xrc-call /g) ?? []).length} h1 ${(html.match(/<h1[ >]/g) ?? []).length}`,
     )
@@ -386,7 +386,7 @@ export async function calledGtmCallPinsServed(check: Check, base: string): Promi
       `${q.status} ${metaOf(q.html, 'og:title')}`,
     )
 
-    // A side on a call address changes nothing: the record is read whole.
+    // A side on a call address changes nothing: the record is read whole. RE-PINNED 2026-12-09: the side is gone, so the address redirects to the call's own, which leads.
     const oneSide = best.stance === 'bull' ? 'bear' : 'bull'
     const s = await page(`/x/${H}/BTC?side=${oneSide}&call=${best.postId}`)
     const unknown = await page(`/x/${H}/BTC?call=99999999`)
@@ -396,8 +396,8 @@ export async function calledGtmCallPinsServed(check: Check, base: string): Promi
     const bestLink = `href="${callHref(H, 'BTC', best.postId)}"`
     // RE-PINNED 2026-11-24 (squad mobile-sleek, lane XPAGES): the highlight now sits UNDER the chart and above the calls (it sat above the chart). A phone's first screen is who, the tally and the chart; the hit leads the list.
     check(
-      'called-gtm call (served, the edges): a side on a call\'s address changes nothing (the call still leads and the tally is the WHOLE record\'s, both sides); an id the record does not hold, and a string that is not an id, answer the plain record page with no error; the plain page shows the record\'s hit as one highlight that links to its call address, and its own card stays the record\'s',
-      s.status === 200 && s.html.includes(`data-xcl="lead" data-call="${best.postId}"`) && textOf(s.html).includes(rec.words.headline) && s.html.includes('data-side="all"') &&
+      'called-gtm call (served, the edges): a side on a call\'s address changes nothing (it redirects to the call\'s own address, which leads with the call on the WHOLE record); an id the record does not hold, and a string that is not an id, answer the plain record page with no error; the plain page shows the record\'s hit as one highlight that links to its call address, and its own card stays the record\'s',
+      [307, 308].includes(s.status) && (s.location ?? '').endsWith(callHref(H, 'BTC', best.postId)) &&
         unknown.status === 200 && unknown.html.includes('data-lead="record"') && !unknown.html.includes('data-xcl="lead"') && textOf(unknown.html).includes(rec.words.headline) && !(metaOf(unknown.html, 'og:image') ?? '').includes('call=') &&
         junk.status === 200 && junk.html.includes('data-lead="record"') && !junk.html.includes('data-xcl="lead"') && !/<script>alert\(1\)<\/script>/.test(junk.html) &&
         plain.status === 200 && (ph.match(/data-xcl="best"/g) ?? []).length === 1 && ph.includes(`data-xcl="best" data-call="${best.postId}"`) && ph.includes(bestLink) && ph.indexOf('id="chart"') < ph.indexOf('data-xcl="best"') && ph.indexOf('data-xcl="best"') < ph.indexOf('<li class="xrc-call ') && !(metaOf(plain.html, 'og:image') ?? '').includes('call=') && ph.includes('data-share-kind="record"'),

@@ -79,11 +79,11 @@
 .xrc-count { display: inline-flex; align-items: center; min-height: 30px; padding: 0 var(--sp-3); border-radius: var(--r-pill); border: 1px solid color-mix(in srgb, var(--xrc-tone) 40%, transparent); background: color-mix(in srgb, var(--xrc-tone) 13%, transparent); color: var(--xrc-tone); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .xrc-count.is-total { border-color: var(--line-2); background: transparent; color: var(--fg); }
 
-.xrc-sides { align-self: flex-start; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-pill); }
-.xrc .xrc-sides__tab { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--sp-4); border-radius: var(--r-pill); font-size: var(--fs-md); font-weight: 600; color: var(--muted); text-decoration: none; transition: color var(--dur-1) ease, background var(--dur-1) ease; }
-.xrc-sides__tab:hover, .xrc-sides__tab:focus-visible { color: var(--fg); }
-.xrc .xrc-sides__tab.is-on { background: var(--fg); color: var(--bg); }
-.xrc-sides__n { font-family: var(--xrc-mono); font-size: var(--fs-xs); font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; }
+/* The account's lean (spec leanOf): a sign, not a control. Ink, never the market's green or red: a stance is not a price move. */
+.xrc-lean { align-self: flex-start; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-2); margin: 0; font-family: var(--xrc-mono); font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
+.xrc-lean__mark { color: var(--fg); font-size: 0.85em; letter-spacing: 0; }
+.xrc-lean__word { color: var(--fg); font-weight: 600; }
+.xrc-lean__n { letter-spacing: 0.04em; text-transform: none; font-variant-numeric: tabular-nums; }
 
 .xrc-note { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
 .xrc-note a { color: var(--fg); text-underline-offset: 0.2em; }
@@ -333,13 +333,13 @@
   .xrc-row:not(.xrc-row--who) .xrc-row__when { grid-column: 1 / -1; }
 }
 @media (hover: none) {
-  .xrc .xrc-btn, .xrc .xrc-sides__tab, .xrc .xrc-eyebrow__jump, .xrc .xrc-chart__action a { min-height: 44px; }
+  .xrc .xrc-btn, .xrc .xrc-eyebrow__jump, .xrc .xrc-chart__action a { min-height: 44px; }
   .xrc .xrc-eyebrow__name { display: inline-flex; align-items: center; min-height: 44px; }
   .xrc-call__foot a, .xrc-note a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .xrc-pin__flag, .xrc-call, .xrc-btn, .xrc-row, .xrc-sides__tab { transition: none; }
+  .xrc-pin__flag, .xrc-call, .xrc-btn, .xrc-row { transition: none; }
 }
 
 /* The scan started from the landing (ScanNow): its button, its running line, a refusal's words. */
@@ -479,10 +479,6 @@
 .xrc-fine .xrc-standing.is-verified { color: var(--up); }
 
 /* All / Bull / Bear: the kit's segmented control, full width on a phone. */
-.xrc-sides { align-self: stretch; display: block; padding: 0; border: 0; border-radius: 0; }
-.xrc-sides > div { display: flex; }
-.xrc .xrc-sides__tab { flex: 1 1 0; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-3); border-radius: 0; font-family: var(--xrc-mono); font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; }
-.xrc-sides__n { opacity: 0.6; letter-spacing: 0; }
 
 /* The one primary press. On a phone it is docked under the thumb; from a desk it stands in the head. */
 .xrc-dock { display: flex; align-items: stretch; gap: var(--sp-2); }
@@ -522,8 +518,6 @@
   .xrc-plot { --xrc-tile: 28px; --xrc-gutter: 58px; padding-left: var(--sp-5); padding-right: calc(var(--xrc-gutter) + var(--sp-3)); }
   .xrc-ntile { width: 28px; height: 28px; }
   .xrc-call { padding: var(--sp-5); }
-  .xrc-sides { align-self: flex-start; }
-  .xrc .xrc-sides__tab { flex: none; padding: 0 var(--sp-4); }
   .xrc-dock { align-self: flex-start; }
   .xrc .xrc-dock__alt { display: none; }
   .xrc .xrc-dock__go { padding: 0 var(--sp-5); }
@@ -543,7 +537,6 @@
   .xrc-tally ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-4); }
 }
 @media (hover: none) {
-  .xrc .xrc-sides__tab { min-height: 44px; }
   .xrc .xrc-eyebrow__jump { min-height: 44px; }
   .xrc-next__also { display: inline-flex; align-items: center; min-height: 44px; }
 }
