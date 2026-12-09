@@ -36,8 +36,10 @@ const ANGLES: Record<number, number[]> = {
   4: [-146, -34, 34, 146],
   5: [-126, -54, 18, 90, 162],
   6: [-120, -60, 0, 60, 120, 180],
+  // Five chains and the card (2026-12-09).
+  7: [-116, -64, -13, 38, 90, 142, 193],
 }
-export const RADAR_MAX_NODES = 6
+export const RADAR_MAX_NODES = 7
 
 /** The brand tile's two tones, by chain (the film's set; green and red stay the market's). */
 const TONES: Record<number, [string, string]> = {

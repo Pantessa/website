@@ -39,6 +39,8 @@ import { startOnrampSession } from '@/lib/onramp-client'
 import { arrivalPhrase, clearFundWait, loadFundWait, saveFundWait, type Arrival, type FundWait } from '@/lib/funding-arrival'
 import { useFundingArrival } from '@/lib/use-funding-arrival'
 import { ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
+import { LINK_FEE_PCT } from '@/lib/fees'
+import WaysInChat from '@/components/markets/asset/WaysInChat'
 
 function PathStrip({ path }: { path: FundingPath }) {
   return (
@@ -89,10 +91,13 @@ export default function ClarifyChips({
   clarify,
   onPick,
   disabled,
+  onLink,
 }: {
   clarify: ClarifyRequest
   onPick: (resume: string) => void
   disabled?: boolean
+  /** The turn belongs to an intent link: fee copy reads the link tier. */
+  onLink?: boolean
 }) {
   const { address } = useAccount()
   const { signMessageAsync } = useSignMessage()
@@ -208,7 +213,7 @@ export default function ClarifyChips({
     onPick(o.resume)
   }
 
-  return (
+  const list = (
     <div data-clarify className="mt-3 pt-3 border-t border-[var(--line)] space-y-2">
       <div className="flex items-center gap-1.5 text-[13px] font-medium text-[color:var(--fg)]">
         <HelpCircle className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--muted)]" />
@@ -340,4 +345,11 @@ export default function ClarifyChips({
       {error && <div className="text-[12px] text-[color:var(--sell)]">{error}</div>}
     </div>
   )
+  // "Which of your chains pays?" is the Ways picture's own question (lib/clarify `ways`): the chat
+  // draws it for the connected wallet and keeps this list for when the picture has no answer.
+  // A wait on the card checkout lives in the list, so the list shows while one is open.
+  if (clarify.ways && opened === null) {
+    return <WaysInChat symbol={clarify.ways.symbol} usd={clarify.ways.usd} options={clarify.options} onPick={onPick} disabled={disabled} linkFeePct={onLink ? LINK_FEE_PCT : undefined} fallback={list} />
+  }
+  return list
 }

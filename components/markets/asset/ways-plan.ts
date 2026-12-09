@@ -27,6 +27,9 @@ import type { FundRoutesWithChains, WalletChain } from './ways-wallet'
 
 export type WayMode = 'market' | 'limit' | 'perp' | 'card'
 export const WAY_MODE_LABEL: Record<WayMode, string> = { market: 'Market', limit: 'Limit', perp: 'Long / Short', card: 'Card' }
+/** The card's place in a picture (2026-12-09). In the market picture it is one more option beside the
+ *  chains: pressing it opens the card way in, it never joins the money's line. */
+export const CARD_NODE_KEY = 'venue:card'
 
 /** The wallet's side, as the page knows it right now. */
 export type WalletRead =
@@ -158,7 +161,7 @@ export function wayModes(routes: readonly RouteQuote[]): WayMode[] {
 export function wayPlan(mode: WayMode, sym: string, usd: number, routes: readonly RouteQuote[], wallet: WalletRead, pick: string | null = null): WayPlan | null {
   switch (mode) {
     case 'market':
-      return marketPlan(sym, usd, routes, wallet, pick)
+      return withCard(marketPlan(sym, usd, routes, wallet, pick), routes)
     case 'limit':
       return limitPlan(sym, usd, routes, pick)
     case 'perp':
@@ -166,6 +169,14 @@ export function wayPlan(mode: WayMode, sym: string, usd: number, routes: readonl
     case 'card':
       return cardPlan(sym, usd, routes)
   }
+}
+
+/** The market picture with the card beside the chains, when the server says the card door is open
+ *  (the routes carry a card row). Last on the ring, so no chain changes seats for it. */
+function withCard(plan: WayPlan | null, routes: readonly RouteQuote[]): WayPlan | null {
+  if (!plan || !routes.some((r) => r.venue === 'card') || plan.nodes.some((n) => n.key === CARD_NODE_KEY)) return plan
+  const card: WayNode = { key: CARD_NODE_KEY, chainId: 0, title: 'Card or bank', value: 'no crypto needed', word: 'PAY BY CARD', tone: 'venue', pick: 'Pay by card or bank' }
+  return { ...plan, nodes: [...plan.nodes, card] }
 }
 
 // ── Market: the best buy for this visitor at this size ──────────────────────
@@ -454,7 +465,7 @@ function cardPlan(sym: string, usd: number, routes: readonly RouteQuote[]): WayP
   const card = routes.find((r) => r.venue === 'card')
   if (!card) return null
   const size = usdWord(usd)
-  const node: WayNode = { key: 'venue:card', chainId: 0, title: 'Card or bank', value: size, word: `LANDS ON ${venueChainLabel(card.chainId).toUpperCase()}`, tone: 'venue', pick: null }
+  const node: WayNode = { key: CARD_NODE_KEY, chainId: 0, title: 'Card or bank', value: size, word: `LANDS ON ${venueChainLabel(card.chainId).toUpperCase()}`, tone: 'venue', pick: null }
   return {
     mode: 'card',
     nodes: [node],

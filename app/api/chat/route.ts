@@ -172,11 +172,11 @@ import { POLICY_POOL_BUILD_PATH, POLICY_POOL_REFRESH_KIND, POLICY_POOL_VENUE, po
 import { readOrigin as readDeskOrigin } from '@/lib/broker-origin'
 import { buildLifiSwap, NoLifiRouteError } from '@/lib/lifi-venue'
 import { OffTapeError, TapeUnavailableError } from '@/lib/stock-tape'
-import { fundChipFor, ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
+import { fundChipFor, onrampEnabled, ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
 import { swapShortfallTurn, buyDollarsOf } from '@/lib/swap-shortfall'
 import { planSpendRetarget, spendRetargetNote } from '@/lib/swap-spend-retarget'
 import { liveSwapGasFloorEth } from '@/lib/gas-floor'
-import { cardBuyTurn, type CardBuyAsk } from '@/lib/card-buy'
+import { cardBuyResume, cardBuyTurn, type CardBuyAsk } from '@/lib/card-buy'
 import { layerCardDoorCopy, layerFundChip, layerShortfallTurn, type LayerShortfallAsk, type LayerShortfallTurn } from '@/lib/layer-shortfall'
 import { fundingOriginWords } from '@/lib/funding-origins'
 import { FEATURED_STOCKS, parseStockListAsk, robinhoodStocks } from '@/lib/stock-list'
@@ -238,7 +238,7 @@ import { noteAddedApps, noteLinkSlug, noteRescue, turnScope, withTurnScope } fro
 import { resolveCreatorPayout } from '@/lib/creator-split'
 import { creatorStamp } from '@/lib/swap-exec'
 import { portfolioFromToolResult, type PortfolioDisplay } from '@/lib/portfolio-display'
-import { parseClarify, type ClarifyRequest } from '@/lib/clarify'
+import { parseClarify, type ClarifyOption, type ClarifyRequest } from '@/lib/clarify'
 import type { EntityRef } from '@/lib/working-context'
 import { isCacheable, routeCacheKey, getCached, setCached } from '@/lib/route-cache'
 import { recordRouteEvent, routeSavings } from '@/lib/route-telemetry'
@@ -5604,6 +5604,16 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
         } satisfies WorkingContext
         if (advice.kind === 'chips') {
           const options = [...advice.chips]
+          // The card beside the chains (2026-12-09): a stock buy this wallet
+          // can fund from another chain may still be paid by card instead.
+          // The chip only restates the ask with the card clause; the card
+          // layer above answers it with its own checkout chip. It takes the
+          // fourth seat, so it is never the one the slice drops.
+          const cardOption: ClarifyOption | null =
+            !acquiring && lifiDest.chainId === ROBINHOOD_CHAIN_ID && onrampEnabled()
+              ? { label: 'Pay with a card or bank instead', resume: cardBuyResume({ kind: 'stock', sym: buySym, buyUsd }) }
+              : null
+          if (cardOption) options.splice(3, options.length, cardOption)
           if (options.length < 2) options.push({ label: 'Not now', resume: 'Never mind — leave my USDC where it is.' })
           trace({
             type: 'status',
@@ -5620,7 +5630,8 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
               : `🌉 **We can make this happen.** You're holding **${holdingsSummary}**${heldBuyNote} — ` +
                 `this buy needs ~$${buyUsd} of ${rhStable.symbol} on ${chain.name} and you're at ~$${holdingUsd.toFixed(2)} there, so I'll convert some of it${includeGas ? ', drop in a little ETH for gas,' : lifiDest.gasLeg ? '' : ` (${rhStable.symbol} pays for gas on ${chain.name}, so nothing extra moves)`} ` +
                 `and buy the ${buySym} — all in one job you sign step by step, funds arriving on ${chain.name} in seconds.${floorSuffix}${inflightSuffix}`,
-            clarify: { question: 'Fund it from another chain?', options: options.slice(0, 4) },
+            // `ways`: the chat draws the asset page's picture of these same chains (lib/clarify).
+            clarify: { question: 'Fund it from another chain?', options: options.slice(0, 4), ...(acquiring ? {} : { ways: { symbol: buySym, usd: buyUsd } }) },
             buildPath: 'native-lifi-fund-offer',
             workingContext: pendingFunding,
           })
