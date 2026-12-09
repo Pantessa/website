@@ -284,13 +284,15 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
         className={`xcc-open mono${plot ? ' is-on' : ''}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={plot ? `@${plot.handle}'s calls are on this chart. Plot another handle.` : "Plot an X handle's calls on this chart: every post where the account took a side, pinned on the day it was posted"}
+        title={plot ? `@${plot.handle}'s calls are on this chart. Plot another X account.` : "Plot an X account's calls on this chart: every post where the account took a side, pinned on the day it was posted"}
         onClick={() => setOpen((o) => !o)}
         data-journey="called_door"
       >
-        <AtSign className="xcc-open__icon" aria-hidden />
-        <span className="xcc-open__label">{plot ? plot.handle : 'Plot a handle'}</span>
-        {plot && status.pill && (
+        {/* The door always says what it does. The plotted handle and its count are on the record card above the chart, so
+            the button never names them; while a scan runs, the pill says so, so a press never looks like nothing happened. */}
+        <XMark />
+        <span className="xcc-open__label">Plot an X account</span>
+        {plot && status.pill && (status.kind === 'scanning' || status.kind === 'loading') && (
           // A partial read's scope rides with the bare count: on hover, and for a screen reader (the band under the chart says it in words).
           <span className="xcc-open__state" aria-live="polite" title={status.scope ? `${status.pill}, ${status.scope}` : undefined} data-scope={status.scope || undefined}>
             {status.pill}
@@ -392,5 +394,14 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
         </div>
       )}
     </span>
+  )
+}
+
+/** The X logo, drawn in the button's own colour. */
+function XMark() {
+  return (
+    <svg className="xcc-open__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.66l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
   )
 }
