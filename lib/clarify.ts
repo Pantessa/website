@@ -84,26 +84,6 @@ export interface ClarifyRequest {
    *  dropped here as "not a question", so every reply that said "tap it"
    *  over a single option pointed at a button that never rendered. */
   options: ClarifyOption[]
-  /** The question is "which of your chains pays for this buy" (2026-12-09):
-   *  the chat draws the asset page's Ways picture for this symbol and size
-   *  above the same options. Set only by the funding layer; the picture reads
-   *  our own routes API, so a planner emitting the shape gains nothing. */
-  ways?: ClarifyWays
-}
-
-export interface ClarifyWays {
-  symbol: string
-  usd: number
-}
-
-/** Narrow a `ways` hint, or undefined: a plain ticker and a sane size. */
-function waysOf(raw: unknown): ClarifyWays | undefined {
-  if (!raw || typeof raw !== 'object') return undefined
-  const w = raw as Record<string, unknown>
-  const symbol = typeof w.symbol === 'string' ? w.symbol.trim().toUpperCase() : ''
-  const usd = typeof w.usd === 'number' ? w.usd : NaN
-  if (!/^[A-Z0-9.]{1,12}$/.test(symbol) || !Number.isFinite(usd) || usd < 1 || usd > 1_000_000) return undefined
-  return { symbol, usd }
 }
 
 const MAX_OPTIONS = 4
@@ -133,8 +113,7 @@ export function clarifyOf(raw: unknown): ClarifyRequest | null {
     if (options.length >= MAX_OPTIONS) break
   }
   if (options.length < 1) return null // nothing to tap is not a clarify; ONE option is a button
-  const ways = waysOf(d.ways)
-  return { question: d.question.trim().slice(0, MAX_CHARS * 2), options, ...(ways ? { ways } : {}) }
+  return { question: d.question.trim().slice(0, MAX_CHARS * 2), options }
 }
 
 /** Extract a clarify payload from a raw planner reply (JSON-in-text). */

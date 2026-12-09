@@ -13,8 +13,14 @@
 // string is a strict grammar (the chip IS the contract), so
 // lib/funding-path derives the actual money path — origin chain → bridge /
 // swap legs → destination → the buy — and the user picks by seeing it.
-// A resume that doesn't parse as funding legs ("Not now", planner
-// clarifies, vote options) renders as the plain chip it always was.
+// A resume that doesn't parse as funding legs (planner clarifies, vote
+// options) renders as the plain chip it always was.
+//
+// The plain funding shape (one chain pays, one hop, then the ask) reads as a
+// short row instead (lib/funding-row, 2026-12-09): the chain's mark, "From
+// Base", the amount that leaves, and one line for what happens next. The card
+// is a row of the same shape; "Not now" is a quiet line under the rows. A
+// longer job keeps the path strip so no leg is hidden.
 //
 // A chip carrying `fund` (lib/onramp) outranks both: the wallet is EMPTY, so
 // no resume can succeed yet and no route exists to draw. It takes a free
@@ -39,8 +45,8 @@ import { startOnrampSession } from '@/lib/onramp-client'
 import { arrivalPhrase, clearFundWait, loadFundWait, saveFundWait, type Arrival, type FundWait } from '@/lib/funding-arrival'
 import { useFundingArrival } from '@/lib/use-funding-arrival'
 import { ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
-import { LINK_FEE_PCT } from '@/lib/fees'
-import WaysInChat from '@/components/markets/asset/WaysInChat'
+import { fundingRowOf } from '@/lib/funding-row'
+import { getChainMark } from '@/components/chain-marks'
 
 function PathStrip({ path }: { path: FundingPath }) {
   return (
@@ -91,13 +97,10 @@ export default function ClarifyChips({
   clarify,
   onPick,
   disabled,
-  onLink,
 }: {
   clarify: ClarifyRequest
   onPick: (resume: string) => void
   disabled?: boolean
-  /** The turn belongs to an intent link: fee copy reads the link tier. */
-  onLink?: boolean
 }) {
   const { address } = useAccount()
   const { signMessageAsync } = useSignMessage()
@@ -213,6 +216,8 @@ export default function ClarifyChips({
     onPick(o.resume)
   }
 
+  // A way out is not a way to pay: "Not now" reads as a quiet line under the rows.
+  const declineAt = clarify.options.findIndex((o) => fundingRowOf(o)?.kind === 'decline')
   const list = (
     <div data-clarify className="mt-3 pt-3 border-t border-[var(--line)] space-y-2">
       <div className="flex items-center gap-1.5 text-[13px] font-medium text-[color:var(--fg)]">
@@ -295,6 +300,45 @@ export default function ClarifyChips({
               </div>
             )
           }
+          const row = fundingRowOf(o)
+          if (row?.kind === 'decline') return null
+          if (row) {
+            const Mark = row.kind === 'chain' ? getChainMark(row.chainKey) : null
+            return (
+              <button
+                key={`${o.label}-${i}`}
+                data-clarify-option
+                data-fund-row={row.kind}
+                onClick={() => onPick(o.resume)}
+                disabled={disabled}
+                title={o.resume}
+                aria-label={o.label}
+                className={CELL}
+              >
+                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--surf-2)]">
+                  {Mark ? <Mark size={32} /> : <CreditCard className="w-4 h-4 text-[color:var(--accent)]" />}
+                </span>
+                <span className="min-w-0 flex-1 flex flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-[14.5px] font-medium leading-snug text-[color:var(--fg)]">{row.kind === 'chain' ? `From ${row.from}` : 'Card or bank'}</span>
+                    {i === 0 && <BestGuess />}
+                  </span>
+                  <span className="text-[12px] leading-snug text-[color:var(--muted)]">{row.kind === 'chain' ? row.then : 'No crypto needed'}</span>
+                </span>
+                {/* The amount is the row's trailing element (value over token), so a
+                    320px screen keeps the chain's name on one line; the card has no
+                    amount of its own and keeps the chevron. */}
+                {row.kind === 'chain' ? (
+                  <span className="mono flex flex-shrink-0 flex-col items-end leading-tight">
+                    <span className="text-[14px] text-[color:var(--fg)]">{row.amount.split(' ')[0]}</span>
+                    <span className="text-[10.5px] text-[color:var(--muted)]">{row.amount.split(' ').slice(1).join(' ')}</span>
+                  </span>
+                ) : (
+                  CHEVRON
+                )}
+              </button>
+            )
+          }
           const path = fundingPathOf(o.resume)
           if (path) {
             return (
@@ -342,14 +386,19 @@ export default function ClarifyChips({
           )
         })}
       </div>
+      {declineAt >= 0 && (
+        <button
+          data-clarify-option
+          data-fund-row="decline"
+          onClick={() => onPick(clarify.options[declineAt].resume)}
+          disabled={disabled}
+          className="mx-auto block min-h-11 px-4 text-[13px] text-[color:var(--muted)] hover:text-[color:var(--fg)] disabled:opacity-50 transition-colors"
+        >
+          {clarify.options[declineAt].label}
+        </button>
+      )}
       {error && <div className="text-[12px] text-[color:var(--sell)]">{error}</div>}
     </div>
   )
-  // "Which of your chains pays?" is the Ways picture's own question (lib/clarify `ways`): the chat
-  // draws it for the connected wallet and keeps this list for when the picture has no answer.
-  // A wait on the card checkout lives in the list, so the list shows while one is open.
-  if (clarify.ways && opened === null) {
-    return <WaysInChat symbol={clarify.ways.symbol} usd={clarify.ways.usd} options={clarify.options} onPick={onPick} disabled={disabled} linkFeePct={onLink ? LINK_FEE_PCT : undefined} fallback={list} />
-  }
   return list
 }

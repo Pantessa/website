@@ -5630,8 +5630,7 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
               : `🌉 **We can make this happen.** You're holding **${holdingsSummary}**${heldBuyNote} — ` +
                 `this buy needs ~$${buyUsd} of ${rhStable.symbol} on ${chain.name} and you're at ~$${holdingUsd.toFixed(2)} there, so I'll convert some of it${includeGas ? ', drop in a little ETH for gas,' : lifiDest.gasLeg ? '' : ` (${rhStable.symbol} pays for gas on ${chain.name}, so nothing extra moves)`} ` +
                 `and buy the ${buySym} — all in one job you sign step by step, funds arriving on ${chain.name} in seconds.${floorSuffix}${inflightSuffix}`,
-            // `ways`: the chat draws the asset page's picture of these same chains (lib/clarify).
-            clarify: { question: 'Fund it from another chain?', options: options.slice(0, 4), ...(acquiring ? {} : { ways: { symbol: buySym, usd: buyUsd } }) },
+            clarify: { question: 'Fund it from another chain?', options: options.slice(0, 4) },
             buildPath: 'native-lifi-fund-offer',
             workingContext: pendingFunding,
           })
