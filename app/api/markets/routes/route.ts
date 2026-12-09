@@ -80,7 +80,7 @@ async function tokenOn(sym: string, chainId: number): Promise<{ address: `0x${st
 }
 
 /** Uniswap v3: what `usd` of the chain stable buys right now — best fee tier. */
-async function uniswapQuote(sym: string, chainId: number, usd: number): Promise<{ usdPerToken: number; tokenOut: number } | null> {
+async function uniswapQuote(sym: string, chainId: number, usd: number): Promise<{ usdPerToken: number; tokenOut: number; poolFee: number } | null> {
   const chain = chainById(chainId)
   const stable = primaryStable(chainId)
   const client = publicClientFor(chainId)
@@ -104,11 +104,20 @@ async function uniswapQuote(sym: string, chainId: number, usd: number): Promise<
     }),
   )
   let best: bigint | null = null
-  for (const o of outs) if (o !== null && o > BigInt(0) && (best === null || o > best)) best = o
+  // The pool that paid the most is the one the number came from: its fee
+  // rides the quote, so a limit's "fills on" line can name it (lib/fills-on).
+  let poolFee = 0
+  for (let i = 0; i < outs.length; i++) {
+    const o = outs[i]
+    if (o !== null && o > BigInt(0) && (best === null || o > best)) {
+      best = o
+      poolFee = FEE_TIERS[i]
+    }
+  }
   if (best === null) return null
   const tokenOut = Number(best) / 10 ** token.decimals
   if (!Number.isFinite(tokenOut) || tokenOut <= 0) return null
-  return { usdPerToken: usd / tokenOut, tokenOut }
+  return { usdPerToken: usd / tokenOut, tokenOut, poolFee }
 }
 
 interface HlCtx {
@@ -300,7 +309,7 @@ async function compose(sym: string, amount: number, lastIn: number | null, lever
     wantCardEth ? withTimeout(usdPerToken(8453, 'ETH')) : Promise.resolve(null),
   ])
 
-  const spot = new Map<number, { usdPerToken: number; tokenOut: number }>()
+  const spot = new Map<number, { usdPerToken: number; tokenOut: number; poolFee: number }>()
   if (spotR.status === 'fulfilled') {
     for (const r of spotR.value) {
       if (r.status === 'fulfilled' && r.value[1]) spot.set(r.value[0], r.value[1])
@@ -358,6 +367,7 @@ async function compose(sym: string, amount: number, lastIn: number | null, lever
         return {
           ...base,
           quote: { kind: 'price', value: q.usdPerToken, label: fmtUsd(q.usdPerToken), sub: r.side === 'buy' ? `${fmtUsd(amount)} → ${q.tokenOut.toPrecision(4)} ${sym}` : 'mid, from the buy quote' },
+          poolFee: q.poolFee,
           best: r.side === 'buy' && r.chainId === bestSpotChain && spot.size > 1 ? true : undefined,
         }
       }

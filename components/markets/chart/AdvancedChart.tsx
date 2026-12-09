@@ -30,7 +30,10 @@ import { DEFAULT_CHART_TF, chartPairFor, chartUnitOf, isHip3Pair, isLookOnlyPair
 import { PRINT_BAR_SPACING } from '@/lib/chart-viewport'
 import { chartLiveFeed, livePriceStats, tailIsLive, tailWords } from '@/lib/chart-live'
 import { CHART_STATE_MAX_LINES, serializeChartState, type ChartLine, type ChartState } from '@/lib/chart-state'
-import { missingActionNote, type LineActionOffer } from '@/lib/chart-actions'
+import { DEFAULT_ACTION_USD, missingActionNote, type LineActionOffer } from '@/lib/chart-actions'
+import { fillsOnLine, isLimitAsk, limitRestChain, poolNowFrom, type LimitRest } from '@/lib/fills-on'
+import { useRoutesNow } from '@/lib/use-routes-now'
+import { useYeetfulStore } from '@/lib/store'
 import { fillLabel, type FillMarker } from '@/lib/chart-fills'
 import { watermarkUrl } from '@/lib/chart-share'
 import { syncTfParam, type ChartView } from '@/lib/markets'
@@ -826,6 +829,24 @@ export default function AdvancedChart({
   }, [plan.length])
   const missing = pair ? missingActionNote(pair.symbol, pair.source) : null
 
+  // ── Where a limit fills (lib/fills-on) ────────────────────────────────────
+  // The chart draws one market and a resting order fills in another: each card
+  // that offers a limit says which chain it rests on, and what that chain's
+  // best pool pays right now. A level's sentence names no chain, so it rests
+  // where the chat route puts it: the chain picker's chain, else the default.
+  const pickedChainId = useYeetfulStore((s) => s.selectedChainId)
+  const restByShape = useMemo(() => {
+    const out = new Map<string, LimitRest>()
+    for (const it of plan) {
+      const offers = [...(it.whole ? [it.whole] : []), ...it.rows.flatMap((r) => r.offers)]
+      const ask = offers.find((o) => isLimitAsk(o.action.ask))?.action.ask
+      const rest = ask ? limitRestChain(ask, pickedChainId) : null
+      if (rest) out.set(it.shapeId, rest)
+    }
+    return out
+  }, [plan, pickedChainId])
+  const routesNow = useRoutesNow(pair?.symbol ?? symbol, actionUsd ?? DEFAULT_ACTION_USD, last, planOpen && restByShape.size > 0)
+
   const pickTf = useCallback((next: ChartTf) => {
     try {
       void chartRef.current?.setResolution(tvResolution(next))
@@ -1108,6 +1129,16 @@ export default function AdvancedChart({
                         </li>
                       ))}
                     </ul>
+                    {(() => {
+                      const rest = restByShape.get(it.shapeId)
+                      if (!rest) return null
+                      const f = fillsOnLine({ symbol: pair.symbol, feed: pair.source, rest, last, pool: poolNowFrom(routesNow, rest.chainId) })
+                      return (
+                        <p className="tvx-card__note tvx-card__fills" data-fills-on={f.chainId} data-fills-pool={f.pool ? '1' : '0'}>
+                          {f.text}
+                        </p>
+                      )
+                    })()}
                     {it.note ? <p className="tvx-card__note">{it.note}</p> : null}
                   </li>
                 ))}

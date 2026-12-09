@@ -447,6 +447,9 @@ export interface RouteQuote extends VenueRoute {
   quote: { kind: 'price' | 'apy' | 'funding' | 'none'; value: number | null; label: string; sub?: string } | null
   /** Best WITHIN its kind (spot: most token for the same dollars). */
   best?: true
+  /** A Uniswap spot row: the v3 pool fee the quote came from, in hundredths
+   *  of a basis point (500 = 0.05%). The pool's own tier, not Pantessa's fee. */
+  poolFee?: number
   /** The order ticket this row would build (server-composed, no wallet). */
   ticket?: RouteTicket
 }

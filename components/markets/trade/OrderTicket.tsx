@@ -30,6 +30,8 @@ import { useHeld } from '@/lib/use-held'
 import { useStableBalances } from '@/lib/use-stable-balances'
 import { followOrderSize, orderSizeOf, useOrderAim, useOrderSize } from '@/lib/order-size'
 import { useTradable } from '@/lib/use-tradable'
+import { fillsOnLine, poolNowFrom, restOnChain } from '@/lib/fills-on'
+import { useRoutesNow } from '@/lib/use-routes-now'
 import { canSellAsk } from '@/lib/sell-gate'
 import { canTradeAsk, tradeRefusal } from '@/lib/trade-venue-gate'
 import { VENUE_NAME, venueChainLabel, type RouteQuote, type RoutesResponse } from '@/lib/symbol-venues'
@@ -343,6 +345,12 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
   }, [quoteKey, out, side, sym])
   const quoteShown = quote && quote.key === quoteKey ? quote.line : null
 
+  // Where a limit fills (lib/fills-on): the chain is the one this ticket
+  // names, and the pool is that chain's, at this ticket's size.
+  const limitRest = st.type === 'limit' && (side === 'buy' || side === 'sell') ? restOnChain(st.limitChain) : null
+  const routesNow = useRoutesNow(sym, out.ok && out.usd != null && out.usd >= 1 ? out.usd : TICKET_DEFAULT_USD, last, !!limitRest)
+  const fillsOn = limitRest ? fillsOnLine({ symbol: sym, feed: pair.source, rest: limitRest, last, pool: poolNowFrom(routesNow, limitRest.chainId), seat: 'ticket' }) : null
+
   // The estimate from the chart's own price, always.
   const estimate = useMemo(() => {
     if (!out.ok) return null
@@ -601,6 +609,11 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
         </button>
       </div>
       {note && <p className="mkt-ticket__note">{note}</p>}
+      {fillsOn && (
+        <p className="mkt-ticket__note mkt-ticket__fills" data-fills-on={fillsOn.chainId} data-fills-pool={fillsOn.pool ? '1' : '0'}>
+          {fillsOn.text}
+        </p>
+      )}
     </div>
   )
 }
