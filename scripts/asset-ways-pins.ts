@@ -3,7 +3,9 @@
 // every button carries a row's own ask; no wallet draws no balance. Run: npx tsx scripts/asset-ways-pins.ts
 import { readFileSync } from 'node:fs'
 import { coinWalletChains, stockWalletChains } from '../components/markets/asset/ways-wallet'
-import { wayModes, wayPlan } from '../components/markets/asset/ways-plan'
+import { CARD_NODE_KEY, wayModes, wayPlan } from '../components/markets/asset/ways-plan'
+import { optionForPlan, optionsBesidePicture } from '../components/markets/asset/ways-chat-rules'
+import { clarifyOf } from '../lib/clarify'
 import { coinFundRoutes, stockFundRoutes } from '../lib/fund-routes'
 
 
@@ -114,6 +116,33 @@ export function assetWaysPins(check: Check): void {
   ok('pick: a node the plan marks is a button for a mouse, a finger and a keyboard', /role=\{pick \? 'button' : undefined\}/.test(radar) && /tabIndex=\{pick \? 0 : undefined\}/.test(radar) && /aria-pressed=\{pick \? isLead : undefined\}/.test(radar) && /e\.key !== 'Enter' && e\.key !== ' '/.test(radar) && /className="wta-hit"/.test(radar) && /\.wta-hit \{[^}]*pointer-events: all/.test(css) && /className="wta-seat"/.test(radar) && /:focus-visible \.wta-seat/.test(css))
   ok('pick: the picture is not one image when it holds buttons', /role=\{canPick \? 'group' : 'img'\}/.test(radar))
   ok('pick: a press only chooses; the plan is made again from it and nothing is sent', /onPick=\{pickNode\}/.test(comp) && /wayPlan\(mode, sym, usd, routes, buyShut \? \{ kind: 'none' \} : wallet, pick\)/.test(comp) && !/onAsk/.test(radar) && (comp.match(/onAsk\(/g) ?? []).length === 1)
+  // ── The card beside the chains, and the picture inside a chat turn (2026-12-09) ──
+  const cardRow = { id: 'fund:card', kind: 'fund', venue: 'card', chainId: 8453, label: 'Buy with card', ask: 'Buy $20 of BTC on Base with a card', side: 'buy', fee: 'swap', feeBps: 20 } as never
+  const withCard = wayPlan('market', 'BTC', 20, [buy, cardRow], { kind: 'none' })!
+  const noCard = wayPlan('market', 'BTC', 20, [buy], { kind: 'none' })!
+  const cardNode = withCard.nodes[withCard.nodes.length - 1]
+  ok('card: one more place on the market ring when the card row is there, last, never on the line', cardNode.key === CARD_NODE_KEY && !!cardNode.pick && !withCard.path.includes(CARD_NODE_KEY) && withCard.primary?.ask === noCard.primary?.ask, withCard)
+  ok('card: no card row, no card node', noCard.nodes.every((n) => n.key !== CARD_NODE_KEY), noCard.nodes)
+  ok('card: the press opens the Card way in, it sends nothing', /if \(key === CARD_NODE_KEY\) \{\n\s+if \(modes\.includes\('card'\)\) setPicked\('card'\)\n\s+return/.test(comp))
+  const opts = [
+    { label: 'Just enough (~$25 from Ethereum)', resume: 'Fund robinhood chain with $25 from ethereum, then buy $25 of ANT' },
+    { label: 'Use Optimism instead (~$25)', resume: 'Fund robinhood chain with $25 from optimism, then buy $25 of ANT' },
+    { label: 'Pay with a card or bank instead', resume: 'Buy $25 of ANT with a card' },
+    { label: 'Not now', resume: 'Never mind — leave my USDC where it is.' },
+  ]
+  const node = (key: string, title: string) => ({ key, chainId: 1, title, value: '', word: '', tone: 'pays' as const, pick: null })
+  const fromOp = { mode: 'market' as const, nodes: [node('chain:4663', 'Robinhood Chain'), node('chain:10', 'Optimism')], path: ['chain:10', 'chain:4663'] }
+  ok('chat: the button sends the turn\'s own option for the chain the line starts on', optionForPlan(fromOp, opts)?.resume === opts[1].resume && optionForPlan({ ...fromOp, path: ['chain:8453'], nodes: [node('chain:8453', 'Base')] }, opts) === null)
+  ok('chat: the card way in sends the card option', optionForPlan({ mode: 'card', nodes: [], path: [] }, opts)?.resume === 'Buy $25 of ANT with a card')
+  ok('chat: an option the picture does not draw stays a button', optionsBesidePicture(opts).map((o) => o.label).join() === 'Not now' && optionsBesidePicture([opts[0], { label: 'All my Ethereum USDC ($40)', resume: 'Fund robinhood chain with $40 from ethereum, then buy $25 of ANT' }]).map((o) => o.label).join() === 'All my Ethereum USDC ($40)')
+  const cw = clarifyOf({ question: 'Fund it from another chain?', options: opts, ways: { symbol: 'ant', usd: 25 } })
+  ok('chat: the hint is a plain ticker and a sane size, or it is dropped', cw?.ways?.symbol === 'ANT' && cw.ways.usd === 25 && !clarifyOf({ question: 'q', options: opts, ways: { symbol: '<x>', usd: 25 } })?.ways && !clarifyOf({ question: 'q', options: opts, ways: { symbol: 'ANT', usd: -1 } })?.ways && !clarifyOf({ question: 'q', options: opts })?.ways)
+  const inChat = readFileSync(new URL('../components/markets/asset/WaysInChat.tsx', import.meta.url), 'utf8')
+  const chips = readFileSync(new URL('../components/ClarifyChips.tsx', import.meta.url), 'utf8')
+  ok('chat: the size is the turn\'s (no presets, no box) and acting is onPick alone', !/ROUTE_USD_PRESETS|<input|useOrderSize/.test(inChat) && !/useConnectModal|wagmi|sendTransaction|signMessage|fetch\(/.test(inChat) && /onClick=\{\(\) => onPick\(ask\)\}/.test(inChat))
+  ok('chat: the option list is the fallback, and a link reads the link fee', /fallback=\{list\}/.test(chips) && /linkFeePct=\{onLink \? LINK_FEE_PCT : undefined\}/.test(chips) && /if \(!usable \|\| !plan\) \{\n\s+if \(!reading\) return <>\{fallback\}<\/>/.test(inChat))
+  const chatRoute = readFileSync(new URL('../app/api/chat/route.ts', import.meta.url), 'utf8')
+  ok('chat: the funding offer carries the hint and the card option only behind the open card door', /onrampEnabled\(\)\s*\n\s*\? \{ label: 'Pay with a card or bank instead', resume: cardBuyResume\(/.test(chatRoute) && /ways: \{ symbol: buySym, usd: buyUsd \}/.test(chatRoute))
   ok('motion only for a visitor who has not asked for less', /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*\.wta--play \.wta-arm/.test(css) && !/^\.wta--play/m.test(css.split('@media (prefers-reduced-motion: no-preference)')[0]))
 }
 

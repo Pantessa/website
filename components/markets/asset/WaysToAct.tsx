@@ -36,7 +36,7 @@ import { canTradeAsk } from '@/lib/trade-venue-gate'
 import { useHeld } from '@/lib/use-held'
 import { useTradable } from '@/lib/use-tradable'
 import { useWaysData } from './ways-data'
-import { WAY_MODE_LABEL, wayModes, wayPlan, type WayAct, type WayMode } from './ways-plan'
+import { CARD_NODE_KEY, WAY_MODE_LABEL, wayModes, wayPlan, type WayAct, type WayMode } from './ways-plan'
 import WaysRadar from './ways-radar'
 import '@/components/sleek/sleek.css'
 import './ways-to-act.css'
@@ -147,6 +147,11 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
   const quick = pickedIn === playKey
   const pickNode = (key: string) => {
     if (!mode) return
+    // The card is a way in of its own, not a chain to start from: its press opens the Card picture.
+    if (key === CARD_NODE_KEY) {
+      if (modes.includes('card')) setPicked('card')
+      return
+    }
     setPicks((p) => ({ sym, by: { ...(p.sym === sym ? p.by : {}), [mode]: key } }))
     setPickedIn(playKey)
   }
