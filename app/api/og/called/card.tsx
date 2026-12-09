@@ -1,12 +1,14 @@
 import { ImageResponse } from 'next/og'
 import { cutPMarkSvg } from '@/lib/og-marks'
 import { OG_DISPLAY, OG_MONO, brandOgFonts, ogTrack } from '@/lib/og-brand-fonts'
+import type { BoardCall, BoardEntry } from '@/lib/called-it/gtm'
 import { ADDED_MARK, VERDICT_WORDS, headlineScope, judgedLine, moveLine, pickCalls, sinceLine, type CalledCall, type CalledRecord, type CallVerdict } from '@/lib/called-it/spec'
 import {
   OG_CALL,
   OG_COLUMN,
   OG_MAX_CARDS,
   OG_PANEL,
+  OG_PROFILE_GAP,
   OG_SIZE,
   callPlot,
   callQuote,
@@ -21,6 +23,9 @@ import {
   initialOf,
   linePaths,
   ogLayout,
+  profileCells,
+  sparkPath,
+  type ProfileCell,
   plotScale,
   sentenceCase,
   textUnits,
@@ -98,7 +103,20 @@ const toDataUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg)
  * `pasted`: a record with no scan behind it, only posts viewers added. It is never drawn as a record.
  * `call` (squad called-gtm): ONE call of a ready record leads, with the record's whole tally along the foot.
  */
-export type CalledCardKind = 'record' | 'call' | 'pasted' | 'empty' | 'unscanned' | 'scanning' | 'refused' | 'handle' | 'generic'
+export type CalledCardKind = 'record' | 'call' | 'pasted' | 'empty' | 'unscanned' | 'scanning' | 'refused' | 'handle' | 'profile' | 'generic'
+
+/** Kind `profile`: the account across every market it is scanned on (the board's own entries, the page's own words). */
+export interface CalledProfileInput {
+  /** One per market, the order they are drawn in. */
+  entries: readonly BoardEntry[]
+  /** The account in one sentence (app/x/_lib/profile-rules profileLine): the tally's words are cut from it. */
+  line: string
+  /** "Called it on 7 of 16 judged calls.", or null under the minimum. */
+  rate: string | null
+  /** The standing line (verified, or not). */
+  standing: string
+  verified: boolean
+}
 
 export interface CalledCardInput {
   kind: CalledCardKind
@@ -113,6 +131,8 @@ export interface CalledCardInput {
   unit?: 'usd' | 'level' | 'yield'
   /** Kind `call`: the call that leads. It is one of `record.calls`. */
   call?: CalledCall
+  /** Kind `profile`. */
+  profile?: CalledProfileInput
 }
 
 /** The calls that get a post card: the plot's pins, the best hit and the worst miss first, then by impact (spec pickCalls). */
@@ -544,9 +564,174 @@ function OneCallCard({ input, address }: { input: CalledCardInput; address: stri
   )
 }
 
+// ── THE ACCOUNT (2026-12-09, Nate: "pretty, with the user's profile pic and bits easy to see, with charts in it") ──
+// What /x/<handle> unfurls as. It used to be the feature's schematic (three
+// empty outlines on nobody's price line) with the handle's initial. Now, left:
+// the face, the name, the whole tally across every market as the score bar and
+// in the page's own words, the hit rate when there are enough judged calls,
+// the standing line. Right: the markets themselves. One market draws its price
+// line large with every call on it and, under it, the strongest hit and the
+// strongest miss in the account's own words (a miss is always shown beside a
+// hit). Two to four markets draw one tile each: the line, the calls, the tally.
+// The drawing is built from numbers alone; a post's words are React text.
+// Where each market stands is card-layout profileCells (pure, pinned).
+
+const PF_GAP = OG_PROFILE_GAP
+
+function profileSvg(cells: readonly ProfileCell<BoardEntry>[], quoteBoxes: readonly { x: number; y: number; w: number; h: number; verdict: CallVerdict }[]): string {
+  const parts: string[] = []
+  for (const c of cells) {
+    parts.push(`<rect x="${n2(c.x + 0.5)}" y="${n2(c.y + 0.5)}" width="${n2(c.w - 1)}" height="${n2(c.h - 1)}" fill="${CARD_BG}" stroke="${LINE}" stroke-width="1"/>`)
+    const d = sparkPath(c.entry.line, c.plot)
+    if (d) parts.push(`<path d="${d}" fill="none" stroke="${INK}" stroke-width="${cells.length === 1 ? 2.25 : 2}" stroke-linejoin="miter" stroke-linecap="butt"/>`)
+    else continue
+    const at = (dot: { x: number; y: number }) => ({ x: c.plot.x + (Math.min(100, Math.max(0, dot.x)) / 100) * c.plot.w, y: c.plot.y + (Math.min(100, Math.max(0, dot.y)) / 100) * c.plot.h })
+    const lead = new Set([c.entry.best?.postId, c.entry.worst?.postId].filter(Boolean) as string[])
+    const big = cells.length === 1 ? 24 : 18
+    for (const dot of c.entry.dots.filter((x) => !lead.has(x.postId))) {
+      const p = at(dot)
+      parts.push(squareSvg(p.x, p.y, TONE[dot.verdict], false))
+    }
+    // The strongest hit and the strongest miss wear the brand's tile, so the eye finds both.
+    for (const dot of c.entry.dots.filter((x) => lead.has(x.postId))) {
+      const p = at(dot)
+      parts.push(`<rect x="${n2(p.x - big / 2 - 2)}" y="${n2(p.y - big / 2 - 2)}" width="${big + 4}" height="${big + 4}" fill="${CARD_BG}"/>`, tileSvg(p.x - big / 2, p.y - big / 2, big, dot.verdict))
+    }
+  }
+  for (const q of quoteBoxes) parts.push(`<path d="${cutBox(n2(q.x + 0.5), n2(q.y + 0.5), n2(q.w - 1), n2(q.h - 1), CARD_CUT)}" fill="${CARD_BG}" stroke="${TONE[q.verdict]}" stroke-opacity="0.7" stroke-width="1.25"/>`)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_SIZE.w}" height="${OG_SIZE.h}" viewBox="0 0 ${OG_SIZE.w} ${OG_SIZE.h}">${parts.join('')}</svg>`
+}
+
+const TALLY_ORDER: readonly CallVerdict[] = ['right', 'wrong', 'flat', 'open']
+
+/** One market's tally as the score bar's own counts. */
+const tallyCounts = (t: BoardEntry['tally']) => TALLY_ORDER.map((kind) => ({ kind: kind as string, text: String(t[kind]) }))
+
+function ProfileQuote({ box, call, units }: { box: { x: number; y: number; w: number; h: number }; call: BoardCall; units: number }) {
+  const tone = TONE[call.verdict]
+  return (
+    <div style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, display: 'flex', flexDirection: 'column', padding: '16px 20px 0 20px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9, height: 26 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={tileUri(24, call.verdict)} width={24} height={24} alt="" />
+        <span style={{ color: tone, fontSize: 19, fontWeight: 600, whiteSpace: 'nowrap' }}>{call.verdictWords}</span>
+        <span style={{ color: MUTED, fontFamily: MONO, fontSize: 11.5, letterSpacing: track(11.5), whiteSpace: 'nowrap' }}>{call.stance === 'bull' ? 'BULL' : 'BEAR'}</span>
+        <span style={{ color: MUTED, fontFamily: MONO, fontSize: 11.5, letterSpacing: track(11.5), marginLeft: 'auto', whiteSpace: 'nowrap' }}>{fmtUtcDate(call.postedAt).toUpperCase()}</span>
+      </div>
+      <div style={{ display: 'flex', marginTop: 10, height: box.h - 16 - 26 - 10 - 44, overflow: 'hidden', color: INK, fontSize: 20, lineHeight: 1.32 }}>
+        <span>{`“${clampPostWidth(call.quote || call.text, units)}”`}</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', height: 30 }}>
+        <span style={{ color: tone, fontFamily: MONO, fontSize: 15, fontWeight: 600, letterSpacing: 0.2, whiteSpace: 'nowrap' }}>{call.move}</span>
+      </div>
+    </div>
+  )
+}
+
+function ProfileCard({ input, address }: { input: CalledCardInput; address: string }) {
+  const handle = input.handle as string
+  const profile = input.profile as CalledProfileInput
+  const C = OG_COLUMN
+  const top = profile.entries[0]
+  const bare = !top.name || !top.name.trim() || top.name.trim().toLowerCase() === handle
+  // A display name's symbols and emoji are left out: the card's faces have no glyph for most of them, and a missing one draws as an empty box.
+  const plain = bare ? '' : cleanLine((top.name as string).replace(/[\p{S}\p{Co}\p{Cn}\u200d\ufe0f]/gu, ' ').replace(/\s+/g, ' ').trim(), 30)
+  const name = plain || `@${handle}`
+  const parts = headlineParts(profile.line)
+  const counts = parts ? parts.counts.filter((c) => c.kind !== 'total') : []
+  const total = parts?.counts.find((c) => c.kind === 'total')?.text ?? null
+  const scope = headlineScope(profile.line)
+  const markets = profile.entries.length
+  const where = markets === 1 ? `on ${top.symbol}` : `across ${markets} markets`
+  const { cells, quotes } = profileCells(profile.entries)
+  const more = markets - cells.length
+  const single = cells.length === 1
+  // One market: the strongest hit and the strongest miss side by side (one of them alone takes the row).
+  const lead = single ? ([top.best, top.worst].filter(Boolean) as BoardCall[]) : []
+  const quoteBoxes = quotes ? lead.map((call, i) => ({ call, x: quotes.x + i * ((quotes.w + PF_GAP) / lead.length), y: quotes.y, w: (quotes.w - PF_GAP * (lead.length - 1)) / lead.length, h: quotes.h })) : []
+  const svg = profileSvg(cells, quoteBoxes.map((q) => ({ x: q.x, y: q.y, w: q.w, h: q.h, verdict: q.call.verdict })))
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', position: 'relative', background: BG, fontFamily: 'Geist' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={toDataUri(svg)} width={OG_SIZE.w} height={OG_SIZE.h} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
+
+      {cells.map((c) => {
+        const e = c.entry
+        const padX = single ? 26 : 22
+        const escope = headlineScope(e.headline)
+        return (
+          <div key={e.symbol} style={{ position: 'absolute', left: c.x, top: c.y, width: c.w, height: c.h, display: 'flex', flexDirection: 'column', padding: `${single ? 22 : 18}px ${padX}px 0 ${padX}px` }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, height: single ? 40 : 34 }}>
+              <span style={{ color: INK, fontFamily: DISPLAY, fontWeight: 600, fontSize: single ? 36 : 30, letterSpacing: -0.8, lineHeight: 1, whiteSpace: 'nowrap', maxWidth: c.w - 2 * padX - 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.symbol}</span>
+              {single && <span style={{ color: MUTED, fontFamily: MONO, fontSize: 12, letterSpacing: track(12), whiteSpace: 'nowrap' }}>DAILY CLOSES</span>}
+              <span style={{ color: SOFT, fontFamily: MONO, fontSize: single ? 13 : 12.5, letterSpacing: track(12.5), marginLeft: 'auto', whiteSpace: 'nowrap' }}>{`${e.tally.total} ${e.tally.total === 1 ? 'CALL' : 'CALLS'}${single && escope ? ` · ${escope.toUpperCase()}` : ''}`}</span>
+            </div>
+            {!e.line && <span style={{ display: 'flex', marginTop: 34, color: MUTED, fontSize: 15 }}>The chart did not answer just now.</span>}
+            {!single && (
+              <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto', marginBottom: 16 }}>
+                <ScoreBar counts={tallyCounts(e.tally)} width={c.w - 2 * padX} height={6} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 10, height: 20 }}>
+                  {TALLY_ORDER.filter((k) => e.tally[k] > 0).map((k) => (
+                    <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <div style={{ display: 'flex', width: 9, height: 9, background: TONE[k], flexShrink: 0 }} />
+                      <span style={{ color: INK, fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap' }}>{cells.length === 2 ? `${e.tally[k]} ${VERDICT_WORDS[k]}` : String(e.tally[k])}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {quoteBoxes.map((q) => (
+        <ProfileQuote key={q.call.postId} box={q} call={q.call} units={lead.length === 1 ? 190 : 88} />
+      ))}
+
+      <div style={{ position: 'absolute', left: C.x, top: C.y, width: C.w, height: C.h, display: 'flex', flexDirection: 'column' }}>
+        <Lockup size={30} label="CALLED IT" />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 30 }}>
+          <Face uri={input.avatar} initial={initialOf(top.name, handle)} size={84} />
+          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span style={{ display: 'flex', color: INK, fontFamily: DISPLAY, fontWeight: 600, fontSize: name.length > 13 ? 23 : 30, letterSpacing: -0.6, lineHeight: 1.1, width: 216, maxHeight: 52, overflow: 'hidden', wordBreak: 'break-word' }}>{name}</span>
+            {!!plain && <span style={{ color: SOFT, fontSize: 15, marginTop: 5, maxWidth: 216, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{`@${handle}`}</span>}
+            {top.followers != null && <span style={{ color: MUTED, fontFamily: MONO, fontSize: 11.5, letterSpacing: track(11.5), marginTop: 6, whiteSpace: 'nowrap' }}>{`${fmtCount(top.followers)} FOLLOWERS`}</span>}
+          </div>
+        </div>
+
+        <span style={{ display: 'flex', marginTop: 26, color: SOFT, fontFamily: MONO, fontSize: 12.5, letterSpacing: track(12.5), whiteSpace: 'nowrap' }}>{`${total ?? ''} ${where}`.trim().toUpperCase()}</span>
+        {scope && <span style={{ display: 'flex', marginTop: 5, color: MUTED, fontFamily: MONO, fontSize: 11.5, letterSpacing: track(11.5), whiteSpace: 'nowrap' }}>{scope.toUpperCase()}</span>}
+        {parts ? (
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 10 }}>
+            <ScoreBar counts={parts.counts} width={C.w} height={12} />
+            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 14 }}>
+              {counts.map((c) => (
+                <div key={c.kind} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 34 }}>
+                  <div style={{ display: 'flex', width: 11, height: 11, background: TONE[c.kind as CallVerdict], flexShrink: 0 }} />
+                  <span style={{ color: INK, fontSize: 23, fontWeight: 600, letterSpacing: -0.3, whiteSpace: 'nowrap' }}>{c.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <span style={{ display: 'flex', marginTop: 14, color: INK, fontSize: 22, lineHeight: 1.25 }}>{sentenceCase(headlineTally(profile.line))}</span>
+        )}
+        {profile.rate && counts.length <= 3 && <span style={{ display: 'flex', marginTop: 12, color: SOFT, fontSize: 15.5, lineHeight: 1.3 }}>{profile.rate}</span>}
+
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>
+          {more > 0 && <span style={{ color: MUTED, fontSize: 13, lineHeight: 1.35, marginBottom: 7 }}>{`And ${more} more ${more === 1 ? 'market' : 'markets'} on the page.`}</span>}
+          <span style={{ color: profile.verified ? UP : SOFT, fontSize: 14.5, fontWeight: profile.verified ? 600 : 500, lineHeight: 1.35 }}>{profile.standing}</span>
+          <span style={{ color: VIOLET, fontFamily: MONO, fontSize: 13.5, marginTop: 9, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: C.w }}>{address}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Paint one card to the end (so a throw is the caller's to catch, never a broken stream). */
 export async function renderCalledCard(input: CalledCardInput, address: string): Promise<ArrayBuffer> {
-  const res = new ImageResponse(input.kind === 'call' && input.record && input.call ? <OneCallCard input={input} address={address} /> : <CalledCard input={input} address={address} />, {
+  const res = new ImageResponse(input.kind === 'profile' && input.handle && input.profile?.entries.length ? <ProfileCard input={input} address={address} /> : input.kind === 'call' && input.record && input.call ? <OneCallCard input={input} address={address} /> : <CalledCard input={input} address={address} />, {
     width: OG_SIZE.w,
     height: OG_SIZE.h,
     fonts: await brandOgFonts(),

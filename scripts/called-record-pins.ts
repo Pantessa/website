@@ -83,6 +83,7 @@ import {
   type Pt,
   type Rect,
 } from '../lib/called-it/card-layout'
+import { OG_PANEL as PF_PANEL, OG_PROFILE_MAX_MARKETS, profileCells, sparkPath } from '../lib/called-it/card-layout'
 import { CALLED_NO_TALLY, CALLED_POST_MAX, SHARE_ASCII_RE, X_LINK_WEIGHT, X_POST_MAX, calledPost, myCalledPost, postHref, xPostWeight } from '../lib/share-posts'
 import { isCalledPath, isPublicAppPath } from '../lib/app-entry'
 import { X_MENTION } from '../lib/social'
@@ -515,6 +516,28 @@ export function calledRecordPins(check: Check): void {
     mineSrc.every((s) => !code(s).includes('dangerouslySetInnerHTML')) && /const href = call\.url \? postUrl\(handle, call\.postId\) : null/.test(callCard) && !/href=\{call\.url/.test(callCard) && /<mark className="xrc-call__quote">\{parts\[1\]\}<\/mark>/.test(callCard) &&
       !/call\.text|\.text\b/.test(code(ogCard).slice(code(ogCard).indexOf('function exhibitSvg'), code(ogCard).indexOf('function schematicSvg'))) && /clampPostWidth\(call\.text, CARD_TEXT_UNITS\)/.test(ogCard),
   )
+  // ── The account's card (/api/og/called?handle=, 2026-12-09) ──
+  {
+    const mk = (n: number, lead = true) => Array.from({ length: n }, (_, i) => ({ symbol: `M${i}`, best: lead ? {} : null, worst: lead ? {} : null }))
+    const inPanel = (r: { x: number; y: number; w: number; h: number }) => r.x >= PF_PANEL.x && r.y >= PF_PANEL.y && r.x + r.w <= PF_PANEL.x + PF_PANEL.w + 0.01 && r.y + r.h <= PF_PANEL.y + PF_PANEL.h + 0.01
+    const apart = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+    const ok = [1, 2, 3, 4, 7].every((n) => {
+      const { cells, quotes } = profileCells(mk(n))
+      const boxes = [...cells, ...(quotes ? [quotes] : [])]
+      return cells.length === Math.min(n, OG_PROFILE_MAX_MARKETS) && boxes.every(inPanel) && boxes.every((a, i) => boxes.every((b, j) => i === j || apart(a, b))) && cells.every((c) => c.plot.x >= c.x && c.plot.y >= c.y && c.plot.x + c.plot.w <= c.x + c.w && c.plot.y + c.plot.h <= c.y + c.h && c.plot.h > 100) && (n === 1) === !!quotes
+    })
+    const alone = profileCells(mk(1, false))
+    const box = { x: 100, y: 200, w: 300, h: 100 }
+    check(
+      'called-it account card (layout): one market is one large chart with room under it for its strongest hit and miss (the whole panel when it has neither); two to four markets are one tile each; more than four draws four; no tile leaves the panel or overlaps another, and every price line stays inside its tile; a board line is redrawn from its numbers alone (anything else in the string is dropped)',
+      ok && alone.quotes === null && alone.cells[0].h === PF_PANEL.h && sparkPath('M0 50L50 0L100 100', box) === 'M100 250L250 200L400 300' && sparkPath('M0 50"/><script>L100 100', box) === 'M100 250L400 300' && sparkPath('', box) === '' && sparkPath('M5 5', box) === '',
+    )
+    check(
+      'called-it account card (source): a handle alone draws the account from the public board (never a taken-down handle), the markets with the most calls first, the tally in words over all of them; the drawing takes no post text (a quote is a React string, clamped)',
+      /if \(takenDown\(handle, row\)\) \{\s*\n\s*input = GENERIC/.test(ogRoute) && /readBoard\(\{ handle, limit: 12 \}\)/.test(ogRoute) && /kind: 'profile'/.test(ogRoute) && /sort\(\(a, b\) => b\.tally\.total - a\.tally\.total\)/.test(ogRoute) &&
+        !/\.text\b|\.quote\b/.test(code(ogCard).slice(code(ogCard).indexOf('function profileSvg'), code(ogCard).indexOf('const TALLY_ORDER'))) && /clampPostWidth\(call\.quote \|\| call\.text, units\)/.test(ogCard),
+    )
+  }
   check(
     'called-it avatar fetch: the server asks only the address the rule returns, follows no redirect (only a plain 200 is an avatar), gives the whole exchange the two seconds, takes a small JPEG, PNG or GIF and nothing else, and a miss is a null (the caller draws the initial); it does not go through the framework\'s fetch (a cached page refuses an uncached read there, which would silently cost every listed row its picture); a page never puts X\'s image address in a visitor\'s browser',
     /const url = avatarFetchUrl\(raw\)\s*\n\s*if \(!url\) return null/.test(avatar) && /import \{ request \} from 'node:https'/.test(avatar) && !/\bfetch\(/.test(code(avatar)) && /res\.statusCode !== 200 \|\| !AVATAR_TYPES\.has\(type\)/.test(avatar) &&
@@ -689,7 +712,7 @@ export async function calledRecordPinsServed(check: Check, BASE: string): Promis
     check(
       'called-it share image (served): a 1200 by 630 PNG every time, never a 500. The fixture draws its record (also with a side, also with its own pins); a handle nobody plotted draws "not plotted yet"; a garbage handle and no handle draw the feature\'s own card; a handle alone draws the account\'s card; a garbage market and a market with no chart draw the refusal; a drawn record is held five minutes at the edge and anything that can change in a moment fifteen seconds',
       okPng(iRec) && iRec.card === 'record' && okPng(iBear) && iBear.card === 'record' && okPng(iPins) && iPins.card === 'record' && okPng(iNone) && iNone.card === 'unscanned' && okPng(iGarbage) && iGarbage.card === 'generic' && okPng(iBare) && iBare.card === 'generic' &&
-        okPng(iHandle) && iHandle.card === 'handle' && okPng(iSym) && iSym.card === 'refused' && okPng(iNoChart) && iNoChart.card === 'refused' && /s-maxage=300/.test(iRec.cache) && /s-maxage=15/.test(iNone.cache),
+        okPng(iHandle) && (iHandle.card === 'handle' || iHandle.card === 'profile') && okPng(iSym) && iSym.card === 'refused' && okPng(iNoChart) && iNoChart.card === 'refused' && /s-maxage=300/.test(iRec.cache) && /s-maxage=15/.test(iNone.cache),
       [iRec, iBear, iPins, iNone, iGarbage, iBare, iHandle, iSym, iNoChart].map((i) => `${i.status}:${i.card}:${i.w}x${i.h}`).join(' '),
     )
 

@@ -1,5 +1,10 @@
 import { loadRecordView } from '@/app/x/_lib/view'
-import { normalizeHandle } from '@/lib/called-it/spec'
+import { avatarDataUri } from '@/app/x/_lib/avatar'
+import { profileLine, rateSentence, sumTally } from '@/app/x/_lib/profile-rules'
+import { readBoard } from '@/lib/called-it/board'
+import { takenDown } from '@/lib/called-it/record'
+import { getHandle } from '@/lib/called-it/store'
+import { STANDING_NOT_VERIFIED, headlineScope, normalizeHandle, standingVerified } from '@/lib/called-it/spec'
 import { CALL_PARAM, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
 import { renderCalledCard, type CalledCardInput, type CalledCardKind } from './card'
 
@@ -27,6 +32,8 @@ import { renderCalledCard, type CalledCardInput, type CalledCardKind } from './c
 //   a handle nobody plotted   "Not plotted yet", the market's line, no pins
 //   a scan in flight          the same, saying a scan is reading
 //   a refusal                 the refusal's own words
+//   a handle alone            the account's card: its face, its whole tally,
+//     (`handle=`, no `sym`)     and each market's line with its calls on it
 //   no handle, or garbage     the feature's own card ("Whose calls?")
 // A render that throws, or runs past its budget (a post's emoji or script the
 // renderer has to fetch a glyph for), falls back to the feature's card; if
@@ -84,6 +91,31 @@ export async function GET(req: Request): Promise<Response> {
     if (handle && !symRaw) {
       input = { kind: 'handle', handle, symbol: null, record: null, closes: [], avatar: null }
       address = `pantessa.com/x/${handle}`
+      // The account's own card: every market it is scanned on, read the way its page reads them (the public board).
+      // A taken-down handle is never drawn (the feature's card); a handle with nothing scanned keeps the plain one.
+      const row = await getHandle(handle).catch(() => null)
+      if (takenDown(handle, row)) {
+        input = GENERIC
+        address = 'pantessa.com/x'
+      } else {
+        const board = await readBoard({ handle, limit: 12 }).catch(() => null)
+        // The markets with the most calls lead; the tally in words is over ALL of them, drawn or not.
+        const entries = (board?.entries ?? []).filter((e) => e.handle === handle && e.tally.total > 0).sort((a, b) => b.tally.total - a.tally.total)
+        if (entries.length) {
+          const verified = entries.some((e) => e.verified)
+          const line = profileLine(handle, entries)
+          const partial = entries.some((e) => headlineScope(e.headline) !== null)
+          input = {
+            kind: 'profile',
+            handle,
+            symbol: null,
+            record: null,
+            closes: [],
+            avatar: await avatarDataUri(entries.find((e) => e.avatarUrl)?.avatarUrl),
+            profile: { entries, line, rate: partial ? null : rateSentence(sumTally(entries)), standing: verified ? standingVerified(handle) : STANDING_NOT_VERIFIED, verified },
+          }
+        }
+      }
     } else if (handle) {
       // One call: read the WHOLE record and lead with the call it holds. Anything else falls through to the record's own picture.
       const callId = parseCallParam(q.get(CALL_PARAM))
@@ -109,7 +141,7 @@ export async function GET(req: Request): Promise<Response> {
     address = 'pantessa.com/x'
   }
   try {
-    return png(await within(renderCalledCard(input, address), RENDER_BUDGET_MS), input.kind === 'record' || input.kind === 'call' || input.kind === 'pasted' || input.kind === 'empty' || input.kind === 'generic' || input.kind === 'handle' ? CACHE_RECORD : CACHE_SHORT, input.kind)
+    return png(await within(renderCalledCard(input, address), RENDER_BUDGET_MS), input.kind === 'record' || input.kind === 'call' || input.kind === 'pasted' || input.kind === 'empty' || input.kind === 'generic' || input.kind === 'handle' || input.kind === 'profile' ? CACHE_RECORD : CACHE_SHORT, input.kind)
   } catch {
     return generic()
   }
