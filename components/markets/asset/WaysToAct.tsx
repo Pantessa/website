@@ -13,6 +13,10 @@
 //     for anyone: where it trades and the live quote each place gave;
 //   · the decision: the best way in for this visitor at this size, in words,
 //     with one button, and a quiet choice of the other ways (ways-plan);
+//   · the other places in the picture are buttons (Nate, 2026-12-08: "make the
+//     other options clickable, so if they click Ethereum, it works from that
+//     point"): press a chain that can pay and the sentence, the numbers and
+//     the button are that chain's own. The choice is remembered per way in;
 //   · everything else: "All routes" opens the full route table, unchanged.
 //
 // Every number comes from GET /api/markets/routes or /routes/funding
@@ -104,8 +108,11 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
   const modes = useMemo(() => wayModes(routes), [routes])
   const [picked, setPicked] = useState<WayMode | null>(null)
   const mode = picked && modes.includes(picked) ? picked : (modes[0] ?? null)
+  // ── The place the visitor pressed in the picture, per way in, for this symbol only ──
+  const [picks, setPicks] = useState<{ sym: string; by: Partial<Record<WayMode, string>> }>({ sym, by: {} })
+  const pick = mode && picks.sym === sym ? (picks.by[mode] ?? null) : null
   // A buy nothing can fill has no funding story either: the wallet's side is left out.
-  const plan = useMemo(() => (mode ? wayPlan(mode, sym, usd, routes, buyShut ? { kind: 'none' } : wallet) : null), [mode, sym, usd, routes, wallet, buyShut])
+  const plan = useMemo(() => (mode ? wayPlan(mode, sym, usd, routes, buyShut ? { kind: 'none' } : wallet, pick) : null), [mode, sym, usd, routes, wallet, buyShut, pick])
   const notes = shutSides.length > 0 ? [noVenueNote(sym, shutSides)] : []
 
   // ── Motion: the sweep plays once when the section is seen, and again when the story changes ──
@@ -134,6 +141,15 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
   // The story's identity: the way in, and the answer it was drawn from (the wallet's read for this size, else
   // the quotes for this size). A 30s re-quote or the best chain trading places redraws without replaying.
   const playKey = `${mode}|${wallet.kind === 'read' ? `w:${address}:${wallet.body.amountUsd}` : `q:${wallet.kind}:${data?.amountUsd ?? ''}`}|${plan ? 1 : 0}`
+  // A press in the picture is the same story from another place: nothing replays. The line is drawn again
+  // from the pressed node at once (`wta--quick`), until the story itself changes and the sweep runs again.
+  const [pickedIn, setPickedIn] = useState<string | null>(null)
+  const quick = pickedIn === playKey
+  const pickNode = (key: string) => {
+    if (!mode) return
+    setPicks((p) => ({ sym, by: { ...(p.sym === sym ? p.by : {}), [mode]: key } }))
+    setPickedIn(playKey)
+  }
 
   const [all, setAll] = useState(false)
   const perpOnly = pair.source === 'hyperliquid'
@@ -150,10 +166,11 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
   return (
     <section
       ref={ref}
-      className={`wta ${mounted ? (seen ? 'wta--play' : 'wta--wait') : ''}`}
+      className={`wta ${mounted ? (seen ? 'wta--play' : 'wta--wait') : ''} ${quick ? 'wta--quick' : ''}`}
       aria-label={`Ways to act on ${symbol}`}
       data-state={state}
       data-mode={mode ?? undefined}
+      data-lead={plan?.path[0]}
       data-wallet={wallet.kind}
       data-fund-state={wallet.kind === 'read' ? wallet.body.state : undefined}
       style={{ ['--wta-sweep' as string]: `${SWEEP_S}s` }}
@@ -197,7 +214,7 @@ export default function WaysToAct({ symbol, pair, onAsk, last }: WaysToActProps)
         </div>
 
         <div className="wta__picture">
-          <WaysRadar symbol={sym} nodes={plan?.nodes ?? []} path={plan?.path ?? []} canPay={plan?.canPay ?? false} out={radarOut(plan?.facts[0])} playKey={playKey} sweep={SWEEP_S} />
+          <WaysRadar symbol={sym} nodes={plan?.nodes ?? []} path={plan?.path ?? []} canPay={plan?.canPay ?? false} out={radarOut(plan?.facts[0])} playKey={playKey} sweep={SWEEP_S} onPick={pickNode} quick={quick} />
           <p className="wta__status sk-label" aria-live="polite">
             {plan?.status ?? (state === 'error' ? 'THE QUOTES DID NOT ANSWER' : 'READING THE LIVE QUOTES')}
             {preview && address ? ` · DEV PREVIEW ${address.slice(0, 6)}…${address.slice(-4)}` : ''}
