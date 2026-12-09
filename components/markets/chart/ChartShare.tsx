@@ -37,7 +37,7 @@ import { canvasToBlob, shareFileName } from '@/lib/chart-share'
 import { autoCallTitle, callTweetHref, callUrl, chartTweetHref, fmtCallTime } from '@/lib/chart-calls'
 import { useShareVia } from '@/components/ShareActions'
 import { withVia } from '@/lib/share-posts'
-import { parsePlotParams, plotShareSearch } from '@/lib/called-it/use-record'
+import { parsePlotParams, plotSharePath, plotShareSearch } from '@/lib/called-it/use-record'
 import { absoluteUrl } from '@/lib/site-url'
 import { viewUrl, type BoardMode, type ChartView } from '@/lib/markets'
 import type { DepthSettings } from '@/lib/depth'
@@ -162,7 +162,11 @@ export default function ChartShare({ symbol, tf, lines, view, board, depth, capt
     return s ? `?${s}` : ''
   }, [plotSearch, tf])
   // A share from the Battlefield links to the Battlefield (and its board).
-  const chartUrl = withVia(absoluteUrl(viewUrl(view ?? 'candles', board ?? null, `/t/${symbol}`, shareSearch, depth ?? null)), via)
+  // A PLOTTED chart shares the record's own page (`/x/<handle>/<SYM>`), never `/t/<SYM>?x=` (Nate, 2026-12-09):
+  // that page's card is its own, so the link always unfurls as the account's Called it card. The Depth view and
+  // the boards keep their own address (their card is the view, and the record page has neither).
+  const recordPath = useMemo(() => ((view ?? 'candles') === 'candles' && !depth ? plotSharePath(plotSearch, symbol) : null), [plotSearch, symbol, view, depth])
+  const chartUrl = withVia(absoluteUrl(recordPath ?? viewUrl(view ?? 'candles', board ?? null, `/t/${symbol}`, shareSearch, depth ?? null)), via)
   // A browser with a share sheet that cannot take a file (desktop Safari,
   // Firefox on Android) still shares the link.
   const [canShareLink, setCanShareLink] = useState(false)
@@ -379,7 +383,7 @@ export default function ChartShare({ symbol, tf, lines, view, board, depth, capt
             ))}
           <div className="mkt-share__quiet">
             {!call && (
-              <button type="button" className="mkt-share__q" onClick={() => void copyLink(chartUrl)} title="The link to this chart, on this timeframe">
+              <button type="button" className="mkt-share__q" onClick={() => void copyLink(chartUrl)} title={recordPath ? "The link to this account's record on this market" : "The link to this chart, on this timeframe"}>
                 <Link2 className="h-4 w-4" aria-hidden /> Copy link
               </button>
             )}

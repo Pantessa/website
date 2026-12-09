@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { Candle } from '../lib/charts'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts } from '../lib/called-it/fixture'
 import { ADDED_MARK, LABEL_CAVEAT, PICK_MAX, PIN_URL_MAX, STANDING_NOT_VERIFIED, VERDICT_WORDS, buildRecord, chartHref, recordHref, type CalledCall, type CalledRecord, type CallVerdict } from '../lib/called-it/spec'
-import { applyPins, asRecordResponse, checkPostLink, classicMarkers, cleanPins, parsePlotParams, plotShareSearch, plotStatus, plotUrl, plottedFrom, recordApiUrl, safeNextHref, samePlot, sideCounts, togglePin, viewerFrom, viewerOwns } from '../lib/called-it/use-record'
+import { applyPins, asRecordResponse, checkPostLink, classicMarkers, cleanPins, parsePlotParams, plotSharePath, plotShareSearch, plotStatus, plotUrl, plottedFrom, recordApiUrl, safeNextHref, samePlot, sideCounts, togglePin, viewerFrom, viewerOwns } from '../lib/called-it/use-record'
 import {
   CALLED_MARK_PREFIX,
   CALLOUT_FONT_PX,
@@ -590,6 +590,24 @@ export function calledChartPins(check: Check): void {
         /viewUrl\(view \?\? 'candles', board \?\? null, `\/t\/\$\{symbol\}`, shareSearch,/.test(share) &&
         /chartTweetHref\(symbol, tfLabel, chartUrl, plotHandle\)/.test(share),
       JSON.stringify({ s1, s2 }),
+    )
+  }
+  // 2026-12-09 (Nate): a share of a plotted chart links the record's own page, never `/t/<SYM>?x=`.
+  {
+    const share = readFileSync(new URL('../components/markets/chart/ChartShare.tsx', import.meta.url), 'utf8')
+    const p1 = plotSharePath('?x=saylor&via=c3163b5233&tf=4h', 'btc')
+    const p2 = plotSharePath('?x=@Jack&side=bear&pins=1997305021854646273,2011725039006646274', 'BTC')
+    const p3 = plotSharePath('?x=jack&side=bear&call=1997305021854646273&pins=1997305021854646273', 'BTC')
+    check(
+      'called chart share: a plotted chart shares the record page (/x/<handle>/<SYM>, with its side, pins and named call), never a /t/<SYM>?x= address; no plot = null (the chart shares itself); the dialog uses it for the candle view only',
+      p1 === '/x/saylor/BTC' &&
+        p2 === '/x/jack/BTC?side=bear&pins=1997305021854646273,2011725039006646274' &&
+        p3 === '/x/jack/BTC?side=bear&call=1997305021854646273&pins=1997305021854646273' &&
+        plotSharePath('?tf=4h&call=1997305021854646273', 'BTC') === null &&
+        plotSharePath('?x=%3Cscript%3E', 'BTC') === null &&
+        /\(view \?\? 'candles'\) === 'candles' && !depth \? plotSharePath\(plotSearch, symbol\) : null/.test(share) &&
+        /absoluteUrl\(recordPath \?\? viewUrl\(/.test(share),
+      JSON.stringify({ p1, p2, p3 }),
     )
   }
   check(
