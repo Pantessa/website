@@ -101,7 +101,7 @@ export function creatorShareWords(split: number): string {
   return split === 0.5 ? 'half' : `${Math.round(split * 100)}%`
 }
 
-const fitPost = (variants: string[]): string => variants.find((t) => xPostWeight(t) <= CALLED_POST_MAX) ?? variants[variants.length - 1]
+const fitPost = (variants: string[]): string => variants.find((t) => xPostWeight(t) < CALLED_POST_MAX) ?? variants[variants.length - 1]
 
 /**
  * The post for an account's page. The house rules of lib/share-posts hold:

@@ -223,6 +223,7 @@ export interface CalledPostInput {
 export const X_POST_MAX = 280
 export const X_LINK_WEIGHT = 23
 /** The house limit for a called-it post (the brand brief: under 270): ten under X's, so an edit in the composer still fits. */
+// A post must weigh LESS than this (the fitters compare with `<`): 269 at most (2026-12-09; it was 270 at most).
 export const CALLED_POST_MAX = 270
 
 /** What a prefilled post weighs on X: the text, one space, the link. (ASCII text: one per character.) */
@@ -251,7 +252,7 @@ const partRead = (record: CalledPostInput): boolean => !!headlineScope(record.wo
 
 /** The fullest of `variants` that fits a post; the last one whatever it weighs (it is the shortest we write). */
 function fitPost(variants: string[]): string {
-  return variants.find((t) => xPostWeight(t) <= CALLED_POST_MAX) ?? variants[variants.length - 1]
+  return variants.find((t) => xPostWeight(t) < CALLED_POST_MAX) ?? variants[variants.length - 1]
 }
 
 function calledUrl(record: CalledPostInput): string {

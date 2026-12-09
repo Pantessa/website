@@ -2,10 +2,14 @@ import { unstable_cache } from 'next/cache'
 import { readPlotted } from '@/app/x/_lib/plotted'
 import type { Metadata } from 'next'
 import { permanentRedirect, redirect } from 'next/navigation'
-import { CHART_TFS, HL_PERPS_HANDOFF_GLOBAL, chartPairFor, chartSymbolByName, isLiveOnlyHlPair, isLookOnlyPair, liveHlPerpNames, normalizeChartSymbol, perpTwinOf, resolveChartPair, warmHlPerps, type ChartTf } from '@/lib/charts'
+import { CHART_TFS, HL_PERPS_HANDOFF_GLOBAL, chartPairFor, chartUnitOf, chartSymbolByName, isLiveOnlyHlPair, isLookOnlyPair, liveHlPerpNames, normalizeChartSymbol, perpTwinOf, resolveChartPair, warmHlPerps, type ChartTf } from '@/lib/charts'
 import { lookOnlyNear } from '@/lib/macro'
 import { parseMarketTab, parseVsParam } from '@/lib/markets'
-import { normalizeHandle } from '@/lib/called-it/spec'
+import { normalizeHandle, normalizeSide } from '@/lib/called-it/spec'
+import { readRecord, parsePins } from '@/lib/called-it/record'
+import { CALL_PARAM, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
+import { plotMeta, type PlotMeta } from '@/lib/called-it/plot-meta'
+import { absoluteUrl } from '@/lib/site-url'
 import { symbolPageSeo } from '@/lib/markets-seo'
 import { assetFacts, assetJsonLd, relatedMarkets } from '@/lib/asset-seo'
 import { readAssetLive } from '@/lib/asset-seo-live'
@@ -47,6 +51,36 @@ export const dynamic = 'force-dynamic'
 
 type Params = { params: Promise<{ symbol: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }
 
+const one = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? '') : (v ?? ''))
+
+/** How long the plotted card may hold the page's head before the plain symbol card is served instead. */
+const PLOT_META_BUDGET_MS = 2_500
+
+/**
+ * `?x=<handle>[&side=][&pins=][&call=]`: the Called it card this link unfurls as (lib/called-it/plot-meta), or
+ * null for the plain symbol card. Reads the record the way the record page does (lib/called-it/record
+ * readRecord: a look, never a scan, nothing spent). A call is read on the WHOLE record. Never throws; a read
+ * slower than the budget is the plain card.
+ */
+async function plottedCard(symbol: string, sp: Record<string, string | string[] | undefined>, unit: ReturnType<typeof chartUnitOf>): Promise<PlotMeta | null> {
+  const handle = normalizeHandle(one(sp.x))
+  if (!handle) return null
+  const work = (async (): Promise<PlotMeta | null> => {
+    const side = normalizeSide(one(sp.side))
+    const pinsRaw = one(sp.pins).slice(0, 400)
+    const callId = parseCallParam(sp[CALL_PARAM])
+    if (callId) {
+      const whole = await readRecord({ handle, symbol, side: '', pins: '' })
+      const call = whole.body.status === 'ready' ? leadCallOf(whole.body.record, callId) : null
+      if (call && whole.body.status === 'ready') return plotMeta({ symbol, handle, side: 'all', pins: [], record: whole.body.record, call, unit })
+    }
+    const answer = await readRecord({ handle, symbol, side, pins: pinsRaw })
+    if (answer.body.status !== 'ready') return null
+    return plotMeta({ symbol, handle, side, pins: parsePins(pinsRaw), record: answer.body.record, call: null, unit })
+  })().catch(() => null)
+  return Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), PLOT_META_BUDGET_MS))])
+}
+
 export async function generateMetadata({ params, searchParams }: Params): Promise<Metadata> {
   const { symbol } = await params
   const sp = await searchParams
@@ -71,6 +105,20 @@ export async function generateMetadata({ params, searchParams }: Params): Promis
       alternates: { canonical: seo.canonical },
       openGraph: { title: card.title, description: card.description, url: seo.canonical, type: 'website', images: [image] },
       twitter: { card: 'summary_large_image', title: card.title, description: card.description, images: [image] },
+    }
+  }
+  // A plotted X account (`?x=`, Called it): the link unfurls as that record's card, or as the one call it names,
+  // like the record page does (lib/called-it/plot-meta). The page's title, description and canonical stay the
+  // symbol page's; only the card changes. An unknown or unscanned handle keeps the plain card below.
+  const plotted = seo.pair ? await plottedCard(seo.pair.symbol, sp, chartUnitOf(seo.pair)) : null
+  if (plotted) {
+    const image = plotted.image
+    return {
+      title: seo.title,
+      description: seo.description,
+      alternates: { canonical: seo.canonical },
+      openGraph: { title: plotted.title, description: plotted.description, url: absoluteUrl(plotted.path), siteName: 'Pantessa', type: 'article', images: [image] },
+      twitter: { card: 'summary_large_image', title: plotted.title, description: plotted.description, images: [{ url: image.url, alt: image.alt, width: image.width, height: image.height, type: image.type }] },
     }
   }
   return {

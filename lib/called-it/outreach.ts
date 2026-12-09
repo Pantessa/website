@@ -77,9 +77,9 @@ export function xWeight(text: string): number {
   return n
 }
 
-/** The fullest variant that fits the house limit (CALLED_POST_MAX, 270); the last one whatever it weighs (it is the shortest we write). */
+/** The fullest variant that fits under the house limit (CALLED_POST_MAX, 270: a post weighs 269 at most); the last one whatever it weighs (it is the shortest we write). */
 export function fitX(variants: readonly string[]): string {
-  return variants.find((t) => xWeight(t) <= CALLED_POST_MAX) ?? variants[variants.length - 1]
+  return variants.find((t) => xWeight(t) < CALLED_POST_MAX) ?? variants[variants.length - 1]
 }
 
 /** `$BTC` where X draws a cashtag; the plain symbol where it would not. */

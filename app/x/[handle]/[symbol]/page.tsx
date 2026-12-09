@@ -23,6 +23,7 @@ import { CALL_PARAM, bestCallOf, callHref, leadCallOf, parseCallParam } from '@/
 import { callDescription, callHeadline, calledImageHref, cleanLine, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
 import { calledCallPost, calledPost, myCalledCallPost, myCalledPost } from '@/lib/share-posts'
 import { absoluteUrl } from '@/lib/site-url'
+import { recordDescription } from '@/lib/called-it/plot-meta'
 import { loadRecordView, type RecordView } from '../../_lib/view'
 import { Avatar, DoorBlock, Eyebrow, MethodBlock } from '../../_lib/parts'
 import DockShare from '../../_lib/DockShare'
@@ -150,7 +151,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
   const headline = ready ? ready.words.headline : `@${handle} on ${symbol}: not plotted yet.`
   const title = `${headline.replace(/\.$/, '')} · Called it on Pantessa`
-  const description = ready ? `${ready.words.standing} ${ready.words.method}` : `Plot @${handle} on ${symbol}: every post where the account took a side, pinned to the day it was posted and judged by what the price did next.`
+  const description = ready ? recordDescription(ready) : `Plot @${handle} on ${symbol}: every post where the account took a side, pinned to the day it was posted and judged by what the price did next.`
   const image = { url: calledImageHref(handle, symbol, side, pins), width: 1200, height: 630, alt: headline, type: 'image/png' }
   // One address per record: the toggle is part of it, a viewer's own pins are not.
   const canonical = absoluteUrl(recordHref(handle, symbol, side))
