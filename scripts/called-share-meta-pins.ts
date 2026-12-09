@@ -22,7 +22,9 @@ import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts } from '../lib/called-it/
 import { buildRecord, type CalledRecord, type RecordResponse } from '../lib/called-it/spec'
 import { bestCallOf, chartCallHref } from '../lib/called-it/gtm'
 import { calledImageHref, callDescription, callHeadline } from '../lib/called-it/card-layout'
-import { plotDescription, plotMeta, plotPath, recordDescription } from '../lib/called-it/plot-meta'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PLOT_META_BUDGET_MS, PLOT_META_HOLD_S, plotDescription, plotMeta, plotPath, recordDescription } from '../lib/called-it/plot-meta'
 import { chartTweetHref } from '../lib/chart-calls'
 import { CALLED_POST_MAX, SHARE_ASCII_RE, calledCallPost, calledPost, myCalledCallPost, myCalledPost, xPostWeight } from '../lib/share-posts'
 import type { Candle } from '../lib/charts'
@@ -90,6 +92,14 @@ export function calledShareMetaPins(check: Check): void {
   check(
     'called share (plot meta): a scanned record with no calls says so in words, with no tally of its own',
     plotDescription({ ...fx, tally: { ...fx.tally, total: 0 } }, 'all', 'btc').startsWith(`The live BTC chart. The scan found no calls by @${FIXTURE_HANDLE} on BTC.`) && plotPath('eth', 'a', 'bear', [], null) === '/t/ETH?x=a&side=bear',
+  )
+
+  // ── The card is not lost to a slow read (prod, 2026-12-09: at a 2.5s budget the same link unfurled as the plain card on half the crawls) ──
+  const pageSrc = readFileSync(join(__dirname, '..', 'app', 't', '[symbol]', 'page.tsx'), 'utf8')
+  check(
+    'called share (plot meta): the plotted card gets at least 6 seconds before the plain card is served, a card that was read is held (1 to 60 minutes), and a held "no card" is read again live',
+    PLOT_META_BUDGET_MS >= 6_000 && PLOT_META_HOLD_S >= 60 && PLOT_META_HOLD_S <= 3_600 && pageSrc.includes("unstable_cache(async () => ({ card: await (live = read()) }), ['plotted-card-v1'") && pageSrc.includes('if (held?.card) return held.card') && pageSrc.includes('return live ?? read()') && !/PLOT_META_BUDGET_MS\s*=/.test(pageSrc),
+    `${PLOT_META_BUDGET_MS}ms ${PLOT_META_HOLD_S}s`,
   )
 
   // ── The record page's own description (/x/<handle>/<SYM>): short enough to read in a Telegram or iMessage card ──
