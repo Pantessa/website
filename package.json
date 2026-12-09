@@ -8,6 +8,7 @@
     "tv:library": "node scripts/tv-library.mjs",
     "pins:tv": "tsx scripts/tv-pins.ts",
     "pins:fills-on": "tsx scripts/fills-on-pins.ts",
+    "pins:pool-feed": "tsx scripts/pool-feed-pins.ts",
     "pins:core-actions": "tsx scripts/core-actions-pins.ts",
     "pins:dial": "tsx scripts/dial-pins.ts",
     "drive:core-actions": "tsx scripts/core-actions-matrix.ts",

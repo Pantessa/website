@@ -42,7 +42,7 @@ export type ChartSource = 'coinbase' | 'hyperliquid' | 'robinhood' | 'index'
 /** Which upstream actually served a series — the honest eyebrow on the chart
  *  (a stock chart says "Yahoo Finance" while Robinhood's feed is down, never
  *  "Robinhood"). Coinbase and Hyperliquid have no fallback: feed === source. */
-export type ChartFeed = ChartSource | 'yahoo'
+export type ChartFeed = ChartSource | 'yahoo' | 'uniswap'
 
 export const CHART_FEED_LABELS: Record<ChartFeed, string> = {
   coinbase: 'Coinbase',
@@ -50,6 +50,8 @@ export const CHART_FEED_LABELS: Record<ChartFeed, string> = {
   robinhood: 'Robinhood',
   index: 'Index data',
   yahoo: 'Yahoo Finance',
+  // The chart's pool feed (lib/pool-feed): one Uniswap v3 pool's own trades.
+  uniswap: 'Uniswap v3',
 }
 
 import { ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'

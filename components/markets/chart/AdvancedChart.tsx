@@ -26,13 +26,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChartCandlestick, Grid3x3, Layers2, Minus, RectangleHorizontal, Rows3, ScrollText, Share2, TrendingDown, TrendingUp, X } from 'lucide-react'
-import { DEFAULT_CHART_TF, chartPairFor, chartUnitOf, isHip3Pair, isLookOnlyPair, isPrintTf, sourceHasTf, type ChartTf } from '@/lib/charts'
+import { CHART_FEED_LABELS, DEFAULT_CHART_TF, chartPairFor, chartUnitOf, isHip3Pair, isLookOnlyPair, isPrintTf, sourceHasTf, type ChartTf } from '@/lib/charts'
 import { PRINT_BAR_SPACING } from '@/lib/chart-viewport'
 import { chartLiveFeed, livePriceStats, tailIsLive, tailWords } from '@/lib/chart-live'
 import { CHART_STATE_MAX_LINES, serializeChartState, type ChartLine, type ChartState } from '@/lib/chart-state'
 import { DEFAULT_ACTION_USD, missingActionNote, type LineActionOffer } from '@/lib/chart-actions'
 import { fillsOnLine, isLimitAsk, limitRestChain, poolNowFrom, type LimitRest } from '@/lib/fills-on'
 import { useRoutesNow } from '@/lib/use-routes-now'
+import { poolChainById, poolFeedChain, poolFeedWords, poolHostUrl, type PoolInfo } from '@/lib/pool-feed'
+import { setChartPool } from '@/lib/chart-pool-store'
 import { useYeetfulStore } from '@/lib/store'
 import { fillLabel, type FillMarker } from '@/lib/chart-fills'
 import { watermarkUrl } from '@/lib/chart-share'
@@ -64,6 +66,34 @@ import { readTokens, type Tokens } from './chart-tokens'
 import ChartShare from './ChartShare'
 import { useHeatYear } from './PositionHeat'
 import './advanced-chart.css'
+
+/** The legend's venue name ("Coinbase") is true of the venue's candles only: off while a pool is drawn (the foot names the pool). */
+function showLegendVenue(widget: TvWidget | null, show: boolean): void {
+  try {
+    widget?.applyOverrides({ 'mainSeriesProperties.statusViewStyle.showExchange': show })
+  } catch {
+    /* the legend keeps what it shows; the foot and the header name the feed */
+  }
+}
+
+/** `?feed=pool` on the page's address: the link opens on the pool feed. */
+function feedParamAsksPool(): boolean {
+  if (typeof window === 'undefined') return false
+  return new URLSearchParams(window.location.search).get('feed') === 'pool'
+}
+
+/** Keep `?feed=pool` in step with what the chart draws, so the address can be shared (the ?tf= idiom). */
+function syncFeedParam(pool: boolean): void {
+  if (typeof window === 'undefined') return
+  const { pathname, search, hash } = window.location
+  const q = new URLSearchParams(search)
+  if (pool) q.set('feed', 'pool')
+  else q.delete('feed')
+  const qs = q.toString()
+  const next = `${pathname}${qs ? `?${qs}` : ''}`
+  if (next === `${pathname}${search}`) return
+  window.history.replaceState(null, '', `${next}${hash}`)
+}
 
 const LIVE_EMIT_MS = 250
 const LIVE_PRINT_FRESH_MS = 60_000
@@ -191,6 +221,18 @@ export default function AdvancedChart({
   const [ready, setReady] = useState(false)
   const [tailStatus, setTailStatus] = useState<FeedStatus>('idle')
   const [feedLabel, setFeedLabel] = useState<string | null>(null)
+  // THE POOL FEED (lib/pool-feed). The chart can draw one Uniswap v3 pool on
+  // the chain its limits rest on, in place of the venue's candles: the highs
+  // and lows a limit is placed from are then the ones it fills against.
+  // `poolHome` is that chain (null: this symbol has no pool feed);
+  // `poolOffered` is the server's word that a pool worth drawing exists;
+  // `poolChainId` is what the chart draws now (null: the venue).
+  const poolHome = useMemo(() => (pair && !isLookOnlyPair(pair) ? poolFeedChain(pair.symbol) : null), [pair])
+  const [poolOfferedFor, setPoolOfferedFor] = useState<string | null>(null)
+  const poolOffered = !!pair && poolOfferedFor === pair.symbol
+  const [poolChainId, setPoolChainId] = useState<number | null>(null)
+  const [poolInfo, setPoolInfo] = useState<PoolInfo | null>(null)
+  const [poolNote, setPoolNote] = useState<string | null>(null)
   const [last, setLast] = useState<number | null>(null)
   const [shapes, setShapes] = useState<ShapeSnapshot[]>([])
   const [lines, setLines] = useState<ChartLine[]>([])
@@ -369,6 +411,18 @@ export default function AdvancedChart({
       },
       onPrint: (p) => !dead && emitPrint(p),
       onTail: (s) => !dead && setTailStatus(s),
+      onPool: (p) => {
+        if (dead) return
+        setPoolInfo(p)
+        setChartPool(pair.symbol, p)
+      },
+      // Nothing to draw: back to the venue, and say why. Deferred: this is
+      // called from inside a history answer the library is still waiting on.
+      onPoolMiss: (why) => {
+        setTimeout(() => {
+          if (!dead) showFeedRef.current(null, why === 'no pool' ? `No Uniswap pool deep enough to chart ${pair.symbol} there. Back on ${CHART_FEED_LABELS[pair.source]}.` : `The pool feed did not answer. Back on ${CHART_FEED_LABELS[pair.source]}.`)
+        }, 0)
+      },
       onGap: () => {
         try {
           chartRef.current?.resetData()
@@ -520,11 +574,15 @@ export default function AdvancedChart({
               /* the axis keeps the range it has */
             }
           }
+          // The chart opens on the venue's candles (a layout saved on a pool chart kept the venue's name hidden).
+          showLegendVenue(w, true)
           fitPrices()
           chart.onIntervalChanged().subscribe(null, (interval) => {
             const next = pageTfOfResolution(interval)
             setTf(next)
             onTfRef.current?.(next)
+            // The ten-second frame is built from a venue's prints: a pool has none.
+            if (isPrintTf(next) && feed.poolChain() !== null) showFeedRef.current(null, `A pool has no 10-second bars. Back on ${CHART_FEED_LABELS[pair.source]}.`)
             readablePrints(interval)
             fitPrices()
           })
@@ -621,6 +679,10 @@ export default function AdvancedChart({
         }
       }
       feed.dispose()
+      setChartPool(pair.symbol, null)
+      setPoolChainId(null)
+      setPoolInfo(null)
+      setPoolNote(null)
       feedRef.current = null
       chartRef.current = null
       widgetRef.current = null
@@ -852,6 +914,85 @@ export default function AdvancedChart({
   }, [plan, pickedChainId])
   const routesNow = useRoutesNow(pair?.symbol ?? symbol, actionUsd ?? DEFAULT_ACTION_USD, last, planOpen && restByShape.size > 0)
 
+  /** Draw the pool on this chain (or the venue, null) in place of what the chart draws now. Drawings stay. */
+  const showFeed = useCallback((chainId: number | null, note?: string) => {
+    const feed = feedRef.current
+    const chart = chartRef.current
+    if (!feed || !chart) return
+    if (feed.poolChain() === chainId) return
+    try {
+      // A pool has no ten-second frame: it opens on the minute.
+      if (chainId !== null && isPrintTf(tfRef.current)) void chart.setResolution(tvResolution('1m'))
+    } catch {
+      /* the frame stands; the pool answers it empty and the chart goes back */
+    }
+    if (!feed.setPool(chainId)) return
+    // The header stops following the venue's prints.
+    livePrintRef.current = null
+    setPoolChainId(chainId)
+    setPoolInfo(null)
+    setPoolNote(note ?? null)
+    setChartPool(feed.mainSymbol, null)
+    syncFeedParam(chainId !== null)
+    showLegendVenue(widgetRef.current, chainId === null)
+    try {
+      chart.resetData()
+    } catch {
+      /* the next poll draws it */
+    }
+  }, [])
+  const showFeedRef = useRef(showFeed)
+  showFeedRef.current = showFeed
+
+  // Is there a pool to offer? Asked once per symbol, after the chart is up:
+  // the answer is a chain read the server keeps, never a candle read.
+  useEffect(() => {
+    if (!ready || !poolHome || !pair) return
+    let dead = false
+    const ctl = new AbortController()
+    const timer = setTimeout(() => {
+      fetch(`/api/charts/pool?symbol=${encodeURIComponent(pair.symbol)}&info=1`, { signal: ctl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { pool?: PoolInfo | null } | null) => {
+          if (dead || !body?.pool) return
+          setPoolOfferedFor(pair.symbol)
+          // A link that asks for the pool (?feed=pool) opens on it.
+          if (feedParamAsksPool()) showFeedRef.current(body.pool.chainId)
+        })
+        .catch(() => undefined)
+    }, 400)
+    return () => {
+      dead = true
+      clearTimeout(timer)
+      ctl.abort()
+    }
+  }, [ready, poolHome, pair])
+
+  // The pool was asked for and has not drawn: ask the chart to load again
+  // once, then give up and go back to the venue. Never a plot left empty.
+  useEffect(() => {
+    if (poolChainId === null || poolInfo || !pair) return
+    const again = setTimeout(() => {
+      try {
+        chartRef.current?.resetData()
+      } catch {
+        /* the second timer covers it */
+      }
+    }, 9_000)
+    const giveUp = setTimeout(() => showFeedRef.current(null, `The pool feed did not answer. Back on ${CHART_FEED_LABELS[pair.source]}.`), 20_000)
+    return () => {
+      clearTimeout(again)
+      clearTimeout(giveUp)
+    }
+  }, [poolChainId, poolInfo, pair])
+
+  // A note about the feed (why the chart went back) is read, then gone.
+  useEffect(() => {
+    if (!poolNote) return
+    const timer = setTimeout(() => setPoolNote(null), 9_000)
+    return () => clearTimeout(timer)
+  }, [poolNote])
+
   const pickTf = useCallback((next: ChartTf) => {
     try {
       void chartRef.current?.setResolution(tvResolution(next))
@@ -991,7 +1132,7 @@ export default function AdvancedChart({
     )
 
   return (
-    <div ref={rootRef} className={fill ? 'mkt-chart tvx min-h-0 flex-1' : 'mkt-chart tvx'} data-engine="advanced" data-tail={liveFeed && tailIsLive(tf, liveFeed) ? tailStatus : 'polled'} data-ready={ready ? '' : undefined} data-resize={String(resizeKey ?? '')}>
+    <div ref={rootRef} className={fill ? 'mkt-chart tvx min-h-0 flex-1' : 'mkt-chart tvx'} data-engine="advanced" data-feed={poolChainId !== null ? 'pool' : 'venue'} data-tail={liveFeed && tailIsLive(tf, liveFeed) ? tailStatus : 'polled'} data-ready={ready ? '' : undefined} data-resize={String(resizeKey ?? '')}>
       <div className="mkt-chart__bar">
         {battlefield && !lookOnly && (
           <div className="mkt-view" role="group" aria-label="Chart view">
@@ -1144,10 +1285,22 @@ export default function AdvancedChart({
                     {(() => {
                       const rest = restByShape.get(it.shapeId)
                       if (!rest) return null
-                      const f = fillsOnLine({ symbol: pair.symbol, feed: pair.source, rest, last, pool: poolNowFrom(routesNow, rest.chainId) })
+                      // The pool is being read: what the chart is cannot be said for a moment.
+                      if (poolChainId !== null && !poolInfo) return null
+                      const f = fillsOnLine({ symbol: pair.symbol, feed: pair.source, rest, last, pool: poolNowFrom(routesNow, rest.chainId), chartPool: poolChainId !== null ? poolInfo : null })
+                      // The chart can draw the market this order fills on: one press.
+                      const canShow = poolChainId === null && poolOffered && poolHome?.id === rest.chainId
                       return (
                         <p className="tvx-card__note tvx-card__fills" data-fills-on={f.chainId} data-fills-pool={f.pool ? '1' : '0'}>
                           {f.text}
+                          {canShow ? (
+                            <>
+                              {' '}
+                              <button type="button" className="tvx-card__feed" onClick={() => showFeed(rest.chainId)}>
+                                Show the {rest.chain} pool on this chart
+                              </button>
+                            </>
+                          ) : null}
                         </p>
                       )
                     })()}
@@ -1249,13 +1402,52 @@ export default function AdvancedChart({
           <span>feed · index data · delayed up to 15 minutes · closes with its exchange</span>
         ) : (
           <span>
-            {feedLabel ? `feed · ${feedLabel}` : ''}
-            {feedLabel ? ` · tail · ${tailWords(tailStatus, liveFeed, tf)}` : ''}
+            {poolChainId !== null
+              ? poolInfo
+                ? `feed · ${poolFeedWords(poolInfo)} · polled each minute`
+                : 'feed · reading the pool'
+              : `${feedLabel ? `feed · ${feedLabel}` : ''}${feedLabel ? ` · tail · ${tailWords(tailStatus, liveFeed, tf)}` : ''}`}
           </span>
         )}
-        <a className="mkt-attrib" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" data-tv-attribution>
-          Charts by TradingView
-        </a>
+        {pair && poolHome && (poolOffered || poolChainId !== null) ? (
+          <span className="tvx-feed" role="group" aria-label="What the chart draws" data-feed={poolChainId !== null ? 'pool' : 'venue'}>
+            <button type="button" className="tvx-feed__opt" aria-pressed={poolChainId === null} onClick={() => showFeed(null)}>
+              {CHART_FEED_LABELS[pair.source]}
+            </button>
+            <button
+              type="button"
+              className="tvx-feed__opt"
+              aria-pressed={poolChainId !== null}
+              title={`Draw the Uniswap v3 pool on ${(poolChainById(poolChainId) ?? poolHome).word}: the market a limit from this chart fills on`}
+              onClick={() => showFeed(poolChainId ?? poolHome.id)}
+            >
+              {(poolChainById(poolChainId) ?? poolHome).word} pool
+            </button>
+          </span>
+        ) : null}
+        {poolNote ? (
+          <span className="tvx-feed__note" role="status">
+            {poolNote}
+          </span>
+        ) : null}
+        {(() => {
+          const tvCredit = (
+            <a className="mkt-attrib" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" data-tv-attribution>
+              Charts by TradingView
+            </a>
+          )
+          const poolUrl = poolChainId !== null && poolInfo ? poolHostUrl(poolInfo) : null
+          if (!poolUrl) return tvCredit
+          // The pool's candles have their own source: credited beside the chart's, the two kept together.
+          return (
+            <span className="tvx-credits">
+              <a className="mkt-attrib" href={poolUrl} target="_blank" rel="noopener noreferrer nofollow" data-pool-attribution>
+                Pool candles by GeckoTerminal
+              </a>
+              {tvCredit}
+            </span>
+          )
+        })()}
       </div>
     </div>
   )

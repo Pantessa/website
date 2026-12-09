@@ -68,6 +68,28 @@
 .tvx-row__chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .tvx-row__none { font-size: 10px; color: var(--muted-2); }
 .tvx-card__note { margin: 0; font-size: 10.5px; line-height: 1.35; color: var(--muted-2); }
+/* The fills-on line's one action: draw the pool the order fills on. A text button, in the line. */
+.tvx-card__feed { padding: 0; border: 0; background: none; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.tvx-card__feed:hover { color: var(--fg); }
+
+/* ── THE FEED SWITCH (the chart's foot) ──────────────────────────────────────
+   Two cells: the venue's candles, or the Uniswap pool a limit from this chart
+   fills on (lib/pool-feed). Flat, hard edges, the foot's own small type. Only
+   on a coin that has a pool worth drawing. */
+.tvx-feed { display: inline-flex; align-items: stretch; }
+.tvx-feed__opt {
+  padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 0; background: transparent;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--muted-2); white-space: nowrap; cursor: pointer;
+}
+.tvx-feed__opt + .tvx-feed__opt { margin-left: -1px; }
+.tvx-feed__opt:hover { color: var(--fg); }
+.tvx-feed__opt[aria-pressed='true'] { position: relative; border-color: var(--accent); color: var(--fg); }
+/* The pool's credit and TradingView's sit together at the right, also when the foot wraps to a second row. */
+.tvx-credits { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; margin-left: auto; }
+.tvx-feed__note { flex: 1 0 100%; order: 9; letter-spacing: 0.04em; text-transform: none; font-size: 10.5px; color: var(--muted); }
+@media (hover: none) {
+  .tvx-feed__opt { min-height: 36px; padding-inline: 12px; }
+}
 
 /* ── A scenario: the setup the rules drew, why, and how they did before ── */
 .tvx-scn__pick { display: flex; align-items: center; gap: 4px; }
