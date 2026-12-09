@@ -494,6 +494,31 @@ export function normalizeSide(raw: unknown): CalledSide {
   return raw === 'bull' || raw === 'bear' ? raw : 'all'
 }
 
+/**
+ * Which way an account leans on a market, from what the SCAN found (pasted
+ * posts are not counted). One side with at least two calls in three is that
+ * side; anything closer is "mixed". No calls, no lean. The pages always show
+ * every call; this is the sign beside them (it replaced the All / Bull / Bear
+ * filter on 2026-12-09).
+ */
+export type CallLean = { lean: CallStance | 'mixed'; bull: number; bear: number; total: number }
+export const LEAN_SHARE = 2 / 3
+export function leanOf(bySide: Record<CallStance, Pick<CalledTally, 'total'>> | null | undefined): CallLean | null {
+  const bull = bySide?.bull.total ?? 0
+  const bear = bySide?.bear.total ?? 0
+  const total = bull + bear
+  if (total === 0) return null
+  const lean = bull >= total * LEAN_SHARE ? 'bull' : bear >= total * LEAN_SHARE ? 'bear' : 'mixed'
+  return { lean, bull, bear, total }
+}
+export const LEAN_WORDS = { bull: 'Bull', bear: 'Bear', mixed: 'Mixed' } as const
+/** The counts behind the lean: "43 of 44 calls bullish", or "5 bullish, 4 bearish". */
+export function leanDetail(l: CallLean): string {
+  if (l.lean === 'mixed') return `${l.bull} bullish, ${l.bear} bearish`
+  const n = l.lean === 'bull' ? l.bull : l.bear
+  return `${n} of ${l.total} ${l.total === 1 ? 'call' : 'calls'} ${l.lean === 'bull' ? 'bullish' : 'bearish'}`
+}
+
 /** The share landing. */
 export function recordHref(handle: string, symbol: string, side: CalledSide = 'all'): string {
   return `/x/${handle}/${encodeURIComponent(symbol.toUpperCase())}${side === 'all' ? '' : `?side=${side}`}`

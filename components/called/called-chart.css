@@ -314,6 +314,8 @@ a.xcc-row__x:hover { color: var(--fg); text-decoration: underline; }
 .xch__idtext { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .xch__k { white-space: nowrap; font-size: 10px; color: var(--accent); }
 .xch__ksym { color: var(--muted-2); }
+/* The account's lean beside the market: ink, not the market's green or red (a stance is not a price move). */
+.xch__lean { color: var(--fg); }
 .xch__nameline { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .xch__name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 18px; line-height: 1.15; font-weight: 600; letter-spacing: -0.015em; color: var(--fg); overflow-wrap: anywhere; }
 .xch__id:hover .xch__name { text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }

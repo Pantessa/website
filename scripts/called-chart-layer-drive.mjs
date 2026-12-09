@@ -249,25 +249,9 @@ try {
       check(`desktop, a real click on a tile: that call opens (the call card is up), its tile is the lifted one, and it is on its bar`, cardUp && s.hits.some((h) => h[0] === lone[0] && h[4] === 1) && g.ok, { cardUp, focus: s.hits.filter((h) => h[4] === 1), g })
     } else check('desktop: a lone tile to click exists', false)
 
-    // The band: Bear, then All. The counts on the pane follow the side.
-    const bear = await recordOf(HANDLE, SYMBOL, 'bear')
-    const side = async (name) => {
-      const p = await centerOf(`.xch__side[data-side="${name}"]`)
-      if (!p) return false
-      await mouse('mouseMoved', p.x, p.y)
-      await mouse('mousePressed', p.x, p.y, { buttons: 1 })
-      await mouse('mouseReleased', p.x, p.y)
-      await sleep(3500)
-      return true
-    }
-    if (await side('bear')) {
-      s = await ev(READ(bear))
-      g = glued(s)
-      check(`desktop, the band's Bear: the pane holds the ${bear.length} bear calls and no other, glued`, s.search.includes('side=bear') && sum(s) <= bear.length && sum(s) > 0 && s.tips.every((t) => t.bar !== null) && g.ok, { sum: sum(s), want: bear.length, g })
-      await side('all')
-      s = await ev(READ(all))
-      check(`desktop, back to All: the pane holds the calls again`, sum(s) > bear.length && glued(s).ok, { sum: sum(s) })
-    } else check('desktop: the band has its side toggle', false)
+    // The band has no side toggle (2026-12-09): every call is plotted, and the account's lean is a sign in its kicker.
+    const band = await ev(`({ toggle: !!document.querySelector('.xch__side, .xch__sides'), lean: document.querySelector('.xch__lean')?.getAttribute('data-lean') ?? null })`)
+    check(`desktop, the band: no side toggle, and the lean is shown`, !band.toggle && ['bull', 'bear', 'mixed'].includes(band.lean), band)
 
     // Close the handle: nothing of the plot is left behind. Then plot it again.
     const x = await centerOf('[data-journey="called_clear"]')

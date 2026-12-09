@@ -2,8 +2,10 @@
 
 // The plot on a symbol page, in the browser (squad called-it, lane CHART).
 //
-// ONE plot per page: a handle, a side and (when the viewer chose their own)
-// the pins. It lives in the address (`/t/BTC?x=handle&side=bear&pins=…`), so a
+// ONE plot per page: a handle and (when the viewer chose their own) the pins.
+// Every plot reads every call: the All / Bull / Bear choice was removed
+// 2026-12-09, and an old `&side=` in the address is read as all and dropped
+// on the next write. It lives in the address (`/t/BTC?x=handle&pins=…`), so a
 // plot is a link; this store is the page's copy of it, shared by the door on
 // the chart's bar, the Calls strip under the chart and the chart itself.
 //
@@ -21,7 +23,7 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { readTokens } from '@/components/markets/chart/chart-tokens'
 import { VERDICT_GLYPH, createCalledPins, type CalledInks, type CalledPinsController } from '@/lib/tv/called-pins'
-import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse, type ReplotOffer } from './spec'
+import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse, type ReplotOffer } from './spec'
 import { CALL_PARAM, parseCallParam } from './gtm'
 import { SCAN_MARK_KEY, recordScope, scanMarkHeld, scanMarkValue } from './next-path'
 
@@ -43,15 +45,15 @@ export function cleanPins(raw: unknown): string[] {
   return out.slice(0, PIN_URL_MAX)
 }
 
-/** `?x=handle&side=bear&pins=1,2` → the plot, or null when the address plots nothing (or names no real handle). */
+/** `?x=handle&pins=1,2` → the plot, or null when the address plots nothing (or names no real handle). A `side` in it is ignored: every plot is every call. */
 export function parsePlotParams(search: string): Plot | null {
   const q = new URLSearchParams(search)
   const handle = normalizeHandle(q.get('x'))
   if (!handle) return null
-  return { handle, side: normalizeSide(q.get('side')), pins: cleanPins(q.get('pins')) }
+  return { handle, side: 'all', pins: cleanPins(q.get('pins')) }
 }
 
-/** The address with the plot set (or cleared), every other param kept in place. `All` and "the rule's pins" are left out. */
+/** The address with the plot set (or cleared), every other param kept in place. "The rule's pins" are left out, and so is any side (every plot is every call). */
 export function plotUrl(plot: Plot | null, pathname: string, search: string): string {
   const q = new URLSearchParams(search)
   q.delete('x')
@@ -59,7 +61,6 @@ export function plotUrl(plot: Plot | null, pathname: string, search: string): st
   q.delete('pins')
   if (plot) {
     q.set('x', plot.handle)
-    if (plot.side !== 'all') q.set('side', plot.side)
     if (plot.pins.length) q.set('pins', cleanPins(plot.pins).join(','))
   }
   // A comma between ids reads as a list; the encoded form says the same and reads worse.
@@ -69,7 +70,7 @@ export function plotUrl(plot: Plot | null, pathname: string, search: string): st
 
 /**
  * What a share of the chart carries over from the page's address: the plot
- * (`x`, `side`, `pins`) and a named call (`call`), cleaned. Nothing else: no
+ * (`x`, `pins`; an old `side` is dropped) and a named call (`call`), cleaned. Nothing else: no
  * `via` (the sharer's own goes on after), no `utm_*`, no `?chart=` engine
  * choice. Without this the chart's Share dialog linked the bare symbol page
  * and `/t/ETH?x=dcinvestor` went out as `/t/ETH` (2026-12-04).
