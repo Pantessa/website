@@ -22,6 +22,7 @@ import {
   pageHeadline,
   pageTotalUsd,
   quietSentence,
+  railTabAfterJob,
   sectionDensityFor,
   splitPageTiles,
 } from '../lib/apps-page'
@@ -159,6 +160,27 @@ export function appsPagePins(check: Check) {
   check('apps page (wired, arrival lands in the apps view): on a desktop an ask handed over from another page (the /t ticket\'s Buy, a hero logo, a row chip) switches to the apps view before it runs, whatever the last visit left persisted (2026-12-04: the same Buy landed beside the apps one day and full width the next); a phone keeps its own screen',
     appsViewOn({ narrow: false, ...arrivalAppsView() }) &&
       /setArrival\(taken\)\s*if \(!isNarrow\) \{\s*const view = arrivalAppsView\(\)\s*setRailTab\(view\.railTab\)\s*setMainView\(view\.mainView\)\s*setMcpRailOpen\(view\.railOpen\)\s*\}\s*useAppsUi\.getState\(\)\.setChatOpen\(true\)/.test(ci))
+  // 2026-12-09, Nate, a buy pressed on /t/ANT: "goes from the asset page to
+  // buy to the jobs page, should it not go to the app page". The press landed
+  // in the apps view; the reply's job then turned the rail to Jobs, which
+  // since the apps page is a different place. Driven in a browser by
+  // scripts/buy-landing-drive.mjs.
+  const apps = { narrow: false, ...arrivalAppsView() }
+  check('apps page (a job keeps the page): a turn that compiles a job leaves the rail alone in the apps view (the card is in the docked chat); a full-width conversation, a closed drawer, the links board and a phone still turn the drawer to Jobs',
+    railTabAfterJob(apps) === null &&
+      railTabAfterJob({ ...apps, railTab: 'chats' }) === 'jobs' &&
+      railTabAfterJob({ ...apps, railTab: 'jobs' }) === 'jobs' &&
+      railTabAfterJob({ ...apps, railOpen: false }) === 'jobs' &&
+      railTabAfterJob({ ...apps, railTab: 'links', mainView: 'links' }) === 'jobs' &&
+      railTabAfterJob({ ...apps, narrow: true }) === 'jobs' &&
+      // The rule is the apps view's own test, never a second copy of it.
+      [apps, { ...apps, railTab: 'chats' }, { ...apps, railOpen: false }, { ...apps, narrow: true }, { ...apps, mainView: 'links' }].every((s) => (railTabAfterJob(s) === null) === appsViewOn(s)))
+  check('apps page (wired, a job keeps the page): both reply paths (the Auto-Router and the manual turn) ask the one rule, read from the store when the reply lands (never the closure a long turn was sent from), and nothing in the chat turns the rail to Jobs on its own',
+    (ci.match(/noteJobBorn\(\)/g) ?? []).length === 2 &&
+      !/setRailTab\('jobs'\)/.test(ci) &&
+      /const noteJobBorn = \(\) => \{\s*const s = useYeetfulStore\.getState\(\)\s*const tab = railTabAfterJob\(\{ narrow: isNarrow, railTab: s\.railTab, railOpen: s\.mcpRailOpen, mainView: s\.mainView \}\)\s*if \(tab\) setRailTab\(tab\)\s*\}/.test(ci) &&
+      /typeof out\.jobId === 'string' \|\| typeof out\.guardianPolicyId === 'string'\)\) \{\s*noteJobBorn\(\)/.test(ci) &&
+      /typeof data\.jobId === 'string' \|\| typeof data\.guardianPolicyId === 'string'\)\) \{\s*noteJobBorn\(\)/.test(ci))
   const rail = code('components/ChatRail.tsx')
   check('apps page (wired, drawer): while the page owns the APPS tab the drawer does not draw the same list twice; with no wallet the classic drawer stands',
     rail.includes('if (appsViewOn({ narrow: false, railTab, railOpen: mcpRailOpen, mainView })) return null') && rail.includes('<AppsRailTab />'))

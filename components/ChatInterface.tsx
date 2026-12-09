@@ -79,7 +79,7 @@ import ChainPicker from '@/components/ChainPicker'
 import { chainById } from '@/lib/chains'
 import AppModeWorkspace from '@/components/AppModeWorkspace'
 import { DockControls, DockEmpty, DockScope, DockShortcut } from '@/components/apps/Dock'
-import { arrivalAppsView, askPlaceholder } from '@/lib/apps-page'
+import { arrivalAppsView, askPlaceholder, railTabAfterJob } from '@/lib/apps-page'
 import LinksWorkspace from '@/components/LinksWorkspace'
 import JobDetailOverlay from '@/components/JobDetailOverlay'
 import { claimJobStepReport, jobStepSignedInfo } from '@/lib/job-step-telemetry'
@@ -965,6 +965,20 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [embedded, simple, pathname])
 
+  // A turn just compiled a job (or armed a schedule or a guardian policy).
+  // With a full-width conversation the drawer turns to Jobs, as it always
+  // has. In the apps view the rail STAYS: the card is in the chat docked
+  // beside the page, and turning the rail would take the visitor off the
+  // page their buy just opened on (lib/apps-page railTabAfterJob; Nate,
+  // 2026-12-09). Read from the store at the moment the reply lands: the turn
+  // is a long await, and an arrival sets the view after this render's
+  // closure was made.
+  const noteJobBorn = () => {
+    const s = useYeetfulStore.getState()
+    const tab = railTabAfterJob({ narrow: isNarrow, railTab: s.railTab, railOpen: s.mcpRailOpen, mainView: s.mainView })
+    if (tab) setRailTab(tab)
+  }
+
   // Hold the fire until the surface can actually run it: a wallet is HERE
   // (an address, not merely a settled status), and the MCP directory has
   // landed (the ask's gate may need a slug turned on, and the request body
@@ -1396,7 +1410,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
           })
           // Same standing-intent rail signal as the manual path.
           if (!embedded && (typeof out.jobId === 'string' || typeof out.guardianPolicyId === 'string')) {
-            setRailTab('jobs')
+            noteJobBorn()
           }
           reportEmbedTurn(userMsg, { ...out, reply: out.content })
         }
@@ -1482,11 +1496,11 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
         // the guest allowance is for answers, not for doors (QA O-3).
         if (guestTrialTurn && data.connectWallet === true) refundGuestTurn()
         // A standing intent was born this turn (job / DCA schedule / guardian
-        // policy): the JobCard renders inline, AND the rail flips to Jobs so
-        // its badge shows the new running work — the user never has to guess
-        // which tab their schedule landed in.
+        // policy): the JobCard renders inline, AND the drawer turns to Jobs so
+        // the new running work shows beside it. Beside the apps page the rail
+        // stays where it is (noteJobBorn).
         if (!embedded && (typeof data.jobId === 'string' || typeof data.guardianPolicyId === 'string')) {
-          setRailTab('jobs')
+          noteJobBorn()
         }
         // The route answered a chart ask (only reachable when the client
         // intercept above didn't claim it) — open the same overlay.
