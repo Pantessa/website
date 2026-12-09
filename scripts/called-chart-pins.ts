@@ -672,7 +672,7 @@ export function calledChartPins(check: Check): void {
   )
   check(
     'called chart head (2026-11-16): while a handle is plotted the record\'s header is a band joined to the TOP of the chart card (who, followers, standing, the tally as chips cut from the record\'s own headline, what the scans read, All / Bull / Bear, Share, Clear) and it parks with the chart; the strip under the chart carries no second copy of the controls; a scanned account\'s tile on /x, the hero\'s button and a row on /x/<handle> open the live chart with the account plotted, not the record page',
-    /<CalledHead symbol=\{sym\} parked=\{!showChart\} \/>/.test(page) && page.indexOf('<CalledHead') < page.indexOf('<ChartMount') && page.indexOf('<CalledHead') > page.indexOf('data-seat="ExecStrip"') &&
+    /<CalledHead symbol=\{sym\} parked=\{!showChart\} hold=\{initialHandle\} \/>/.test(page) && page.indexOf('<CalledHead') < page.indexOf('<ChartMount') && page.indexOf('<CalledHead') > page.indexOf('data-seat="ExecStrip"') &&
       /export function CalledHead\(/.test(panel) && panel.includes('headlineParts(record.words.headline)') && panel.includes('fmtCount(record.profile.followers)') && (code(panel).match(/<SideToggle /g) ?? []).length === 1 && (code(panel).match(/data-journey="called_clear"/g) ?? []).length === 1 && (code(panel).match(/data-journey="called_share"/g) ?? []).length === 1 &&
       /\.sym \.xch:not\(\.is-parked\) \+ \.tchart:not\(\.tchart--expanded\) \{[^}]*margin-top: 0;[^}]*border-top-left-radius: 0/.test(css) && /\.sym \.xch\.is-parked \{ display: none; \}/.test(css) &&
       /<Link href=\{chartHref\(summary\.handle, summary\.symbol\)\} className="xrc-tile"/.test(read('app/x/_lib/splash.tsx')) && !/recordHref/.test(read('app/x/_lib/splash.tsx')) && /<Link href=\{chartHref\(handle, r\.symbol\)\} className="xrc-row"/.test(read('app/x/[handle]/page.tsx')),
@@ -770,6 +770,25 @@ export function calledChartPins(check: Check): void {
         /\.sym\[data-plotted\]:not\(#_\) \.tchart:not\(\.tchart--expanded\) \.tvx > \.mkt-chart__bar \{ order: 1;/.test(advCss) && /const barUnder = /.test(adv) && /dockTop - plotTop - tfRow - barUnder - 20/.test(adv) &&
         /@media \(max-width: 359px\) \{\s*\.sym\.sym:not\(#_\) \.tvx > \.mkt-chart__bar \{ flex-wrap: wrap;/.test(advCss) &&
         /\[data-plotted\] \.sym__strip \.sym__last \{ font-size: 20px; \}/.test(symCss) && /\.sym__twin-opt \{ display: inline-flex; align-items: center; min-height: 44px;/.test(symCss),
+    )
+  }
+
+  // ── The phone page a Called it link opens, polished (2026-12-09) ─────
+  {
+    const card = read('components/called/CallFocus.tsx')
+    const adv = read('components/markets/chart/AdvancedChart.tsx')
+    const advCss = read('components/markets/chart/advanced-chart.css')
+    const askCss = read('components/privacy-ask.css')
+    const route = read('app/t/[symbol]/page.tsx')
+    check(
+      'called chart phone page (2026-12-09): the band is in the server\'s first paint with the address\'s handle and the loading pill (HeldHead, until the store opens; nothing in it is a control) and the loading band holds the ready band\'s height on a phone (153px tall, the one 56px row short, a 160px floor on a desktop), so the chart under it never jumps when the record answers; while a call\'s card is docked on a phone the privacy question sits on the card\'s top edge (the card writes --xcf-sheet-h), never under it; a plotted phone sets the chart\'s tool bar under the plot at every height and leaves the drawings panel and the feed line off (the TradingView credit stays); the empty pane says it is loading until the chart is ready',
+      /const initialHandle = normalizeHandle\(/.test(route) && /initialHandle=\{initialHandle\}/.test(route) &&
+        /function HeldHead\(/.test(panel) && /if \(!opened && hold && !parked\) return <HeldHead symbol=\{symbol\} handle=\{hold\} \/>/.test(panel) && !/data-journey/.test(panel.slice(panel.indexOf('function HeldHead('), panel.indexOf('export function CalledHead('))) &&
+        /@media \(max-width: 640px\) and \(min-height: 701px\) \{\s*\.xch\[data-called-head='loading'\] \{ min-height: 153px; \}/.test(css) && /@media \(min-width: 641px\) \{\s*\.xch\[data-called-head='loading'\] \{ min-height: 160px; \}/.test(css) && /\.xch\[data-called-head='loading'\] \.xch__row \{ grid-template-columns: 40px minmax\(0, 1fr\) auto 44px; min-height: 56px;/.test(css) &&
+        /root\.style\.setProperty\('--xcf-sheet-h'/.test(card) && /root\.style\.removeProperty\('--xcf-sheet-h'\)/.test(card) && /root\.removeAttribute\('data-call-sheet'\)/.test(card) &&
+        /html\[data-call-sheet\] \.pask\.pask:not\(\[data-seat='top'\]\) \{ bottom: calc\(var\(--spine-bar-h, 49px\) \+ env\(safe-area-inset-bottom, 0px\) \+ var\(--xcf-sheet-h, 0px\) \+ 8px\); z-index: 46; \}/.test(askCss) &&
+        /@media \(max-width: 640px\) \{\s*\.sym\[data-plotted\]:not\(#_\) \.tchart:not\(\.tchart--expanded\) \.tvx > \.mkt-chart__bar \{ order: 1;/.test(advCss) && /\.tvx > \.tvx-plan \{ display: none; \}/.test(advCss) && /\.tvx > \.mkt-chart__foot > span:first-child \{ display: none; \}/.test(advCss) &&
+        /\{!ready && \(\s*<p className="tvx__wait mono" role="status">/.test(adv) && adv.indexOf('className="tvx__wait') < adv.indexOf('className="tvx__host"'),
     )
   }
 }

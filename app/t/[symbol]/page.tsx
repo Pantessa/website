@@ -189,7 +189,8 @@ export default async function TokenPage({ params, searchParams }: Params) {
   // ?x=<handle> — a plotted X handle (Called it). The server says so, so a
   // phone's header is the compact one on the first paint (the handle's band
   // and the chart are what that visitor came for); the client store takes over.
-  const initialPlotted = normalizeHandle(typeof sp.x === 'string' ? sp.x : null) !== null
+  const initialHandle = normalizeHandle(typeof sp.x === 'string' ? sp.x : null)
+  const initialPlotted = initialHandle !== null
   // Which sides a venue can fill, read server-side so the header's act strip
   // is right on the FIRST paint: a Buy chip that renders and then vanishes is
   // worse than one that was never offered (lib/tradability-store; fail-soft
@@ -252,7 +253,7 @@ export default async function TokenPage({ params, searchParams }: Params) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <HlPerpsPrime hlPerps={hlPerps}>
         <MarketsShell sym>
-          <SymbolPage symbol={norm} initialTab={initialTab} initialTf={initialTf} initialVs={initialVs} initialPlotted={initialPlotted} tradable={tradable} below={below} seed={seed} scannedExpect={scannedExpect} />
+          <SymbolPage symbol={norm} initialTab={initialTab} initialTf={initialTf} initialVs={initialVs} initialPlotted={initialPlotted} initialHandle={initialHandle} tradable={tradable} below={below} seed={seed} scannedExpect={scannedExpect} />
           <div className="mkt-frame__foot">
             <Footer />
           </div>

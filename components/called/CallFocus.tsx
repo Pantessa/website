@@ -93,6 +93,24 @@ export default function CallFocus({ symbol }: { symbol: string }) {
     return () => cancelAnimationFrame(raf)
   }, [open, sheet])
 
+  // A PHONE: the card's height, for what else sits at the foot of the screen (privacy-ask.css). The privacy question sat
+  // under the card and could not be answered while a call was open (a link that names a call opens one on arrival).
+  useEffect(() => {
+    const card = ref.current
+    if (!open || !sheet || !card) return
+    const root = document.documentElement
+    const put = () => root.style.setProperty('--xcf-sheet-h', `${Math.ceil(card.getBoundingClientRect().height)}px`)
+    root.setAttribute('data-call-sheet', '')
+    put()
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(put) : null
+    ro?.observe(card)
+    return () => {
+      ro?.disconnect()
+      root.removeAttribute('data-call-sheet')
+      root.style.removeProperty('--xcf-sheet-h')
+    }
+  }, [open, sheet])
+
   // Whether the post's words are cut where they stand: "more" marks the cut only when there is one.
   useLayoutEffect(() => {
     const el = textRef.current

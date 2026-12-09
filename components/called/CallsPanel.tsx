@@ -236,8 +236,46 @@ const FOLD_LANDS_AT = 112
  * control, and the standing and coverage as ONE line a phone clamps behind
  * "more" (the disclosure opens in place; it is never dropped).
  */
-export function CalledHead({ symbol, parked = false }: { symbol: string; parked?: boolean }) {
+/**
+ * THE BAND'S SEAT before the page has read its address (2026-12-09): the server knows the handle `?x=` plots, so the band
+ * is in the first paint with that handle and the loading pill, at the height the record's band will take
+ * (called-chart.css). Without it the band arrived with the scripts and pushed the chart down by its own height, a
+ * second or more into a phone's load. Nothing in it is a control: the store's own band replaces it once it opens.
+ */
+function HeldHead({ symbol, handle }: { symbol: string; handle: string }) {
+  return (
+    <section className="xch" data-called-head="loading" data-called-held="" data-called-handle={handle} aria-label={`@${handle} on ${symbol}: the record`} aria-busy>
+      <span className="xch__ground" aria-hidden />
+      <div className="xch__row">
+        <span className="xch__id">
+          <span className="xch__avatar" aria-hidden>
+            {handle.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="xch__idtext">
+            <span className="xch__k sk-label">
+              Called it <span className="xch__ksym">· {symbol}</span>
+            </span>
+            <span className="xch__nameline">
+              <span className="xch__name">@{handle}</span>
+            </span>
+          </span>
+        </span>
+        <div className="xch__tally">
+          <h2 className="xch__headline">
+            <span className="xch__state sk-label" data-kind="loading">
+              <span className="xch__pulse" aria-hidden />
+              loading
+            </span>
+          </h2>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export function CalledHead({ symbol, parked = false, hold = null }: { symbol: string; parked?: boolean; hold?: string | null }) {
   const here = useCalled((s) => s.symbol === symbol)
+  const opened = useCalled((s) => s.symbol === symbol && s.opened)
   const plot = useCalled((s) => s.plot)
   const phase = useCalled((s) => s.phase)
   const response = useCalled((s) => s.response)
@@ -270,6 +308,7 @@ export function CalledHead({ symbol, parked = false }: { symbol: string; parked?
     }
   }, [shareOpen])
 
+  if (!opened && hold && !parked) return <HeldHead symbol={symbol} handle={hold} />
   if (!here || !plot) return null
   const { setSide, clear, scan } = useCalled.getState()
   const who = `@${plot.handle}`
