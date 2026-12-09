@@ -21,8 +21,8 @@ import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { readTokens } from '@/components/markets/chart/chart-tokens'
 import { VERDICT_GLYPH, createCalledPins, type CalledInks, type CalledPinsController } from '@/lib/tv/called-pins'
-import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, type CalledRecord, type CalledSide, type RecordResponse, type ReplotOffer } from './spec'
-import { CALL_PARAM, parseCallParam } from './gtm'
+import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, normalizeSide, postRefFromUrl, recordHref, type CalledRecord, type CalledSide, type RecordResponse, type ReplotOffer } from './spec'
+import { CALL_PARAM, callHref, parseCallParam } from './gtm'
 import { SCAN_MARK_KEY, recordScope, scanMarkHeld, scanMarkValue } from './next-path'
 
 // ── The plot and its address (pure) ─────────────────────────────────────
@@ -86,6 +86,21 @@ export function plotShareSearch(search: string): string {
   }
   const s = out.toString().replace(/%2C/gi, ',')
   return s ? `?${s}` : ''
+}
+
+/**
+ * The address a share of a PLOTTED chart sends (2026-12-09, Nate): the record's own page, `/x/<handle>/<SYM>`,
+ * never the chart's `?x=` form. The record page's card is the page's own (nothing to fall back to), where a
+ * `/t/<SYM>?x=` link unfurled as the plain symbol card whenever the record read ran slow. The side, the pins and
+ * a named call ride along as that page reads them. Null when the address plots nothing: the chart shares itself.
+ */
+export function plotSharePath(search: string, symbol: string): string | null {
+  const plot = parsePlotParams(search)
+  if (!plot) return null
+  const sym = symbol.toUpperCase()
+  const call = callFromSearch(search)
+  const base = call ? callHref(plot.handle, sym, call, plot.side) : recordHref(plot.handle, sym, plot.side)
+  return plot.pins.length ? `${base}${base.includes('?') ? '&' : '?'}pins=${plot.pins.join(',')}` : base
 }
 
 // ── One named call in the address (squad called-gtm, lane TRADE) ────────

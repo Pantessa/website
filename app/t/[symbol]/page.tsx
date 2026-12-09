@@ -8,7 +8,7 @@ import { parseMarketTab, parseVsParam } from '@/lib/markets'
 import { normalizeHandle, normalizeSide } from '@/lib/called-it/spec'
 import { readRecord, parsePins } from '@/lib/called-it/record'
 import { CALL_PARAM, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
-import { plotMeta, type PlotMeta } from '@/lib/called-it/plot-meta'
+import { PLOT_META_BUDGET_MS, PLOT_META_HOLD_S, plotMeta, type PlotMeta } from '@/lib/called-it/plot-meta'
 import { absoluteUrl } from '@/lib/site-url'
 import { symbolPageSeo } from '@/lib/markets-seo'
 import { assetFacts, assetJsonLd, relatedMarkets } from '@/lib/asset-seo'
@@ -53,22 +53,13 @@ type Params = { params: Promise<{ symbol: string }>; searchParams: Promise<Recor
 
 const one = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? '') : (v ?? ''))
 
-/** How long the plotted card may hold the page's head before the plain symbol card is served instead. */
-const PLOT_META_BUDGET_MS = 2_500
-
 /**
  * `?x=<handle>[&side=][&pins=][&call=]`: the Called it card this link unfurls as (lib/called-it/plot-meta), or
  * null for the plain symbol card. Reads the record the way the record page does (lib/called-it/record
- * readRecord: a look, never a scan, nothing spent). A call is read on the WHOLE record. Never throws; a read
- * slower than the budget is the plain card.
+ * readRecord: a look, never a scan, nothing spent). A call is read on the WHOLE record. Never throws.
  */
-async function plottedCard(symbol: string, sp: Record<string, string | string[] | undefined>, unit: ReturnType<typeof chartUnitOf>): Promise<PlotMeta | null> {
-  const handle = normalizeHandle(one(sp.x))
-  if (!handle) return null
-  const work = (async (): Promise<PlotMeta | null> => {
-    const side = normalizeSide(one(sp.side))
-    const pinsRaw = one(sp.pins).slice(0, 400)
-    const callId = parseCallParam(sp[CALL_PARAM])
+async function readPlottedCard(symbol: string, handle: string, side: ReturnType<typeof normalizeSide>, pinsRaw: string, callId: string | null, unit: ReturnType<typeof chartUnitOf>): Promise<PlotMeta | null> {
+  try {
     if (callId) {
       const whole = await readRecord({ handle, symbol, side: '', pins: '' })
       const call = whole.body.status === 'ready' ? leadCallOf(whole.body.record, callId) : null
@@ -77,6 +68,36 @@ async function plottedCard(symbol: string, sp: Record<string, string | string[] 
     const answer = await readRecord({ handle, symbol, side, pins: pinsRaw })
     if (answer.body.status !== 'ready') return null
     return plotMeta({ symbol, handle, side, pins: parsePins(pinsRaw), record: answer.body.record, call: null, unit })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The plotted card for this address, within PLOT_META_BUDGET_MS, or null (the plain symbol card).
+ *
+ * The record read takes 2 to 4.5 seconds on a cold server (its daily candles reach back a year or more). Under
+ * the first budget (2.5s) the same link unfurled as the Called it card on one crawl and as the plain BTC card on
+ * the next (prod, 2026-12-09). So: the budget is long (a crawler waits for the head; a browser's head streams and
+ * holds nothing back), and a card that was read is HELD for PLOT_META_HOLD_S, so the next crawl answers at once
+ * and a held card past its time is served while a fresh one is read behind it.
+ *
+ * Only a card is trusted from the hold. A held "no card" is read again live: a handle scanned a minute ago must
+ * unfurl as its card on the first share, not after the hold runs out. `live` is the read the hold itself started
+ * in this request (a miss, or the refresh behind a stale entry), so "no card" never costs two reads.
+ */
+async function plottedCard(symbol: string, sp: Record<string, string | string[] | undefined>, unit: ReturnType<typeof chartUnitOf>): Promise<PlotMeta | null> {
+  const handle = normalizeHandle(one(sp.x))
+  if (!handle) return null
+  const side = normalizeSide(one(sp.side))
+  const pinsRaw = one(sp.pins).slice(0, 400)
+  const callId = parseCallParam(sp[CALL_PARAM])
+  const read = () => readPlottedCard(symbol, handle, side, pinsRaw, callId, unit)
+  const work = (async (): Promise<PlotMeta | null> => {
+    let live: Promise<PlotMeta | null> | null = null
+    const held = await unstable_cache(async () => ({ card: await (live = read()) }), ['plotted-card-v1', symbol, handle, side, pinsRaw, callId ?? '', unit], { revalidate: PLOT_META_HOLD_S })().catch(() => null)
+    if (held?.card) return held.card
+    return live ?? read()
   })().catch(() => null)
   return Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), PLOT_META_BUDGET_MS))])
 }

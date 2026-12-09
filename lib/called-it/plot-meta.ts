@@ -28,6 +28,16 @@ import { OG_SIZE, calledImageHref, callDescription, callHeadline } from './card-
 import { chartCallHref } from './gtm'
 import { chartHref, type CalledCall, type CalledRecord, type CalledSide } from './spec'
 
+/**
+ * How long the plotted card may hold the page's head before the plain symbol card is served instead. The record
+ * read measured 2 to 4.5 seconds on prod (2026-12-09), and at 2.5s the card was the plain one on about half the
+ * crawls. A crawler's first read of a link is the one it keeps (X holds a card for days), so this stays well
+ * above the slow read. Pinned: never under 6 seconds.
+ */
+export const PLOT_META_BUDGET_MS = 8_000
+/** How long a card that was read is held (app/t/[symbol]/page.tsx plottedCard): the next crawl answers at once. */
+export const PLOT_META_HOLD_S = 300
+
 export interface PlotMetaInput {
   /** The chart's symbol, as the page names it. */
   symbol: string
