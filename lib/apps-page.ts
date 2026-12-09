@@ -95,6 +95,24 @@ export function arrivalAppsView(): { railTab: 'mcps'; railOpen: true; mainView: 
   return { railTab: 'mcps', railOpen: true, mainView: 'chat' }
 }
 
+/** Where the rail goes when a turn compiles a job (or arms a schedule or a
+ *  guardian policy): 'jobs', or null to stay put.
+ *
+ *  The flip to Jobs dates from the drawer (2026-07): the conversation held
+ *  the main area whatever the drawer showed, so turning the drawer to Jobs
+ *  moved nothing and showed the new running work beside its own card. Since
+ *  the apps page (2026-11-17) the lit APPS tab is a PLACE: the page and the
+ *  chat docked beside it exist only while it is lit. The same flip then took
+ *  the visitor off the page their ask had just opened on (Nate, 2026-12-09,
+ *  a buy pressed on /t/ANT: "goes from the asset page to buy to the jobs
+ *  page, should it not go to the app page"). So in the apps view the rail
+ *  stays: the job's card is in the docked chat, and the JOBS seat's count
+ *  still says there is work running. Everywhere else (a full-width
+ *  conversation, a phone, whose bar reads its own screen) nothing changes. */
+export function railTabAfterJob(s: { narrow: boolean; railTab: string; railOpen: boolean; mainView: string }): 'jobs' | null {
+  return appsViewOn(s) ? null : 'jobs'
+}
+
 /** The page's headline with no wallet connected: nothing of the wallet's can
  *  be read, so the page says what a wallet adds instead of "Nothing needs
  *  you", which would be a claim about a wallet it never saw. */

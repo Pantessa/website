@@ -80,6 +80,7 @@
     "pins:apps": "tsx scripts/apps-page-pins.ts && tsx scripts/apps-start-pins.ts && tsx scripts/apps-portfolio-pins.ts && tsx scripts/apps-trade-pins.ts && tsx scripts/apps-earn-pins.ts && tsx scripts/apps-dock-pins.ts && tsx scripts/apps-phone-pins.ts",
     "pins:symbol-search": "tsx scripts/symbol-search-pins.ts",
     "drive:symbol-ask": "node scripts/symbol-ask-drive.mjs",
+    "drive:buy-landing": "node scripts/buy-landing-drive.mjs",
     "pins:sign-stage": "tsx scripts/sign-stage-pins.ts",
     "pins:tx-inflight": "tsx scripts/tx-inflight-pins.ts",
     "drive:cow-refusal": "node scripts/cow-refusal-drive.mjs",
