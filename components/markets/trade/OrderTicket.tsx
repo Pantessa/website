@@ -31,6 +31,7 @@ import { useStableBalances } from '@/lib/use-stable-balances'
 import { followOrderSize, orderSizeOf, useOrderAim, useOrderSize } from '@/lib/order-size'
 import { useTradable } from '@/lib/use-tradable'
 import { fillsOnLine, poolNowFrom, restOnChain } from '@/lib/fills-on'
+import { useChartPool } from '@/lib/chart-pool-store'
 import { useRoutesNow } from '@/lib/use-routes-now'
 import { canSellAsk } from '@/lib/sell-gate'
 import { canTradeAsk, tradeRefusal } from '@/lib/trade-venue-gate'
@@ -349,7 +350,9 @@ export default function OrderTicket({ symbol, pair, sides, side, onSide, last, o
   // names, and the pool is that chain's, at this ticket's size.
   const limitRest = st.type === 'limit' && (side === 'buy' || side === 'sell') ? restOnChain(st.limitChain) : null
   const routesNow = useRoutesNow(sym, out.ok && out.usd != null && out.usd >= 1 ? out.usd : TICKET_DEFAULT_USD, last, !!limitRest)
-  const fillsOn = limitRest ? fillsOnLine({ symbol: sym, feed: pair.source, rest: limitRest, last, pool: poolNowFrom(routesNow, limitRest.chainId), seat: 'ticket' }) : null
+  // The chart may be drawing a pool instead of the venue: the line says which.
+  const chartPool = useChartPool(sym)
+  const fillsOn = limitRest ? fillsOnLine({ symbol: sym, feed: pair.source, rest: limitRest, last, pool: poolNowFrom(routesNow, limitRest.chainId), seat: 'ticket', chartPool }) : null
 
   // The estimate from the chart's own price, always.
   const estimate = useMemo(() => {

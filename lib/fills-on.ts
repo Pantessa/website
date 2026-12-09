@@ -20,6 +20,7 @@
 // lib/uniswap-venue uses. It is not Pantessa's fee (lib/fees).
 
 import { CHART_FEED_LABELS, type ChartFeed } from './charts'
+import { poolPairWords, type PoolInfo } from './pool-feed'
 import { DEFAULT_CHAIN_ID } from './chains'
 import { SPOT_CHAINS, type RoutesResponse } from './symbol-venues'
 import { spotChainsFor } from './token-home'
@@ -120,16 +121,32 @@ export interface FillsOnInput {
   pool: PoolNow | null
   /** Where the line sits: the ticket has its own chain row to point at. */
   seat?: 'card' | 'ticket'
+  /** The chart is drawn from this pool instead of `feed` (lib/pool-feed). */
+  chartPool?: Pick<PoolInfo, 'chainId' | 'chain' | 'base' | 'quote' | 'fee'> | null
+}
+
+/** What the chart is, next to where the order fills. */
+function chartWords(i: FillsOnInput): string {
+  const p = i.chartPool
+  if (!p) return `This chart is ${CHART_FEED_LABELS[i.feed]}, a different market.`
+  // The pool of the chain the order rests on is part of the market it fills
+  // against. Part, not all: CoW's solvers fill from every pool on the chain.
+  if (p.chainId === i.rest.chainId) return `This chart is one pool in that market: ${poolPairWords(p)} on Uniswap v3.`
+  return `This chart is a Uniswap v3 pool on ${p.chain}, a different market.`
 }
 
 export function fillsOnLine(i: FillsOnInput): FillsOn {
   const sym = i.symbol.toUpperCase()
   const { chain, chainId } = i.rest
-  const feed = CHART_FEED_LABELS[i.feed]
-  const where = `Rests on CoW Swap on ${chain} and fills when the market on ${chain} reaches your price. This chart is ${feed}, a different market.`
+  const where = `Rests on CoW Swap on ${chain} and fills when the market on ${chain} reaches your price. ${chartWords(i)}`
 
+  // What a buy pays on that chain's pool now, against the chart. When the
+  // chart IS a pool on that chain the sentence goes: the chart shows that
+  // chain's price itself, and the quote comes from the coin's pool against
+  // the dollar stable, which may be a different pool from the one drawn.
+  const chartIsThatMarket = !!i.chartPool && i.chartPool.chainId === chainId
   let pool: string | null = null
-  if (i.pool && i.pool.chainId === chainId) {
+  if (i.pool && i.pool.chainId === chainId && !chartIsThatMarket) {
     const gap = i.last != null ? poolGapWords(i.pool.usdPerToken, i.last) : null
     pool = `A ${fmtSize(i.pool.sizeUsd)} buy on Uniswap v3 on ${chain} pays ${fmtUsdPrice(i.pool.usdPerToken)} per ${sym} now (the ${fmtPoolFee(i.pool.poolFee)} pool)${gap ? `, ${gap}` : ''}.`
   }

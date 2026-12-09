@@ -14,6 +14,10 @@
 //             into the forming bar between polls
 //   10s       no venue serves a ten-second bar: the bars are built from the
 //             venue's trade tape (/api/charts/trades) and the prints
+//   pool      the main symbol can be drawn from a Uniswap v3 pool instead of
+//             its venue (lib/pool-feed): the same two reads against
+//             /api/charts/pool, polled slowly, with no prints and no 10s.
+//             `setPool` switches; the page then asks the chart to reload.
 //
 // Rules from the library's datafeed guide that shaped this file: every
 // callback fires exactly once and never synchronously; bars are fresh
@@ -24,6 +28,7 @@
 import { chartPairFor, chartableSymbols, isPrintTf, type Candle, type ChartPair, type ChartTf } from '@/lib/charts'
 import { PRINT_KEEP_MS, barsFromPrints, chartLiveFeed, seedThenPrints, tailIsLive, type Print } from '@/lib/chart-live'
 import { fillLabel, type FillMarker } from '@/lib/chart-fills'
+import { POOL_POLL_MS, type PoolInfo } from '@/lib/pool-feed'
 import { openDuneTape, type FeedStatus } from '@/lib/tape-feed'
 import { barsBefore, foldPrint, olderPageCursor, ticksSince, toTvBars } from './bars'
 import { ALL_TV_RESOLUTIONS, TF_SECONDS, tfOfResolution } from './resolution'
@@ -66,6 +71,10 @@ export interface DatafeedHooks {
   /** A series lost bars it cannot repair by ticking (the tab slept): the
    *  page must ask the chart to reload its data. */
   onGap?: () => void
+  /** The pool feed answered: which pool the main series is now drawn from. */
+  onPool?: (pool: PoolInfo) => void
+  /** The pool feed had nothing to draw (no pool, or its data host is down): the page goes back to the venue. */
+  onPoolMiss?: (why: string) => void
   /** The wallet's fills and the news marks, read at ask time. */
   fills?: () => readonly FillMarker[]
   news?: () => readonly NewsMark[]
@@ -85,6 +94,8 @@ interface CandlesBody {
   last?: number | null
   changePct24h?: number | null
   error?: string
+  /** A pool read: the pool it came from. */
+  pool?: PoolInfo | null
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -130,6 +141,8 @@ interface Sub {
   seenAt: number
   /** A print frame: Dune's prints have taken the live edge. */
   handedOff: boolean
+  /** The pool feed: when this series last asked (it asks slowly). */
+  polledAt: number
 }
 
 export interface PantessaDatafeed extends TvDatafeed {
@@ -139,6 +152,16 @@ export interface PantessaDatafeed extends TvDatafeed {
   lastPrice(): number | null
   /** The price scale the main symbol resolved with. */
   pricescale(): number | null
+  /**
+   * Draw the main symbol from its pool on this chain, or from its venue
+   * (null). True when the source changed: every main series is then stale,
+   * and the caller reloads the chart's data (`resetData`).
+   */
+  setPool(chainId: number | null): boolean
+  /** The chain whose pool the main symbol is drawn from, or null on the venue. */
+  poolChain(): number | null
+  /** The symbol the page is on. */
+  readonly mainSymbol: string
 }
 
 let universeMemo: ChartPair[] | null = null
@@ -156,6 +179,13 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
   let mainLast: number | null = null
   let mainScale: number | null = null
   let disposed = false
+  /** The chain whose pool draws the main symbol; null is the venue. */
+  let poolChainId: number | null = null
+  /** Bumped by every switch: a read that started before it is dropped. */
+  let epoch = 0
+  const onPool = (symbol: string) => poolChainId !== null && symbol.toUpperCase() === main
+  const urlFor = (symbol: string, tf: ChartTf, extra = '') =>
+    onPool(symbol) ? `/api/charts/pool?symbol=${encodeURIComponent(symbol)}&tf=${tf}&chain=${poolChainId}${extra}` : candlesUrl(symbol, tf, extra)
 
   /** A print frame's own prints (the relay's backfill and every live print), newest last, by venue id. */
   const printRing = new Map<string, { id: string; at: number; price: number; size: number }[]>()
@@ -192,13 +222,13 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
   const isMain = (symbol: string) => symbol.toUpperCase() === main
 
   const readWindow = (symbol: string, tf: ChartTf, warmup: boolean): Promise<CandlesBody | null> =>
-    getJson<CandlesBody>(candlesUrl(symbol, isPrintTf(tf) ? '1m' : tf, warmup ? '&warmup=1' : '')).catch(() => null)
+    getJson<CandlesBody>(urlFor(symbol, isPrintTf(tf) ? '1m' : tf, warmup ? '&warmup=1' : '')).catch(() => null)
 
   /** One older page. A venue's rate limit is a moment, not an answer: one
    *  quiet retry before the chart is told the feed is down. */
   const readOlder = async (symbol: string, tf: ChartTf, cursor: number): Promise<CandlesBody | null> => {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const body = await getJson<CandlesBody>(candlesUrl(symbol, tf, `&before=${cursor}`)).catch(() => null)
+      const body = await getJson<CandlesBody>(urlFor(symbol, tf, `&before=${cursor}`)).catch(() => null)
       if (body && body.error !== 'feed unavailable') return body
       if (attempt === 0) await new Promise((r) => setTimeout(r, 900))
     }
@@ -209,6 +239,7 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
     if (!body || !isMain(symbol) || !body.candles?.length) return
     const last = body.last ?? body.candles[body.candles.length - 1].c
     mainLast = last
+    if (onPool(symbol) && body.pool) hooks.onPool?.(body.pool)
     hooks.onWindow?.({ symbol: body.symbol ?? symbol, label: body.label ?? null, source: body.source ?? null, feed: isPrintTf(tf) ? 'prints' : (body.feed ?? body.source ?? null), tf, last, changePct24h: body.changePct24h ?? null })
   }
 
@@ -281,7 +312,7 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
       if (!tf || disposed) return
       const symbol = info.ticker
       const key = keyOf(symbol, tf)
-      const sub: Sub = { guid, symbol, tf, key, onTick, onReset, timer: null, closeTape: null, busy: false, dead: false, seenAt: stateOf(key).seenAt, handedOff: false }
+      const sub: Sub = { guid, symbol, tf, key, onTick, onReset, timer: null, closeTape: null, busy: false, dead: false, seenAt: stateOf(key).seenAt, handedOff: false, polledAt: Date.now() }
       const prior = subs.get(guid)
       if (prior) closeSub(prior)
       subs.set(guid, sub)
@@ -332,6 +363,35 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
     },
     lastPrice: () => mainLast,
     pricescale: () => mainScale,
+
+    setPool(chainId) {
+      if (disposed || chainId === poolChainId) return false
+      poolChainId = chainId
+      epoch++
+      // Everything known about the main symbol was the other market's.
+      for (const k of [...series.keys()]) if (k.startsWith(`${main}:`)) series.delete(k)
+      for (const k of [...firstWindow.keys()]) if (k.startsWith(`${main}:`)) firstWindow.delete(k)
+      for (const k of [...printRing.keys()]) if (k.startsWith(`${main}:`)) printRing.delete(k)
+      mainLast = null
+      for (const sub of subs.values()) {
+        if (!isMain(sub.symbol) || sub.dead) continue
+        // A venue's prints never fold into a pool's bar.
+        sub.closeTape?.()
+        sub.closeTape = null
+        sub.seenAt = 0
+        sub.handedOff = false
+        sub.polledAt = Date.now()
+        openTail(sub)
+        try {
+          sub.onReset()
+        } catch {
+          /* the reload that follows covers it */
+        }
+      }
+      return true
+    },
+    poolChain: () => poolChainId,
+    mainSymbol: main,
   }
 
   function closeSub(sub: Sub) {
@@ -342,15 +402,45 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
     sub.closeTape = null
   }
 
-  /** One history answer. Throws only on a retryable feed miss. */
+  /**
+   * One history answer. Throws only on a retryable feed miss.
+   *
+   * The source can be switched while a read is out (`setPool`): that read's
+   * bars are the other market's, so it is dropped and the SAME request is
+   * answered again from the source the chart is on now. The library always
+   * gets an answer to the request it made: a switch made while the chart's
+   * very first request was still out once left it with an error and an
+   * empty plot it never asked to refill.
+   */
   async function history(symbol: string, tf: ChartTf, period: TvPeriodParams): Promise<{ bars: TvBar[]; meta: TvHistoryMeta }> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const at = epoch
+      try {
+        return await historyOnce(symbol, tf, period, at)
+      } catch (err) {
+        if (at === epoch) throw err
+      }
+    }
+    throw new Error('feed unavailable')
+  }
+
+  async function historyOnce(symbol: string, tf: ChartTf, period: TvPeriodParams, at: number): Promise<{ bars: TvBar[]; meta: TvHistoryMeta }> {
     const key = keyOf(symbol, tf)
     const st = stateOf(key)
+    const pool = onPool(symbol)
+    /** The source was switched while this read was out: its bars are the other market's. */
+    const current = () => {
+      if (at !== epoch) throw new Error('feed changed')
+    }
+
+    // A pool has no ten-second frame: that one is built from a venue's prints.
+    if (pool && isPrintTf(tf)) return { bars: [], meta: { noData: true } }
 
     if (isPrintTf(tf)) {
       // The whole print frame is one page: what the venue's tape still holds.
       if (!period.firstDataRequest) return { bars: [], meta: { noData: true } }
       const [venue, body] = await Promise.all([readTrades(symbol), firstWindow.get(key) ?? readWindow(symbol, tf, false)])
+      current()
       report(symbol, tf, body)
       // The venue's own tape up to the relay's first print, the relay's prints from there (one moment is never counted twice).
       const prints = seedThenPrints(venue, printRing.get(key) ?? [], Date.now())
@@ -368,6 +458,13 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
       const cached = firstWindow.get(key)
       firstWindow.delete(key)
       const body = (await cached) ?? (await readWindow(symbol, tf, true))
+      current()
+      // The pool had nothing to draw: say so once and answer empty. The page
+      // goes back to the venue; a retry loop against a refusing host helps nobody.
+      if (pool && !body?.candles?.length) {
+        hooks.onPoolMiss?.(body?.error ?? 'feed unavailable')
+        return { bars: [], meta: { noData: true } }
+      }
       if (!body) throw new Error('feed unavailable')
       if (!body.candles?.length) {
         if (body.error === 'feed unavailable') throw new Error('feed unavailable')
@@ -393,6 +490,7 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
     let cursor = Math.min(period.to, st.oldestMs !== null ? olderPageCursor(st.oldestMs) : period.to)
     for (let page = 0; page < MAX_PAGES_PER_REQUEST; page++) {
       const body = await readOlder(symbol, tf, cursor)
+      current()
       if (!body || body.error === 'feed unavailable') {
         if (out.length) break
         throw new Error('feed unavailable')
@@ -433,11 +531,18 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
   async function poll(sub: Sub) {
     if (sub.dead || sub.busy) return
     if (typeof document !== 'undefined' && document.hidden) return
+    const at = epoch
+    if (onPool(sub.symbol)) {
+      // No ten-second bars on a pool, and its window is kept by the server for most of a minute.
+      if (isPrintTf(sub.tf) || Date.now() - sub.polledAt < POOL_POLL_MS) return
+      sub.polledAt = Date.now()
+    }
     sub.busy = true
     try {
       const st = stateOf(sub.key)
       if (isPrintTf(sub.tf)) {
         const body = await readWindow(sub.symbol, sub.tf, false)
+        if (at !== epoch) return
         report(sub.symbol, sub.tf, body)
         // The venue's tape keeps the frame moving until the prints take the live edge.
         if (!sub.handedOff) {
@@ -451,7 +556,7 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
         return
       }
       const body = await readWindow(sub.symbol, sub.tf, false)
-      if (sub.dead || !body?.candles?.length) return
+      if (sub.dead || at !== epoch || !body?.candles?.length) return
       report(sub.symbol, sub.tf, body)
       const window = toTvBars(body.candles, sub.tf)
       // The tab slept through a whole window: ticking cannot repair the hole.
@@ -469,6 +574,11 @@ export function createPantessaDatafeed(hooks: DatafeedHooks): PantessaDatafeed {
   /** The instrument's own prints fold into the forming bar between polls. Main symbol only: one stream a page. */
   function openTail(sub: Sub) {
     if (!isMain(sub.symbol)) return
+    // A pool is polled: it has no stream of prints to fold in.
+    if (poolChainId !== null) {
+      hooks.onTail?.('idle')
+      return
+    }
     const pair = chartPairFor(sub.symbol)
     const live = chartLiveFeed(pair)
     if (!live || !tailIsLive(sub.tf, live)) {

@@ -396,6 +396,7 @@ import { venueManifestLivePins, venueManifestPins } from './venue-manifest-pins'
 import { chartHeatLivePins, chartHeatPins } from './chart-heat-pins'
 import { tvLivePins, tvPins } from './tv-pins'
 import { fillsOnPins } from './fills-on-pins'
+import { poolFeedLivePins, poolFeedPins } from './pool-feed-pins'
 import { scenarioLivePins, scenarioPins } from './scenario-pins'
 import { policyPoolBuilderPins } from './policy-pool-builder-pins'
 import { printAlertPins } from './print-alert-pins'
@@ -36602,6 +36603,9 @@ async function main() {
   // The Advanced chart (TradingView's licensed library on /t, 2026-11-11).
   tvPins(check)
   fillsOnPins(check)
+  // The chart's pool feed (2026-12-09): one Uniswap v3 pool on the chain a chart limit rests on, in place of the venue's candles.
+  poolFeedPins(check)
+  await poolFeedLivePins(check, BASE)
   await tvLivePins(check, BASE)
   // Scenarios (2026-11-17): the Bull / Bear / Both buttons on the chart draw a setup by fixed rules; the structure, the record, the box the plan reads, the fence.
   scenarioPins(check)
