@@ -133,6 +133,11 @@ export default function TgEntry() {
   const roomHref = target ? `/g/${target.slug}${target.invite ? `?via=${encodeURIComponent(target.invite)}` : ''}` : '/community'
   const botHref = bot ? `https://t.me/${bot}` : null
 
+  const [framed, setFramed] = useState(false)
+  useEffect(() => {
+    setFramed(window.self !== window.top)
+  }, [])
+
   return (
     <main className="tgentry" data-tg-state={state.s}>
       <div className="tgentry__card">
@@ -143,7 +148,11 @@ export default function TgEntry() {
         <div className="tgentry__outside" hidden={state.s !== 'outside' && state.s !== 'error'}>
           {state.s !== 'error' && <p className="tgentry__line">{OUTSIDE_LINE}</p>}
           <p className="tgentry__links">
-            <a href={roomHref}>{target ? 'Open the room' : 'See the rooms'}</a>
+            {/* Inside Telegram Web's iframe the rest of the site refuses to be
+                framed (next.config.ts), so the room opens in its own tab. */}
+            <a href={roomHref} {...(framed ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+              {target ? 'Open the room' : 'See the rooms'}
+            </a>
             {botHref && (
               <a href={botHref} target="_blank" rel="noopener noreferrer">
                 Open the bot in Telegram

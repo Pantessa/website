@@ -36734,6 +36734,31 @@ async function main() {
   iosConnectServerPins(check)
   webDoorPins(check)
   await embeddedWalletPins(check)
+
+  // ── nobody may frame the site (2026-12-10): every page that can end in a signature refuses a frame ──
+  {
+    const framing = async (path: string) => {
+      const r = await fetch(`${BASE}${path}`, { redirect: 'manual' })
+      return { csp: r.headers.get('content-security-policy') ?? '', xfo: r.headers.get('x-frame-options') ?? '' }
+    }
+    const refused = await Promise.all(['/', '/markets', '/t/BTC', '/wallet', '/dashboard', '/app/connect', '/pricing', '/embedded', '/tgx', '/api/health'].map(framing))
+    check(
+      'framing: every page (home, markets, a chart, the wallet, the dashboard, the app door, a brochure page, an API path, and paths that only START like the two exceptions) answers frame-ancestors none and X-Frame-Options DENY',
+      refused.every((h) => /frame-ancestors 'none'/.test(h.csp) && h.xfo.toUpperCase() === 'DENY'),
+      JSON.stringify(refused.map((h) => h.xfo || '-')),
+    )
+    const [embed, tg, chartFrame] = await Promise.all([framing('/embed'), framing('/tg'), framing('/charting_library/sameorigin.html')])
+    check(
+      'framing: the chart library\'s own frame page may be framed by this site and nobody else (self / SAMEORIGIN); DENY there blanks every chart',
+      /frame-ancestors 'self'/.test(chartFrame.csp) && chartFrame.xfo.toUpperCase() === 'SAMEORIGIN',
+      JSON.stringify(chartFrame),
+    )
+    check(
+      'framing: the two pages whose job is to be framed carry NO X-Frame-Options: /embed answers frame-ancestors * and /tg (Telegram Web draws a Mini App in an iframe) sets no framing rule',
+      embed.xfo === '' && /frame-ancestors \*/.test(embed.csp) && tg.xfo === '' && !/frame-ancestors/.test(tg.csp),
+      JSON.stringify({ embed, tg }),
+    )
+  }
   await iosConnectServerPinsServed(check, BASE)
 
   // ── squad app-transact (2026-11-30): wire C, /api/swap/build + allowlist + the build/refresh meter (SERVER lane) ──
