@@ -5,6 +5,7 @@
 // scripts/test-api.ts, and runnable alone:
 //   npx tsx scripts/campaign-landing-pins.ts
 import { readFileSync } from 'node:fs'
+import { callHref } from '../lib/called-it/gtm'
 import { campaignLanding, campaignOf, fromOwnSite, isPhone, isPreviewFetcher, isRouterFetch, type CampaignRequest } from '../lib/campaign-landing'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
@@ -61,7 +62,14 @@ export function campaignLandingPins(check: Check) {
   // ── where a person lands ───────────────────────────────────────────────
   const cases: [string, CampaignRequest, string | null][] = [
     ['phone on the record', req('/x/saylor/BTC', IPHONE), '/x/saylor'],
-    ['phone on the record with a call', req('/x/saylor/BTC?call=1234567890', X_IOS), '/x/saylor'],
+    // 2026-12-10: a link that names ONE call keeps it on a phone. The record page leads with that call; the account's page had no seat for it.
+    ['phone on the record with a call (the link outreach sends): served as addressed, the call leading', req('/x/saylor/BTC?call=1234567890', X_IOS), null],
+    ['phone on the record with a call, pasted with no Referer', req('/x/saylor/BTC?call=1234567890', IPHONE, { referer: null }), null],
+    ['phone on the record with a side and a call', req('/x/saylor/BTC?side=bull&call=1234567890', ANDROID), null],
+    ['phone on the chart link with a call: one hop to the record page, the call kept', req('/t/BTC?x=saylor&call=1234567890', IPHONE), '/x/saylor/BTC?call=1234567890'],
+    ['phone on a mis-cased chart link with a side and a call (one hop, the side is the page\'s own to read)', req('/t/btc?x=Saylor&side=bear&call=1234567890', ANDROID), '/x/Saylor/BTC?call=1234567890'],
+    ['phone with a call that is not a post id: no call, the account\'s page', req('/x/saylor/BTC?call=abc', IPHONE), '/x/saylor'],
+    ['phone on the chart link with a call that is not a post id', req('/t/BTC?x=saylor&call=12', ANDROID), '/x/saylor'],
     ['phone on the chart link', req('/t/BTC?x=saylor', ANDROID), '/x/saylor'],
     ['phone on a mis-cased chart link (one hop)', req('/t/btc?x=Saylor', IPHONE), '/x/Saylor'],
     ['phone with no Referer (pasted, or t.co stripped it)', req('/x/saylor/BTC', IPHONE, { referer: null }), '/x/saylor'],
@@ -84,8 +92,14 @@ export function campaignLandingPins(check: Check) {
     ['a stranger\'s from=other is still a campaign link', req('/x/saylor/BTC?from=other', MAC, { referer: null }), '/t/BTC?x=saylor'],
   ]
   const wrong = cases.filter(([, r, want]) => campaignLanding(r) !== want)
-  check(`campaign landing: ${cases.length} arrivals land where Nate asked (phone → /x/<handle>, desktop → /t/<SYMBOL>?x=<handle>), and the left-alone ones are served as addressed`,
+  check(`campaign landing: ${cases.length} arrivals land where Nate asked (phone → /x/<handle>, desktop → /t/<SYMBOL>?x=<handle>), a link that names one call keeps it on both (phone → the record page with the call leading), and the left-alone ones are served as addressed`,
     wrong.length === 0, wrong.map(([n, r, want]) => `${n}: got ${campaignLanding(r)}, want ${want}`).join('; '))
+
+  // The phone's one-call landing is the address the call's own card is read from, and landing there asks for nothing more.
+  const phoneCall = campaignLanding(req('/t/ETH?x=defi_dad&call=2091283191738896636', IPHONE))
+  const again = phoneCall ? new URL(phoneCall, 'https://www.pantessa.com') : null
+  check('campaign landing: a phone\'s one-call landing is the record address with its call (the one-call share landing, gtm callHref), and arriving there is served, never bounced again',
+    phoneCall === callHref('defi_dad', 'ETH', '2091283191738896636') && !!again && campaignLanding(req(`${again.pathname}${again.search}`, IPHONE)) === null && campaignLanding(req(`${again.pathname}${again.search}`, IPHONE, { referer: null })) === null)
 
   // ── the proxy ──────────────────────────────────────────────────────────
   const proxy = readFileSync('proxy.ts', 'utf8')
