@@ -681,3 +681,54 @@ export function callPlot(scale: PlotScale | null, call: OgCallIn, others: readon
   const at = (c: OgCallIn): Pt => ({ x: round1(box.x + scale.x(c.t) * box.w), y: round1(box.y + scale.y(c.price) * box.h) })
   return { dot: at(call), others: others.filter((o) => o.id !== call.id).map((o) => ({ id: o.id, ...at(o) })) }
 }
+
+// ── The account's card (app/api/og/called/card.tsx ProfileCard, 2026-12-09) ──
+
+/** Markets drawn on the account's card; the rest are counted in words. */
+export const OG_PROFILE_MAX_MARKETS = 4
+/** The gap between the account card's tiles. */
+export const OG_PROFILE_GAP = 16
+const PF_GAP = OG_PROFILE_GAP
+const pf2 = (v: number) => Math.round(v * 100) / 100
+
+/** A board line ("M x yL x y…" in a 100 by 100 box) as pixel points in `box`. Numbers only: anything else in the string is dropped. */
+export function sparkPath(line: string, box: { x: number; y: number; w: number; h: number }): string {
+  const nums = (line.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number).filter((v) => Number.isFinite(v))
+  const pts: string[] = []
+  for (let i = 0; i + 1 < nums.length; i += 2) pts.push(`${pf2(box.x + (Math.min(100, Math.max(0, nums[i])) / 100) * box.w)} ${pf2(box.y + (Math.min(100, Math.max(0, nums[i + 1])) / 100) * box.h)}`)
+  return pts.length > 1 ? `M${pts.join('L')}` : ''
+}
+
+export interface ProfileCell<E = unknown> {
+  entry: E
+  /** The tile's own box. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Where its price line is drawn. */
+  plot: { x: number; y: number; w: number; h: number }
+}
+
+/** Where each market stands in the panel: one large chart (with room under it for two calls), two rows, or a two by two grid. Pure. */
+export function profileCells<E extends { best: unknown; worst: unknown }>(entries: readonly E[]): { cells: ProfileCell<E>[]; quotes: { x: number; y: number; w: number; h: number } | null } {
+  const P = OG_PANEL
+  const list = entries.slice(0, OG_PROFILE_MAX_MARKETS)
+  if (list.length === 1) {
+    const e = list[0]
+    const has = !!(e.best || e.worst)
+    const h = has ? 330 : P.h
+    return { cells: [{ entry: e, x: P.x, y: P.y, w: P.w, h, plot: { x: P.x + 26, y: P.y + 78, w: P.w - 52, h: h - 78 - 30 } }], quotes: has ? { x: P.x, y: P.y + h + PF_GAP, w: P.w, h: P.h - h - PF_GAP } : null }
+  }
+  const cols = list.length === 2 ? 1 : 2
+  const w = (P.w - PF_GAP * (cols - 1)) / cols
+  const h = (P.h - PF_GAP) / 2
+  return {
+    cells: list.map((entry, i) => {
+      const x = P.x + (i % cols) * (w + PF_GAP)
+      const y = P.y + Math.floor(i / cols) * (h + PF_GAP)
+      return { entry, x, y, w, h, plot: { x: x + 22, y: y + 66, w: w - 44, h: h - 66 - 66 } }
+    }),
+    quotes: null,
+  }
+}
