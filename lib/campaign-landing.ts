@@ -9,6 +9,18 @@
 //   · on a DESKTOP: the live chart with the account plotted,
 //     `/t/<SYMBOL>?x=<handle>`, keeping `side` and the open call.
 //
+// ONE CALL ON A PHONE (2026-12-10). A link that names a call (`?call=<postId>`)
+// is the link outreach sends about that one call: the account reposts it and
+// its followers, most of them on a phone, are meant to land on THAT call. The
+// account's page has no seat for one call, so sending a phone there dropped
+// it. A phone with a call in the address lands on the record page with that
+// call leading, `/x/<handle>/<SYMBOL>?call=<postId>`: served as addressed when
+// the link is the record spelling, one hop when it is the chart spelling. The
+// record page is the one-call share landing (lib/called-it/gtm callHref) and
+// the address the call's own share image and words are read from, so the page
+// a phone opens is the one its card showed. A `call` that is not a post id is
+// no call, and the phone lands on the account's page as before.
+//
 // It decides only for a person ARRIVING. It stays out of the way of:
 //   · a crawler or link-preview fetcher (X's card must keep reading the
 //     record page's own share image and words; isBotUa, plus the preview
@@ -133,7 +145,11 @@ export function campaignLanding(req: CampaignRequest): string | null {
   if (isPreviewFetcher(req.userAgent)) return null
   if (fromOwnSite(req.referer, req.host)) return null
   if (req.search.get(FROM_PLOT_PARAM) === FROM_PLOT_VALUE) return null
-  if (isPhone(req.userAgent, req.chMobile)) return `/x/${encodeURIComponent(c.handle)}`
+  if (isPhone(req.userAgent, req.chMobile)) {
+    // One call keeps its call: the record page leads with it (see ONE CALL ON A PHONE above).
+    if (c.call) return c.via === 'record' ? null : `/x/${encodeURIComponent(c.handle)}/${encodeURIComponent(c.symbol.toUpperCase())}?call=${c.call}`
+    return `/x/${encodeURIComponent(c.handle)}`
+  }
   if (c.via === 'chart') return null
   const q = new URLSearchParams({ x: c.handle })
   if (c.side) q.set('side', c.side)

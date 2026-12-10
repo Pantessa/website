@@ -30,6 +30,8 @@ import { campaignLanding, isRouterFetch } from '@/lib/campaign-landing'
 // send a person arriving from outside to the account's page on a phone and to
 // the live chart on a desktop (lib/campaign-landing has the rule and who it
 // leaves alone). Decided first, so a phone on `/t/btc?x=…` takes one hop, not two.
+// A link that names ONE call (`?call=<postId>`) keeps it on a phone too
+// (2026-12-10): the phone lands on the record page with that call leading.
 export async function proxy(request: NextRequest) {
   const h = request.headers
   const landing = campaignLanding({
