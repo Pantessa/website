@@ -148,10 +148,7 @@ export default function ScannedStrip({ symbol, parked, expect }: ScannedStripPro
         ))}
         {hidden > 0 && (
           <li>
-            <button type="button" className="scn-end" onClick={() => setAll(true)} data-journey="scanned_strip_more">
-              <b className="sk-num">+{hidden}</b>
-              <span>more {hidden === 1 ? 'account' : 'accounts'}</span>
-            </button>
+            <More rest={entries.slice(shown.length)} onPress={() => setAll(true)} />
           </li>
         )}
         <li>
@@ -189,6 +186,43 @@ function readBoard(symbol: string, cache?: RequestCache): Promise<Exclude<Read, 
     .then((r) => (r.ok ? r.json() : null))
     .then((d: { entries?: BoardEntry[]; failed?: boolean } | null): Exclude<Read, 'loading'> => (d && Array.isArray(d.entries) ? { entries: d.entries, failed: d.failed === true } : 'error'))
     .catch((): 'error' => 'error')
+}
+
+/** How many faces the "see more" end shows before it says "+N". */
+const MORE_FACES = 4
+
+/**
+ * The row's "see more" end: the faces of the accounts it holds back, overlapped, and their handles under them, so the
+ * press says who is waiting. A face whose picture does not load falls back to its initial, as a cell's does.
+ */
+function More({ rest, onPress }: { rest: BoardEntry[]; onPress: () => void }) {
+  const faces = rest.slice(0, MORE_FACES)
+  const extra = rest.length - faces.length
+  const handles = rest.slice(0, 2).map((e) => `@${e.handle}`)
+  const word = rest.length === 1 ? 'account' : 'accounts'
+  return (
+    <button type="button" className="scn-more" onClick={onPress} aria-label={`See ${rest.length} more ${word}: ${rest.map((e) => `@${e.handle}`).join(', ')}`} data-journey="scanned_strip_more">
+      <span className="scn-more__faces" aria-hidden>
+        {faces.map((e) => (
+          <Face key={e.handle} entry={e} />
+        ))}
+        {extra > 0 && <span className="scn-more__face scn-more__face--n sk-num">+{extra}</span>}
+      </span>
+      <span className="scn-more__handles" aria-hidden>
+        {handles.join(' \u00b7 ')}
+        {rest.length > handles.length ? ` +${rest.length - handles.length}` : ''}
+      </span>
+      <span className="scn-more__go" aria-hidden>
+        See {rest.length} more
+      </span>
+    </button>
+  )
+}
+
+function Face({ entry: e }: { entry: BoardEntry }) {
+  const [ok, setOk] = useState(true)
+  const src = avatarSrc(e.avatarUrl)
+  return <span className="scn-more__face">{src && ok ? <img src={src} alt="" width={30} height={30} loading="lazy" referrerPolicy="no-referrer" onError={() => setOk(false)} /> : initialOf(e.name, e.handle)}</span>
 }
 
 function Cell({ entry: e, on }: { entry: BoardEntry; on: boolean }) {
