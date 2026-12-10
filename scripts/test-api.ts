@@ -394,6 +394,7 @@ import { battlefieldPins } from './battlefield-pins'
 import { tapePins } from './tape-pins'
 import { botUaPins, CRAWL_UAS, PERSON_UA } from './bot-ua-pins'
 import { campaignLandingPins } from './campaign-landing-pins'
+import { calledEditsPins } from './called-edits-pins'
 import { consentPins } from './consent-pins'
 import { venueManifestLivePins, venueManifestPins } from './venue-manifest-pins'
 import { chartHeatLivePins, chartHeatPins } from './chart-heat-pins'
@@ -36649,6 +36650,8 @@ async function main() {
   botUaPins(check)
   // A Called it link (2026-12-09): a phone lands on /x/<handle>, a desktop on the chart; crawlers and moves inside the site are left alone.
   campaignLandingPins(check)
+  // An edited post is one call (2026-12-10): X keeps every version under its own id; the record folds them and counts once.
+  calledEditsPins(check)
   // The privacy choice (2026-12-08): who is asked, what waits for the answer, the prompt's two equal buttons.
   consentPins(check)
   // The venue manifest (2026-11-02): pinned contracts, selectors, guards and bounds per venue, read from the builders' own constants; the served route + page agree.

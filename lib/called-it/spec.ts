@@ -27,6 +27,9 @@
 //   5. A plot of somebody else's handle says "not verified". Only the
 //      account itself, signed in with X, makes a plot "verified".
 //   6. A post X no longer serves is never shown again.
+//   7. A post and its edits are ONE call. X gives every edit a new id and its
+//      search returns every version, so the record keeps the newest version
+//      and counts the post once (foldEdits, 2026-12-10).
 import type { Candle } from '@/lib/charts'
 import { carriesAssetId, postWords, wordsAroundAssetIds } from './clean'
 
@@ -135,6 +138,11 @@ export interface CalledCall extends CallMoves {
   origin: 'scan' | 'added'
   /** On the plot. The rule's choice unless the URL carried its own pins. */
   picked: boolean
+  /**
+   * The ids of this post's other versions (the author edited it; X keeps each version under its own id). They are
+   * folded into this call and counted once (foldEdits). Absent when the post has no other version on the record.
+   */
+  versions?: string[]
 }
 
 export interface CalledTally {
@@ -780,6 +788,8 @@ export const METHOD_LINE = `Posts come from X: its search for a scan, its public
 /** Said wherever labels are shown. */
 export const LABEL_CAVEAT = 'A model wrote each label, and a label can be wrong.'
 export const DELETED_NOTE = 'A post deleted on X leaves this record.'
+/** Said beside DELETED_NOTE: why a post the author edited is on the record once (foldEdits). */
+export const EDITED_NOTE = 'An edited post counts once, as its newest version.'
 export const ADDED_MARK = 'added by a viewer'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -959,6 +969,102 @@ export function shownQuote(quote: string, shownText: string): string {
   return plain[0] ?? ''
 }
 
+// ── One post, edited, is one call (2026-12-10) ──────────────────────────
+//
+// X lets an author edit a post for an hour after it went up. Every edit is a
+// NEW post with its own id, the older versions stay readable, and X's search
+// hands back every version. A scan therefore stored and labeled each one, and
+// the record counted one call two or three times (measured on four live
+// records, 2026-12-10: 14 of @defi_dad's 85 ETH calls and 3 of @dcinvestor's
+// 63 were older versions of a post already on the record).
+//
+// The store keeps no edit history, so the versions are told apart by what they
+// are: the same account, inside X's edit window, saying mostly the same words.
+// On those four records (211 calls) this rule folds exactly the posts X's own
+// edit history names and no others: versions of one post shared 70% of their
+// words or more, and two different posts inside the same hour never shared
+// more than 17%. The same words posted twice inside the hour (a delete and
+// repost) are folded the same way, which is the same answer: one call.
+
+/** X's edit window: an edit can be made up to this long after the ORIGINAL post went up. */
+export const EDIT_WINDOW_MS = 60 * 60 * 1000
+/** Two posts inside the window are versions of one post when they share at least this much of their words. */
+export const EDIT_SAME_WORDS = 0.5
+
+function wordBag(text: string): Map<string, number> {
+  const bag = new Map<string, number>()
+  const words = postWords(text).toLowerCase().replace(/https?:\/\/\S+/g, ' ').match(/[\p{L}\p{N}$@#']+/gu) ?? []
+  for (const w of words) bag.set(w, (bag.get(w) ?? 0) + 1)
+  return bag
+}
+
+function sharedShare(x: Map<string, number>, y: Map<string, number>): number {
+  let shared = 0
+  let all = 0
+  for (const [w, n] of x) {
+    const m = y.get(w) ?? 0
+    shared += Math.min(n, m)
+    all += Math.max(n, m)
+  }
+  for (const [w, m] of y) if (!x.has(w)) all += m
+  return all === 0 ? 0 : shared / all
+}
+
+/**
+ * How much of two posts' words are the same, 0 to 1: the words both hold over the words either holds, each counted
+ * as often as it appears, links left out (X rewrites a link on every edit). Two posts with no words at all (a link,
+ * an emoji) are the same only when they are identical.
+ */
+export function sameWordsShare(a: string, b: string): number {
+  const x = wordBag(a)
+  const y = wordBag(b)
+  if (x.size === 0 && y.size === 0) return a.trim() === b.trim() ? 1 : 0
+  return sharedShare(x, y)
+}
+
+/**
+ * Posts with each edited post folded into ONE entry: `post` is the version that stands and `versions` the ids of
+ * the others, oldest first. Versions are posts no more than EDIT_WINDOW_MS after the first of them that share
+ * EDIT_SAME_WORDS of their words with a version already in the group. The NEWEST version stands (it is the one X
+ * shows on the account's timeline, and the one the likes are on). `prefer` narrows that choice: when any version
+ * passes it, the newest of those stands (buildRecord prefers what the scan found, so pasting a newer version can
+ * never take a counted call out of the tally). The caller passes one account's posts. Pure; date ascending.
+ */
+export function foldEdits<T extends Pick<XPost, 'id' | 'postedAt' | 'text'>>(posts: readonly T[], prefer?: (p: T) => boolean): { post: T; versions: string[] }[] {
+  const sorted = [...posts].sort((a, b) => a.postedAt - b.postedAt || cmpPostId(a.id, b.id))
+  const bags = new Map<T, Map<string, number>>()
+  const bagOf = (p: T) => {
+    let bag = bags.get(p)
+    if (!bag) bags.set(p, (bag = wordBag(p.text)))
+    return bag
+  }
+  const same = (a: T, b: T) => {
+    const x = bagOf(a)
+    const y = bagOf(b)
+    return (x.size === 0 && y.size === 0 ? (a.text.trim() === b.text.trim() ? 1 : 0) : sharedShare(x, y)) >= EDIT_SAME_WORDS
+  }
+  const groups: T[][] = []
+  for (const p of sorted) {
+    let home: T[] | null = null
+    // Groups are in the order their first post went up: once one started more than a window ago, so did every one before it.
+    for (let i = groups.length - 1; i >= 0 && !home; i--) {
+      const g = groups[i]
+      if (p.postedAt - g[0].postedAt > EDIT_WINDOW_MS) break
+      if (g.some((m) => same(m, p))) home = g
+    }
+    if (home) home.push(p)
+    else groups.push([p])
+  }
+  return groups
+    .map((g) => {
+      const preferred = prefer ? g.filter(prefer) : []
+      const pool = preferred.length ? preferred : g
+      const post = pool[pool.length - 1]
+      return { post, versions: g.filter((m) => m !== post).map((m) => m.id) }
+    })
+    .sort((a, b) => a.post.postedAt - b.post.postedAt || cmpPostId(a.post.id, b.post.id))
+}
+
 export function buildRecord(input: BuildRecordInput): CalledRecord {
   const { handle, side, profile, candles, nowMs } = input
   const symbol = input.symbol.toUpperCase()
@@ -966,16 +1072,26 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
   const every: CalledCall[] = []
   // Calls the scan found from before the chart's first close: counted here so the record can say so (historyLine).
   let unpinned = 0
+  const callPosts: LabeledPost[] = []
   for (const p of input.posts) {
     const { label } = p
     if (label.stance === 'none' || label.conviction === 0 || label.conviction < MIN_CALL_CONVICTION || seen.has(p.id)) continue
     if (p.handle !== handle || !quoteIsFromPost(label.quote, p.text) || !postTimeAgrees(p.id, p.postedAt)) continue
+    seen.add(p.id)
+    callPosts.push(p)
+  }
+  // A post and its edits are one call (rule 7): the newest version the scan found stands, and the others ride on it as `versions`.
+  const versionOf = new Map<string, string>()
+  for (const { post: p, versions } of foldEdits(callPosts, (v) => v.origin === 'scan')) {
+    const { label } = p
+    // Every post here passed the call check above; this line only tells the compiler so.
+    if (label.stance === 'none' || label.conviction === 0 || label.quote === null) continue
     const moves = movesFor(candles, p.postedAt, nowMs)
     if (!moves) {
       if (p.origin === 'scan' && (side === 'all' || label.stance === side) && candles.length > 0 && p.postedAt < barDayMs(candles[0])) unpinned++
       continue
     }
-    seen.add(p.id)
+    for (const id of versions) versionOf.set(id, p.id)
     // The words a visitor reads are the post's own: an asset id from X's API reads as its cashtag, in the post and in the quote alike.
     const text = postWords(p.text)
     const judged = targetFor(label.target, label.stance, moves, candles, p.postedAt, nowMs, input.supply ?? null)
@@ -999,6 +1115,7 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
       impact: impactOf({ conviction, likes: p.likes, judgedPct, verdict }),
       origin: p.origin,
       picked: false,
+      ...(versions.length ? { versions } : {}),
     })
   }
   every.sort((a, b) => a.postedAt - b.postedAt || cmpPostId(a.postId, b.postId))
@@ -1015,7 +1132,11 @@ export function buildRecord(input: BuildRecordInput): CalledRecord {
   const reachMs = nowMs - SCAN_WINDOW_DAYS * DAY_MS
   const windowFrom = Math.max(firstBarMs, Math.min(reachMs, every.length ? every[0].postedAt - 7 * DAY_MS : reachMs))
   const span = Math.max(0, Math.round((nowMs - windowFrom) / 1000))
-  const own = (input.pins ?? []).filter((id, i, a) => a.indexOf(id) === i && calls.some((c) => c.postId === id)).slice(0, PIN_URL_MAX)
+  // A pin that names an older version of an edited post is a pin on the version that stands.
+  const own = (input.pins ?? [])
+    .map((id) => versionOf.get(id) ?? id)
+    .filter((id, i, a) => a.indexOf(id) === i && calls.some((c) => c.postId === id))
+    .slice(0, PIN_URL_MAX)
   // The rule pins from what the scan found. With no scan there is nothing to rank against, so the pasted posts are the plot.
   const picked = new Set(own.length ? own : pickCalls(counted.length ? counted : calls, { minGapSec: Math.round(span / 14) }))
   for (const c of calls) c.picked = picked.has(c.postId)
