@@ -70,7 +70,8 @@ export function scannedStripPins(check: Check): void {
   check('scanned strip: every class in the sheet is the lane\'s own (.scn)', classes.length === 0, [...new Set(classes)].join(' '))
   check('scanned strip: the sheet is flat (no gradient, shadow, blur or glow)', !/gradient|box-shadow|text-shadow|blur\(|drop-shadow/.test(css))
   const radii = css.match(/border-radius:\s*[^;]+/g) ?? []
-  check('scanned strip: the only round thing is the avatar', radii.length === 1 && /\.scn-cell__avatar \{[^}]*border-radius: 50%/.test(css), radii.join(' | '))
+  // Two avatars: a cell's face, and the faces stacked on the "see more" end. Nothing else is round.
+  check('scanned strip: the only round things are avatars', radii.length === 2 && /\.scn-cell__avatar \{[^}]*border-radius: 50%/.test(css) && /\.scn-more__face \{[^}]*border-radius: 50%/.test(css), radii.join(' | '))
   check('scanned strip: green and red are never the sheet\'s own decoration', !/var\(--sell\)|var\(--mk-down|var\(--hot\)/.test(css) && (css.match(/var\(--up\)/g) ?? []).length === 2 && /\.scn-cell__verified \{[^}]*var\(--up\)[^}]*var\(--up\)/.test(css))
 }
 
