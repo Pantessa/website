@@ -107,6 +107,7 @@
     "pins:called-source": "tsx scripts/called-source-pins.ts",
     "pins:called-judge": "tsx scripts/called-judge-pins.ts",
     "pins:called-auth": "tsx scripts/called-auth-pins.ts",
+    "pins:x-privy": "tsx scripts/x-privy-pins.ts",
     "pins:ios-connect-server": "tsx scripts/ios-connect-server-pins.ts",
     "pins:web-door": "tsx scripts/web-door-pins.ts",
     "pins:called-chart": "tsx scripts/called-chart-pins.ts",

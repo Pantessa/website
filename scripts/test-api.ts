@@ -446,6 +446,7 @@ import { calledTargetPins } from './called-target-pins'
 import { calledSourcePins, calledSourcePinsServed } from './called-source-pins'
 import { calledJudgePins, calledJudgePinsServed } from './called-judge-pins'
 import { calledAuthPins, calledAuthPinsServed } from './called-auth-pins'
+import { xPrivyPins, xPrivyPinsAsync, xPrivyPinsServed } from './x-privy-pins'
 import { assetBriefPins } from './asset-brief-pins'
 import { scannedStripPins, scannedStripPinsServed } from './scanned-strip-pins'
 import { assetWaysPins } from './asset-ways-pins'
@@ -36805,6 +36806,9 @@ async function main() {
   await calledJudgePinsServed(check, BASE)
   calledAuthPins(check)
   await calledAuthPinsServed(check, BASE)
+  xPrivyPins(check)
+  await xPrivyPinsAsync(check)
+  await xPrivyPinsServed(check, BASE)
   calledChartPins(check)
   await calledChartPinsServed(check, BASE)
   calledRecordPins(check)

@@ -36,7 +36,16 @@ export const OAUTH_INTENT_KEY = 'yf_oauth_signin'
  *  only, as it always did. `resumeAsk` is an action held on a public page
  *  (lib/use-connect-to-act): once the wallet is connected, it is left for
  *  the page this routes to (lib/act-gate). */
-export type OAuthIntent = { redirectTo?: string; signIn?: boolean; resumeAsk?: string }
+export type OAuthIntent = {
+  redirectTo?: string
+  signIn?: boolean
+  resumeAsk?: string
+  /** Open `redirectTo` with a full page load once everything is in place (the
+   *  account connected, X seated, signed in), so the page renders with the new
+   *  account from its first read. The Plot gate's "Connect X and plot" uses it:
+   *  the plot page scans the handle only if the visitor is proven when it loads. */
+  load?: boolean
+}
 
 export default function EmbeddedOAuthReturn() {
   const router = useRouter()
@@ -44,6 +53,7 @@ export default function EmbeddedOAuthReturn() {
   const isInitialized = auth.ready
   const isSignedIn = auth.authenticated
   const oauthStatus = auth.oauth.status
+  const seatX = auth.seatX
   const { isConnected, connector: activeConnector } = useAccount()
   const { connectAsync, connectors } = useConnect()
   const { signInOnceConnected } = useSession()
@@ -134,10 +144,19 @@ export default function EmbeddedOAuthReturn() {
         }
         window.dispatchEvent(new Event(ACT_RESUME_EVENT))
       }
+      // An account that signed in with X also proves that handle to the site
+      // (the X identity "Verify with X" seats): one trip to X, both done.
+      // Before the sign-in below, which may move the page.
+      await seatX()
+      if (intent?.load) {
+        if (connected && intent.signIn) await signInOnceConnected()
+        window.location.assign(target)
+        return
+      }
       if (connected && intent?.signIn) await signInOnceConnected(target)
       else if (!sameAppHref(target, currentAppHref())) router.push(target)
     })()
-  }, [isInitialized, isSignedIn, oauthStatus, isConnected, activeConnector, connectAsync, connectors, signInOnceConnected, router])
+  }, [isInitialized, isSignedIn, oauthStatus, isConnected, activeConnector, connectAsync, connectors, signInOnceConnected, router, seatX])
 
   return null
 }
