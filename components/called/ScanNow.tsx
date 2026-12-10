@@ -33,7 +33,7 @@ import ScanDoors from '@/components/called/ScanDoors'
 import { PAID_LOOK_EVENT, PAID_SCAN_EVENT, type PaidLookDetail, type PaidScanDetail } from '@/components/called/PaidReturn'
 import { FREE_SCANS_PER_DAY, SCAN_ANSWER_PRICE, type RecordResponse } from '@/lib/called-it/spec'
 import { withComesBack } from '@/lib/called-it/next-path'
-import { asRecordResponse, beginScan, clearScanMark, endScan, finishLabels, finishNote, plotIntentAsks, plotIntentMatches, PLOT_INTENT_KEY, safeNextHref, scanTail } from '@/lib/called-it/use-record'
+import { asRecordResponse, beginScan, clearScanMark, dropFromPlotMarker, endScan, finishLabels, finishNote, plotIntentAsks, plotIntentMatches, PLOT_INTENT_KEY, safeNextHref, scanTail } from '@/lib/called-it/use-record'
 
 export interface ScanNowProps {
   handle: string
@@ -148,6 +148,7 @@ export default function ScanNow({ handle, symbol, label, variant = 'lead', auto 
   // when the visitor pressed Plot a moment ago on a market they chose AND the look says the scan is free.
   useEffect(() => {
     if (variant !== 'lead') return
+    dropFromPlotMarker()
     let alive = true
     let raw: string | null = null
     if (auto) {

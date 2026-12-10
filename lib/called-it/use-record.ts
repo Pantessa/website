@@ -308,11 +308,24 @@ export function plotIntentValue(handle: string, symbol: string, nowMs: number, s
   return JSON.stringify({ k: `${handle.toLowerCase()}|${symbol.toUpperCase()}`, at: nowMs, ...(sure ? {} : { ask: true }) })
 }
 
+/**
+ * How long a Plot press waits for the visitor to connect X first (the door asks a signed-out visitor to, before a new
+ * handle is scanned). Long enough to sign in to X from scratch; the mark is still read once and only for that pair.
+ */
+export const PLOT_INTENT_SIGNIN_MS = 15 * 60 * 1000
+
+/** The mark a Plot press leaves when the door sends the visitor to connect X first: it scans on the way back. */
+export function plotIntentForSignIn(handle: string, symbol: string, nowMs: number, sure = true): string {
+  return JSON.stringify({ k: `${handle.toLowerCase()}|${symbol.toUpperCase()}`, at: nowMs, ttl: PLOT_INTENT_SIGNIN_MS, ...(sure ? {} : { ask: true }) })
+}
+
 function plotIntentOf(raw: string | null | undefined, handle: string, symbol: string, nowMs: number): { ask: boolean } | null {
   if (!raw || raw.length > 200) return null
   try {
-    const v = JSON.parse(raw) as { k?: unknown; at?: unknown; ask?: unknown }
-    if (v.k !== `${handle.toLowerCase()}|${symbol.toUpperCase()}` || typeof v.at !== 'number' || nowMs - v.at < 0 || nowMs - v.at > PLOT_INTENT_MS) return null
+    const v = JSON.parse(raw) as { k?: unknown; at?: unknown; ask?: unknown; ttl?: unknown }
+    // A sign-in mark may wait longer; never longer than PLOT_INTENT_SIGNIN_MS, whatever it says.
+    const ttl = v.ttl === PLOT_INTENT_SIGNIN_MS ? PLOT_INTENT_SIGNIN_MS : PLOT_INTENT_MS
+    if (v.k !== `${handle.toLowerCase()}|${symbol.toUpperCase()}` || typeof v.at !== 'number' || nowMs - v.at < 0 || nowMs - v.at > ttl) return null
     return { ask: v.ask === true }
   } catch {
     return null
@@ -433,7 +446,8 @@ interface CalledState {
   /** The named call already tried on this page (symbol|handle|id). A back / forward onto an entry that still names it
    *  (a phone sheet's own history entry pops back to one) never opens it again. */
   triedCall: string | null
-  open(symbol: string, plot: Plot | null, opts?: { fit?: boolean; call?: string | null }): void
+  /** `byHand`: the plot is a Plot press (one that waited on a sign-in), so a handle nobody scanned is scanned now. */
+  open(symbol: string, plot: Plot | null, opts?: { fit?: boolean; call?: string | null; byHand?: boolean }): void
   /** The `call` key has left the address. */
   unlinkCall(): void
   plotHandle(handle: string, side: CalledSide): void
@@ -704,7 +718,7 @@ export const useCalled = create<CalledState>((set, get) => {
       }
       // Back / forward to the same handle with other pins: no read, the pins are applied here.
       if (sameHandle && s.response?.status === 'ready') set({ plot, record: applyPins(s.response.record, plot.pins) })
-      else load(plot, { fit: opts?.fit ?? true })
+      else load(plot, { fit: opts?.fit ?? true, byHand: opts?.byHand })
     },
     plotHandle(handle, side) {
       if (!get().symbol) return
@@ -912,6 +926,34 @@ export const useCalled = create<CalledState>((set, get) => {
 // ── The hooks ───────────────────────────────────────────────────────────
 
 /**
+ * Back from connecting X with a Plot press waiting (HandleDoor left the mark before it sent the visitor away): the
+ * plot the address opens is that press, so a handle nobody has scanned is scanned now, as it would have been. Read once.
+ */
+/** Take the gate's `from=plot` marker (lib/campaign-landing) off the address once the page has landed. */
+export function dropFromPlotMarker(): void {
+  try {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('from') !== 'plot') return
+    q.delete('from')
+    const s = q.toString()
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${s ? `?${s}` : ''}${window.location.hash}`)
+  } catch {
+    /* the marker stays: harmless */
+  }
+}
+
+function pressedBeforeSignIn(handle: string, symbol: string): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(PLOT_INTENT_KEY)
+    if (!raw || !plotIntentMatches(raw, handle, symbol, Date.now())) return false
+    window.sessionStorage.removeItem(PLOT_INTENT_KEY)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * The page's side of the plot: read the address after mount and on back /
  * forward, and mirror every change back into it. Mounted ONCE per symbol page
  * (the Calls strip mounts it).
@@ -921,12 +963,14 @@ export function useCalledAddress(symbol: string): void {
   const opened = useCalled((s) => s.symbol === symbol && s.opened)
   useEffect(() => {
     const read = () => {
+      dropFromPlotMarker()
       const q = new URLSearchParams(window.location.search)
       const tf = q.get('tf')
       const call = callFromSearch(window.location.search)
       // A plot opens on daily bars with every call in view, unless the address asks for another frame. A named call
       // always fits: daily bars with every call on screen is how its bar comes into view.
-      useCalled.getState().open(symbol, parsePlotParams(window.location.search), { fit: !!call || !tf || tf.toLowerCase() === '1d', call })
+      const plot = parsePlotParams(window.location.search)
+      useCalled.getState().open(symbol, plot, { fit: !!call || !tf || tf.toLowerCase() === '1d', call, byHand: plot ? pressedBeforeSignIn(plot.handle, symbol) : false })
     }
     read()
     window.addEventListener('popstate', read)

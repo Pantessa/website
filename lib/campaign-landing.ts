@@ -17,6 +17,9 @@
 //     the RSC and prefetch headers). Without this a phone pressing a market
 //     on `/x/<handle>` would be bounced straight back to `/x/<handle>`, and
 //     the record page's own "open the chart" press would never land;
+//   · a return from connecting X after a Plot press (`from=plot`, set by the
+//     plot form's gate, HandleDoor): the press was made on this site, the
+//     round trip through X just cannot carry a same-site Referer;
 //   · anything but a GET or HEAD, and any sub-path (share images).
 //
 // The redirect is a 307 that no cache keeps (proxy.ts sets the headers): the
@@ -26,6 +29,10 @@
 // scripts/campaign-landing-pins.ts.
 
 import { isBotUa } from './bot-ua'
+
+/** The marker a Plot press's return from connecting X carries: a move inside the site. The page drops it once read. */
+export const FROM_PLOT_PARAM = 'from'
+export const FROM_PLOT_VALUE = 'plot'
 
 /** An X handle as X spells them. Anything else is not a campaign link. */
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/
@@ -125,6 +132,7 @@ export function campaignLanding(req: CampaignRequest): string | null {
   if (req.routerFetch) return null
   if (isPreviewFetcher(req.userAgent)) return null
   if (fromOwnSite(req.referer, req.host)) return null
+  if (req.search.get(FROM_PLOT_PARAM) === FROM_PLOT_VALUE) return null
   if (isPhone(req.userAgent, req.chMobile)) return `/x/${encodeURIComponent(c.handle)}`
   if (c.via === 'chart') return null
   const q = new URLSearchParams({ x: c.handle })

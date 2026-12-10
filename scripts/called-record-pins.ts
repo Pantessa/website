@@ -23,7 +23,7 @@
 //   · served: every answer is a real page and a real picture.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { featuredOf, quotesOf, sparkOf } from '../app/x/_lib/featured'
-import { PLOT_INTENT_MS, plotIntentMatches, plotIntentValue } from '../lib/called-it/use-record'
+import { PLOT_INTENT_MS, PLOT_INTENT_SIGNIN_MS, plotIntentAsks, plotIntentForSignIn, plotIntentMatches, plotIntentValue } from '../lib/called-it/use-record'
 import { join } from 'node:path'
 import { FIXTURE_HANDLE, FIXTURE_PROFILE, fixturePosts } from '../lib/called-it/fixture'
 import {
@@ -247,6 +247,25 @@ export function calledRecordPins(check: Check): void {
         /variant === 'page' && mark\) \{[\s\S]{0,520}sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentValue\(h, on, Date\.now\(\), sure\)\)/.test(door) &&
         /removeItem\(PLOT_INTENT_KEY\)/.test(scanNow) && /const pressed = auto && plotIntentMatches\(raw, handle, symbol, now\)/.test(scanNow) && /if \(pressed && l\?\.canScan && !l\.pay\) void start\(\)/.test(scanNow) && /if \(auto\) \{[\s\S]{0,160}getItem\(PLOT_INTENT_KEY\)/.test(scanNow) && (scanNow.match(/void start\(\)/g) ?? []).length === 2,
     )
+    // ── A NEW HANDLE NEEDS A CONNECTED ACCOUNT (Nate, 2026-12-10) ──
+    {
+      const wait = plotIntentForSignIn('Brian_Armstrong', 'btc', t)
+      const unsure = plotIntentForSignIn('Brian_Armstrong', 'btc', t, false)
+      const forged = JSON.stringify({ k: 'brian_armstrong|BTC', at: t, ttl: 24 * 3600 * 1000 })
+      check(
+        'called-it gate: a Plot press that waits on Connect X keeps its mark through the round trip (15 minutes, not the 2 a plain press gets), never longer whatever the mark says, for that handle and market only; a press on a market the visitor did not choose still asks',
+        PLOT_INTENT_SIGNIN_MS === 15 * 60 * 1000 && plotIntentMatches(wait, 'brian_armstrong', 'BTC', t + PLOT_INTENT_MS + 60_000) && plotIntentMatches(wait, 'brian_armstrong', 'BTC', t + PLOT_INTENT_SIGNIN_MS) &&
+          !plotIntentMatches(wait, 'brian_armstrong', 'BTC', t + PLOT_INTENT_SIGNIN_MS + 1) && !plotIntentMatches(wait, 'brian_armstrong', 'ETH', t + 1) && !plotIntentMatches(forged, 'brian_armstrong', 'BTC', t + PLOT_INTENT_MS + 1) &&
+          !plotIntentMatches(unsure, 'brian_armstrong', 'BTC', t + 1) && plotIntentAsks(unsure, 'brian_armstrong', 'BTC', t + PLOT_INTENT_MS + 60_000),
+      )
+      check(
+        'called-it gate: signed out (no X account and no wallet session; a press before /api/x/me answers waits for it), Plot on a handle nobody has plotted on that market shows the gate instead of plotting: Connect X goes through /api/x/auth/start with `next` = the plot (this chart with ?x=, or the record page), the mark is left first, a wallet sign-in is the quiet second door aimed at the same place, and a sign-in that lands while the gate is up goes through. A handle already plotted still plots with no sign-in',
+        /if \(!proven\) return void gateOrGo\(handle, sym\)/.test(door) && /const x = xdoor\.known \? xdoor : await xdoor\.answer/.test(door) && /const proven = !!me \|\| !!session\.address/.test(door) &&
+          /const known = await alreadyPlotted\(h, on\)[\s\S]{0,80}if \(known\) return go\(h, side, on, sure\)/.test(door) && /sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentForSignIn\(h, on, Date\.now\(\), sure\)\)[\s\S]{0,200}setGate\(/.test(door) &&
+          /if \(variant !== 'chart'\) return recordHref\(h, on\)/.test(door) && /plotUrl\(\{ handle: h, side: 'all', pins: \[\] \}/.test(door) &&
+          /<CreateAccountButton className="xcc-link" label="Sign in" redirectTo=\{back\} \/>/.test(door) && /\$\{FROM_PLOT_PARAM\}=\$\{FROM_PLOT_VALUE\}/.test(door) && /\/api\/x\/auth\/start\?next=\$\{encodeURIComponent\(back\)\}/.test(door) && /if \(gate && proven\) \{[\s\S]{0,60}go\(gate\.handle, side, gate\.symbol, gate\.sure\)/.test(door),
+      )
+    }
     check(
       "called-it landing: a handle nobody has scanned gets a Scan button that scans ON this page (POST /api/x/scan, then the page reloads onto the record), with the live chart as a second way; a record with posts still to label finishes here too; a refusal is shown in words with only same-site links. The landing no longer sends a visitor to the chart to press a second button",
       /<ScanNow handle=\{handle\} symbol=\{symbol\} label=\{`Scan @\$\{handle\} on \$\{symbol\}`\} auto \/>/.test(page) && /or open the live \{symbol\} chart/.test(page) && /label="Finish" variant="link"/.test(page) &&

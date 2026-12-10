@@ -78,6 +78,10 @@ export function campaignLandingPins(check: Check) {
     ['a router fetch on a phone', req('/x/saylor/BTC', IPHONE, { routerFetch: true, referer: null }), null],
     ['a POST', req('/x/saylor/BTC', IPHONE, { method: 'POST' }), null],
     ['a plain chart with no account', req('/t/BTC', IPHONE), null],
+    // 2026-12-10: a Plot press that waited on Connect X comes back with no same-site Referer; it lands where it was pressed.
+    ['phone back on the chart from connecting X', req('/t/BTC?x=saylor&from=plot', IPHONE, { referer: null }), null],
+    ['desktop back on the record from connecting X', req('/x/saylor/BTC?from=plot', MAC, { referer: null }), null],
+    ['a stranger\'s from=other is still a campaign link', req('/x/saylor/BTC?from=other', MAC, { referer: null }), '/t/BTC?x=saylor'],
   ]
   const wrong = cases.filter(([, r, want]) => campaignLanding(r) !== want)
   check(`campaign landing: ${cases.length} arrivals land where Nate asked (phone → /x/<handle>, desktop → /t/<SYMBOL>?x=<handle>), and the left-alone ones are served as addressed`,
