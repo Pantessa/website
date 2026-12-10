@@ -96,13 +96,44 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: '/design-system', destination: '/design-system/index.html' }]
   },
-  // /embed is the embeddable chat — third-party sites iframe it (embed
-  // contract v1, see /docs/embed). frame-ancestors * allows any parent for
-  // THIS path only. The one exception the other way is /app/*: the iPhone
-  // connect and pair pages mint device codes on a press, so nobody may frame
-  // them.
+  // NOBODY MAY FRAME THE SITE (2026-12-10). Every page can end in a wallet
+  // signature, and a page drawn inside someone else's frame can be covered so
+  // a press lands on a button the visitor never saw. So every path answers
+  // `frame-ancestors 'none'` and `X-Frame-Options: DENY` (the older header,
+  // for browsers that ignore the first).
+  //
+  // Two paths are left out, because being framed is their job:
+  //   /embed  the embeddable chat, which third-party sites iframe (embed
+  //           contract v1, see /docs/embed). It answers frame-ancestors *.
+  //   /tg     the Telegram Mini App entry. Telegram Web draws a Mini App in an
+  //           iframe; the page signs nobody in there and only says where to
+  //           go (app/tg/TgEntry), opening the room in a new tab.
+  // And one path may be framed by the site itself and nobody else:
+  //   /charting_library/*  the chart library draws every chart inside an
+  //           iframe of its own page (sameorigin.html). DENY there blanks
+  //           every chart on the site, so it answers 'self' / SAMEORIGIN.
+  // The pattern is a lookahead, not more entries: when two entries match
+  // a path the later one wins per header, and /embed must carry NO
+  // X-Frame-Options at all.
+  //
+  // /app/* and /dashboard/* keep their own entries below: they were the first
+  // two and say why they matter most.
   async headers() {
     return [
+      {
+        source: '/((?!embed(?:/|$)|tg(?:/|$)|charting_library/).*)',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+      {
+        source: '/charting_library/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        ],
+      },
       {
         source: '/embed',
         headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }],
