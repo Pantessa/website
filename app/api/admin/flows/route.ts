@@ -5,6 +5,7 @@ import prisma from '@/lib/db'
 import { getSessionAddress } from '@/lib/auth'
 import { isAdminAddress, isTestWallet } from '@/lib/admin'
 import { isCdpListingConfigured, listCdpEndUsers, type CdpEndUser } from '@/lib/cdp'
+import { isPrivyListingConfigured, listPrivyUsers } from '@/lib/privy-users'
 import { INTERNAL_ORIGIN_SQL, INTERNAL_TRAFFIC_WHERE, isCountedTurn } from '@/lib/value-origin'
 import {
   FLOW_WINDOWS,
@@ -139,7 +140,11 @@ export async function GET(req: NextRequest) {
     `,
     [],
   )
-  const cdpUsers: CdpEndUser[] = isCdpListingConfigured() ? await soft('cdp', listCdpEndUsers(), []) : []
+  // Embedded accounts: Privy's (2026-12-10 on) beside the Coinbase-era ones.
+  const cdpUsers: CdpEndUser[] = [
+    ...(isPrivyListingConfigured() ? await soft('privy', listPrivyUsers(), []) : []),
+    ...(isCdpListingConfigured() ? await soft('cdp', listCdpEndUsers(), []) : []),
+  ]
   const accountOf = new Map<string, CdpEndUser>()
   for (const u of cdpUsers) for (const w of u.wallets) accountOf.set(w, u)
   const wallets = new Set<string>([...visitorWallets, ...dbActive.map((r) => r.w)])

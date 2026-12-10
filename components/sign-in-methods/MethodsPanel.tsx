@@ -1,4 +1,4 @@
-// The sign-in methods block as it looks, with no CDP in it: SignInMethods
+// The sign-in methods block as it looks, with no sign-in SDK in it: SignInMethods
 // feeds it, and scripts/sign-in-methods-shot.tsx renders each state of it
 // to see them without a real sign-in (decision 3). Its CSS is imported by
 // SignInMethods, so node can import this file.

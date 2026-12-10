@@ -109,7 +109,7 @@ export function txInflightPins(check: Check): void {
       /state: 'settled', askedAt, settledAt: Date\.now\(\), hash: found/.test(btn) && /if \(receipt\.status === 'success'\) onConfirmed\?\.\(found\)/.test(btn))
   check('tx inflight (button): a Pantessa account\'s send carries the chain\'s own nonce (count including pending), read only for the embedded wallet',
     /explicitNonceTag = 'pending'/.test(lib) && /if \(embedded && publicClient\) \{\s+nonce = await publicClient\.getTransactionCount\(\{ address: address as `0x\$\{string\}`, blockTag: explicitNonceTag \}\)/.test(btn) &&
-      /\.\.\.\(nonce != null \? \{ nonce \} : \{\}\)/.test(btn) && /const embedded = connector\?\.id === CDP_CONNECTOR_ID/.test(btn))
+      /\.\.\.\(nonce != null \? \{ nonce \} : \{\}\)/.test(btn) && /const embedded = connector\?\.id === EMBEDDED_CONNECTOR_ID/.test(btn))
   check('tx inflight (button): a stale-nonce refusal re-sends ONCE in the same press (embedded), hands the step back (other wallets), and a second conflict waits, never a third send',
     /if \(\(await sendOnce\(true\)\) === 'resend'\) await sendOnce\(false\)/.test(btn) &&
       /return follow\(askedAtMs, !embedded \? 'hand-back' : mayResend \? 'resend' : 'wait'\)/.test(btn) && /verdict === 'none' && onNone !== 'wait'/.test(btn))

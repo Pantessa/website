@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useAccount, usePublicClient, useSendTransaction, useSwitchChain } from 'wagmi'
-import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
+import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
 import { Loader2, PenLine, CheckCircle2, Circle, ExternalLink, XCircle } from 'lucide-react'
 import type { EvmTxRequest } from '@/lib/transaction-layer'
 import { chainById } from '@/lib/chains'
@@ -278,7 +278,7 @@ export default function SendTxButton({
     }
     let txHash: `0x${string}` | null = null
     let askedAtMs = Date.now()
-    const embedded = connector?.id === CDP_CONNECTOR_ID
+    const embedded = connector?.id === EMBEDDED_CONNECTOR_ID
     try {
       setStatus('signing')
       // Match the wallet's network to the built transaction before signing.
@@ -305,11 +305,11 @@ export default function SendTxButton({
           // that doesn't exist. The switch there is silent and only fails
           // when the chain isn't in lib/wallet-chains.ts — i.e. our bug.
           setError(
-            connector?.id === CDP_CONNECTOR_ID
+            connector?.id === EMBEDDED_CONNECTOR_ID
               ? `Your Pantessa account can't sign on ${chainName} yet — that's on us, not you. Retry once; if it walls again, this transaction needs a wallet like MetaMask.`
               : `This transaction is built for ${chainName} — switch the wallet to it (the button below asks again), then it signs.`,
           )
-          setSwitchNeeded(connector?.id !== CDP_CONNECTOR_ID)
+          setSwitchNeeded(connector?.id !== EMBEDDED_CONNECTOR_ID)
           setStatus('error')
           return 'done'
         }
@@ -346,8 +346,9 @@ export default function SendTxButton({
           })
           .catch(() => {})
       }
-      // A Pantessa account's send is signed by Coinbase's service, which
-      // keeps its own nonce and was found 13 minutes stale (lib/tx-inflight).
+      // A Pantessa account's send is signed by the embedded wallet's service
+      // (Privy; Coinbase's before, whose own nonce was found 13 minutes stale,
+      // lib/tx-inflight).
       // The card names the nonce itself: the chain's count including pending.
       // Embedded only: it has no popup, so the await ahead of the send is
       // free (a popup wallet's same-chain path stays a zero-await shot).

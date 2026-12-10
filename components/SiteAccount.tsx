@@ -1,7 +1,7 @@
 'use client'
 
 // The site's account control, one piece (2026-09-11): disconnected → the
-// unified sign-in door (rule 6 — CreateAccountButton when cdpEnabled, the
+// unified sign-in door (rule 6 — CreateAccountButton when embeddedEnabled, the
 // AuthButton fallback); connected or signed in → the consolidated NavAccount
 // pill (Dashboard / Wallet details / sign in-or-out). The brochure nav's
 // desktop cluster, the markets strip above the watchlist and the chat
@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react'
 import { useAccount } from 'wagmi'
 import { LogIn } from 'lucide-react'
 import { useSession } from '@/lib/session'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import AuthButton from '@/components/AuthButton'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import NavAccount from '@/components/NavAccount'
@@ -41,7 +41,7 @@ export default function SiteAccount({ redirectTo }: { redirectTo?: string } = {}
   if (!mounted) return null
   const disconnected = !isConnected && !sessionAddress
   if (!disconnected) return <NavAccount />
-  return cdpEnabled ? (
+  return embeddedEnabled ? (
     <CreateAccountButton className={signInPill} label={signInLabel} redirectTo={redirectTo} />
   ) : (
     <AuthButton redirectTo={redirectTo} />

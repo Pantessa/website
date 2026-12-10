@@ -195,8 +195,8 @@ first-touch. All of it is one source: [`lib/fees.ts`](lib/fees.ts). Plans
 - **Next.js 16** (App Router) · React 19 · TypeScript 5.6
 - **Tailwind CSS 3** · Framer Motion · Recharts
 - **Postgres on [Neon](https://neon.tech)** via **Prisma 5** (53 models)
-- **wagmi / viem / RainbowKit** for wallets; **Coinbase CDP embedded wallets**
-  for email + social sign-in
+- **wagmi / viem / RainbowKit** for wallets; **Privy embedded wallets**
+  for email + Google sign-in
 - **SIWE** + `jose` JWT cookies for sessions
 - **MCP** (`mcp-handler`, `@modelcontextprotocol/sdk`) for tool servers, both
   consumed and served
@@ -269,7 +269,7 @@ most:
 | `SESSION_SECRET` | Auth | ≥16 chars; signs SIWE session JWTs |
 | `ANTHROPIC_API_KEY` | Planner fallback | Direct Anthropic API — the planner deliberately never runs through a paid/metered engine |
 | `ALCHEMY_API_KEY` | Multi-chain reads | One key covers Ethereum / Base / Arbitrum / Optimism |
-| `NEXT_PUBLIC_CDP_PROJECT_ID` | Email + social sign-in | Coinbase CDP embedded wallets; allowlist your origin in the CDP portal |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Email + Google sign-in | Privy embedded wallets; allow your origin in Privy's dashboard. `NEXT_PUBLIC_PRIVY_CLIENT_ID` is optional (an app client). `PRIVY_APP_SECRET` (server) only feeds the admin sign-up tables |
 | `NEXT_PUBLIC_WC_PROJECT_ID` | WalletConnect | Connector hidden when unset |
 | `PRIVATE_KEY` | Server-paid x402 calls | **A funded burner only.** Chat turns can spend from it |
 | `NEXT_PUBLIC_SITE_URL` | Canonical metadata | The exact host that serves 200, with `www`, no trailing slash |

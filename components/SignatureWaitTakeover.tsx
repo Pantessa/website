@@ -18,8 +18,8 @@
 //    that); this only appears after the user ASKED to sign in and the wallet
 //    is waiting on them.
 //
-// The embedded wallet (email and Google accounts) signs SILENTLY, over CDP's
-// API, with no request for the visitor to find. "Waiting for your signature,
+// The embedded wallet (email and Google accounts) signs SILENTLY, through
+// Privy, with no request for the visitor to find. "Waiting for your signature,
 // the request is open in your wallet" would send them looking for one that
 // doesn't exist and read as a stall. So for that wallet the card says it's
 // signing them in, has no open-the-request button, and shows only once the
@@ -29,7 +29,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from '@/lib/page-path'
 import { useAccount } from 'wagmi'
-import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
+import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
 import { Loader2, PenLine, Smartphone, X } from 'lucide-react'
 import { useSession } from '@/lib/session'
 import { useBackToClose } from '@/components/mobile/useBackToClose'
@@ -45,7 +45,7 @@ import {
 const noLink = () => null
 
 /** How long a silent signature runs before its card shows. The embedded
- *  wallet's sign-in is three quick round-trips (nonce, CDP's signature,
+ *  wallet's sign-in is three quick round-trips (nonce, the wallet's signature,
  *  verify); one still going after a second is slow enough that "Signing you
  *  in…" beats a page that just sits there. */
 export const SILENT_SIGN_GRACE_MS = 1000
@@ -55,7 +55,7 @@ export const SILENT_SIGN_GRACE_MS = 1000
  *  on the visitor. */
 export function useSignatureWait(signingIn: boolean): { shown: boolean; silent: boolean } {
   const { connector } = useAccount()
-  const silent = connector?.id === CDP_CONNECTOR_ID
+  const silent = connector?.id === EMBEDDED_CONNECTOR_ID
   const [late, setLate] = useState(false)
   useEffect(() => {
     setLate(false)

@@ -32,7 +32,7 @@ export default function EmbeddedWalletPage() {
       <DocsSummary>
         <li>Charts and markets need no sign-in at all.</li>
         <li>The sign-in door offers three ways in: a wallet, Google, or email.</li>
-        <li>Google or email gives you a Coinbase embedded wallet: no extension, no seed phrase.</li>
+        <li>Google or email gives you an embedded wallet (made with Privy): no extension, no seed phrase.</li>
         <li>Pantessa never holds your money or your keys.</li>
       </DocsSummary>
 
@@ -44,7 +44,7 @@ export default function EmbeddedWalletPage() {
             with it.
           </li>
           <li>
-            <strong>Google.</strong> Press the Google logo and Pantessa sets up a Coinbase embedded wallet for you.
+            <strong>Google.</strong> Press the Google logo and Pantessa sets up an embedded wallet for you.
           </li>
           <li>
             <strong>Continue with email.</strong> The same embedded wallet, unlocked with a code sent to your inbox.

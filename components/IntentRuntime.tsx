@@ -41,7 +41,7 @@ import ShareButton from '@/components/ShareButton'
 import SignInFlowLink from '@/components/SignInFlowLink'
 import { YeetfulMark } from '@/components/Logo'
 import { useSession } from '@/lib/session'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { bootHoldingFor, initialHoldElapsed } from '@/lib/wallet-reconnect'
 import { useHydrated } from '@/lib/use-hydrated'
 import { brandCtaStyle, brandThemeStyle, type LinkBrand } from '@/lib/brand-theme'
@@ -662,7 +662,7 @@ export default function IntentRuntime({
               <button type="button" onClick={() => setStarted(true)} className={ctaClass} style={ctaStyle}>
                 {ctaLabel}
               </button>
-            ) : cdpEnabled ? (
+            ) : embeddedEnabled ? (
               // The unified sign-in door — wallet, Google, or email — landing
               // right back on this link (sign-in UX contract, CLAUDE.md): it
               // names no destination, so it stays on the page it is pressed
@@ -716,7 +716,7 @@ export default function IntentRuntime({
               nothing. The SAME unified door makes an account with email or
               Google (rule 6 — one door; its wallet lane still leads inside),
               and this line tells a stranger the door is for them too. */}
-          {!autoStarting && !walletResolving && !isConnected && cdpEnabled && (
+          {!autoStarting && !walletResolving && !isConnected && embeddedEnabled && (
             <p className="mt-3 text-[12px] text-[color:var(--muted-2)] max-w-md max-sm:order-2" data-no-wallet-lane>
               <Smartphone className="inline w-3.5 h-3.5 -mt-0.5 mr-1" aria-hidden />
               No wallet on this phone?{' '}

@@ -5,15 +5,10 @@ import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { useConnect } from 'wagmi'
-import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
-import {
-  useSignInWithEmail,
-  useVerifyEmailOTP,
-  useSignInWithOAuth,
-  useIsInitialized,
-} from '@coinbase/cdp-hooks'
+import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
+import { useEmbeddedAuth } from '@/components/EmbeddedAuth'
 import { Loader2, ArrowLeft, ArrowRight, X, Wallet } from 'lucide-react'
-import { CDP_INIT_PATIENCE_MS, emailLaneHint, walletLaneChips } from '@/lib/wallet-lineup'
+import { EMBEDDED_INIT_PATIENCE_MS, emailLaneHint, walletLaneChips } from '@/lib/wallet-lineup'
 import { analytics } from '@/lib/analytics'
 import { WALLET_MARKS } from '@/components/wallet-marks'
 import { oauthAllowedIn, oauthRefusedCopy } from '@/lib/mobile-wallet'
@@ -21,26 +16,25 @@ import { armMetaMaskLaunch } from '@/lib/wallet-arm'
 import { PantessaMark } from '@/components/Logo'
 import { cn } from '@/lib/utils'
 import { currentAppHref, signInLandingHere, useSession } from '@/lib/session'
-import { OAUTH_INTENT_KEY, type OAuthIntent } from '@/components/CdpOAuthReturn'
+import { OAUTH_INTENT_KEY, type OAuthIntent } from '@/components/EmbeddedOAuthReturn'
 import { sameAppHref } from '@/lib/app-entry'
 import { inAppBrowserOf, inAppEscapeCopy, type InAppBrowser } from '@/lib/inapp-browser'
 import { useBackToClose } from '@/components/mobile/useBackToClose'
 import type { DoorStart } from '@/components/app-connect/wire'
 import { useSwipeToClose } from '@/components/mobile/useSwipeToClose'
 
-// Social providers via CDP Embedded Wallets. Enable each + set its OAuth client
-// id/secret and redirect URIs in the CDP Portal; the app needs only the project
-// id (NEXT_PUBLIC_CDP_PROJECT_ID). X/Twitter is parked for now — re-add
-// { id: 'x', label: 'Continue with X' } once it's configured in the portal.
+// Social providers via Privy (components/EmbeddedAuth). Each is switched on,
+// with its OAuth client id and secret, in Privy's dashboard (Authentication);
+// the app needs only the app id (NEXT_PUBLIC_PRIVY_APP_ID).
 //
-// Apple rides the same CDP lane (`signInWithOAuth('apple')`, in the SDK since
-// 0.0.111). It is OFF until NEXT_PUBLIC_CDP_APPLE_ENABLED=1, because the button
-// only works once Apple is switched on for the project in the CDP Portal
-// (Non-custodial Wallet > Authentication). A person who signs in with Apple is
-// a separate CDP identity, so a separate wallet, from the same person's email
-// or Google sign-in unless the methods are linked.
+// Google and email are the lanes today (Nate, 2026-12-10). Apple rides the
+// same lane (`startOAuth('apple')`) and is OFF until
+// NEXT_PUBLIC_EMBEDDED_APPLE_ENABLED=1, because the button only works once
+// Apple is switched on for the app in Privy's dashboard. A person who signs in
+// with Apple is a separate Privy user, so a separate wallet, from the same
+// person's email or Google sign-in unless the methods are linked.
 type OAuthProviderId = 'google' | 'apple'
-const APPLE_ENABLED = process.env.NEXT_PUBLIC_CDP_APPLE_ENABLED === '1'
+const APPLE_ENABLED = process.env.NEXT_PUBLIC_EMBEDDED_APPLE_ENABLED === '1'
 const OAUTH_PROVIDERS: ReadonlyArray<{ id: OAuthProviderId; label: string }> = [
   { id: 'google', label: 'Continue with Google' },
   ...(APPLE_ENABLED ? [{ id: 'apple' as const, label: 'Continue with Apple' }] : []),
@@ -56,20 +50,21 @@ const PROVIDER_NAME: Record<OAuthProviderId, string> = { google: 'Google', apple
  * "Create an account" — the dead-simple, no-extension onboarding path.
  *
  * A newcomer enters an email, gets a 6-digit code, and ends up with a
- * Coinbase CDP Embedded (non-custodial) wallet connected to wagmi — at which
+ * Privy embedded (non-custodial) wallet connected to wagmi — at which
  * point the rest of the app (SIWE sign-in, x402 signing, the dashboard) treats
- * them exactly like a MetaMask user. After the OTP verifies we connect the CDP
- * wagmi connector explicitly (it reuses the just-authenticated CDP session, so
- * there's no second prompt), then sign them in: this is the account door (sign
+ * them exactly like a MetaMask user. After the code verifies we connect the
+ * embedded wagmi connector explicitly (it reuses the just-made Privy session,
+ * so there's no second prompt), then sign them in: this is the account door (sign
  * in to keep, rule 6), the dashboard's gate needs a SIWE session, and the
  * embedded wallet signs the message without a prompt. Then they land on the
  * door's `redirectTo`, or, without one, stay on the page they're on (Markets
  * from the landing page). The Google lane does the same after its redirect
- * (CdpOAuthReturn). A connect-only door (`walletConnectOnly`) stops at the
+ * (EmbeddedOAuthReturn). A connect-only door (`walletConnectOnly`) stops at the
  * connect on every lane.
  *
- * Only mount this when `cdpEnabled` (the CDP hooks require CDPHooksProvider,
- * which Providers.tsx only renders when NEXT_PUBLIC_CDP_PROJECT_ID is set).
+ * Only mount this when `embeddedEnabled` (the email and Google lanes need the
+ * Privy provider, which Providers.tsx only renders when
+ * NEXT_PUBLIC_PRIVY_APP_ID is set).
  *
  * The trigger styling is caller-supplied (`className` + `label`) so the same
  * flow drops into the nav pill row and the hero CTA row unchanged.
@@ -124,8 +119,8 @@ export default function CreateAccountButton({
 type Step = 'email' | 'otp' | 'connecting'
 
 /** The door without its trigger button — for a caller whose trigger is
- *  something else (SpineLink opens it from a plain link). cdpEnabled only:
- *  it runs on the CDP hooks. */
+ *  something else (SpineLink opens it from a plain link). embeddedEnabled only:
+ *  its email and Google lanes run on Privy. */
 export function CreateAccountModal({
   onClose,
   redirectTo,
@@ -155,10 +150,8 @@ export function CreateAccountModal({
   const router = useRouter()
   const { connectAndSignIn, signInOnceConnected } = useSession()
   const { openConnectModal } = useConnectModal()
-  const { isInitialized } = useIsInitialized()
-  const { signInWithEmail } = useSignInWithEmail()
-  const { verifyEmailOTP } = useVerifyEmailOTP()
-  const { signInWithOAuth } = useSignInWithOAuth()
+  const auth = useEmbeddedAuth()
+  const isInitialized = auth.ready
   const { connectAsync, connectors } = useConnect()
 
   // Where this door's sign-in lands, read when the visitor acts: the caller's
@@ -166,7 +159,7 @@ export function CreateAccountModal({
   const landing = () => redirectTo ?? signInLandingHere()
 
   // Social sign-in is a full-page redirect to the provider. Persist the intent
-  // so CdpOAuthReturn can connect wagmi, sign in (unless this door is
+  // so EmbeddedOAuthReturn can connect wagmi, sign in (unless this door is
   // connect-only), hand a held action back to its page, and route once the
   // browser comes back. The provider returns to this very page.
   function startOAuth(provider: OAuthProviderId) {
@@ -188,7 +181,16 @@ export function CreateAccountModal({
     } catch {
       /* storage blocked — the return handler falls back to the sign-in landing */
     }
-    void signInWithOAuth(provider)
+    // Leaves the page for the provider. A start that fails (the provider is
+    // off in Privy's dashboard, the network dropped) stays here and says so.
+    auth.startOAuth(provider).catch((err) => {
+      try {
+        sessionStorage.removeItem(OAUTH_INTENT_KEY)
+      } catch {
+        /* ignore */
+      }
+      setError(messageFrom(err, `Could not open ${PROVIDER_NAME[provider]}. Try again, or use the email code.`))
+    })
   }
 
   function runWalletLane() {
@@ -206,7 +208,6 @@ export function CreateAccountModal({
   const [browser, setBrowser] = useState<InAppBrowser | null>(null)
   const [step, setStep] = useState<Step>('email')
   const [email, setEmail] = useState('')
-  const [flowId, setFlowId] = useState('')
   const [otp, setOtp] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -246,17 +247,18 @@ export function CreateAccountModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one row per message, not per step change
   }, [error])
 
-  // The CDP SDK (Google + email lanes) inits with a cross-origin config
+  // Privy (the Google + email lanes) starts with a cross-origin config
   // fetch; when a blocker or a filter kills it, the lanes would spin
-  // forever. After CDP_INIT_PATIENCE_MS the door says so and points at the
+  // forever. After EMBEDDED_INIT_PATIENCE_MS the door says so and points at the
   // wallet lane, which works on its own (lib/wallet-lineup emailLaneHint).
-  const [cdpTimedOut, setCdpTimedOut] = useState(false)
+  const [initTimedOut, setInitTimedOut] = useState(false)
   useEffect(() => {
     if (isInitialized) return
     const t = setTimeout(() => {
-      setCdpTimedOut(true)
+      setInitTimedOut(true)
+      // The event keeps its Coinbase-era name so the journey log stays one series.
       analytics.signInDoor('cdp_timeout')
-    }, CDP_INIT_PATIENCE_MS)
+    }, EMBEDDED_INIT_PATIENCE_MS)
     return () => clearTimeout(t)
   }, [isInitialized])
 
@@ -317,9 +319,8 @@ export function CreateAccountModal({
     setBusy(true)
     setError(null)
     try {
-      const { flowId } = await signInWithEmail({ email: addr })
+      await auth.sendEmailCode(addr)
       analytics.signInDoor('code_sent')
-      setFlowId(flowId)
       setOtp('')
       setStep('otp')
     } catch (err) {
@@ -340,11 +341,12 @@ export function CreateAccountModal({
     setBusy(true)
     setError(null)
     try {
-      await verifyEmailOTP({ flowId, otp: code })
-      // Authenticated with CDP — now hand the embedded wallet to wagmi so the
-      // whole app sees a normal connected account (no second prompt).
+      await auth.loginWithEmailCode(code)
+      // Signed in with Privy — now hand the embedded wallet to wagmi so the
+      // whole app sees a normal connected account (no second prompt). A first
+      // sign-in makes the wallet here, which the connector waits for.
       setStep('connecting')
-      const connector = connectors.find((c) => c.id === CDP_CONNECTOR_ID)
+      const connector = connectors.find((c) => c.id === EMBEDDED_CONNECTOR_ID)
       if (!connector) throw new Error('Embedded wallet connector unavailable.')
       await connectAsync({ connector })
       if (walletConnectOnly) {
@@ -474,7 +476,7 @@ export function CreateAccountModal({
                 "OR"s read as three competing choices. */}
             <div className="ca__or"><span />{walled || app ? 'have a wallet app?' : 'new here?'}<span /></div>
 
-            {/* Lane 2 — social sign-in (CDP). Redirects to the provider. */}
+            {/* Lane 2 — social sign-in (Privy). Redirects to the provider. */}
             <div className="ca__providers">
               {providers.map((p) => (
                 <button
@@ -486,7 +488,7 @@ export function CreateAccountModal({
                   disabled={!isInitialized}
                   aria-disabled={!oauthOk || undefined}
                   aria-label={p.label}
-                  title={!oauthOk ? oauthRefusedCopy(escape) : cdpTimedOut && !isInitialized ? 'Unavailable right now — the sign-in provider is unreachable. Connect a wallet instead.' : p.label}
+                  title={!oauthOk ? oauthRefusedCopy(escape) : initTimedOut && !isInitialized ? 'Unavailable right now — the sign-in provider is unreachable. Connect a wallet instead.' : p.label}
                 >
                   {/* Two providers sit side by side as logos alone (Nate,
                       2026-11-30); the name stays on aria-label and title. A
@@ -535,14 +537,14 @@ export function CreateAccountModal({
                 aria-label="Continue with email"
                 title="Continue with email"
               >
-                {busy || (!isInitialized && !cdpTimedOut)
+                {busy || (!isInitialized && !initTimedOut)
                   ? <Loader2 className="ca__spin" width={17} height={17} />
                   : <ArrowRight width={18} height={18} />}
               </button>
             </div>
             {error && <p className="ca__error" role="alert">{error}</p>}
-            <p id="ca-email-hint" className="ca__fine" role={cdpTimedOut && !isInitialized ? 'status' : undefined}>
-              {emailLaneHint({ initialized: isInitialized, busy, timedOut: cdpTimedOut })}
+            <p id="ca-email-hint" className="ca__fine" role={initTimedOut && !isInitialized ? 'status' : undefined}>
+              {emailLaneHint({ initialized: isInitialized, busy, timedOut: initTimedOut })}
             </p>
 
             <p className="ca__consent">

@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSession } from '@/lib/session'
 import CreateAccountButton from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { LISTED_PLANS, type BillingInterval, type PlanId } from '@/lib/plans'
 import { CHECKOUT_PARAM, pricingHref, resumeHref } from '@/lib/pricing-return'
 
@@ -107,7 +107,7 @@ export function useCheckout(back: string | null, opts: { resume?: boolean } = {}
 
   /** A buy button. Signed out, with the embedded wallet on, it IS the sign-in door, aimed back at this purchase. */
   const buyButton = (p: Purchase, label: string, solid: boolean) =>
-    !signedIn && cdpEnabled ? (
+    !signedIn && embeddedEnabled ? (
       // The wrapper sees the press before the door opens, and leaves the mark the resume asks for.
       <span className="pricing__ctawrap" onClickCapture={() => markPressed(p)}>
         <CreateAccountButton className={`btn ${solid ? 'btn--solid' : 'btn--ghost'} pricing__cta`} label={label} redirectTo={resumeHref(p, back)} />

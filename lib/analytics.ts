@@ -34,7 +34,7 @@ export const analytics = {
   signedIn: (address: string) => send('siwe_signed_in', { address }),
 
   /** The sign-in door (components/CreateAccountButton): it opened, a lane was
-   *  picked, it said something went wrong, or the Coinbase SDK never came up
+   *  picked, it said something went wrong, or the sign-in SDK never came up (the event keeps its old name, `cdp_timeout`, so the journey log reads as one series)
    *  (a blocker kills the email + Google lanes silently). Each of these is a
    *  place a newcomer can stop, and none of them leaves a row anywhere else. */
   signInDoor: (state: 'open' | 'lane' | 'code_sent' | 'error' | 'cdp_timeout', detail?: Record<string, string | boolean>) =>

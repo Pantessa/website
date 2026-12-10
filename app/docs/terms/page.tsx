@@ -5,7 +5,7 @@ import { SITE_CARD } from '@/lib/og-defaults'
 import { LINK_FEE_PCT, SWAP_FEE_PCT } from '@/lib/fees'
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'terms')!
-const UPDATED = 'September 3, 2026'
+const UPDATED = 'December 10, 2026'
 
 // ── Counsel-owned values. Everything else on this page states how the product
 // actually works and is kept in step with the code. These four are legal or
@@ -92,9 +92,9 @@ export default function TermsPage() {
         <h2>3. Accounts and sign-in</h2>
         <p>
           You can access the Service by connecting a self-custodied wallet (verified with a Sign-In
-          With Ethereum signature), or by creating an embedded wallet through Coinbase Developer
-          Platform (&ldquo;CDP&rdquo;) using email, Google, or X. Authentication and the embedded
-          wallet are provided by Coinbase and governed by Coinbase&rsquo;s terms; see our{' '}
+          With Ethereum signature), or by creating an embedded wallet through Privy
+          using email or Google. Authentication and the embedded
+          wallet are provided by Privy and governed by Privy&rsquo;s terms; see our{' '}
           <Link href="/docs/privacy">Privacy Policy</Link> for what we receive.
         </p>
         <p>
@@ -238,7 +238,7 @@ export default function TermsPage() {
           The Service connects you to independent third parties — decentralized exchanges, lending
           and staking protocols, bridges and solvers, marketplaces, trading venues, tokenized-asset
           issuers, MCP and x402 services, inference and data providers, wallet and authentication
-          providers (including Coinbase CDP), fiat on-ramp and payment providers, and public
+          providers (including Privy and Coinbase CDP), fiat on-ramp and payment providers, and public
           blockchains. We do not control and are not responsible for third-party services, their
           availability, solvency, pricing, content, or how they handle your data or requests. Your
           use of them is governed by their terms and policies.

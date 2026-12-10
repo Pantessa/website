@@ -3,26 +3,21 @@
 // "Sign-in methods" (wire D, squad app-transact 2026-11-30). One block on the
 // dashboard overview: which of email, Google and Apple this account can sign
 // in with, and a way to add the others, so the same wallet opens from any of
-// them (on this site and in the iPhone app). Linking is CDP's
-// (useLinkGoogle / useLinkApple / useLinkEmail + useVerifyEmailOTP).
+// them (on this site and in the iPhone app). Linking is Privy's, through
+// components/EmbeddedAuth: Google and Apple leave for the provider and come
+// back here (the same call as a sign-in; Privy links because someone is
+// already signed in), email is a code.
 //
-// Only for accounts made here: the connected wallet must be the CDP embedded
+// Only for accounts made here: the connected wallet must be the embedded
 // one. Someone who signs in with their own wallet gets one plain line.
 //
-// Mount only when cdpEnabled (the CDP hooks need CDPHooksProvider).
+// Mount only when embeddedEnabled.
 // The iPhone app links here: /dashboard#sign-in-methods.
 
 import { useEffect, useRef, useState } from 'react'
 import { useAccount } from 'wagmi'
-import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
-import {
-  useCurrentUser,
-  useIsInitialized,
-  useLinkApple,
-  useLinkEmail,
-  useLinkGoogle,
-  useVerifyEmailOTP,
-} from '@coinbase/cdp-hooks'
+import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
+import { useEmbeddedAuth } from '@/components/EmbeddedAuth'
 import { inAppBrowserOf, inAppEscapeCopy } from '@/lib/inapp-browser'
 import { oauthAllowedIn } from '@/lib/mobile-wallet'
 import { appleSignInEnabled } from '@/components/CreateAccountButton'
@@ -38,28 +33,24 @@ export default function SignInMethods() {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   if (!mounted || !isConnected) return null
-  if (connector?.id !== CDP_CONNECTOR_ID) return <MethodsPanel view={{ state: 'external' }} />
+  if (connector?.id !== EMBEDDED_CONNECTOR_ID) return <MethodsPanel view={{ state: 'external' }} />
   return <EmbeddedMethods />
 }
 
 function EmbeddedMethods() {
-  const { isInitialized } = useIsInitialized()
-  const { currentUser } = useCurrentUser()
-  const { linkGoogle, oauthState } = useLinkGoogle()
-  const { linkApple } = useLinkApple()
-  const { linkEmail } = useLinkEmail()
-  const { verifyEmailOTP } = useVerifyEmailOTP()
+  const auth = useEmbeddedAuth()
+  const isInitialized = auth.ready
+  const oauthState = auth.oauth
 
   const [busy, setBusy] = useState<MethodId | null>(null)
   const [confirm, setConfirm] = useState<MethodId | null>(null)
   const [note, setNote] = useState<MethodsNote>(null)
   const [emailStep, setEmailStep] = useState<EmailStep>('closed')
   const [email, setEmail] = useState('')
-  const [flowId, setFlowId] = useState('')
   const [otp, setOtp] = useState('')
   const fieldRef = useRef<HTMLInputElement>(null)
 
-  const has = methodsOf(currentUser?.authenticationMethods)
+  const has = methodsOf(auth.methods)
   const rows = methodRows(appleSignInEnabled)
 
   // Back from Google or Apple: say how it went, once.
@@ -73,14 +64,14 @@ function EmbeddedMethods() {
       return
     }
     if (pending !== 'google' && pending !== 'apple') return
-    if (oauthState?.status === 'pending') return
+    if (oauthState.status === 'loading') return
     reported.current = true
     try {
       window.sessionStorage.removeItem(LINKING_KEY)
     } catch {
       // nothing kept
     }
-    if (oauthState?.status === 'error') setNote({ kind: 'err', text: linkFailureWords(linkFailureOf(oauthState), pending) })
+    if (oauthState.status === 'error') setNote({ kind: 'err', text: linkFailureWords(linkFailureOf(oauthState.error), pending) })
     else if (has[pending].on) setNote({ kind: 'ok', text: `${METHOD_LABEL[pending]} added. You can sign in with it now.` })
   }, [isInitialized, oauthState, has])
 
@@ -104,7 +95,7 @@ function EmbeddedMethods() {
     }
     try {
       // Leaves the page for the provider and comes back here.
-      await (method === 'google' ? linkGoogle() : linkApple())
+      await auth.startOAuth(method)
     } catch (err) {
       try {
         window.sessionStorage.removeItem(LINKING_KEY)
@@ -126,8 +117,7 @@ function EmbeddedMethods() {
     setBusy('email')
     setNote(null)
     try {
-      const r = await linkEmail(addr)
-      setFlowId(r.flowId)
+      await auth.sendLinkEmailCode(addr)
       setOtp('')
       setEmailStep('code')
     } catch (err) {
@@ -146,7 +136,7 @@ function EmbeddedMethods() {
     setBusy('email')
     setNote(null)
     try {
-      await verifyEmailOTP({ flowId, otp: otp.trim() })
+      await auth.linkEmailWithCode(otp.trim())
       setEmailStep('closed')
       setNote({ kind: 'ok', text: 'Email added. You can sign in with it now.' })
     } catch (err) {
@@ -157,7 +147,7 @@ function EmbeddedMethods() {
     }
   }
 
-  if (!isInitialized || !currentUser) return <MethodsPanel view={{ state: 'loading' }} />
+  if (!isInitialized || !auth.methods) return <MethodsPanel view={{ state: 'loading' }} />
   return (
     <MethodsPanel
       view={{ state: 'ready', rows, has, busy, note, emailStep, email, otp, confirm }}

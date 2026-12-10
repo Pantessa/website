@@ -24,7 +24,7 @@ import GuideSeat from '@/components/guide/GuideSeat'
 import { useAnnouncedWalletName } from '@/lib/use-wallet-name'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import AuthButton from '@/components/AuthButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { useHydrated } from '@/lib/use-hydrated'
 import { bootHoldingFor, initialHoldElapsed } from '@/lib/wallet-reconnect'
 import { APP_CHAINS } from '@/lib/chains'
@@ -84,7 +84,7 @@ function ConnectDoor() {
         lines={WALLET_DOOR.lines}
         primary={{
           kind: 'node',
-          node: cdpEnabled ? (
+          node: embeddedEnabled ? (
             <CreateAccountButton
               walletConnectOnly
               redirectTo={WALLET_PAGE_HREF}

@@ -659,7 +659,7 @@ export function itemFromRow(r: VisitorEventRow): FlowItem | null {
       if (name === 'signin_door_lane') return { ...base, kind: 'door', title: `Chose the ${str(d.lane) || '?'} lane` }
       if (name === 'signin_door_code_sent') return { ...base, kind: 'door', title: 'Was emailed a sign-in code' }
       if (name === 'signin_door_error') return { ...base, kind: 'door-error', title: 'The sign-in door showed an error', detail: str(d.message) || null }
-      if (name === 'signin_door_cdp_timeout') return { ...base, kind: 'door-error', title: 'Email + Google sign-in never loaded', detail: 'The Coinbase SDK did not initialize (a blocker, usually). Only the wallet lane worked.' }
+      if (name === 'signin_door_cdp_timeout') return { ...base, kind: 'door-error', title: 'Email + Google sign-in never loaded', detail: 'The sign-in SDK did not start (a blocker, usually). Only the wallet lane worked.' }
       if (name === 'siwe_failed') return { ...base, kind: 'door-error', title: 'The sign-in signature did not complete', detail: str(d.reason) || null }
       // The tracker reads wagmi directly (wallet_seen); the analytics event is
       // the same fact again, and only fires for some connects.

@@ -23,7 +23,7 @@ import PayToAgentsCard from '@/components/PayToAgentsCard'
 import { useOrgStore } from '@/lib/org-store'
 import Button from '@/components/Button'
 import SignInMethods from '@/components/sign-in-methods/SignInMethods'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 
 export default function DashboardOverviewPage() {
   const { activeOrgId } = useOrgStore()
@@ -225,7 +225,7 @@ export default function DashboardOverviewPage() {
       {/* Sign-in methods (wire D): which of email, Google and Apple open this
           account's wallet, and a way to add the others. Personal account only;
           the iPhone app links here (#sign-in-methods). */}
-      {!activeOrgId && cdpEnabled && <SignInMethods />}
+      {!activeOrgId && embeddedEnabled && <SignInMethods />}
 
       {/* Spend detail charts. grid-cols-1 (not the implicit auto track) +
           min-w-0 so a chart's transient fixed-px width can never inflate the

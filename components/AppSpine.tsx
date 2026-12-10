@@ -51,7 +51,7 @@ import { usePathname } from '@/lib/page-path'
 import { BookOpen, Boxes, CandlestickChart, ChartColumn, Ellipsis, Flame, Link2, ListChecks, MessageSquare, Settings, Trophy, Users, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { COMMUNITY_HREF, homeHrefFor, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { DEFAULT_TAB, parseTabParam, syncTabParam, tabUrl } from '@/lib/app-tab-url'
 import { PHONE_MQ } from '@/lib/phone-shell'
 import { scrollAppToTop } from '@/lib/app-scroller'
@@ -195,7 +195,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   const [doorTo, setDoorTo] = useState<string | null>(null)
   const openDoorFor = (href: string): boolean => {
     if (!signedOut) return false
-    if (cdpEnabled) setDoorTo(href)
+    if (embeddedEnabled) setDoorTo(href)
     else connectAndSignIn(href)
     return true
   }

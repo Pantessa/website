@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { LogIn, Loader2, Sparkles } from 'lucide-react'
 import { signInLandingHere, useSession } from '@/lib/session'
 import CreateAccountButton from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { GUEST_TRIAL_LIMIT, guestTurnsUsed, subscribeGuestTrial } from '@/lib/guest-trial'
 import { useSoftKeyboard } from '@/components/mobile/useSoftKeyboard'
 import { usePhonePosture } from '@/components/chat/usePhonePosture'
@@ -92,7 +92,7 @@ export default function ChatSignInGate() {
     'flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--accent)] text-black text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-60 disabled:cursor-not-allowed'
 
   const signInCta = (label: string) =>
-    cdpEnabled ? (
+    embeddedEnabled ? (
       // Open the full sign-in modal (wallet / Google / email).
       <CreateAccountButton
         className={ctaClass}
@@ -185,7 +185,7 @@ export default function ChatSignInGate() {
             {signingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2.5} /> : <LogIn className="w-3.5 h-3.5" strokeWidth={2.5} />}
             <span>{signingIn ? 'Waiting…' : 'Sign in'}</span>
           </button>
-        ) : cdpEnabled ? (
+        ) : embeddedEnabled ? (
           <CreateAccountButton
             className={rowBtn}
             label={
@@ -242,7 +242,7 @@ export default function ChatSignInGate() {
             {signingIn ? <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2.5} /> : <LogIn className="w-3.5 h-3.5" strokeWidth={2.5} />}
             <span>{signingIn ? 'Waiting…' : 'Sign in to keep'}</span>
           </button>
-        ) : cdpEnabled ? (
+        ) : embeddedEnabled ? (
           <CreateAccountButton
             className="flex items-center gap-1.5 px-3 py-1.5 max-lg:min-h-10 max-lg:px-4 rounded-full bg-[var(--accent)] text-black text-xs font-semibold hover:opacity-90 transition-opacity"
             label={

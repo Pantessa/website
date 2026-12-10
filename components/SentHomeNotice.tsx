@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { useSession } from '@/lib/session'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { SIGN_IN_RETURN_KEY, readSignInReturn, sentHomeNotice, type SentHomeNotice as Notice } from '@/lib/app-entry'
 
 export default function SentHomeNotice() {
@@ -54,7 +54,7 @@ export default function SentHomeNotice() {
           <>Opening {notice.what} needs a wallet. Sign in and you land right back there.</>
         )}
       </span>
-      {cdpEnabled ? (
+      {embeddedEnabled ? (
         <CreateAccountButton className={cta} label="Sign in" />
       ) : (
         <button type="button" className={cta} onClick={() => connectAndSignIn()}>

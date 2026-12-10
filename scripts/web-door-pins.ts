@@ -56,6 +56,10 @@ export function webDoorPins(check: Check) {
       linkFailureOf({ error: 'ACCOUNT_EXISTS', errorDescription: 'x' }) === 'account_exists' &&
       linkFailureOf(new Error('Request failed: account_exists')) === 'account_exists' &&
       linkFailureOf({ error: 'access_denied' }) === 'cancelled' &&
+      linkFailureOf({ privyErrorCode: 'linked_to_another_user' }) === 'account_exists' &&
+      linkFailureOf({ privyErrorCode: 'cannot_link_more_of_type' }) === 'already_linked' &&
+      linkFailureOf(new Error('User already has an email account linked.')) === 'already_linked' &&
+      linkFailureOf({ privyErrorCode: 'oauth_user_denied' }) === 'cancelled' &&
       linkFailureOf(new Error('Network down')) === 'failed' &&
       linkFailureOf(null) === 'failed',
   )
@@ -107,7 +111,7 @@ export function webDoorPins(check: Check) {
     'web-door (sources): the door still lands where it always did (the pinned landing and intent lines are unchanged)',
     /const landing = \(\) => redirectTo \?\? signInLandingHere\(\)/.test(door) &&
       /const intent: OAuthIntent = \{ redirectTo: landing\(\), signIn: !walletConnectOnly \}/.test(door) &&
-      /const target = intent\?\.redirectTo \|\| signInLandingHere\(\)/.test(readFileSync('components/CdpOAuthReturn.tsx', 'utf8')),
+      /const target = intent\?\.redirectTo \|\| signInLandingHere\(\)/.test(readFileSync('components/EmbeddedOAuthReturn.tsx', 'utf8')),
   )
   check(
     'web-door (sources): the Apple glyph is one path in currentColor',
@@ -115,11 +119,11 @@ export function webDoorPins(check: Check) {
   )
   const methods = readFileSync('components/sign-in-methods/SignInMethods.tsx', 'utf8') + readFileSync('components/sign-in-methods/MethodsPanel.tsx', 'utf8')
   check(
-    'web-door (sources): the methods block uses CDP\'s linking hooks and shows only for the embedded wallet',
-    /useLinkGoogle\(\)/.test(methods) && /useLinkApple\(\)/.test(methods) && /useLinkEmail\(\)/.test(methods) && /verifyEmailOTP\(\{ flowId, otp/.test(methods) &&
-      /if \(connector\?\.id !== CDP_CONNECTOR_ID\)/.test(methods) &&
+    'web-door (sources): the methods block links through the one embedded sign-in (Privy) and shows only for the embedded wallet',
+    /useEmbeddedAuth\(\)/.test(methods) && /await auth\.startOAuth\(method\)/.test(methods) && /await auth\.sendLinkEmailCode\(addr\)/.test(methods) && /await auth\.linkEmailWithCode\(otp\.trim\(\)\)/.test(methods) &&
+      /if \(connector\?\.id !== EMBEDDED_CONNECTOR_ID\)/.test(methods) &&
       /You sign in with your own wallet\. Email, Google and Apple sign-in are for accounts made here\./.test(methods) &&
-      /\{!activeOrgId && cdpEnabled && <SignInMethods \/>\}/.test(readFileSync('app/dashboard/page.tsx', 'utf8')),
+      /\{!activeOrgId && embeddedEnabled && <SignInMethods \/>\}/.test(readFileSync('app/dashboard/page.tsx', 'utf8')),
   )
 
   // ── fix-web (finding 7): the connect card says whose account it is ──
@@ -135,7 +139,7 @@ export function webDoorPins(check: Check) {
   const connect = readFileSync('components/app-connect/AppConnect.tsx', 'utf8')
   check(
     'fix-web (sources): the signed-in card shows the line above the short address and keeps "Not your account? Sign out"',
-    /<AppcWho address=\{account\.address\} \/>\s*<span className="sk-num">\{shortAddress\(account\.address\)\}<\/span>/.test(connect) && /Not your account\? Sign out/.test(connect) && /currentUser\?\.authenticationMethods/.test(connect) && !/console\.|searchParams\.set|router\.(push|replace)\([^)]*email/.test(connect.slice(connect.indexOf('function AppcWho'))),
+    /<AppcWho address=\{account\.address\} \/>\s*<span className="sk-num">\{shortAddress\(account\.address\)\}<\/span>/.test(connect) && /Not your account\? Sign out/.test(connect) && /signedInAsLine\(mine, mine \? auth\.methods : null\)/.test(connect) && !/console\.|searchParams\.set|router\.(push|replace)\([^)]*email/.test(connect.slice(connect.indexOf('function AppcWho'))),
   )
   // ── fix-web (finding 8): linking is deliberate and explained ──
   check('fix-web: the warning sentence is exactly the one above the Add buttons', LINK_WARNING === 'Anyone who can sign in with a method you add can open this wallet. Add only your own.' && /data-signin-methods-warning[\s\S]*\{LINK_WARNING\}[\s\S]*<ul/.test(methods))

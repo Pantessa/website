@@ -5,7 +5,7 @@ import { SITE_CARD } from '@/lib/og-defaults'
 import { PrivacyChoiceControl } from '@/components/PrivacyAsk'
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'privacy')!
-const UPDATED = 'December 8, 2026'
+const UPDATED = 'December 10, 2026'
 
 // See the note in app/docs/terms/page.tsx — these are the counsel-owned values.
 const LEGAL_ENTITY = 'Yeetful, Inc.'
@@ -52,12 +52,13 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong>Sign-in and account data.</strong>{' '}When you sign in or create an embedded wallet,
-          authentication is handled by Coinbase Developer Platform (&ldquo;CDP&rdquo;). Depending on
-          the method, we or CDP receive: your <strong>email address</strong> (email sign-in), or
+          authentication is handled by Privy (Horkos, Inc.). Depending on
+          the method, we or Privy receive: your <strong>email address</strong> (email sign-in), or
           basic profile details from <strong>Google</strong>{' '}single sign-on (such as your name,
           email, and a provider account identifier). We never receive your Google, X, or wallet
-          password, and the embedded wallet&rsquo;s private keys are held in CDP&rsquo;s secure
-          infrastructure, not by us.
+          password, and the embedded wallet&rsquo;s private keys are held in Privy&rsquo;s secure
+          infrastructure, not by us. Embedded wallets created before December 10, 2026 were made
+          through Coinbase Developer Platform, which still holds those keys.
         </p>
         <p>
           <strong>What you type.</strong> The requests you write in the chat interface, the
@@ -133,14 +134,14 @@ export default function PrivacyPage() {
 
         <h2>2. Single sign-on (Google), email, and Verify with X</h2>
         <p>
-          Social sign-in (&ldquo;SSO&rdquo;) and email sign-in are provided through Coinbase CDP&rsquo;s
+          Social sign-in (&ldquo;SSO&rdquo;) and email sign-in are provided through Privy&rsquo;s
           embedded-wallet authentication. When you choose &ldquo;Continue with Google,&rdquo; you
           authenticate with Google, which returns a limited set of profile information (typically
           email, name, and an account identifier) used to create or sign you into your Pantessa
           embedded wallet. We use this only to authenticate you, create your account, and contact you
           about the Service. We do not post to your social accounts or access your contacts. Your use
           of Google is also governed by Google&rsquo;s privacy policy, and your use of the embedded
-          wallet by Coinbase&rsquo;s privacy policy. You can use a self-custodied wallet instead if you
+          wallet by Privy&rsquo;s privacy policy. You can use a self-custodied wallet instead if you
           prefer not to use SSO or email.
         </p>
         <p>
@@ -189,8 +190,9 @@ export default function PrivacyPage() {
         <p>We share information only as needed to run the Service:</p>
         <ul>
           <li>
-            <strong>Service providers and processors</strong> — including Coinbase CDP
-            (authentication, embedded wallets, and fiat on-ramp), Stripe (subscription billing, and
+            <strong>Service providers and processors</strong> — including Privy
+            (authentication and embedded wallets), Coinbase CDP (embedded wallets created before
+            December 10, 2026, and server-side spending permissions), Stripe (subscription billing, and
             fiat on-ramp where used), Anthropic (AI processing of your requests), blockchain node
             and data providers, our database and hosting providers, email delivery, and analytics.
             They process data on our behalf or under their own terms as described here.

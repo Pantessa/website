@@ -408,7 +408,7 @@ export type UxScenario = {
 
 /** Row 1 — the landing at phone width: the hero CTA and the sticky bar both
  *  reach the unified door, and the door is complete (wallet strip + email +
- *  Google when cdpEnabled). */
+ *  Google when embeddedEnabled). */
 const row1: UxScenario = {
   row: 1,
   name: 'landing → the unified door',

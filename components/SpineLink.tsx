@@ -4,7 +4,7 @@
 // dashboard) from a page outside it. The app sends a signed-out visitor home
 // (AppSpine, lib/app-entry), so for them a plain link would bounce straight
 // back to the page they clicked it on. Here it opens the unified sign-in door
-// instead (rule 6: CreateAccountButton's modal when cdpEnabled,
+// instead (rule 6: CreateAccountButton's modal when embeddedEnabled,
 // connectAndSignIn otherwise) and lands them at the link's own target once
 // they're in. Everyone else — signed in, or a connected wallet — gets the
 // plain link. So does everyone for a public app page: /markets and
@@ -21,7 +21,7 @@ import Link from 'next/link'
 import { useState, type ComponentProps, type MouseEvent } from 'react'
 import { useSession } from '@/lib/session'
 import { isPublicAppPath } from '@/lib/app-entry'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { CreateAccountModal } from '@/components/CreateAccountButton'
 
 type Props = Omit<ComponentProps<typeof Link>, 'href'> & { href: string }
@@ -35,7 +35,7 @@ export default function SpineLink({ href, onClick: onClickProp, ...rest }: Props
     if (e.defaultPrevented || !signedOut || isPublicAppPath(href)) return
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
-    if (cdpEnabled) setDoorOpen(true)
+    if (embeddedEnabled) setDoorOpen(true)
     else connectAndSignIn(href)
   }
 

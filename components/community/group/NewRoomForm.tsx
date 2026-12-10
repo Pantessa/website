@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import CreateAccountButton from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { COMMUNITY_ABOUT_MAX, COMMUNITY_NAME_MAX, COMMUNITY_SYMBOLS_MAX, communityPath, type PublicCommunity } from '@/lib/community/spec'
 import { signInLandingHere, useSession } from '@/lib/session'
 import { EMPTY_DRAFT, ROOM_DRAFT_KEY, cleanSlugInput, draftProblem, parseSymbols, readDraft, slugProblem, suggestSlug, type RoomDraft } from './room-logic'
@@ -196,7 +196,7 @@ export default function NewRoomForm() {
           <button type="button" className="grp-btn grp-btn--accent grp-btn--lg" disabled={signingIn} onClick={() => void signIn(signInLandingHere())} data-new-door="wallet-session" data-journey="Rooms: sign in to start a room">
             {signingIn ? 'Check your wallet…' : 'Sign in to start the room'}
           </button>
-        ) : cdpEnabled ? (
+        ) : embeddedEnabled ? (
           <span data-new-door="unified">
             <CreateAccountButton className="grp-btn grp-btn--accent grp-btn--lg" label="Sign in to start the room" />
           </span>

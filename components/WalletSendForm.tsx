@@ -4,7 +4,7 @@
 // whom, review the guarded build, sign it with the wallet you're already
 // connected with.
 //
-// Why a form and not "type it in the chat": a Pantessa (CDP embedded)
+// Why a form and not "type it in the chat": a Pantessa (embedded)
 // wallet has no extension, so this panel IS its wallet UI, and a wallet
 // without a Send button isn't one. The chain and token pickers are fed by
 // the balances the panel just read — you can only send what you hold,

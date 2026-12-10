@@ -22,7 +22,7 @@ import { Check, Copy, Link2 } from 'lucide-react'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { PantessaMark } from '@/components/Logo'
 import TokenIcon from '@/components/TokenIcon'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { pairTicker, type ChartPair } from '@/lib/charts'
 import { friendlyError } from '@/lib/friendly-error'
 import { linkEyebrow } from '@/lib/intent-links'
@@ -286,7 +286,7 @@ export function LinkActions({ link, block = false, quiet = false }: { link: Link
   return (
     <div className="lmt-acts" data-link-actions="offer">
       {needsDoor ? (
-        cdpEnabled ? (
+        embeddedEnabled ? (
           // Rule 6: the unified door, and no redirect. The page stays put.
           <CreateAccountButton className={btn} label="Sign in to make it yours" />
         ) : (

@@ -210,7 +210,7 @@ export const DOCS_PAGES: DocsPage[] = [
     title: 'Privacy Policy',
     seoTitle: 'Pantessa Privacy Policy',
     description:
-      'What Pantessa collects and why: wallet addresses, email/social sign-in via Coinbase CDP, usage receipts, and on-chain data. How it is used, shared, and kept.',
+      'What Pantessa collects and why: wallet addresses, email/social sign-in via Privy, usage receipts, and on-chain data. How it is used, shared, and kept.',
     ready: true,
     group: 'legal',
   },
