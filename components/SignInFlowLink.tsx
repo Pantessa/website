@@ -11,7 +11,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { useSession } from '@/lib/session'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import CreateAccountButton from '@/components/CreateAccountButton'
 
 export default function SignInFlowLink({
@@ -29,7 +29,7 @@ export default function SignInFlowLink({
   // loading (or once authed) the plain link is correct — the dashboard
   // layout waits for the session to settle before deciding anything.
   if (status === 'guest') {
-    if (cdpEnabled) {
+    if (embeddedEnabled) {
       return <CreateAccountButton className={className} label={children} redirectTo={href} />
     }
     return (

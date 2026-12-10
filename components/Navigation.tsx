@@ -9,7 +9,7 @@ import { isWalletPath } from '@/lib/wallet-page'
 import { Menu, X } from 'lucide-react'
 import AuthButton from '@/components/AuthButton'
 import CreateAccountButton, { CreateAccountModal } from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { YeetfulMark } from '@/components/Logo'
 import { AskDoorTrigger } from '@/components/AskDoor'
 import { isMarketsPath, MARKETS_HREF } from '@/lib/markets'
@@ -128,7 +128,7 @@ export default function Navigation() {
   // names no destination: a sign-in from the landing page goes on to Markets,
   // and one from any other page (the docs, a link board, a share page)
   // keeps you there (lib/app-entry signInLandingFor, 2026-09-16).
-  const disconnectedCta = cdpEnabled ? (
+  const disconnectedCta = embeddedEnabled ? (
     <CreateAccountButton className={signInPill} label={signInLabel} />
   ) : (
     <AuthButton />
@@ -271,7 +271,7 @@ export default function Navigation() {
           className="navsheet"
           footer={
             disconnected ? (
-              cdpEnabled ? (
+              embeddedEnabled ? (
                 <button
                   type="button"
                   data-sheet-open="door"
@@ -296,7 +296,7 @@ export default function Navigation() {
           </nav>
         </Sheet>
       )}
-      {doorOpen && cdpEnabled && <CreateAccountModal onClose={() => setDoorOpen(false)} />}
+      {doorOpen && embeddedEnabled && <CreateAccountModal onClose={() => setDoorOpen(false)} />}
     </header>
   )
 }

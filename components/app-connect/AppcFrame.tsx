@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { Loader2, Mail } from 'lucide-react'
 import { Logo } from '@/components/Logo'
 import CreateAccountButton, { CreateAccountModal, appleSignInEnabled } from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { currentAppHref, useSession } from '@/lib/session'
 import { shortAddress } from '@/lib/progress'
 import type { DoorStart } from './wire'
@@ -93,7 +93,7 @@ export function AppcSignIn({
   const [door, setDoor] = useState<DoorStart | 'wallet' | null>(null)
   const autoRan = useRef(false)
   useEffect(() => {
-    if (!lanes || !cdpEnabled || !autoStart || autoRan.current || account.phase !== 'out') return
+    if (!lanes || !embeddedEnabled || !autoStart || autoRan.current || account.phase !== 'out') return
     autoRan.current = true
     setDoor(autoStart)
   }, [lanes, autoStart, account.phase])
@@ -118,7 +118,7 @@ export function AppcSignIn({
           </button>
           {error && <p className="appc-alert" role="alert">{error}</p>}
         </>
-      ) : cdpEnabled && lanes ? (
+      ) : embeddedEnabled && lanes ? (
         <>
           <div className="appc-lanes" data-appc-lanes="">
             {appleSignInEnabled && (
@@ -140,7 +140,7 @@ export function AppcSignIn({
             <CreateAccountModal layout="app" start={door} onClose={() => setDoor(null)} />
           )}
         </>
-      ) : cdpEnabled ? (
+      ) : embeddedEnabled ? (
         <>
           <CreateAccountButton className="sk-btn sk-btn--block appc-btn" label="Sign in to Pantessa" />
           <p className="appc-text appc-text--quiet">New here? An email address is enough to make an account.</p>

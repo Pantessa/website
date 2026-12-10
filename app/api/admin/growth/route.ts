@@ -6,6 +6,7 @@ import { isAdminAddress, isTestWallet, TEST_WALLETS } from '@/lib/admin'
 import { REAL_TRAFFIC_SQL } from '@/lib/value-origin'
 import { COUNTED_EVENT_SQL } from '@/lib/link-receipt-verify'
 import { isCdpListingConfigured, listCdpEndUsers, type CdpEndUser } from '@/lib/cdp'
+import { isPrivyListingConfigured, listPrivyUsers } from '@/lib/privy-users'
 import {
   GROWTH_JOB_JOIN_SQL,
   GROWTH_SOURCE_SQL,
@@ -573,14 +574,30 @@ function activityOf(a: AccountActivityRow): PersonActivity {
 }
 
 async function loadCdp(): Promise<{ ok: boolean; reason: string | null; users: CdpEndUser[] }> {
-  if (!isCdpListingConfigured()) return { ok: false, reason: 'CDP_API_KEY_ID / CDP_API_KEY_SECRET are not set here.', users: [] }
-  try {
-    return { ok: true, reason: null, users: await listCdpEndUsers() }
-  } catch (e) {
-    const reason = e instanceof Error ? e.message.split('\n')[0] : 'Coinbase did not answer.'
-    console.warn('[admin/growth] CDP end users failed:', reason)
-    return { ok: false, reason, users: [] }
+  // Embedded accounts live at the sign-in provider: Privy since 2026-12-10,
+  // Coinbase before. Each source is read on its own; one failing (or not
+  // configured) is named and the other's rows still show.
+  const users: CdpEndUser[] = []
+  const reasons: string[] = []
+  const sources: [string, boolean, () => Promise<CdpEndUser[]>, string][] = [
+    ['Privy', isPrivyListingConfigured(), listPrivyUsers, 'PRIVY_APP_SECRET is not set here.'],
+    ['Coinbase', isCdpListingConfigured(), listCdpEndUsers, 'CDP_API_KEY_ID / CDP_API_KEY_SECRET are not set here.'],
+  ]
+  for (const [name, configured, list, missing] of sources) {
+    if (!configured) {
+      reasons.push(missing)
+      continue
+    }
+    try {
+      users.push(...(await list()))
+    } catch (e) {
+      const reason = e instanceof Error ? e.message.split('\n')[0] : `${name} did not answer.`
+      console.warn(`[admin/growth] ${name} accounts failed:`, reason)
+      reasons.push(reason)
+    }
   }
+  users.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  return { ok: reasons.length < sources.length, reason: reasons.length ? reasons.join(' ') : null, users }
 }
 
 interface TurnRow {

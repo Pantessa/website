@@ -27,7 +27,7 @@ import { MINTABLE_MCPS, composeMcps, runsOnLabel } from '@/lib/intent-links'
 import { getProtocolMark } from '@/components/protocol-marks'
 import { PantessaMark } from '@/components/Logo'
 import { useSession } from '@/lib/session'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { absoluteUrl } from '@/lib/site-url'
 import { LINKS_STUDIO_HREF, linksStudioHref } from '@/lib/links-href'
@@ -450,7 +450,7 @@ export function MintLinkForm({
 
       <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">
         {showDoor ? (
-          cdpEnabled ? (
+          embeddedEnabled ? (
             <CreateAccountButton
               label="Sign in & mint it"
               redirectTo={handoffHref}

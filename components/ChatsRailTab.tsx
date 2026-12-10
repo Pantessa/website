@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { useYeetfulStore } from '@/lib/store'
 import { chatHrefFor, isDbChatId } from '@/lib/chat-ids'
 import { useSession } from '@/lib/session'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import EmptyDoor from '@/components/guide/EmptyDoor'
 import { CHATS_DOOR } from '@/lib/first-run'
@@ -99,7 +99,7 @@ export default function ChatsRailTab({
               primary={
                 needsSignIn
                   ? { kind: 'button', label: signingIn ? 'Signing in…' : 'Sign in to keep them', onClick: () => void signIn(), disabled: signingIn }
-                  : !address && cdpEnabled
+                  : !address && embeddedEnabled
                     ? { kind: 'node', node: <CreateAccountButton className="door__cta" label="Sign in to keep them" /> }
                     : { kind: 'button', label: 'Start a chat', onClick: () => go('/chat') }
               }

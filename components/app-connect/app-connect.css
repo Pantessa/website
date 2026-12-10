@@ -212,7 +212,7 @@
 .appc-card[data-appc-state='expired'] .appc-pair,
 .appc-card[data-appc-state='failed'] .appc-pair { grid-template-columns: 1fr; }
 
-/* The page's own three lanes (signed out, cdpEnabled): Apple, Google, email,
+/* The page's own three lanes (signed out, embeddedEnabled): Apple, Google, email,
  * each a full-width row, then the wallet lane as a quiet line under them. */
 .appc-lanes { display: flex; flex-direction: column; gap: 10px; }
 .appc-lane {

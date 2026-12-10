@@ -7,12 +7,12 @@
 // code's constants. The handle and the market were read from the validated
 // way back on the server.
 
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { scanOfferCopy } from './copy'
 import { useCheckout } from './checkout'
 
 export default function ScanOffer({ back, backHref, handle, symbol }: { back: string; backHref: string; handle: string; symbol: string }) {
-  const c = scanOfferCopy({ handle, symbol }, { emailAndGoogle: cdpEnabled })
+  const c = scanOfferCopy({ handle, symbol }, { emailAndGoogle: embeddedEnabled })
   // The plan cards below own the resume after sign-in: one island resumes, so a purchase can never start twice.
   const { note, buyButton } = useCheckout(back)
   return (

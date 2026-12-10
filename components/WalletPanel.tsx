@@ -63,6 +63,7 @@ import {
 } from 'lucide-react'
 import { byChainMarkOrder, getChainMark } from '@/components/chain-marks'
 import WalletSendForm from '@/components/WalletSendForm'
+import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
 import WalletRebalance from '@/components/WalletRebalance'
 import { useAskDoor } from '@/lib/ask-door'
 import { analytics } from '@/lib/analytics'
@@ -83,7 +84,7 @@ import { friendlyError } from '@/lib/friendly-error'
 import { cn } from '@/lib/utils'
 import './wallet-phone.css'
 
-const CDP_CONNECTOR = 'cdp-embedded-wallet'
+const EMBEDDED_CONNECTOR = EMBEDDED_CONNECTOR_ID
 /** Opening amount for a card top-up from the panel. A suggestion Stripe lets
  *  the user change, not a computed plan — there is no ask to size it to. */
 const PANEL_TOPUP_USD = 25
@@ -120,7 +121,7 @@ export function walletKind(
   connectorName: string | undefined,
   announcedName?: string | undefined,
 ): { label: string; sub: string } {
-  if (connectorId === CDP_CONNECTOR) return { label: 'Pantessa wallet', sub: 'created with your email · keys stay with you' }
+  if (connectorId === EMBEDDED_CONNECTOR) return { label: 'Pantessa wallet', sub: 'created with your email · keys stay with you' }
   if (connectorId === 'yeetful-host-wallet') return { label: 'Host page wallet', sub: 'the wallet the embedding site connected' }
   const named = walletDisplayName(connectorId, connectorName, announcedName)
   return { label: named || 'Connected wallet', sub: 'your own wallet, signing in-page' }

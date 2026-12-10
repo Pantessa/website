@@ -2,7 +2,7 @@
 //
 // The panel (components/WalletPanel.tsx) shows every chain's holdings; the
 // obvious next question after "what do I have?" is "move some of it". A
-// MetaMask user has the extension's Send button; a Pantessa (CDP embedded)
+// MetaMask user has the extension's Send button; a Pantessa (embedded)
 // wallet, created by email, has NO other window onto its money — without
 // this, the only way out of that wallet is to type "send 5 USDC on base to
 // 0x…" into the chat. That works, and it stays the chat's lane. This is the

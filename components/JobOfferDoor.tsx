@@ -21,7 +21,7 @@ import EmptyDoor, { type DoorAct } from '@/components/guide/EmptyDoor'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import AuthButton from '@/components/AuthButton'
 import SpineLink from '@/components/SpineLink'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { JOBS_DOOR } from '@/lib/first-run'
 import { useJobOffer } from '@/lib/use-job-offer'
 import { WALLET_PAGE_HREF } from '@/lib/wallet-page'
@@ -77,7 +77,7 @@ export function JobsEmptyDoor({ eyebrow, run, compact = true }: { eyebrow: strin
         kind: 'node',
         // The unified door's connect-only lane (rule 6). No redirectTo: the
         // visitor stays on the page they are on.
-        node: cdpEnabled ? <CreateAccountButton walletConnectOnly className="door__cta" label={JOBS_DOOR.connectLabel} /> : <AuthButton />,
+        node: embeddedEnabled ? <CreateAccountButton walletConnectOnly className="door__cta" label={JOBS_DOOR.connectLabel} /> : <AuthButton />,
       }
       break
   }

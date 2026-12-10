@@ -22,8 +22,8 @@ import { useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { useSession } from '@/lib/session'
 import { shortAddress } from '@/lib/progress'
-import { useCurrentUser, useIsInitialized } from '@coinbase/cdp-hooks'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { useEmbeddedAuth } from '@/components/EmbeddedAuth'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { signedInAsLine } from '@/components/sign-in-methods/words'
 import { AppcBusy, AppcFrame, AppcSignIn, READ_ONLY_PROMISE, useAppcAccount } from './AppcFrame'
 import { appleSignInEnabled } from '@/components/CreateAccountButton'
@@ -229,19 +229,18 @@ export default function AppConnect() {
   )
 }
 
-/** How the signed-in account signs in, above its short address: the CDP
- *  user's sign-in methods when this browser's Coinbase sign-in owns the
- *  account, else "Your own wallet". Nothing while CDP is still starting. */
+/** How the signed-in account signs in, above its short address: the Privy
+ *  user's sign-in methods when this browser's email or Google sign-in owns
+ *  the account, else "Your own wallet". Nothing while Privy is still starting. */
 function AppcWho({ address }: { address: string }) {
-  if (!cdpEnabled) return <span className="appc-who" data-appc-who="external">{signedInAsLine(false, null)}</span>
-  return <AppcWhoCdp address={address} />
+  if (!embeddedEnabled) return <span className="appc-who" data-appc-who="external">{signedInAsLine(false, null)}</span>
+  return <AppcWhoEmbedded address={address} />
 }
 
-function AppcWhoCdp({ address }: { address: string }) {
-  const { isInitialized } = useIsInitialized()
-  const { currentUser } = useCurrentUser()
-  if (!isInitialized) return null
-  const mine = [...(currentUser?.evmAccounts ?? []), ...(currentUser?.evmSmartAccounts ?? [])].some((a) => a.toLowerCase() === address.toLowerCase())
-  const line = signedInAsLine(mine, mine ? currentUser?.authenticationMethods : null)
+function AppcWhoEmbedded({ address }: { address: string }) {
+  const auth = useEmbeddedAuth()
+  if (!auth.ready) return null
+  const mine = !!auth.walletAddress && auth.walletAddress === address.toLowerCase()
+  const line = signedInAsLine(mine, mine ? auth.methods : null)
   return line ? <span className="appc-who" data-appc-who={mine ? 'embedded' : 'external'}>{line}</span> : null
 }

@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { useAccount } from 'wagmi'
 import { CreateAccountModal } from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { signInLandingHere, useSession } from '@/lib/session'
 import { CONNECT_ASK_RELEASE_GRACE_MS, connectAskReleased, hasStoredWalletConnection } from '@/lib/wallet-reconnect'
 
@@ -48,7 +48,7 @@ export function useIdentityDoor(opts: { onDropped?: () => void } = {}): Identity
       // The unified door when the embedded wallet is on; without it the
       // session's own connect-and-sign is the fallback (rule 6). Either way
       // the sign-in lands on the page the visitor is on.
-      if (cdpEnabled) setDoorOpen(true)
+      if (embeddedEnabled) setDoorOpen(true)
       else connectAndSignIn(signInLandingHere())
     },
     [connectAndSignIn],
@@ -75,7 +75,7 @@ export function useIdentityDoor(opts: { onDropped?: () => void } = {}): Identity
     waiting,
     door: (
       <>
-        {doorOpen && cdpEnabled && <CreateAccountModal onClose={() => setDoorOpen(false)} />}
+        {doorOpen && embeddedEnabled && <CreateAccountModal onClose={() => setDoorOpen(false)} />}
         {waiting && <HeldWatch doorOpen={doorOpen} onReleased={drop} />}
       </>
     ),

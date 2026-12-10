@@ -57,7 +57,7 @@ import { GUEST_TRIAL_LIMIT, GUEST_WALL_COPY, bumpGuestTurns, guestTurnsUsed, ref
 import { chatHrefFor, isDbChatId } from '@/lib/chat-ids'
 import EmptyState from '@/components/chat/EmptyState'
 import CreateAccountButton from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { signInDoorFor, signInElsewhereHref, signInGateLifted, signInGateOf, shouldRerunSignInAsk } from '@/lib/sign-in-gate'
 import { SITE_URL } from '@/lib/site-url'
 import { CONNECT_ASK_RELEASE_GRACE_MS, SEND_HOLD_MS, bootHoldingFor, connectAskReleased, hasStoredWalletConnection, initialHoldElapsed, sendHoldFor, shouldRerunConnectAsk } from '@/lib/wallet-reconnect'
@@ -2839,7 +2839,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
                           // address lands (pendingConnectAsk, or the effect above
                           // for the sign-in lanes that route back to this page).
                           // The embed keeps the host-bridge / RainbowKit path.
-                          if (cdpEnabled && !embedded) {
+                          if (embeddedEnabled && !embedded) {
                             return (
                               <div>
                                 <span
@@ -2888,7 +2888,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
                         const gate = signInGateOf(msg.meta)
                         if (!gate) return null
                         if (signInGateLifted({ sessionAddress, walletAddress: effectiveAddress })) return null
-                        const door = signInDoorFor({ embedded, cdpEnabled })
+                        const door = signInDoorFor({ embedded, embeddedEnabled })
                         const cls =
                           'mt-2 inline-flex items-center gap-2 px-4 h-10 rounded-full bg-[color:var(--accent)] text-black text-[13.5px] font-semibold hover:opacity-90 transition-opacity disabled:opacity-60'
                         const held = (
@@ -3118,7 +3118,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
         {guestWall && (
           <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[12.5px] text-[color:var(--muted)]" role="status" data-guest-wall>
             <span>{GUEST_WALL_COPY}</span>
-            {cdpEnabled ? (
+            {embeddedEnabled ? (
               <CreateAccountButton className="btn btn--solid" label="Connect a wallet" walletConnectOnly />
             ) : (
               <button type="button" className="btn btn--solid" onClick={() => connectAndSignIn()}>

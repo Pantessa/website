@@ -23,7 +23,7 @@ import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { useAccount } from 'wagmi'
 import { CreateAccountModal } from '@/components/CreateAccountButton'
 import { ACT_RESUME_EVENT, ACT_RESUME_KEY, actStep, takeActResume } from '@/lib/act-gate'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { noteGuideEvent } from '@/lib/guide'
 import { useSession } from '@/lib/session'
 import { CONNECT_ASK_RELEASE_GRACE_MS, connectAskReleased, hasStoredWalletConnection } from '@/lib/wallet-reconnect'
@@ -68,7 +68,7 @@ export function useConnectToAct({
       // The unified door when the embedded wallet is on; without it, the
       // wallet list is the only connect-only lane (the chat's connect gate
       // does the same).
-      if (cdpEnabled) setDoor({ ask, redirectTo: redirectRef.current(ask) })
+      if (embeddedEnabled) setDoor({ ask, redirectTo: redirectRef.current(ask) })
       else openConnectModal?.()
     },
     [openConnectModal],
@@ -129,7 +129,7 @@ export function useConnectToAct({
   }, [held, offered, walletAddress, door, connectModalOpen, walletStatus])
 
   // The Google lane's way back (lib/act-gate): the page it routed to takes the
-  // ask. Checked once a wallet is here, and again on the event CdpOAuthReturn
+  // ask. Checked once a wallet is here, and again on the event EmbeddedOAuthReturn
   // fires for a page that is already up.
   useEffect(() => {
     if (!resumable || !walletAddress) return
@@ -156,7 +156,7 @@ export function useConnectToAct({
   }, [resumable, walletAddress])
 
   const doorNode =
-    door && cdpEnabled ? (
+    door && embeddedEnabled ? (
       <CreateAccountModal
         walletConnectOnly
         redirectTo={door.redirectTo}

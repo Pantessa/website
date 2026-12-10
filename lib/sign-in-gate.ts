@@ -67,9 +67,9 @@ export function signInGateLifted(input: { sessionAddress: string | null | undefi
  */
 export type SignInDoorKind = 'unified' | 'wallet' | 'elsewhere'
 
-export function signInDoorFor(input: { embedded: boolean; cdpEnabled: boolean }): SignInDoorKind {
+export function signInDoorFor(input: { embedded: boolean; embeddedEnabled: boolean }): SignInDoorKind {
   if (input.embedded) return 'elsewhere'
-  return input.cdpEnabled ? 'unified' : 'wallet'
+  return input.embeddedEnabled ? 'unified' : 'wallet'
 }
 
 /** Where the embed sends the visitor: the ask, prefilled on our own chat.

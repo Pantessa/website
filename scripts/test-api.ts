@@ -170,10 +170,11 @@ import { decideProposalGate } from '../lib/roster-propose'
 import { decideManagerMove, stackingRefusal, undecidedProposalFor } from '../lib/roster-manager'
 import { markPeriodKey, parseMarkAsk, reviewFlipDecision, tryoutReportCard, PAPER_LABEL, TRYOUT_BANNED_PHRASES } from '../lib/roster-tryouts'
 import { houseManagerRow, resolveHouseManager, HOUSE_MANAGER_ID } from '../lib/roster-managers'
-import { walletLineup, walletLaneHint, walletLaneChips, wcConfigured, WC_APP_METADATA , CDP_INIT_PATIENCE_MS, emailLaneHint, WALLET_LANE_NAMES, type WalletLaneId } from '../lib/wallet-lineup'
+import { walletLineup, walletLaneHint, walletLaneChips, wcConfigured, WC_APP_METADATA , EMBEDDED_INIT_PATIENCE_MS, emailLaneHint, WALLET_LANE_NAMES, type WalletLaneId } from '../lib/wallet-lineup'
 import { phantomProvider, phantomTarget } from '../lib/phantom-lane'
 import { announcedNameFor, laneIsGeneric, walletDisplayName } from '../lib/wallet-identity'
 import { walletAppFor, handoffCopy, handoffShownOn, WALLET_APP_SETTLE_MS, requestWalletAppOpen, walletAppOpenSnapshot, clearWalletAppOpen } from '../lib/wallet-handoff'
+import { embeddedSessionHint } from '../lib/embedded-wallet'
 import { signOutHoldStep, forgetWalletKeys, hasSignOutHold, setSignOutHold, clearSignOutHold, SIGN_OUT_HOLD_KEY } from '../lib/sign-out-hold'
 import { hasStoredWalletConnection, shouldRerunConnectAsk, connectAskReleased, bootHoldingFor, initialHoldElapsed, CONNECT_ASK_RELEASE_GRACE_MS, CONNECT_ASK_RERUN_WINDOW_MS, WAGMI_STORE_KEY, WAGMI_RECENT_CONNECTOR_KEY } from '../lib/wallet-reconnect'
 import { buildDelivery, mintCallbackSecret, notifyEligible, signWebhook, validateCallbackUrl } from '../lib/broker-webhook'
@@ -451,6 +452,7 @@ import { assetPageBuildPins, assetPagePins } from './asset-page-pins'
 import { iosConnectServerPins, iosConnectServerPinsServed } from './ios-connect-server-pins'
 import { swapBuildDirectPins, swapBuildPins, swapBuildRecordPins, swapBuildServedPins, swapMeterServedPins } from './swap-build-pins'
 import { webDoorPins } from './web-door-pins'
+import { embeddedWalletPins } from './embedded-wallet-pins'
 import { calledChartPins, calledChartPinsServed } from './called-chart-pins'
 import { calledRecordPins, calledRecordPinsServed } from './called-record-pins'
 import { calledHomePins, calledHomePinsServed } from './called-home-pins'
@@ -6623,9 +6625,9 @@ async function main() {
   // ── Sign out means gone, across reloads (lib/sign-out-hold, 2026-11-24) ──
   console.log('— sign-out hold: a wallet that comes back on its own is dropped until the visitor connects')
   check(
-    'sign-out hold: held, any wallet that lands connected on its own is dropped (a page-load reconnect passes through connecting too); the host and CDP wallets never are; no hold changes nothing',
+    'sign-out hold: held, any wallet that lands connected on its own is dropped (a page-load reconnect passes through connecting too); the host and embedded wallets never are; no hold changes nothing',
     (() => {
-      const ex = ['yeetfulHost', 'cdp-embedded-wallet']
+      const ex = ['yeetfulHost', 'privy-embedded-wallet']
       const step = (held: boolean, next: string, id: string | null) =>
         signOutHoldStep({ held, next: next as never, connectorId: id, exemptConnectorIds: ex })
       return (
@@ -6635,7 +6637,7 @@ async function main() {
         step(true, 'reconnecting', null) === 'none' &&
         step(true, 'disconnected', null) === 'none' &&
         step(true, 'connected', 'yeetfulHost') === 'none' &&
-        step(true, 'connected', 'cdp-embedded-wallet') === 'none' &&
+        step(true, 'connected', 'privy-embedded-wallet') === 'none' &&
         step(false, 'connected', 'io.metamask') === 'none'
       )
     })(),
@@ -6708,7 +6710,7 @@ async function main() {
     })(),
   )
   check(
-    'onboarding: the door\'s email-lane line names every state — ready, sending, preparing, and (after CDP_INIT_PATIENCE_MS) an honest "unreachable, connect a wallet" instead of a spinner forever',
+    'onboarding: the door\'s email-lane line names every state — ready, sending, preparing, and (after EMBEDDED_INIT_PATIENCE_MS) an honest "unreachable, connect a wallet" instead of a spinner forever',
     (() => {
       const ready = emailLaneHint({ initialized: true, busy: false, timedOut: false })
       const sending = emailLaneHint({ initialized: true, busy: true, timedOut: false })
@@ -6719,7 +6721,7 @@ async function main() {
         /Sending/.test(sending) &&
         /Preparing/.test(preparing) &&
         /Connect a wallet/.test(gaveUp) && !/Preparing/.test(gaveUp) &&
-        CDP_INIT_PATIENCE_MS >= 5000 && CDP_INIT_PATIENCE_MS <= 15000
+        EMBEDDED_INIT_PATIENCE_MS >= 5000 && EMBEDDED_INIT_PATIENCE_MS <= 15000
       )
     })(),
   )
@@ -20568,36 +20570,59 @@ async function main() {
     // configs read it, and neither carries a chain literal of its own.
     const walletChainIds = new Set<number>(WALLET_CHAINS.map((c) => c.id))
     const registryMissing = APP_CHAINS.filter((c) => !walletChainIds.has(c.id)).map((c) => c.key)
-    const cdpSrc = fs.readFileSync('lib/cdp-embedded.ts', 'utf8')
+    const embeddedSrc = fs.readFileSync('components/EmbeddedAuth.tsx', 'utf8')
+    const embeddedLibSrc = fs.readFileSync('lib/embedded-wallet.ts', 'utf8')
     const wagmiSrc = fs.readFileSync('lib/wagmi.ts', 'utf8')
     check(
-      `wallet lanes: every registry chain is signable by every wallet lane — wagmi + the CDP embedded wallet share lib/wallet-chains.ts (${walletChainIds.size} chains)`,
+      `wallet lanes: every registry chain is signable by every wallet lane — wagmi + the embedded wallet (Privy) share lib/wallet-chains.ts (${walletChainIds.size} chains)`,
       registryMissing.length === 0 &&
-        /WALLET_CHAINS/.test(cdpSrc) && /walletTransports\(\)/.test(cdpSrc) && !/chains:\s*\[\s*base/.test(cdpSrc) &&
+        /supportedChains: \[\.\.\.WALLET_CHAINS\]/.test(embeddedSrc) && !/supportedChains:\s*\[\s*base/.test(embeddedSrc) &&
         /WALLET_CHAINS/.test(wagmiSrc) && /walletTransports\(\)/.test(wagmiSrc) && !/chains:\s*\[\s*base/.test(wagmiSrc),
       registryMissing.length ? `registry chains no wallet lane can switch to: ${registryMissing.join(', ')}` : '',
     )
-    // The embedded wallet's Coinbase product analytics stay off (2026-10-06).
-    // With them on, @coinbase/cdp-core POSTs to cca-lite.coinbase.com on every
-    // page load — initialize → eth_accounts → four fire-and-forget
-    // "action_call" events — and `await fetch(...)` there has no catch. The
-    // host is on EasyPrivacy (`||cca-lite.coinbase.com/amp`), so every uBlock
-    // / AdGuard / Brave visitor's page logged an unhandled "NetworkError when
-    // attempting to fetch resource." within the first second, and the User
-    // flows page stamped the stranger SAW AN ERROR. Reproduced on prod
-    // 2026-10-06 (block that one host → 4 unhandled rejections; block it
-    // with analytics off → 0). Sign-in / OAuth / signing use
-    // api.cdp.coinbase.com and are untouched.
+    // The embedded wallet is Privy's since 2026-12-10 (Coinbase's CDP kit
+    // before). Three settings carry what the Coinbase config did, and the
+    // code sets them so the dashboard cannot drift them: every account made
+    // here gets a wallet on first sign-in; the wallet signs with no Privy
+    // prompt (the page's own cards are the confirmation, and a second
+    // signature after an await must not need a popup); and Privy stays off
+    // the external wallets, which are RainbowKit's.
     check(
-      'embedded wallet: CDP analytics are disabled in cdpConfig (no cca-lite.coinbase.com beacons, no unhandled rejection for ad-block visitors)',
-      /disableAnalytics:\s*true/.test(cdpSrc) &&
-        /export const cdpConfig: CdpConfig = \{[\s\S]*?disableAnalytics:\s*true[\s\S]*?\n\}/.test(cdpSrc),
+      'embedded wallet: Privy makes a wallet on first sign-in, signs without its own prompts, and leaves external wallets to RainbowKit',
+      /ethereum: \{ createOnLogin: 'users-without-wallets' \}/.test(embeddedSrc) &&
+        /showWalletUIs: false/.test(embeddedSrc) &&
+        /disableAllExternalWallets: true/.test(embeddedSrc) && /walletConnect: \{ enabled: false \}/.test(embeddedSrc) &&
+        !/@coinbase\/cdp-(core|hooks|react|wagmi)/.test(embeddedSrc + embeddedLibSrc + wagmiSrc),
+    )
+    // Privy finishes a Google redirect inside useLoginWithOAuth, and every
+    // mounted copy of that hook tries to redeem the same code. One copy, in
+    // components/EmbeddedAuth; the doors call startOAuth from its context.
+    check(
+      'embedded wallet: the OAuth hook is mounted in exactly one file, and the doors go through useEmbeddedAuth',
+      (() => {
+        const users = ['components/CreateAccountButton.tsx', 'components/EmbeddedOAuthReturn.tsx', 'components/sign-in-methods/SignInMethods.tsx', 'components/app-connect/AppConnect.tsx']
+          .map((f) => fs.readFileSync(f, 'utf8'))
+        return (embeddedSrc.match(/useLoginWithOAuth\(\)/g) ?? []).length === 1 &&
+          users.every((src) => /useEmbeddedAuth\(\)/.test(src) && !/@privy-io\/react-auth/.test(src))
+      })(),
+    )
+    // The connector: found by id, never listed in the wallet picker, and a
+    // page load never makes a MetaMask visitor wait on Privy.
+    check(
+      'embedded wallet: the connector has no icon (RainbowKit never lists it), reconnects only on a session hint, and signs out of Privy on sign-out',
+      /export const EMBEDDED_CONNECTOR_ID = 'privy-embedded-wallet'/.test(embeddedLibSrc) && !/\bicon:/.test(embeddedLibSrc) &&
+        /if \(!embeddedSessionHint\(storage\)\) return false/.test(embeddedLibSrc) &&
+        /await embeddedSignOut\(\)/.test(fs.readFileSync('lib/session.tsx', 'utf8')) &&
+        embeddedSessionHint({ getItem: (k: string) => (k === 'wagmi.recentConnectorId' ? '"privy-embedded-wallet"' : null) }) &&
+        embeddedSessionHint({ getItem: (k: string) => (k === 'privy:refresh_token' ? 'x' : null) }) &&
+        !embeddedSessionHint({ getItem: (k: string) => (k === 'wagmi.recentConnectorId' ? '"io.metamask"' : null) }) &&
+        !embeddedSessionHint(null),
     )
     // …and when the embedded wallet's switch DOES fail, the copy never says
     // "switch the wallet": there is nothing for the account-holder to switch.
     check(
       'sign cards: an embedded-wallet switch failure owns the fault ("that\'s on us") instead of asking the user to switch a wallet with no network menu',
-      /CDP_CONNECTOR_ID/.test(sendTxSrc) && /that's on us, not you/.test(sendTxSrc) && /setSwitchNeeded\(connector\?\.id !== CDP_CONNECTOR_ID\)/.test(sendTxSrc),
+      /EMBEDDED_CONNECTOR_ID/.test(sendTxSrc) && /that's on us, not you/.test(sendTxSrc) && /setSwitchNeeded\(connector\?\.id !== EMBEDDED_CONNECTOR_ID\)/.test(sendTxSrc),
     )
     // The moment of truth on /i (squad r5, Visuals' H1 storyboard): the
     // current step's sign/send button is THE primary CTA (one shared class
@@ -24825,7 +24850,7 @@ async function main() {
           // an orphaned session (wallet gone) is session.tsx's to end first
           !so('authed', 'disconnected', { sessionAddress: '0xabc' }) &&
           ae.walletRemembered(store({ 'wagmi.recentConnectorId': '"io.metamask"' })) &&
-          ae.walletRemembered(store({ 'wagmi.recentConnectorId': '"cdp-embedded-wallet"' })) &&
+          ae.walletRemembered(store({ 'wagmi.recentConnectorId': '"privy-embedded-wallet"' })) &&
           !ae.walletRemembered(store({ 'wagmi.recentConnectorId': '"io.metamask"', 'wagmi.io.metamask.disconnected': 'true' })) &&
           !ae.walletRemembered(store({})) && !ae.walletRemembered(store({ 'wagmi.recentConnectorId': 'not json' })) &&
           // RE-PINNED 2026-11-19 (signed-in home): a fresh login lands on
@@ -24835,7 +24860,7 @@ async function main() {
       const src = (p: string) => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
       const [doorS, authS, oauthS, acctS, navS, sessS, mctaS, spineLinkS, dashLayoutS] = await Promise.all(
         [
-          'components/CreateAccountButton.tsx', 'components/AuthButton.tsx', 'components/CdpOAuthReturn.tsx', 'components/NavAccount.tsx',
+          'components/CreateAccountButton.tsx', 'components/AuthButton.tsx', 'components/EmbeddedOAuthReturn.tsx', 'components/NavAccount.tsx',
           'components/Navigation.tsx', 'lib/session.tsx', 'components/MobileCtaBar.tsx', 'components/SpineLink.tsx', 'app/dashboard/dashboard-shell.tsx',
         ].map(src),
       )
@@ -25193,7 +25218,7 @@ async function main() {
       const [hookS, symS, railS, spineS, oauthS, doorS] = await Promise.all(
         [
           'lib/use-connect-to-act.tsx', 'components/markets/shell/SymbolPage.tsx', 'components/markets/watchlist/WatchlistRail.tsx',
-          'components/AppSpine.tsx', 'components/CdpOAuthReturn.tsx', 'components/CreateAccountButton.tsx',
+          'components/AppSpine.tsx', 'components/EmbeddedOAuthReturn.tsx', 'components/CreateAccountButton.tsx',
         ].map(src),
       )
       check(
@@ -25267,7 +25292,7 @@ async function main() {
       const src = async (p: string) => strip(await readFile(new URL(`../${p}`, import.meta.url), 'utf8'))
       const [doorS, oauthS, sessS, waitS, runtimeS, gateS, chatS] = await Promise.all(
         [
-          'components/CreateAccountButton.tsx', 'components/CdpOAuthReturn.tsx', 'lib/session.tsx', 'components/SignatureWaitTakeover.tsx',
+          'components/CreateAccountButton.tsx', 'components/EmbeddedOAuthReturn.tsx', 'lib/session.tsx', 'components/SignatureWaitTakeover.tsx',
           'components/IntentRuntime.tsx', 'components/ChatSignInGate.tsx', 'components/ChatInterface.tsx',
         ].map(src),
       )
@@ -25293,7 +25318,7 @@ async function main() {
         "google lane: the door's OAuth intent asks to sign in unless the door is connect-only; the return makes the embedded wallet the ACTIVE connection, signs in only when asked, and otherwise just routes",
         /const intent: OAuthIntent = \{ redirectTo: landing\(\), signIn: !walletConnectOnly \}/.test(doorS) &&
           /sessionStorage\.setItem\(OAUTH_INTENT_KEY, JSON\.stringify\(intent\)\)/.test(doorS) &&
-          /let connected = isConnected && activeConnector\?\.id === CDP_CONNECTOR_ID/.test(oauthS) &&
+          /let connected = isConnected && activeConnector\?\.id === EMBEDDED_CONNECTOR_ID/.test(oauthS) &&
           /err\.name === 'ConnectorAlreadyConnectedError'/.test(oauthS) &&
           /if \(connected && intent\?\.signIn\) await signInOnceConnected\(target\)\s*else if \(!sameAppHref\(target, currentAppHref\(\)\)\) router\.push\(target\)/.test(oauthS),
       )
@@ -25308,7 +25333,7 @@ async function main() {
       check(
         'signature card: the embedded wallet\'s silent signature waits a grace beat, then reads "Signing you in…" with no open-the-request button; both mounts (global + /i) use it',
         grace >= 500 && grace <= 2000 &&
-          /const silent = connector\?\.id === CDP_CONNECTOR_ID/.test(waitS) &&
+          /const silent = connector\?\.id === EMBEDDED_CONNECTOR_ID/.test(waitS) &&
           /return \{ shown: signingIn && \(!silent \|\| late\), silent \}/.test(waitS) &&
           // Re-pinned 2026-09-23 (mobile-onboarding SIGN): the button block gained a
           // phone branch ("Open {app}" when the SDK's request is queued in the wallet
@@ -31713,7 +31738,7 @@ async function main() {
     const w = '0xAbC0000000000000000000000000000000000001'
     check('sign-in door: the gate is answered only by a session that OWNS the connected wallet (the server\'s own rule)', signInGateLifted({ sessionAddress: w.toLowerCase(), walletAddress: w }) && !signInGateLifted({ sessionAddress: '0xdead000000000000000000000000000000000002', walletAddress: w }) && !signInGateLifted({ sessionAddress: null, walletAddress: w }), 'ownership read wrong')
 
-    check('sign-in door: /chat and /i get the unified door, a no-CDP build gets the wallet lane, the embed is sent elsewhere', signInDoorFor({ embedded: false, cdpEnabled: true }) === 'unified' && signInDoorFor({ embedded: false, cdpEnabled: false }) === 'wallet' && signInDoorFor({ embedded: true, cdpEnabled: true }) === 'elsewhere', 'door choice wrong')
+    check('sign-in door: /chat and /i get the unified door, a no-CDP build gets the wallet lane, the embed is sent elsewhere', signInDoorFor({ embedded: false, embeddedEnabled: true }) === 'unified' && signInDoorFor({ embedded: false, embeddedEnabled: false }) === 'wallet' && signInDoorFor({ embedded: true, embeddedEnabled: true }) === 'elsewhere', 'door choice wrong')
 
     const href = signInElsewhereHref('protect my ETH long with a 5% stop', 'https://www.pantessa.com/')
     check('sign-in door: the embed\'s link carries the ask as a PREFILL — a URL still never fires a turn', href === 'https://www.pantessa.com/chat?prompt=protect%20my%20ETH%20long%20with%20a%205%25%20stop' && !/send=/.test(href), href)
@@ -34571,8 +34596,8 @@ async function main() {
     const [xHtml, safariHtml, mmHtml, fbHtml] = await Promise.all([iaGet(MOBILE_UAS['ios-x'].ua), iaGet(MOBILE_UAS['ios-safari'].ua), iaGet(MOBILE_UAS['ios-metamask'].ua), iaGet(MOBILE_UAS['android-fb'].ua)])
     check('mobile links: /i/buy-aapl inside X\'s browser renders the escape card in the server HTML — named vendor, "Open in Safari", the copy button, the door still there', /data-inapp-browser="x"/.test(xHtml) && /Open in Safari/.test(xHtml) && /data-inapp-copy/.test(xHtml) && /Connect &amp; build my path/.test(xHtml))
     check('mobile links: the same page on iPhone Safari, in MetaMask\'s browser and (for the vendor) inside Facebook Android: no escape card on the launch-capable ones, "facebook" on the WebView', !/data-inapp-browser=/.test(safariHtml) && !/data-inapp-browser=/.test(mmHtml) && /data-inapp-browser="facebook"/.test(fbHtml) && /Open in browser/.test(fbHtml))
-    const cdpOn = /^NEXT_PUBLIC_CDP_PROJECT_ID=.+/m.test((() => { try { return readFileSync('.env.local', 'utf8') } catch { return '' } })())
-    check('mobile links: the splash carries the "No wallet on this phone?" line that opens the SAME unified door (email / Google), whenever the door exists (cdpEnabled)', !cdpOn || (/data-no-wallet-lane/.test(safariHtml) && /Make one with email or Google/.test(safariHtml)), cdpOn ? 'cdp on' : 'cdp off — line not expected')
+    const cdpOn = /^NEXT_PUBLIC_PRIVY_APP_ID=.+/m.test((() => { try { return readFileSync('.env.local', 'utf8') } catch { return '' } })())
+    check('mobile links: the splash carries the "No wallet on this phone?" line that opens the SAME unified door (email / Google), whenever the door exists (embeddedEnabled)', !cdpOn || (/data-no-wallet-lane/.test(safariHtml) && /Make one with email or Google/.test(safariHtml)), cdpOn ? 'embedded sign-in on' : 'embedded sign-in off — line not expected')
     const rtSrc = readFileSync('components/IntentRuntime.tsx', 'utf8')
     check('mobile links: IntentRuntime never touches window.localStorage bare (safeStorage), holds the injected ask on a came-back verdict, and its "build it again" chip is the send', !/window\.localStorage/.test(rtSrc) && /if \(returned \|\| returnClosed\) return/.test(rtSrc) && /onAgain=\{\(\) => \{[\s\S]*?setPrompt\(\{ text: ask, send: !transferShaped/.test(rtSrc) && /rememberRun\('built'/.test(rtSrc) && /rememberRun\('signed'/.test(rtSrc) && /beaconsAlreadyPosted/.test(rtSrc))
     check('mobile links: the header\'s Return-to-host button is hidden below sm (the sticky bottom bar carries it — at 375 its 240px crushed the logo, the ask and the account pill), and the bar is still there', /max-sm:!hidden"[\s\S]{0,80}data-return-host-header/.test(rtSrc) && /data-return-host-bar/.test(rtSrc))
@@ -35591,7 +35616,7 @@ async function main() {
       'native pages: the brochure phone menu is the Sheet (id nav; the burger carries data-sheet-open="nav"), closes when the ask door opens (the door is z 60 under the sheet\'s 90), and hands sign-in to a door at the nav\'s level (a door inside the sheet would unmount with it)',
       /<Sheet[\s\S]{0,400}?id="nav"/.test(navSrcNP) && /data-sheet-open="nav"/.test(navSrcNP) && !/drawer__backdrop|createPortal/.test(navSrcNP) &&
         /const askOpen = useAskDoor\(\(s\) => s\.open\)/.test(navSrcNP) && /if \(askOpen\) setOpen\(false\)/.test(navSrcNP) &&
-        /\{doorOpen && cdpEnabled && <CreateAccountModal onClose=\{\(\) => setDoorOpen\(false\)\} \/>\}/.test(navSrcNP),
+        /\{doorOpen && embeddedEnabled && <CreateAccountModal onClose=\{\(\) => setDoorOpen\(false\)\} \/>\}/.test(navSrcNP),
     )
     check(
       'native pages: the account menu is a Sheet (id account) on a phone, decided ON PRESS (isPhoneViewport in the toggle, never at render), the dropdown at lg+; both menus close on pointerdown (iOS sends mousedown only for "clickable" targets)',
@@ -36708,6 +36733,7 @@ async function main() {
   // ── squad ios-connect (2026-11-30): the phone's read-only yfa_ token + /api/app/* (SERVER lane) ──
   iosConnectServerPins(check)
   webDoorPins(check)
+  await embeddedWalletPins(check)
   await iosConnectServerPinsServed(check, BASE)
 
   // ── squad app-transact (2026-11-30): wire C, /api/swap/build + allowlist + the build/refresh meter (SERVER lane) ──

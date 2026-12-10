@@ -88,21 +88,21 @@ export const WC_APP_METADATA = {
   appIcon: 'https://www.pantessa.com/icon.png',
 } as const
 
-/** How long the door waits for the CDP SDK (the Google + email lanes) before
- *  it stops pretending the lane is coming. CDP's config fetch is a
+/** How long the door waits for Privy (the Google + email lanes) before
+ *  it stops pretending the lane is coming. Its config fetch is a
  *  cross-origin call to api.cdp.coinbase.com — an ad/privacy blocker, a
- *  corporate proxy, or a CDP outage kills it silently, and the door then
+ *  corporate proxy, or a Privy outage kills it silently, and the door then
  *  showed a spinner captioned "Preparing the email lane…" FOREVER with the
  *  Google button disabled and nothing saying why (squad gtm 2026-09-08,
  *  reproduced on every headless drive where that origin is blocked). */
-export const CDP_INIT_PATIENCE_MS = 8000
+export const EMBEDDED_INIT_PATIENCE_MS = 8000
 
 export type EmailLaneState = {
-  /** CDP hooks report initialized (the lane can send a code). */
+  /** Privy reports ready (the lane can send a code). */
   initialized: boolean
   /** A code is being sent right now. */
   busy: boolean
-  /** CDP_INIT_PATIENCE_MS elapsed without initialization. */
+  /** EMBEDDED_INIT_PATIENCE_MS elapsed without initialization. */
   timedOut: boolean
 }
 

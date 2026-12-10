@@ -11,7 +11,7 @@ import {
 import { createConnector, createConfig } from 'wagmi'
 import { injected } from 'wagmi/connectors'
 import { WALLET_CHAINS, walletTransports } from '@/lib/wallet-chains'
-import { cdpEmbeddedConnector, cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedWalletConnector, embeddedEnabled } from '@/lib/embedded-wallet'
 import { hostWalletConnector } from '@/lib/host-wallet'
 import { walletLineup, WC_APP_METADATA, type WalletLaneId } from '@/lib/wallet-lineup'
 import { requestWalletAppOpen } from '@/lib/wallet-handoff'
@@ -139,9 +139,9 @@ const phantomOwnProviderWallet: typeof phantomWallet = (...args) => {
   }
 }
 
-// The CDP embedded-wallet connector ("create an account") is appended as a plain
+// The embedded-wallet connector ("create an account", Privy) is appended as a plain
 // wagmi connector, not a RainbowKit modal entry — it's driven by a dedicated CTA
-// (see lib/cdp-embedded.ts). Only included when NEXT_PUBLIC_CDP_PROJECT_ID is set.
+// (see lib/embedded-wallet.ts). Only included when NEXT_PUBLIC_PRIVY_APP_ID is set.
 // lane id → RainbowKit wallet factory. The ORDER comes from walletLineup —
 // the pinned pure decision — so env-absent is byte-identical to before.
 // (Factory param signatures differ per wallet; connectorsForWallets supplies
@@ -173,11 +173,11 @@ const connectors = [
     // wallet shows appName/description/icon before the user approves).
     { projectId, ...WC_APP_METADATA },
   ),
-  ...(cdpEnabled ? [cdpEmbeddedConnector] : []),
+  ...(embeddedEnabled ? [embeddedWalletConnector()] : []),
   // Host-wallet bridge connector for /embed (wallet contract v1.1) — registered
   // globally because there's one wagmi config for the whole app, but inert
   // outside a bridged iframe: no icon (so RainbowKit never lists it in the
-  // Connect Wallet modal — same isEIP6963Connector bar the CDP connector ducks
+  // Connect Wallet modal — same isEIP6963Connector bar the embedded connector ducks
   // under), isAuthorized() false without a host 'wallet' announce, and only
   // EmbedChat connects it programmatically.
   hostWalletConnector(),
@@ -192,7 +192,7 @@ export { robinhoodChain }
 export const wagmiConfig = createConfig({
   connectors,
   // The chain list + transports live in lib/wallet-chains.ts, shared with the
-  // CDP embedded-wallet connector so the two can never drift (the drift is
+  // embedded wallet's own chain list so the two can never drift (the drift is
   // exactly what walled account-holders off Ethereum — see that file).
   chains: WALLET_CHAINS,
   transports: walletTransports(),

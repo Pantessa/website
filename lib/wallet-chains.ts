@@ -4,7 +4,7 @@ import { arcChain, robinhoodChain } from '@/lib/chains'
 
 /**
  * THE chain list every wallet lane can sign on — ONE source for the wagmi
- * config (extension / WalletConnect / Coinbase wallets) AND the CDP embedded
+ * config (extension / WalletConnect / Coinbase wallets) AND the embedded
  * wallet ("create an account" with Google / email).
  *
  * Why one list: `switchChainAsync` only knows the chains its connector was

@@ -211,7 +211,7 @@ type Listener = (...args: unknown[]) => void
  *
  * Registered GLOBALLY in lib/wagmi.ts but inert everywhere except a bridged
  * /embed: it carries NO `icon`, so RainbowKit's isEIP6963Connector check
- * (name + uid + data:image icon — see the cdp-embedded.ts note) never lists it
+ * (name + uid + data:image icon — see the lib/embedded-wallet.ts note) never lists it
  * in the Connect Wallet modal, `isAuthorized()` is false until a host announce
  * arrives, and nothing outside EmbedChat connects it programmatically. The
  * main-site RainbowKit flow (incl. the load-bearing eoaOnly Coinbase setup) is

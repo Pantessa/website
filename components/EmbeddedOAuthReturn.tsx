@@ -1,10 +1,11 @@
 'use client'
 
-// Completes a CDP social (Google/Apple/X) sign-in after the OAuth redirect.
+// Completes a social (Google, later Apple) sign-in after the OAuth redirect.
 //
-// signInWithOAuth() sends the browser to the provider, which redirects back to
-// the app (a full page load). On return the CDP SDK finishes auth during init
-// (useIsSignedIn flips true). At that point we still have to hand the embedded
+// startOAuth() sends the browser to the provider, which redirects back to the
+// app (a full page load). On return Privy redeems the code (inside
+// components/EmbeddedAuth, the one place its OAuth hook is mounted) and the
+// account reads signed in. At that point we still have to hand the embedded
 // wallet to wagmi — exactly like the email flow's connectAsync — then, like the
 // email lane, sign in and land where the door said: the provider returns to
 // the page the door was opened on, so that is usually a refresh in place, and
@@ -17,13 +18,13 @@
 //
 // Guarded by a sessionStorage intent set right before the redirect, so this only
 // runs when the user actually started a social sign-in (never on a normal load).
-// Mounted only when cdpEnabled (it uses CDP hooks, which need CDPHooksProvider).
+// Mounted only when embeddedEnabled.
 
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAccount, useConnect } from 'wagmi'
-import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
-import { useIsInitialized, useIsSignedIn, useOAuthState } from '@coinbase/cdp-hooks'
+import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
+import { useEmbeddedAuth } from '@/components/EmbeddedAuth'
 import { ACT_RESUME_EVENT, ACT_RESUME_KEY, actResumeRecord } from '@/lib/act-gate'
 import { sameAppHref } from '@/lib/app-entry'
 import { currentAppHref, signInLandingHere, useSession } from '@/lib/session'
@@ -37,11 +38,12 @@ export const OAUTH_INTENT_KEY = 'yf_oauth_signin'
  *  the page this routes to (lib/act-gate). */
 export type OAuthIntent = { redirectTo?: string; signIn?: boolean; resumeAsk?: string }
 
-export default function CdpOAuthReturn() {
+export default function EmbeddedOAuthReturn() {
   const router = useRouter()
-  const { isInitialized } = useIsInitialized()
-  const { isSignedIn } = useIsSignedIn()
-  const { oauthState } = useOAuthState()
+  const auth = useEmbeddedAuth()
+  const isInitialized = auth.ready
+  const isSignedIn = auth.authenticated
+  const oauthStatus = auth.oauth.status
   const { isConnected, connector: activeConnector } = useAccount()
   const { connectAsync, connectors } = useConnect()
   const { signInOnceConnected } = useSession()
@@ -59,7 +61,7 @@ export default function CdpOAuthReturn() {
     if (!intent) return
 
     // The provider bounced back with an error → clear the intent, don't loop.
-    if (oauthState?.status === 'error') {
+    if (oauthStatus === 'error') {
       handled.current = true
       try {
         sessionStorage.removeItem(OAUTH_INTENT_KEY)
@@ -69,8 +71,29 @@ export default function CdpOAuthReturn() {
       return
     }
 
-    // Wait for the SDK to finish processing the callback.
-    if (!isInitialized || !isSignedIn) return
+    // Wait for Privy to finish redeeming the provider's code.
+    if (!isInitialized) return
+    if (!isSignedIn) {
+      // Privy is up, nobody is signed in, and this page load carries no code
+      // to redeem: the visitor came back from the provider empty-handed (the
+      // back button, a closed consent screen). Drop the intent, or a later
+      // email sign-in in this tab would be routed as this Google one.
+      let returning = false
+      try {
+        returning = new URLSearchParams(window.location.search).has('privy_oauth_code')
+      } catch {
+        /* no URL to read */
+      }
+      if (!returning && oauthStatus === 'initial') {
+        handled.current = true
+        try {
+          sessionStorage.removeItem(OAUTH_INTENT_KEY)
+        } catch {
+          /* ignore */
+        }
+      }
+      return
+    }
 
     handled.current = true
     void (async () => {
@@ -78,10 +101,10 @@ export default function CdpOAuthReturn() {
       // signs. A browser that connected MetaMask before can have it restored
       // first on this page load (isConnected alone reads true), and signing
       // in on that one would pop MetaMask's signer over a Google sign-in.
-      let connected = isConnected && activeConnector?.id === CDP_CONNECTOR_ID
+      let connected = isConnected && activeConnector?.id === EMBEDDED_CONNECTOR_ID
       try {
         if (!connected) {
-          const connector = connectors.find((c) => c.id === CDP_CONNECTOR_ID)
+          const connector = connectors.find((c) => c.id === EMBEDDED_CONNECTOR_ID)
           if (connector) {
             await connectAsync({ connector })
             connected = true
@@ -114,7 +137,7 @@ export default function CdpOAuthReturn() {
       if (connected && intent?.signIn) await signInOnceConnected(target)
       else if (!sameAppHref(target, currentAppHref())) router.push(target)
     })()
-  }, [isInitialized, isSignedIn, oauthState, isConnected, activeConnector, connectAsync, connectors, signInOnceConnected, router])
+  }, [isInitialized, isSignedIn, oauthStatus, isConnected, activeConnector, connectAsync, connectors, signInOnceConnected, router])
 
   return null
 }

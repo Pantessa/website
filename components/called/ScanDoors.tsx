@@ -17,7 +17,7 @@
 import { useEffect, useRef } from 'react'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import VerifyWithX from '@/components/called/VerifyWithX'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { useSession } from '@/lib/session'
 import { scanDoors, type ScanDoor, type ScanPlace, type ScanViewer } from '@/lib/called-it/next-path'
 import { useXViewer } from '@/lib/called-it/use-record'
@@ -86,7 +86,7 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
     }
     if (d.kind === 'signin') {
       // The unified door (wallet, Google, email), aimed back at this handle and market. Never raw RainbowKit.
-      return cdpEnabled ? (
+      return embeddedEnabled ? (
         <span key="signin" className="xcc-doors__door" data-door="signin" data-journey="called_limit_signin">
           <CreateAccountButton className={cls} label={d.label} redirectTo={d.back ?? undefined} />
         </span>

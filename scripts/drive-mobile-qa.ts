@@ -84,7 +84,7 @@ export const scenarios: MobileScenario[] = [
 
       const lane = page.locator(SEL.walletLane).first()
       const hasLane = (await lane.count()) > 0
-      log(`unified door wallet lane: ${hasLane ? 'present' : 'ABSENT (cdpEnabled off? raw RainbowKit?)'}`)
+      log(`unified door wallet lane: ${hasLane ? 'present' : 'ABSENT (embeddedEnabled off? raw RainbowKit?)'}`)
       if (hasLane) {
         await lane.click({ timeout: 10_000 })
         await page.waitForTimeout(1200)
@@ -266,7 +266,7 @@ export const scenarios: MobileScenario[] = [
       await signIn.click({ timeout: 10_000 })
       await page.waitForTimeout(600)
 
-      // The unified door's wallet lane (present when cdpEnabled) or straight
+      // The unified door's wallet lane (present when embeddedEnabled) or straight
       // through — either way a SIWE personal_sign must be asked for.
       const lane = page.locator(SEL.walletLane).first()
       if (await lane.count()) {

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Send, X } from 'lucide-react'
 import CreateAccountButton from '@/components/CreateAccountButton'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import type { MyMembership } from '@/lib/community/spec'
 import { signInLandingHere, useSession } from '@/lib/session'
 import { TelegramJoin } from './join-lanes'
@@ -283,7 +283,7 @@ export default function JoinButton({ slug, name, via = null, onChange, size = 'm
                   <button type="button" className="grp-choose__lane is-lead" disabled={signingIn} onClick={() => void signIn(signInLandingHere())} data-lane="wallet-session" data-journey="Room: join, sign in with connected wallet">
                     {signingIn ? 'Check your wallet…' : `Sign in as ${short(standing.walletWaiting)}`}
                   </button>
-                ) : cdpEnabled ? (
+                ) : embeddedEnabled ? (
                   <CreateAccountButton className="grp-choose__lane is-lead" label="Continue with a wallet, Google or email" />
                 ) : (
                   <button type="button" className="grp-choose__lane is-lead" onClick={() => connectAndSignIn(signInLandingHere())} data-lane="wallet" data-journey="Room: join, sign in">

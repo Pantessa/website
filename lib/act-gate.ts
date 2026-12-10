@@ -31,7 +31,7 @@ export function actStep(s: { walletAddress: string | null; signedOut: boolean })
 // ── The Google lane's way back ──────────────────────────────────────────
 // Google sign-in leaves the page for the provider and returns on a fresh
 // load, so an action held in memory is gone. The door carries the ask in its
-// OAuth intent. Once the embedded wallet is connected, CdpOAuthReturn leaves
+// OAuth intent. Once the embedded wallet is connected, EmbeddedOAuthReturn leaves
 // this record for the page it routes to (and fires ACT_RESUME_EVENT for a
 // page that is already up); that page takes the record and runs the ask.
 // Nothing is written unless the connect succeeded, the record lives in
@@ -42,7 +42,7 @@ export const ACT_RESUME_KEY = 'pantessa.actResume'
 export const ACT_RESUME_EVENT = 'pantessa:act-resume'
 export const ACT_RESUME_TTL_MS = 60_000
 
-/** The record CdpOAuthReturn stores: the ask, and the path it routes to. */
+/** The record EmbeddedOAuthReturn stores: the ask, and the path it routes to. */
 export function actResumeRecord(redirectTo: string, ask: string, now: number): string {
   return JSON.stringify({ path: redirectTo.split(/[?#]/)[0], ask, at: now })
 }

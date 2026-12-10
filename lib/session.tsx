@@ -28,7 +28,7 @@ import { disconnect as wagmiDisconnect, getConnections } from 'wagmi/actions'
 import { createSiweMessage } from 'viem/siwe'
 import { getAddress } from 'viem'
 import { useYeetfulStore } from '@/lib/store'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { EMBEDDED_CONNECTOR_ID, embeddedEnabled, embeddedSignOut } from '@/lib/embedded-wallet'
 import {
   SIGN_IN_RETURN_KEY,
   isSignedOut,
@@ -48,7 +48,6 @@ import {
   signOutHoldStep,
 } from '@/lib/sign-out-hold'
 import { HOST_WALLET_CONNECTOR_ID } from '@/lib/host-wallet'
-import { CDP_CONNECTOR_ID } from '@coinbase/cdp-wagmi'
 import { SIWE_STATEMENT } from '@/lib/siwe-message'
 import { reportWalletRefusal, walletErrorWords } from '@/lib/wallet-refusal'
 
@@ -410,17 +409,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await fetch('/api/auth/logout', { method: 'POST' })
     } finally {
-      // A CDP embedded-wallet session lives in the CDP SDK, independent of
-      // wagmi — disconnecting the connector alone leaves the user signed into
-      // CDP, so the next "Create an account" silently resumes the old account
-      // and the connector auto-reconnects on reload. Clear it too. Guarded on
-      // cdpEnabled + isSignedIn so it's a no-op for MetaMask/other wallets.
-      if (cdpEnabled) {
+      // An embedded-wallet session lives in Privy, independent of wagmi:
+      // disconnecting the connector alone leaves the browser signed in to
+      // Privy, so the next "Create an account" silently resumes the old
+      // account and the connector reconnects on reload. Clear it too. A
+      // no-op for MetaMask and other wallets (nobody is signed in to Privy).
+      if (embeddedEnabled) {
         try {
-          const cdp = await import('@coinbase/cdp-core')
-          if (await cdp.isSignedIn()) await cdp.signOut()
+          await embeddedSignOut()
         } catch {
-          // SDK not initialized / not a CDP account — nothing to clear.
+          // Privy not started, or already signed out: nothing to clear.
         }
       }
       // Sign-out means GONE: drop the wallet connection too, so the UI
@@ -513,7 +511,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           held,
           next,
           connectorId: connector?.id ?? null,
-          exemptConnectorIds: [HOST_WALLET_CONNECTOR_ID, CDP_CONNECTOR_ID],
+          exemptConnectorIds: [HOST_WALLET_CONNECTOR_ID, EMBEDDED_CONNECTOR_ID],
         })
         if (step === 'drop' && connector) {
           // The injected connector's accountsChanged path removes its own

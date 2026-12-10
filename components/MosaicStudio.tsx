@@ -14,7 +14,7 @@
 //  than the tiles on screen.
 //
 //  Auth follows rule 6: the mint's 401 renders CreateAccountButton (the
-//  unified door) when cdpEnabled, session.connectAndSignIn otherwise —
+//  unified door) when embeddedEnabled, session.connectAndSignIn otherwise —
 //  never raw RainbowKit. Reading an allocation needs no auth at all: the
 //  read endpoint is the same public exposure class as /w/<address>.
 //
@@ -28,7 +28,7 @@ import { useAccount } from 'wagmi'
 import { Check, Copy, GitFork, Loader2, LogIn, Plus, ScanLine, Wand2, X } from 'lucide-react'
 import { signInLandingHere, useSession } from '@/lib/session'
 import TileBar from '@/components/MosaicTileBar'
-import { cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { absoluteUrl } from '@/lib/site-url'
 import {
@@ -334,7 +334,7 @@ export default function MosaicStudio({ from }: { from?: string }) {
 
   // Signing in keeps you in the studio, ?from= fork door included: the door
   // names no destination (lib/app-entry signInLandingFor, read on press).
-  const signInDoor = cdpEnabled ? (
+  const signInDoor = embeddedEnabled ? (
     <CreateAccountButton
       className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--accent)] text-[color:var(--bg)] text-sm font-semibold hover:opacity-90 transition-opacity"
       label={

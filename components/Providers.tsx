@@ -6,13 +6,13 @@ import TrackWallet from '@/components/TrackWallet'
 import AccountSwitchBanner from '@/components/AccountSwitchBanner'
 import SignatureWaitTakeover from '@/components/SignatureWaitTakeover'
 import WalletAppHandoff from '@/components/WalletAppHandoff'
-import CdpOAuthReturn from '@/components/CdpOAuthReturn'
+import EmbeddedOAuthReturn from '@/components/EmbeddedOAuthReturn'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RainbowKitProvider, darkTheme } from '@rainbow-me/rainbowkit'
 import '@rainbow-me/rainbowkit/styles.css'
-import { CDPHooksProvider } from '@coinbase/cdp-hooks'
 import { wagmiConfig } from '@/lib/wagmi'
-import { cdpConfig, cdpEnabled } from '@/lib/cdp-embedded'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
+import EmbeddedAuthProvider from '@/components/EmbeddedAuth'
 import { SessionProvider } from '@/lib/session'
 import { ToastProvider } from '@/lib/toast'
 
@@ -58,9 +58,9 @@ export default function Providers({ children }: { children: ReactNode }) {
                 the request with nothing on screen. This is the tap
                 (lib/wallet-handoff; self-suppresses on /embed). */}
             <WalletAppHandoff />
-            {/* Resumes a social (Google/Apple/X) sign-in after the OAuth
-                redirect. CDP-only — it uses CDP hooks. */}
-            {cdpEnabled && <CdpOAuthReturn />}
+            {/* Resumes a Google sign-in after the provider's redirect: connects
+                the embedded wallet, signs in, lands where the door said. */}
+            {embeddedEnabled && <EmbeddedOAuthReturn />}
             <ToastProvider>{children}</ToastProvider>
           </SessionProvider>
         </RainbowKitProvider>
@@ -68,12 +68,9 @@ export default function Providers({ children }: { children: ReactNode }) {
     </WagmiProvider>
   )
 
-  // CDP embedded-wallet hooks must wrap WagmiProvider (per the CDP wagmi docs).
-  // Only mount it when the project ID is configured; otherwise the app runs
-  // exactly as before (extension/WalletConnect wallets only).
-  return cdpEnabled ? (
-    <CDPHooksProvider config={cdpConfig}>{tree}</CDPHooksProvider>
-  ) : (
-    tree
-  )
+  // Privy (the embedded wallet's sign-in) wraps the tree so the wagmi
+  // connector, the door and the account pages all read one instance. Only
+  // mounted when the app ID is configured; otherwise the app runs on
+  // extension and WalletConnect wallets alone.
+  return embeddedEnabled ? <EmbeddedAuthProvider>{tree}</EmbeddedAuthProvider> : tree
 }
