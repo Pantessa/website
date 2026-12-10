@@ -12027,19 +12027,21 @@ async function main() {
       const seatOrder = (h: string, tag: 'aside' | 'nav') =>
         Array.from(
           (h.match(new RegExp(`<${tag} [^>]*aria-label="Workspace"[\\s\\S]*?</${tag}>`))?.[0] ?? '').matchAll(
-            /aria-label="(MARKETS|APPS|JOBS|LINKS|WALLET|TEAM|CHATS|COMMUNITY|LEADERS|ANALYTICS|DOCS|Settings)"/g,
+            /aria-label="(MARKETS|X|APPS|JOBS|LINKS|WALLET|TEAM|CHATS|COMMUNITY|LEADERS|ANALYTICS|DOCS|BLOG|Settings)"/g,
           ),
           (m) => m[1],
         ).join(' ')
       // RE-PINNED 2026-10-15 (progress): LEADERS + ANALYTICS, the public progress pages, seat under CHATS and above DOCS.
-      const SPINE_SEATS = /^MARKETS APPS JOBS LINKS WALLET (TEAM )?CHATS COMMUNITY LEADERS ANALYTICS DOCS Settings$/
+      // RE-PINNED 2026-12-10 (x-in-app, docs-in-app): a signed-out render (the harness) draws no admin seats (LINKS, TEAM, ANALYTICS — 2026-11-19); the X seat sits under MARKETS; COMMUNITY and LEADERS are hidden for now; CHATS left the column but stays on the phone bar; BLOG sits under DOCS.
+      const SPINE_COLUMN = /^MARKETS X APPS JOBS WALLET DOCS BLOG Settings$/
+      const SPINE_BAR = /^MARKETS X APPS JOBS WALLET CHATS DOCS BLOG Settings$/
       check(
-        'spine: the WALLET seat sits right under LINKS in both postures on /chat, /markets and /wallet (MARKETS · APPS · JOBS · LINKS · WALLET · TEAM · CHATS · LEADERS · ANALYTICS · DOCS · Settings; a page link, lit only on its own page); isWalletPath is exactly /wallet + /wallet/*',
+        'spine: the WALLET seat sits right under JOBS (LINKS is admin-only) in both postures on /chat, /markets and /wallet (column MARKETS · X · APPS · JOBS · WALLET · DOCS · BLOG · Settings; the bar keeps CHATS after WALLET; a page link, lit only on its own page); isWalletPath is exactly /wallet + /wallet/*',
         [wpChat, wpMarkets, wpHtml].every(
           (h) =>
             (h.match(/<a [^>]*aria-label="WALLET"[^>]*href="\/wallet"/g) ?? []).length === 2 &&
-            SPINE_SEATS.test(seatOrder(h, 'aside')) &&
-            SPINE_SEATS.test(seatOrder(h, 'nav')),
+            SPINE_COLUMN.test(seatOrder(h, 'aside')) &&
+            SPINE_BAR.test(seatOrder(h, 'nav')),
         ) &&
           lit(wpChat) === 0 && lit(wpMarkets) === 0 &&
           (wpSpine.match(/aria-label="WALLET"/g) ?? []).length === 2 &&
@@ -24782,7 +24784,7 @@ async function main() {
     const spineSrc = await readFile(new URL('../components/AppSpine.tsx', import.meta.url), 'utf8')
     const docsGuestHtml = flat(await (await fetch(`${BASE}/docs`)).text())
     check(
-      'app shell: /chat ships with NO brochure nav (server render), the h-dvh workspace, and the toolbar sign-in seat beside Embed (SiteAccount, not NavAccount); /docs keeps its nav for a guest',
+      'app shell: /chat ships with NO brochure nav (server render), the h-dvh workspace, and the toolbar sign-in seat beside Embed (SiteAccount, not NavAccount); /docs is in the app frame for a guest too (no brochure nav, the spine, DOCS lit — 2026-12-10)',
       !/<header class="nav/.test(chatHtml) && !chatHtml.includes('nav__tabs') &&
         // Re-pinned by the mobile-native squad (2026-09-24, NAV): the workspace
         // root is the phone FRAME (data-app-frame, lib/phone-shell) and the
@@ -24794,10 +24796,12 @@ async function main() {
         // in this chat, read on press, lib/app-entry signInLandingFor).
         /<SiteAccount \/>/.test(chatIfaceSrc) &&
         !/<NavAccount/.test(chatIfaceSrc) &&
-        /<header class="nav/.test(docsGuestHtml) && docsGuestHtml.includes('nav__tabs'),
+        // RE-PINNED 2026-12-10 (docs-in-app, Nate: "same always app mode for docs page"): the guest gets the spine, not the brochure nav.
+        !/<header class="nav/.test(docsGuestHtml) && !docsGuestHtml.includes('nav__tabs') &&
+        (docsGuestHtml.match(/aria-label="Workspace"/g) ?? []).length === 2 && /aria-label="DOCS" aria-current="page"/.test(docsGuestHtml),
     )
     check(
-      'spine: a DOCS seat under CHATS in both postures, on /chat AND /markets (a page link, never lit — /docs has no spine)',
+      'spine: a DOCS seat under CHATS in both postures, on /chat AND /markets (a page link, lit only on /docs since 2026-12-10)',
       // (Next renders a Link's href AFTER the other attributes.)
       (chatHtml.match(/<a [^>]*aria-label="DOCS"[^>]*href="\/docs"/g) ?? []).length === 2 &&
         (mkHtml.match(/<a [^>]*aria-label="DOCS"[^>]*href="\/docs"/g) ?? []).length === 2 &&
@@ -37177,9 +37181,10 @@ async function main() {
     const an = flat(await anRes.text())
     const seatLit = (h: string, label: string) => new RegExp(`<a [^>]*aria-label="${label}"[^>]*aria-current="page"`).test(h) || new RegExp(`<a [^>]*aria-current="page"[^>]*aria-label="${label}"`).test(h)
     check(
-      'progress: /leaderboard serves 200 in the markets frame (spine + side column, no brochure nav), the LEADERS seat lit and ANALYTICS not, the tiles, the milestone ladder, three boards, the window switch aimed at itself (30 = the bare URL, current), the X share intent via @askPantessa and the mint door into the studio',
+      'progress: /leaderboard serves 200 in the markets frame (spine + side column, no brochure nav), no LEADERS seat (hidden for now, 2026-12-10) and ANALYTICS not lit, the tiles, the milestone ladder, three boards, the window switch aimed at itself (30 = the bare URL, current), the X share intent via @askPantessa and the mint door into the studio',
       lbRes.status === 200 && /data-progress="leaderboard"/.test(lb) && /<aside [^>]*aria-label="Workspace"/.test(lb) && /class="mkt-frame__side"/.test(lb) && !/<header class="nav/.test(lb) &&
-        seatLit(lb, 'LEADERS') && !seatLit(lb, 'ANALYTICS') && /data-tiles=""/.test(lb) && /data-milestone="/.test(lb) && /role="progressbar"/.test(lb) &&
+        // RE-PINNED 2026-12-10: the LEADERS seat is hidden for now (AppSpine SHOW_LEADERS_SEAT), so nothing is lit here, MARKETS included.
+        !/aria-label="LEADERS"/.test(lb) && !seatLit(lb, 'ANALYTICS') && /data-tiles=""/.test(lb) && /data-milestone="/.test(lb) && /role="progressbar"/.test(lb) &&
         ['links', 'creators', 'wallets'].every((b) => lb.includes(`data-board="${b}"`)) &&
         // (Next renders a Link's href LAST — match the attributes in render order: data-window, then href.)
         /<a [^>]*data-window="7"[^>]*href="\/leaderboard\?w=7"/.test(lb) && /<a [^>]*aria-current="true"[^>]*data-window="30"[^>]*href="\/leaderboard"/.test(lb) && /<a [^>]*data-window="0"[^>]*href="\/leaderboard\?w=all"/.test(lb) &&
@@ -37207,9 +37212,10 @@ async function main() {
     // below sm, listed in the MORE sheet; the sitemap carries both pages.
     const spineSrc = await readFile(new URL('../components/AppSpine.tsx', import.meta.url), 'utf8')
     check(
-      'progress: the spine seats LEADERS on the column and the bar (max-sm:hidden on the bar — the phone bar is full) and in the MORE sheet; ANALYTICS, LINKS and TEAM are admin-only seats (2026-11-19: a signed-out render draws none, the pages stay); the sitemap lists both pages; Navigation hides on them',
-      (lb.match(/<a [^>]*aria-label="LEADERS"[^>]*href="\/leaderboard"/g) ?? []).length === 2 && !/aria-label="ANALYTICS"/.test(lb) &&
-        /<a [^>]*aria-label="LEADERS"[^>]*class="relative flex-1[^"]*max-sm:hidden[^"]*" href="\/leaderboard"/.test(lb) &&
+      // RE-PINNED 2026-12-10 (Nate: "hide leaders and community for now as there is nothing there yet"): the LEADERS seat is behind SHOW_LEADERS_SEAT = false in all three places (column, bar, MORE); the page stays.
+      'progress: the LEADERS seat is hidden for now (SHOW_LEADERS_SEAT false, in the column, the bar and the MORE sheet) and a signed-out render draws none; ANALYTICS, LINKS and TEAM are admin-only seats (2026-11-19: a signed-out render draws none, the pages stay); the sitemap lists both pages; Navigation hides on them',
+      !/aria-label="LEADERS"/.test(lb) && !/aria-label="ANALYTICS"/.test(lb) &&
+        /const SHOW_LEADERS_SEAT = false/.test(spineSrc) && (spineSrc.match(/\{SHOW_LEADERS_SEAT && \(/g) ?? []).length === 3 &&
         (spineSrc.match(/\{showAnalytics && \(/g) ?? []).length === 3 && /ADMIN_ONLY_TABS: ReadonlySet<RailTab> = new Set<RailTab>\(\['links', 'team'\]\)/.test(spineSrc) &&
         /const admin = isAdminAddress\(walletAddress\)/.test(spineSrc) &&
         /href=\{LEADERBOARD_HREF\} role="menuitem"/.test(spineSrc) && /href=\{ANALYTICS_HREF\} role="menuitem"/.test(spineSrc) &&
