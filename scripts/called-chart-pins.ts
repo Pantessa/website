@@ -164,7 +164,10 @@ export function calledChartPins(check: Check): void {
     check(
       "called-chart door: pressing Plot is the ask. plotHandle (the door's press) reads the record and, when nobody has scanned the handle and scans are on, starts the scan itself; a plot opened from an address (open: a shared link, a reload) loads without `byHand`, so a link never spends on load; the pill and the note are drawn from plotStatus on the chart's bar",
       /plotHandle\(handle, side\) \{[\s\S]{0,160}byHand: true/.test(src) && /if \(!opts\.byHand \|\| my !== seq\) return[\s\S]{0,320}r\?\.status === 'unscanned' && r\.canScan && !r\.pay\) void get\(\)\.scan\(\)/.test(src) &&
-        !/open\(symbol, plot, opts\) \{[\s\S]*?byHand[\s\S]*?\n    plotHandle/.test(src) && /setSide\(side\)[\s\S]{0,400}keep: true \}\)/.test(src) &&
+        // RE-PINNED 2026-12-10 (a new handle needs a connected account): open() passes on only its caller's byHand, and the
+        // address hook gives it one only from the mark a Plot press left before it went to connect X (read once).
+        !/open\(symbol, plot, opts\) \{[\s\S]*?byHand: true[\s\S]*?\n    plotHandle/.test(src) && /load\(plot, \{ fit: opts\?\.fit \?\? true, byHand: opts\?\.byHand \}\)/.test(src) &&
+        /byHand: plot \? pressedBeforeSignIn\(plot\.handle, symbol\) : false/.test(src) && /function pressedBeforeSignIn[\s\S]{0,300}plotIntentMatches\(raw, handle, symbol, Date\.now\(\)\)[\s\S]{0,120}removeItem\(PLOT_INTENT_KEY\)/.test(src) && /setSide\(side\)[\s\S]{0,400}keep: true \}\)/.test(src) &&
         /const status = plotStatus\(/.test(door) && /xcc-open__state/.test(door) && />Plot an X account<\/span>/.test(door) && !/xcc-open__label">\{plot/.test(door) && /className="xcc-note" role="status"/.test(door) && /status\.kind === 'unscanned' && status\.canScan/.test(door),
     )
   }
