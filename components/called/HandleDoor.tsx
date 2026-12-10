@@ -23,11 +23,15 @@
 // handle already plotted still opens for everyone with no sign-in. The scan
 // route refuses a guest scan anyway (budget GUEST_SCANS_PER_DAY 0); the gate
 // says so before the press instead of after it.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { AtSign, X } from 'lucide-react'
 import ScanDoors from '@/components/called/ScanDoors'
 import VerifyWithX from '@/components/called/VerifyWithX'
-import CreateAccountButton from '@/components/CreateAccountButton'
+import CreateAccountButton, { xSignInEnabled } from '@/components/CreateAccountButton'
+import { useEmbeddedAuth } from '@/components/EmbeddedAuth'
+import { OAUTH_INTENT_KEY, type OAuthIntent } from '@/components/EmbeddedOAuthReturn'
+import { inAppBrowserOf } from '@/lib/inapp-browser'
+import { oauthAllowedIn } from '@/lib/mobile-wallet'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { useSession } from '@/lib/session'
 import { chipsPastCap } from '@/app/x/_lib/rail-cap'
@@ -344,6 +348,12 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
  * The gate: a new handle needs a connected account. ONE primary press, Connect X, which goes to X and comes back to
  * `next` with the plot open and its scan running. A visitor with a Pantessa account signs in instead (the unified door,
  * aimed at the same place). Where X sign-in is not switched on (a preview), the button points at pantessa.com.
+ *
+ * ONE TRIP MAKES THE ACCOUNT (Nate, 2026-12-10): where the embedded sign-in (Privy) has X, the press is Privy's
+ * "Continue with X" with no door in between: the same trip to X makes the Pantessa account and its wallet, signs it
+ * in, and seats the X identity the site's own X button seats (components/EmbeddedOAuthReturn seatX). The page then
+ * loads `next` fresh, so the plot reads the visitor as proven and the scan starts. The site's own X sign-in is the
+ * fallback: no Privy, X off at Privy, an app's in-app browser, or a start that failed.
  */
 function PlotGate({ gate, next, where, available, onCancel }: { gate: { handle: string; symbol: string }; next: string; where: 'chart' | 'record'; available: boolean; onCancel: () => void }) {
   // The return carries `from=plot`: the campaign landing (proxy.ts) would otherwise read the trip back from X as a
@@ -351,18 +361,52 @@ function PlotGate({ gate, next, where, available, onCancel }: { gate: { handle: 
   const back = `${next}${next.includes('?') ? '&' : '?'}${FROM_PLOT_PARAM}=${FROM_PLOT_VALUE}`
   const start = `/api/x/auth/start?next=${encodeURIComponent(back)}`
   const href = available ? start : `${PROD_ORIGIN}${back}`
+  const auth = useEmbeddedAuth()
+  // Read at each step of the wait below, not at the press (a closure would keep the press's copy).
+  const authRef = useRef(auth)
+  authRef.current = auth
+  const [leaving, setLeaving] = useState(false)
+  const viaPrivy = embeddedEnabled && xSignInEnabled
+  const connect = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!viaPrivy || e.metaKey || e.ctrlKey || e.shiftKey) return
+    // Inside an app's own browser a provider may refuse the sign-in; the site's own X trip works there.
+    if (!oauthAllowedIn(inAppBrowserOf(navigator.userAgent))) return
+    e.preventDefault()
+    if (leaving) return
+    setLeaving(true)
+    const intent: OAuthIntent = { redirectTo: back, signIn: true, load: true }
+    try {
+      window.sessionStorage.setItem(OAUTH_INTENT_KEY, JSON.stringify(intent))
+    } catch {
+      /* no storage: the return still signs in through Privy; the plot opens with one more press */
+    }
+    // Privy may still be starting (its config is a cross-origin read): give it a moment, then fall back.
+    const begin = async () => {
+      const until = Date.now() + 4000
+      while (!authRef.current.ready && Date.now() < until) await new Promise((r) => setTimeout(r, 150))
+      await authRef.current.startOAuth('x')
+    }
+    begin().catch(() => {
+      try {
+        window.sessionStorage.removeItem(OAUTH_INTENT_KEY)
+      } catch {
+        /* ignore */
+      }
+      window.location.href = href
+    })
+  }
   const signIn = <span className="xcc-gate__alt-k">Have a Pantessa account? </span>
   return (
     <div className="xcc-gate" role="status" data-called-gate={gate.handle}>
       <p className="xcc-gate__line">
-        Nobody has plotted <b>@{gate.handle}</b> on {gate.symbol} yet. Connect your X account to plot them. You come straight back {where === 'chart' ? 'to this chart' : 'to their record'}, and the scan starts on its own.
+        Nobody has plotted <b>@{gate.handle}</b> on {gate.symbol} yet. Connect your X account to plot them{viaPrivy ? '. That also makes your Pantessa account' : ''}. You come straight back {where === 'chart' ? 'to this chart' : 'to their record'}, and the scan starts on its own.
       </p>
       <div className="xcc-gate__acts">
-        <a className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" href={href} data-journey="called_gate_x">
+        <a className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" href={href} onClick={connect} aria-busy={leaving || undefined} data-journey="called_gate_x">
           <svg className="xcc-gate__x" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.66l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
           </svg>
-          {available ? 'Connect X and plot' : 'Connect X on pantessa.com'}
+          {leaving ? 'Opening X…' : viaPrivy || available ? 'Connect X and plot' : 'Connect X on pantessa.com'}
         </a>
         <button type="button" className="xcc-link" onClick={onCancel} data-journey="called_gate_cancel">
           Not now
