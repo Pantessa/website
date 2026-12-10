@@ -26468,6 +26468,25 @@ async function main() {
         hookFundSrc.includes('forced: fresh') && hookFundSrc.includes('setWalletRead('))
     const fundHtml = flat(await (await fetch(`${BASE}/markets`)).text())
     check('card door: /markets never server-renders the door (no wallet is known before hydration)', fundHtml.includes('class="wl__rows"') && !fundHtml.includes('data-rail-fund'))
+
+    // 5. How much (2026-12-10, Nate: "let the user enter how much they want to
+    // fund their wallet"). A typed amount is read inside the session route's
+    // own clamp, so the number on the button is the number signed and charged;
+    // out of range is said, never silently clamped. The rail card, the Apps
+    // first run and the Wallet window all pass the picked amount to the buy.
+    const { readFundAmount, FUND_AMOUNT_PRESETS, clampFundUsd } = await import('../lib/onramp')
+    const amt = (t: string) => readFundAmount(t)
+    const usdOf = (t: string) => { const r = amt(t); return r && 'usd' in r ? r.usd : null }
+    check('card amount: presets and typed amounts read inside the route clamp ($15–$500, whole dollars up), empty is no amount, out of range is an error',
+      amt('') === null && usdOf('25') === 25 && usdOf('$1,000') === null && usdOf('$100') === 100 && usdOf('25,5') === 26 && usdOf('40.2') === 41 && usdOf('500') === 500 &&
+        usdOf('14') === null && usdOf('501') === null && usdOf('abc') === null && usdOf('0') === null &&
+        FUND_AMOUNT_PRESETS.every((p) => usdOf(String(p)) === p && clampFundUsd(p) === p),
+      `40.2→${usdOf('40.2')} 14→${JSON.stringify(amt('14'))}`)
+    const appsStartSrc = await readFile('components/apps/AppsStart.tsx', 'utf8')
+    check('card amount: every amountless card door shows the picker and buys the picked amount (rail, Apps first run, Wallet window)',
+      fundSrc.includes('<FundAmount') && fundSrc.includes('buy(o, amount.usd)') && fundSrc.includes('presetFiatUsd: usd,') &&
+        appsStartSrc.includes('<FundAmount') && appsStartSrc.includes('fund.buy(eth, amount.usd)') &&
+        panelFundSrc.includes('<FundAmount') && panelFundSrc.includes('void buy(amount.usd)') && !panelFundSrc.includes('void buy()'))
   }
 
   // ── MARKETS/CHART — moving averages (2026-09-14) ─────────────────────────

@@ -70,6 +70,7 @@ import { analytics } from '@/lib/analytics'
 import type { WalletFlag, WalletFlagAction } from '@/lib/wallet-flags'
 import { startOnrampSession } from '@/lib/onramp-client'
 import { ONRAMP_ASSET, ONRAMP_DEFAULT_NETWORK, ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
+import FundAmount, { useFundAmount } from '@/components/FundAmount'
 import { loadFundWait, type FundWait } from '@/lib/funding-arrival'
 import { timeAgo } from '@/lib/dashboard-ui'
 import { APP_CHAINS } from '@/lib/chains'
@@ -417,6 +418,15 @@ export function WalletDetails({
   const [rebalancing, setRebalancing] = useState(false)
   const [justSent, setJustSent] = useState<string | null>(null)
   const [buying, setBuying] = useState(false)
+  // The card door's amount form (components/FundAmount): open, and how much.
+  const [carding, setCarding] = useState(false)
+  const amount = useFundAmount(PANEL_TOPUP_USD)
+  // The $0 door's button sits far above the form on a phone: bring the form
+  // into view when it opens.
+  const cardFormRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (carding) cardFormRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [carding])
   const [buyError, setBuyError] = useState<string | null>(null)
   const [wait, setWait] = useState<FundWait | null>(null)
   // Per-chain "+$X just landed" flashes: totals from the previous read.
@@ -461,6 +471,7 @@ export function WalletDetails({
     setSending(false)
     setRebalancing(false)
     setReceive(false)
+    setCarding(false)
     setJustSent(null)
     setWait(loadFundWait(address))
     void load(false)
@@ -489,17 +500,29 @@ export function WalletDetails({
 
   // Called synchronously off the click: startOnrampSession opens the tab as
   // its first statement (a popup after an await is not a user gesture).
-  const buy = async () => {
+  const buy = async (usd: number) => {
     if (buying) return
     setBuyError(null)
     setBuying(true)
     const res = await startOnrampSession({
       address,
-      fund: { presetFiatUsd: PANEL_TOPUP_USD, asset: ONRAMP_ASSET, network: ONRAMP_DEFAULT_NETWORK },
+      fund: { presetFiatUsd: usd, asset: ONRAMP_ASSET, network: ONRAMP_DEFAULT_NETWORK },
       signMessage: signMessageAsync,
     })
     setBuying(false)
     if (!res.ok) setBuyError(res.error)
+    else setCarding(false)
+  }
+
+  // Every card door opens the amount form first (Nate, 2026-12-10: "if there
+  // is no action to trigger amount we should allow them to enter an amount").
+  // The Stripe tab opens off the form's own button, still a click.
+  const openCard = () => {
+    setCarding((v) => !v)
+    setBuyError(null)
+    setSending(false)
+    setReceive(false)
+    setRebalancing(false)
   }
 
   // ── The window's pieces. Each frame arranges them; the pieces themselves
@@ -577,8 +600,9 @@ export function WalletDetails({
       setReceive(true)
       setSending(false)
       setRebalancing(false)
+      setCarding(false)
     } else if (a.door === 'card') {
-      void buy()
+      openCard()
     } else if (a.door === 'refresh') {
       void load(true)
     }
@@ -615,7 +639,7 @@ export function WalletDetails({
       title={WALLET_EMPTY_DOOR.title}
       body={WALLET_EMPTY_DOOR.body}
       lines={WALLET_EMPTY_DOOR.lines}
-      primary={{ kind: 'button', label: buying ? 'Opening Stripe…' : WALLET_EMPTY_DOOR.card, onClick: () => void buy(), disabled: buying }}
+      primary={{ kind: 'button', label: buying ? 'Opening Stripe…' : WALLET_EMPTY_DOOR.card, onClick: () => openCard(), disabled: buying }}
       secondary={{
         kind: 'button',
         label: WALLET_EMPTY_DOOR.receive,
@@ -623,6 +647,7 @@ export function WalletDetails({
           setReceive(true)
           setSending(false)
           setRebalancing(false)
+          setCarding(false)
         },
       }}
     />
@@ -658,7 +683,7 @@ export function WalletDetails({
     <div className={cn('grid grid-cols-1 sm:grid-cols-2 gap-2', page && 'lg:grid-cols-1')}>
       <button
         type="button"
-        onClick={() => void buy()}
+        onClick={() => openCard()}
         disabled={buying}
         className="flex items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surf-1)] px-3.5 py-2.5 text-left hover:border-[var(--line-2)] disabled:opacity-60 transition-colors"
       >
@@ -674,6 +699,7 @@ export function WalletDetails({
           setSending((v) => !v)
           setReceive(false)
           setRebalancing(false)
+          setCarding(false)
           setJustSent(null)
         }}
         disabled={!view}
@@ -695,6 +721,7 @@ export function WalletDetails({
           setReceive((r) => !r)
           setSending(false)
           setRebalancing(false)
+          setCarding(false)
         }}
         className={cn(
           'flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors',
@@ -716,6 +743,7 @@ export function WalletDetails({
           setRebalancing((v) => !v)
           setSending(false)
           setReceive(false)
+          setCarding(false)
         }}
         disabled={!view || !hasTileable}
         data-wallet-rebalance-door
@@ -736,6 +764,29 @@ export function WalletDetails({
   // What the doors open.
   const forms = (
     <>
+      {carding && (
+        <div ref={cardFormRef} className="scroll-mt-4 rounded-xl border border-[var(--line)] bg-[var(--surf-1)] px-3.5 py-3" data-wallet-card-form="">
+          <FundAmount amount={amount} disabled={buying} id="wallet-card-amount" />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={buying || amount.usd === null}
+              onClick={() => amount.usd !== null && void buy(amount.usd)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 text-[12.5px] font-semibold text-[color:var(--ink)] disabled:opacity-55"
+              data-wallet-card-buy=""
+            >
+              {buying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CreditCard className="w-3.5 h-3.5" />}
+              {buying ? 'Opening Stripe…' : amount.usd !== null ? `Buy $${amount.usd} of ${ONRAMP_ASSET}` : `Buy ${ONRAMP_ASSET}`}
+            </button>
+            <button type="button" onClick={() => setCarding(false)} className="text-[12px] text-[color:var(--muted)] hover:text-[color:var(--fg)]">
+              Cancel
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] text-[color:var(--muted-2)]">
+            Your wallet confirms the address, then Stripe opens. Lands as {ONRAMP_ASSET} on {ONRAMP_NETWORK_LABEL[ONRAMP_DEFAULT_NETWORK]}, which pays its own gas.
+          </p>
+        </div>
+      )}
       {buyError && <div className="text-[11.5px] text-[color:var(--sell)]">{buyError}</div>}
       {rebalancing && view && (
         <WalletRebalance

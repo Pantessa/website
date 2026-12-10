@@ -22,7 +22,8 @@ import { fmtPct, fmtQuotePrice, useQuotes, type Quote } from '@/lib/markets-quot
 import { ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
 import type { McpServer } from '@/lib/store'
 import { cleanServerName } from '@/lib/utils'
-import { RAIL_FUND_PRESET_USD, railFundOptionsFor } from '@/lib/watchlists'
+import { railFundOptionsFor } from '@/lib/watchlists'
+import FundAmount, { useFundAmount } from '@/components/FundAmount'
 
 export default function AppsStart({ address, start, onAsk }: { address: string; start: AppsStartState; onAsk: (prompt: string, slug: string) => void }) {
   const { fund, cells } = start
@@ -62,6 +63,8 @@ export default function AppsStart({ address, start, onAsk }: { address: string; 
 function FundBlock({ address, start }: { address: string; start: AppsStartState }) {
   const { fund } = start
   const [showAddress, setShowAddress] = useState(false)
+  // How much to buy (components/FundAmount).
+  const amount = useFundAmount()
 
   if (fund.phase === 'landed' && fund.landed) {
     return (
@@ -124,11 +127,12 @@ function FundBlock({ address, start }: { address: string; start: AppsStartState 
   const eth = fund.phase === 'offer' && fund.offer !== undefined ? railFundOptionsFor(fund.offer).find((o) => o.asset === 'ETH') : undefined
   return (
     <section className="apg-start__fund" data-apps-start-fund="offer">
+      {eth && <FundAmount amount={amount} disabled={!!fund.busy} className="mb-3" id="apps-start-amount" />}
       <div className="apg-start__acts">
         {eth && (
-          <button type="button" className="apg-btn apg-btn--strong" disabled={!!fund.busy} onClick={() => void fund.buy(eth)} data-apps-start-buy="ETH">
+          <button type="button" className="apg-btn apg-btn--strong" disabled={!!fund.busy || amount.usd === null} onClick={() => amount.usd !== null && void fund.buy(eth, amount.usd)} data-apps-start-buy="ETH">
             {fund.busy ? <Loader2 width={14} height={14} className="animate-spin" aria-hidden /> : <CreditCard width={14} height={14} aria-hidden />}
-            Buy ${RAIL_FUND_PRESET_USD} of ETH with card
+            {amount.usd !== null ? `Buy $${amount.usd} of ETH with card` : 'Buy ETH with card'}
           </button>
         )}
         <button type="button" className="apg-btn" aria-expanded={showAddress} onClick={() => setShowAddress((v) => !v)} data-apps-start-receive="">
@@ -137,7 +141,7 @@ function FundBlock({ address, start }: { address: string; start: AppsStartState 
       </div>
       {eth && (
         <p className="apg-start__note">
-          Your wallet confirms the address, then Stripe opens. Change the amount at checkout. ETH on {ONRAMP_NETWORK_LABEL[eth.network]} also pays its network fees.
+          Your wallet confirms the address, then Stripe opens. ETH on {ONRAMP_NETWORK_LABEL[eth.network]} also pays its network fees.
         </p>
       )}
       {fund.error && <p className="apg-start__err">{fund.error}</p>}

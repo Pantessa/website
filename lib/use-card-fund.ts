@@ -76,7 +76,9 @@ export function useCardFund({ holder, empty, cardFunding, onLanded }: CardFundIn
     return () => clearTimeout(t)
   }, [landed, empty, onLanded])
 
-  const buy = async (o: RailFundOption) => {
+  // `usd`: the amount the buyer picked (components/FundAmount); the preset when
+  // a door offers no picker.
+  const buy = async (o: RailFundOption, usd: number = RAIL_FUND_PRESET_USD) => {
     if (!address || busy) return
     setError(null)
     setBusy(o.asset)
@@ -84,7 +86,7 @@ export function useCardFund({ holder, empty, cardFunding, onLanded }: CardFundIn
     // its first statement (a popup after an await is not a user gesture).
     const res = await startOnrampSession({
       address,
-      fund: { presetFiatUsd: RAIL_FUND_PRESET_USD, asset: o.asset, network: o.network },
+      fund: { presetFiatUsd: usd, asset: o.asset, network: o.network },
       signMessage: signMessageAsync,
     })
     setBusy(null)

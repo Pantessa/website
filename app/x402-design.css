@@ -6684,6 +6684,19 @@
 .wl__fundActs .wl__chip:disabled { opacity: .55; cursor: default; }
 .wl__fundNote { margin-top: 8px; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted-2); }
 .wl__fund .wl__err { margin-top: 8px; font-size: 11.5px; line-height: 1.45; }
+/* How much? (components/FundAmount, 2026-12-10): the card doors' amount
+   picker. Presets beside a typed amount; a finger gets 44px. */
+.fundamt__preset { height: 32px; min-width: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); transition: color .15s, border-color .15s; }
+.fundamt__preset:hover { color: var(--fg); border-color: var(--line-2); }
+.fundamt__preset[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.fundamt__preset:disabled { opacity: .55; cursor: default; }
+.fundamt__field { display: flex; align-items: center; height: 32px; width: 92px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: 12px; }
+.fundamt__field:focus-within { border-color: var(--accent); }
+.fundamt__field input { height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* The field's own border is the focus ring (accent, or the error red). */
+.fundamt__field input:focus-visible { outline: none; }
+.fundamt__field[data-invalid] { border-color: var(--sell); }
+@media (pointer: coarse) { .fundamt__preset, .fundamt__field { height: 44px; font-size: 13px; } .fundamt__field input { font-size: 16px; } }
 .wl__sectionHead { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 10px 5px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-2); text-align: left; }
 .wl__sectionHead:hover { color: var(--fg); }
 .wl__row { position: relative; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }

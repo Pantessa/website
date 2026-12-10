@@ -25,6 +25,7 @@ import { ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
 import { arrivalPhrase } from '@/lib/funding-arrival'
 import { useCardFund } from '@/lib/use-card-fund'
 import { railFundOptionsFor } from '@/lib/watchlists'
+import FundAmount, { useFundAmount } from '@/components/FundAmount'
 
 export interface FundWalletProps {
   /** The wallet the rail's holdings read (null: no wallet behind the rail). */
@@ -41,6 +42,9 @@ export default function FundWallet({ holder, empty, cardFunding, onLanded }: Fun
   // The door's state and the buy itself live in lib/use-card-fund (the Apps
   // page's first-run screen is the other door on it).
   const { phase, offer, busy, error, wait, watch, landed, buy, startOver, checkoutHref, dismissLanded } = useCardFund({ holder, empty, cardFunding, onLanded })
+  // How much to buy (components/FundAmount). Held here so it survives a
+  // Start over: the buyer comes back to the amount they picked.
+  const amount = useFundAmount()
   if (!phase) return null
 
   if (phase === 'landed' && landed) {
@@ -116,18 +120,19 @@ export default function FundWallet({ holder, empty, cardFunding, onLanded }: Fun
       <p className="wl__fundText">
         Buy {options.map((o) => o.asset).join(' or ')} with a card or bank. It lands in this wallet on {chain}.
       </p>
+      <FundAmount amount={amount} disabled={!!busy} className="mt-3" id="rail-fund-amount" />
       <div className="wl__fundActs">
         {options.map((o, i) => (
           <button
             key={o.asset}
             type="button"
             className={`wl__chip${i === 0 ? ' wl__chip--accent' : ''}`}
-            disabled={!!busy}
+            disabled={!!busy || amount.usd === null}
             data-fund-asset={o.asset}
-            onClick={() => void buy(o)}
+            onClick={() => amount.usd !== null && void buy(o, amount.usd)}
           >
             {busy === o.asset && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />}
-            {o.label}
+            {amount.usd !== null ? `Buy $${amount.usd} of ${o.asset}` : o.label}
           </button>
         ))}
       </div>
