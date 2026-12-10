@@ -16,7 +16,6 @@
 // harness; the aside keeps its class + label.
 
 import MarketsTopStrip from '@/components/markets/shell/MarketsTopStrip'
-import SymbolSearch from '@/components/markets/search/SymbolSearch'
 import { AlertsContext } from '@/components/markets/watchlist/alerts-context'
 import { useAlerts } from '@/components/markets/watchlist/useWatchlists'
 import { useSession } from '@/lib/session'
@@ -28,7 +27,6 @@ export default function MarketsSide({ label, lead, children }: { label: string; 
     <AlertsContext.Provider value={alerts}>
       <div className="mkt-frame__side">
         <MarketsTopStrip lead={lead} />
-        <SymbolSearch />
         <aside className="mkt-frame__rail" aria-label={label}>
           {children}
         </aside>

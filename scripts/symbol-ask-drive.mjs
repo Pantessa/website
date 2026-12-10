@@ -247,11 +247,11 @@ try {
   await c.go('/t/UNI')
   await c.until(`document.querySelector('[data-ask-door="rail"]')`)
   await c.until(walletHere, 15000)
-  // The strip's field is the one bar (the search panel) now; ⌘K is the sheet's own door.
+  // ONE PANEL (2026-12-10): ⌘K opens the same search panel the strip's field does.
   await c.ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`)
-  const sheet = await c.until(`!!document.querySelector('.askdoor__input')`, 8000)
-  check('⌘K / Ask on /t/UNI opens the sheet as a composer', sheet === true)
-  await c.ev(`document.querySelector('.askdoor__input').focus()`)
+  const sheet = await c.until(`!!document.querySelector('.ssx__input')`, 8000)
+  check('⌘K / Ask on /t/UNI opens the search panel', sheet === true)
+  await c.ev(`document.querySelector('.ssx__input').focus()`)
   await c.type('Buy $25 of UNI')
   await c.key('Enter')
   await sleep(400)

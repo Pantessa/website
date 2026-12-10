@@ -23,6 +23,7 @@ import { parseMarketsNavAsk } from '@/lib/markets'
 import { EXAMPLE_PROMPTS } from '@/lib/examples'
 import { tradeAsks } from '@/lib/trade-asks'
 import { ctaBarStep, type CtaBarState } from '@/lib/cta-bar'
+import { useSymbolSearch } from '@/lib/symbol-search'
 
 /** A page whose asks run in the app takes the door's SENDS (see `handoff`). */
 export type AskHandoff = (text: string, opts?: { mcps?: string[] }) => void
@@ -33,21 +34,22 @@ export interface AskDoorChip {
 }
 
 interface AskDoorState {
+  /** The sheet is up: an ask is running in it (or about to). */
   open: boolean
-  /** Text waiting in the door's composer (a surface opened it with a draft). */
-  draft: string
   /** An ask a surface handed over to RUN, not to draft — a wallet flag's
    *  "Fix gas on Arbitrum", a "Rebalance for me" shape. The sheet sends it
    *  the moment it opens (the chip-send contract: the click is the send,
    *  the wallet signature is the gate). `at` makes a repeat of the same
    *  text a fresh handoff. */
   fire: { text: string; at: number; mcps?: string[] } | null
-  /** Open the door. With `send: true` the text runs instead of waiting in
-   *  the composer (an empty text still just opens the door); `mcps` names
-   *  the slugs the ask's gate needs on — the sheet turns them on first. */
+  /** Open the door. ONE PANEL (2026-12-10, Nate: "anytime ask pops up should
+   *  be the same search"): the door's composer IS the search panel
+   *  (components/markets/search), on every page. Without `send` this opens
+   *  that panel, holding `draft` when one is given; with `send: true` the
+   *  text runs in the sheet instead. `mcps` names the slugs the ask's gate
+   *  needs on — the sheet turns them on first. */
   openDoor: (draft?: string, opts?: { send?: boolean; mcps?: string[] }) => void
   closeDoor: () => void
-  setDraft: (draft: string) => void
   /** The sheet took the pending ask. */
   takeFire: () => void
   /** MK2/AI: the symbol brief's chips (the model's picks from OUR menu,
@@ -70,7 +72,6 @@ interface AskDoorState {
 
 export const useAskDoor = create<AskDoorState>()((set, get) => ({
   open: false,
-  draft: '',
   fire: null,
   openDoor: (draft, opts) => {
     const handoff = get().handoff
@@ -79,14 +80,13 @@ export const useAskDoor = create<AskDoorState>()((set, get) => ({
       handoff(draft.trim(), opts.mcps?.length ? { mcps: opts.mcps } : undefined)
       return
     }
-    set((s) =>
-      opts?.send && typeof draft === 'string' && draft.trim()
-        ? { open: true, draft: '', fire: { text: draft.trim(), at: Date.now(), ...(opts.mcps?.length ? { mcps: opts.mcps } : {}) } }
-        : { open: true, draft: typeof draft === 'string' ? draft : s.draft },
-    )
+    if (opts?.send && typeof draft === 'string' && draft.trim()) {
+      set({ open: true, fire: { text: draft.trim(), at: Date.now(), ...(opts.mcps?.length ? { mcps: opts.mcps } : {}) } })
+      return
+    }
+    useSymbolSearch.getState().openSearch(typeof draft === 'string' ? draft : '')
   },
-  closeDoor: () => set({ open: false }),
-  setDraft: (draft) => set({ draft }),
+  closeDoor: () => set({ open: false, fire: null }),
   takeFire: () => set({ fire: null }),
   briefChips: null,
   setBriefChips: (briefChips) => set({ briefChips }),
@@ -98,6 +98,12 @@ export const useAskDoor = create<AskDoorState>()((set, get) => ({
  *  the intent-link runtime own their whole viewport. Pure — pinned. */
 export function askDoorHidden(pathname: string): boolean {
   return pathname === '/chat' || pathname.startsWith('/chat/') || pathname.startsWith('/embed') || pathname.startsWith('/i/') || pathname.startsWith('/app/')
+}
+
+/** Routes with no search panel and no `/` key: a surface that owns its whole
+ *  viewport inside someone else's page or app. Pure. */
+export function searchPanelHidden(pathname: string): boolean {
+  return pathname.startsWith('/embed') || pathname.startsWith('/i/') || pathname.startsWith('/app/') || pathname.startsWith('/tg')
 }
 
 /** The docked pill additionally steps aside where a composer already lives

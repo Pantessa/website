@@ -6923,36 +6923,20 @@
 .askdoor__head { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); }
 .askdoor__brand { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
 .askdoor__word { font-family: var(--font-chat-display); font-weight: 600; font-size: var(--fs-base); letter-spacing: -0.015em; color: var(--fg); }
-.askdoor__eyebrow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 9.5px; letter-spacing: 0.14em; color: var(--muted-2); }
 .askdoor__asktext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-chat-display); font-size: 14px; color: var(--muted); }
 .askdoor__headright { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; margin-left: auto; }
 .askdoor__app { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); transition: color var(--dur-1) ease, border-color var(--dur-1) ease; }
 .askdoor__app:hover { color: var(--fg); border-color: var(--line-2); }
 .askdoor__close { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-pill); color: var(--muted); transition: background var(--dur-1) ease, color var(--dur-1) ease; }
 .askdoor__close:hover { background: var(--surf-2); color: var(--fg); }
-.askdoor__composer { display: flex; align-items: flex-end; gap: 8px; padding: 14px 14px 8px 18px; }
-.askdoor__input { flex: 1; min-width: 0; padding: 7px 0; border: 0; outline: 0; background: transparent; resize: none; color: var(--fg); font-size: 17px; line-height: 1.45; max-height: 120px; }
-.askdoor__input::placeholder { color: var(--muted-2); }
-.askdoor__composer.is-listening .askdoor__input::placeholder { color: var(--accent); }
-.askdoor__send { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-pill); background: var(--surf-2); color: var(--muted-2); flex-shrink: 0; cursor: not-allowed; transition: background var(--dur-1) ease, color var(--dur-1) ease, box-shadow var(--dur-1) ease; }
-.askdoor__send.is-ready { background: var(--accent); color: var(--ink); cursor: pointer; box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
-.askdoor__send.is-ready:hover { filter: brightness(1.06); }
-.askdoor__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 18px 14px; }
-.askdoor__chip { min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: transparent; color: var(--fg); font-size: 12.5px; font-weight: 500; transition: border-color var(--dur-1) ease, background var(--dur-1) ease; }
-.askdoor__chip:hover { border-color: var(--accent); }
-.askdoor__chip:first-child { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); color: var(--accent); font-weight: 600; }
-.askdoor__foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 18px 12px; border-top: 1px solid var(--line); font-size: 9.5px; letter-spacing: 0.14em; color: var(--muted-2); }
-.askdoor__foot-kbd { display: inline-flex; align-items: center; gap: 4px; letter-spacing: 0.04em; }
-.askdoor__foot kbd { font-family: inherit; font-size: 10px; line-height: 1.4; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 1px 5px; }
 .askdoor__runtime { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.askdoor__pending { margin: 0; padding: 28px 18px; font-size: 10.5px; letter-spacing: 0.14em; color: var(--muted-2); }
 .askdoor__runtime > div { height: 100%; }
 @media (max-width: 640px) {
   .askdoor, .askdoor--live { padding: 0; align-items: flex-end; }
   .askdoor__sheet { width: 100%; max-height: 92dvh; border-radius: var(--r-lg) var(--r-lg) 0 0; border-bottom: 0; animation: askdoorup .22s cubic-bezier(.16,1,.3,1); }
   .askdoor--live .askdoor__sheet { width: 100%; height: 92dvh; }
-  .askdoor__eyebrow, .askdoor__app, .askdoor__foot-kbd { display: none; }
-  .askdoor__input { font-size: 16px; }
-  .askdoor__foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .askdoor__app { display: none; }
 }
 @keyframes askdoorup { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .askdoor__sheet, .askdoor__backdrop { animation: none; } }
@@ -6990,15 +6974,6 @@
 .askdoor__sheettitle { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .askdoor__sheetask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-chat-display); }
 .askdoor__sheetbody { display: flex; flex-direction: column; min-height: 0; }
-.askdoor-sheet .askdoor__composer { padding: 4px 12px 8px 16px; }
-.askdoor-sheet .askdoor__input { font-size: max(16px, 1em); min-height: 44px; padding: 10px 0; } /* a 44px field (it measured 243×37) */
-.askdoor-sheet .askdoor__send { width: 44px; height: 44px; }
-/* The mic is 44px only under md (VoiceButton's own w-11/md:w-9): a landscape
-   phone is wider than md and got 36px. In the phone Sheet it's always 44. */
-@media (hover: none) { .askdoor-sheet button[data-voice-state] { width: 44px; height: 44px; } }
-.askdoor-sheet .askdoor__chips { gap: 8px; padding: 4px 16px 14px; }
-.askdoor-sheet .askdoor__chip { min-height: 44px; padding: 0 14px; font-size: 13.5px; }
-.askdoor__sheetfoot { margin: 0; font-size: 9.5px; letter-spacing: 0.14em; line-height: 1.5; color: var(--muted-2); }
 .askdoor__sheetbar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
 /* Live, the runtime owns the whole panel: the Sheet's body stops scrolling
    and the thread (ChatInterface simple) scrolls itself. */

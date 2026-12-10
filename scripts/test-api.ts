@@ -217,6 +217,7 @@ import { isDbChatId } from '../lib/chat-ids'
 import { gasStateFor, mergeChains, robinhoodStockTokens, type RpcChainRead, type WalletChainView, type WalletView } from '../lib/wallet-view'
 import { fundingSourcesFromChains, NEAR_INTENTS_SLUG, walletFlags } from '../lib/wallet-flags'
 import { useAskDoor } from '../lib/ask-door'
+import { useSymbolSearch as useSymbolSearchStore } from '../lib/symbol-search'
 import { parseWalletSendBody, WALLET_SEND_CHAIN_IDS } from '../lib/wallet-send'
 import { arrivalPhrase, detectArrival, fundWaitExpired, fundWaitKey, pollDelayMs, FUND_WAIT_TTL_MS, FUND_WATCH_MAX_MS } from '../lib/funding-arrival'
 import { usdToTokenAmount } from '../lib/usd-probe'
@@ -12246,12 +12247,12 @@ async function main() {
     useAskDoor.getState().openDoor('Swap 0.0006 ETH from Base to ETH on Arbitrum', { send: true, mcps: [NEAR_INTENTS_SLUG] })
     const doorState = useAskDoor.getState()
     check(
-      'wallet flags: openDoor(text, { send: true, mcps }) opens the door with the ask + its MCPs queued to run and an empty composer; takeFire clears it; a plain openDoor still drafts',
-      doorState.open && doorState.draft === '' && doorState.fire?.text === 'Swap 0.0006 ETH from Base to ETH on Arbitrum' && JSON.stringify(doorState.fire.mcps) === JSON.stringify([NEAR_INTENTS_SLUG]) &&
-        (doorState.takeFire(), useAskDoor.getState().fire === null) && (useAskDoor.getState().openDoor('draft only'), useAskDoor.getState().draft === 'draft only' && useAskDoor.getState().fire === null),
+      'wallet flags: openDoor(text, { send: true, mcps }) opens the door with the ask + its MCPs queued to run; takeFire clears it; a plain openDoor opens the search panel holding the draft (one panel, 2026-12-10) and queues nothing',
+      doorState.open && doorState.fire?.text === 'Swap 0.0006 ETH from Base to ETH on Arbitrum' && JSON.stringify(doorState.fire.mcps) === JSON.stringify([NEAR_INTENTS_SLUG]) &&
+        (doorState.takeFire(), useAskDoor.getState().fire === null) && (useAskDoor.getState().openDoor('draft only'), useSymbolSearchStore.getState().open && useSymbolSearchStore.getState().seed === 'draft only' && useAskDoor.getState().fire === null),
     )
+    useSymbolSearchStore.getState().closeSearch()
     useAskDoor.getState().closeDoor()
-    useAskDoor.getState().setDraft('')
     const wfPanel = await readFile(new URL('../components/WalletPanel.tsx', import.meta.url), 'utf8')
     const wfDoor = await readFile(new URL('../components/AskDoor.tsx', import.meta.url), 'utf8')
     const wfChat = await readFile(new URL('../components/ChatInterface.tsx', import.meta.url), 'utf8')
@@ -35445,7 +35446,8 @@ async function main() {
     check(
       'native markets: no field on a markets surface zooms the page on focus — every input/textarea/select in the frame and the rail\'s sheets is ≥16px on touch or below lg',
       /@media \(hover: none\), \(max-width: 1023px\) \{\s*\.mkt-frame :is\(input, textarea, select\),\s*\[data-sheet\^="wl-"\] :is\(input, textarea, select\) \{ font-size: max\(16px, 1em\); \}/.test(nmMk) &&
-        /\.askdoor-sheet \.askdoor__input \{ font-size: max\(16px, 1em\);/.test(nmDesign),
+        // RE-PINNED 2026-12-10 (one panel): the ask field IS the search panel's box now.
+        /@media \(max-width: 720px\) \{[\s\S]*\.ssx__input \{ font-size: 16px; \}/.test(nmSearchCss),
     )
     // RE-PINNED 2026-10-13 (polish-qa): #911's phone polish (35fd5a80) put a status line between the timeframes and the overlays: the overlays are order 5 with the tools order 6 right after them, and their width rule (row minus the tools) is its own line.
     check(
@@ -35517,8 +35519,9 @@ async function main() {
         JSON.stringify({ top, down, up, jitter, down2, end, mid }),
       )
       check(
-        'native markets (round 2): the ask field inside the phone Sheet is a 44px target (it measured 243×37)',
-        /\.askdoor-sheet \.askdoor__input \{ font-size: max\(16px, 1em\); min-height: 44px; padding: 10px 0; \}/.test(nmDesign),
+        // RE-PINNED 2026-12-10 (one panel): the ask field is the search panel's box; on a phone it, its mic, the app marks and the chips are thumb-sized.
+        'native markets (round 2): the ask field on a phone is a 44px target, and so are its mic, the app marks and the chips',
+        /@media \(max-width: 720px\) \{[\s\S]*\.ssx__box \{ height: 44px;[\s\S]*\.ssx__filter--app \{ width: 44px; padding: 0; \}\s*\.ssx__mic \{ width: 44px; height: 44px; \}\s*\.ssx__chip \{ min-height: 44px;/.test(readFileSync('components/markets/search/search.css', 'utf8')),
       )
     }
     check(
@@ -35534,11 +35537,12 @@ async function main() {
     //    once per opening, so a tablet rotating mid-run never remounts the
     //    runtime), AlertForm + ImportModal at every width.
     check(
-      'native markets: the ask door renders through components/mobile/Sheet on a phone (id ask, full size once live) with the posture read once per opening; the desktop ⌘K palette stays',
+      // RE-PINNED 2026-12-10 (one panel): the sheet is only the runtime, so it is always full size and always the live look.
+      'native markets: the ask door\'s runtime renders through components/mobile/Sheet on a phone (id ask, full size) with the posture read once per opening; a desktop keeps the centred sheet',
       /import Sheet from '@\/components\/mobile\/Sheet'/.test(nmDoor) &&
         /if \(!open\) postureRef\.current = null\s*\n\s*else if \(mounted && postureRef\.current === null\) postureRef\.current = isPhoneViewport\(\)/.test(nmDoor) &&
-        /<Sheet\s+open\s+onClose=\{closeDoor\}\s+id="ask"\s+size=\{live \? 'full' : 'auto'\}/.test(nmDoor) &&
-        /className=\{`askdoor \$\{live \? 'askdoor--live' : ''\}`\}/.test(nmDoor),
+        /<Sheet\s+open\s+onClose=\{closeDoor\}\s+id="ask"\s+size="full"/.test(nmDoor) &&
+        /className="askdoor askdoor--live"/.test(nmDoor),
     )
     check(
       'native markets: AlertForm and ImportModal are THE Sheet (ids wl-alert, wl-import) — no hand-made scrim or portal left, so Escape, a swipe and the back gesture close them too',

@@ -7,12 +7,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { chartPairFor, isChartOnlyPair, isHip3Pair, isLiveOnlyHlPair, isPerpTwinPair, pairTicker, perpTwinOf, primeHlPerps, stockTwinOf } from '../lib/charts'
 import { perpTwinStem, resolveHlCoin } from '../lib/hl-dex'
+import { FIRST_PARTY_APP_SLUGS } from '../lib/ask-apps'
+import { askDoorHidden, searchPanelHidden } from '../lib/ask-door'
+import { getProtocolMark } from '../components/protocol-marks'
 import { parseHlIntent } from '../lib/hyperliquid-exec'
 import { composeTicketAsk, freshTicket, ticketSidesFor } from '../lib/order-ticket'
 import { execAsks } from '../lib/trade-asks'
 import { robinhoodRegistryTokens } from '../lib/token-list'
 import { symbolName } from '../lib/watchlists'
-import { SEARCH_POPULAR, SEARCH_RECENT_MAX, hitsFor, isSearchKey, matchRange, parseRecent, pushRecent, searchHitFor, searchIntent, searchScore, searchSymbols } from '../lib/symbol-search'
+import { SEARCH_APPS, SEARCH_POPULAR, SEARCH_RECENT_MAX, appMarkets, hitsFor, searchAppsOf, isSearchKey, matchRange, parseRecent, pushRecent, searchHitFor, searchIntent, searchScore, searchSymbols } from '../lib/symbol-search'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 const rf = (p: string) => readFileSync(p, 'utf8')
@@ -160,10 +163,10 @@ export function symbolSearchPins(check: Check) {
   // RE-PINNED 2026-12-07 (ONE BAR, Nate: "users will get confused having two
   // input bars … combine these into one"): the strip holds ONE field, the
   // search trigger wearing the Ask door's rail hooks; AskDoorTrigger left it.
-  check('symbol search (wired): ONE bar sits in the strip before the bell (search and ask in one field, carrying the Ask door\'s rail hook), the pill beside the symbol on /t, and ONE panel is mounted per markets page',
+  check('symbol search (wired): ONE bar sits in the strip before the bell (search and ask in one field, carrying the Ask door\'s rail hook), the pill beside the symbol on /t, and the panel is no longer mounted per markets page (RE-PINNED 2026-12-10: the root layout mounts it once, pinned under "one panel")',
     /\{lead \? <div className="mkt-frame__lead">\{lead\}<\/div> : null\}\s*<SymbolSearchTrigger variant="strip" \/>\s*<RailAlerts \/>/.test(strip) && !/AskDoorTrigger/.test(strip) &&
       /className="nav__ask mkt-frame__ask ssx-one" onClick=\{\(\) => openSearch\(\)\}[^>]*data-symbol-search="strip" data-ask-door="rail"/.test(comp) &&
-      /<MarketsTopStrip lead=\{lead\} \/>\s*<SymbolSearch \/>/.test(side) && (side.match(/<SymbolSearch \/>/g) ?? []).length === 1 &&
+      /<MarketsTopStrip lead=\{lead\} \/>/.test(side) && !/<SymbolSearch \/>/.test(side) &&
       // RE-PINNED 2026-11-19: the header shows the share's ticker (a perp twin's `ANTPERP` reads ANT); for every other symbol it IS the symbol.
       /<span className="sym__sym mono">\{ticker\}<\/span>\s*<SymbolSearchTrigger variant="head" \/>/.test(page))
   // 2026-11-19 (Nate: "same functionality as when on an asset page … only show
@@ -181,8 +184,10 @@ export function symbolSearchPins(check: Check) {
   // a send through the Ask door. The panel itself still posts nothing, and
   // typing alone never sends (an answer is metered): only Enter, ⌘K or a
   // press on the row reaches `ask`.
-  check('symbol search (one bar, wired): the panel posts nothing itself, opens /t/<symbol>, and hands a sentence to the Ask door as a SEND only from Enter, ⌘K or a press on the Ask row (never from typing)',
-    !/method:\s*'POST'/.test(comp) && !/api\/chat/.test(comp) && comp.includes('router.push(`/t/${hit.symbol}`)') && comp.includes('openDoor(typed, { send: true })') && (comp.match(/send:\s*true/g) ?? []).length === 1 &&
+  // RE-PINNED 2026-12-10 (one panel): the one send is `send`, which the Ask
+  // row, a chip and the mic's final words reach; a picked app rides with it.
+  check('symbol search (one bar, wired): the panel posts nothing itself, opens /t/<symbol>, and hands a sentence to the Ask door as a SEND only from Enter, ⌘K, a press on the Ask row or a chip, or the mic (never from typing)',
+    !/method:\s*'POST'/.test(comp) && !/api\/chat/.test(comp) && comp.includes('router.push(`/t/${hit.symbol}`)') && comp.includes('const ask = useCallback(() => send(typed), [send, typed])') && (comp.match(/send:\s*true/g) ?? []).length === 1 && (comp.match(/\bsend\((?!typed)/g) ?? []).length === 2 &&
       (comp.match(/\bask\(\)/g) ?? []).length === 2 && /onChange=\{\(e\) => setQ\(e\.target\.value\)\}/.test(comp) && /if \(onAsk\) ask\(\)\s*else if \(current\) open\(current/.test(comp) &&
       /\{askLeads && askRow\}/.test(comp) && /\{!askLeads && askRow\}/.test(comp))
   const intent = (q: string) => searchIntent(q, searchSymbols(q, { limit: 30 }))
@@ -193,6 +198,30 @@ export function symbolSearchPins(check: Check) {
   check('symbol search (phone): under 720px the panel is the whole screen with a Cancel button, the box is 16px (no iOS zoom) and rows are a thumb tall; the header pill leaves a phone to the lens, which grows to 44px',
     /@media \(max-width: 720px\) \{[\s\S]*\.ssx__panel \{[^}]*height: 100dvh;[\s\S]*\.ssx__input \{ font-size: 16px; \}[\s\S]*\.ssx__cancel \{ display: block; \}[\s\S]*\.ssx__row \{[^}]*min-height: 56px;/.test(css) &&
       /@media \(max-width: 1023px\) \{\s*\.sym__titlerow > \.ssx-pill \{ display: none; \}\s*\.mkt-frame__top \.ssx-lens \{ width: 44px; height: 44px; \}/.test(css))
+  // ── Apps, and one panel on every page (2026-12-10) ──────────────────────────
+  const appsOf = (sym: string) => [...searchAppsOf(chartPairFor(sym)!)].sort().join(',')
+  const onApp = (q: string, app: string) => searchSymbols(q, { app, limit: 30 }).map((h) => h.symbol)
+  check('symbol search (apps): the row under the box is the apps; each has a mark and a first-party slug its sentence runs with',
+    SEARCH_APPS.length === 8 && SEARCH_APPS.every((a) => !!getProtocolMark(a.id) && FIRST_PARTY_APP_SLUGS.has(a.slug)) && new Set(SEARCH_APPS.map((a) => a.id)).size === 8)
+  check('symbol search (apps): a market is on the apps the venue map lists a row for (ETH: spot, limit, perp, lend, stake, and NEAR beside spot; a stock: Robinhood Chain only; a look-only index: none)',
+    appsOf('ETH') === 'aave,cow,hyperliquid,lido,near,uniswap' && appsOf('AAPL') === 'robinhood' && appsOf('US10Y') === '' && !searchAppsOf(chartPairFor('SOL')!).has('uniswap') && searchAppsOf(chartPairFor('SOL')!).has('hyperliquid'),
+    `ETH=${appsOf('ETH')} AAPL=${appsOf('AAPL')} US10Y=${appsOf('US10Y')} SOL=${appsOf('SOL')}`)
+  check('symbol search (apps): a picked app keeps only its markets, typed or not (Robinhood: stocks; Lido: ETH; Hyperliquid drops a stock token; Morpho lists none)',
+    onApp('a', 'robinhood').length > 0 && onApp('a', 'robinhood').every((s) => chartPairFor(s)?.source === 'robinhood') && onApp('eth', 'lido')[0] === 'ETH' && !onApp('aapl', 'hyperliquid').includes('AAPL') &&
+      appMarkets('lido').map((h) => h.symbol).join() === 'ETH' && appMarkets('morpho').length === 0 && appMarkets('uniswap', 5).length === 5 && appMarkets('uniswap', 5, new Set(['ETH'])).every((h) => h.symbol !== 'ETH') &&
+      hitsFor(['ETH', 'AAPL', 'SOL'], 'all', new Set(), 'uniswap').map((h) => h.symbol).join() === 'ETH')
+  const layout = code('app/layout.tsx')
+  const doorLib = code('lib/ask-door.ts')
+  const doorComp = code('components/AskDoor.tsx')
+  const sideComp = code('components/markets/shell/MarketsSide.tsx')
+  const panel = code('components/markets/search/SymbolSearch.tsx')
+  check('one panel: the search panel is mounted once, in the root layout (not per markets page), and every Ask without a send opens it; the Ask sheet keeps no composer of its own, only the runtime',
+    /<AskDoor \/>\s*<SymbolSearch \/>/.test(layout) && !/SymbolSearch/.test(sideComp) && /useSymbolSearch\.getState\(\)\.openSearch\(typeof draft === 'string' \? draft : ''\)/.test(doorLib) &&
+      !/<textarea/.test(doorComp) && !/askdoor__composer/.test(doorComp) && /else if \(search\.open\) search\.closeSearch\(\)/.test(doorComp))
+  check('one panel: it took the sheet\'s mic and chips; the apps are marks with their name as the label; a sentence sent under a picked app runs with that app on; it stays off an embed, an intent link and the Telegram app',
+    /<VoiceButton/.test(panel) && /askDoorChips\(pathname \?\? '\/', briefChips\)/.test(panel) && /aria-label=\{a\.name\} title=\{a\.name\}/.test(panel) && /\{Mark \? <Mark size=\{17\} \/> : a\.name\}/.test(panel) &&
+      /openDoor\(t, \{ send: true, \.\.\.\(app \? \{ mcps: \[app\.slug\] \} : \{\}\) \}\)/.test(panel) &&
+      ['/embed', '/i/abc', '/tg'].every((p) => searchPanelHidden(p)) && ['/', '/wallet', '/chat', '/t/ETH', '/docs'].every((p) => !searchPanelHidden(p)) && askDoorHidden('/chat'))
   // The prefix is this sheet's alone (Next's CSS is global once a chunk loads).
   const others = ['components/markets/markets.css', 'components/markets/look.css', 'app/x402-design.css', 'app/globals.css', 'components/markets/chart/tape-view.css']
   check('symbol search (css): no other sheet defines an .ssx class',

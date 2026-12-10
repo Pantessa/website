@@ -2,42 +2,42 @@
 
 // The ask door — Pantessa's composer on every page (2026-09-11).
 //
-// Three ways in, one sheet:
+// Three ways in, one panel:
 //   • the docked pill at the bottom of every brochure page (a fake composer:
 //     mark · placeholder · mic · ⌘K), which steps aside where a composer
 //     already lives (/chat, /embed, /i, the dashboard's DashAskBar);
 //   • the "Ask" button in the site nav + the mobile drawer;
 //   • ⌘K / Ctrl+K anywhere the door is allowed.
 //
-// The sheet is a command palette in its idle state (composer + mic +
-// context chips — on a symbol page the chips are that symbol's real trade
-// asks) and becomes the runtime once you send: the SAME ChatInterface the
-// intent-link runtime mounts in `simple` mode takes the ask as an injected
-// prompt, so the guarded build and the sign card appear right here, over the
-// page you were reading (a symbol page is the exception since 2026-11-16:
-// there the sheet is only the composer and the send runs in the app,
-// lib/ask-door `handoff`). Connect to act, sign in to keep (rule 6 — every
+// ONE PANEL (2026-12-10, Nate: "anytime ask pops up should be the same
+// search"): every way in opens the search panel (components/markets/search):
+// the asset finder, the apps row, the mic and the page's suggestion chips in
+// one box. This file's sheet is only the RUNTIME: once a sentence is sent the
+// SAME ChatInterface the intent-link runtime mounts in `simple` mode takes it
+// as an injected prompt, so the guarded build and the sign card appear right
+// here, over the page you were reading (a symbol page is the exception since
+// 2026-11-16: there the send runs in the app, lib/ask-door `handoff`). Connect to act, sign in to keep (rule 6 — every
 // sign-in CTA inside ChatInterface is the unified door). Chart / markets
 // asks never burn a turn: the door navigates to /t/<symbol>, which is the
 // better answer (chart + tabs + order panel) for a visitor who isn't in the
 // chat. The door is its own thread — it never appends into whatever chat
 // the visitor last had open (the Trade panel's rule).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import SpineLink from '@/components/SpineLink'
 import { useRouter } from 'next/navigation'
 import { usePathname } from '@/lib/page-path'
 import { useAccount } from 'wagmi'
-import { ArrowUp, ArrowUpRight, Mic, X } from 'lucide-react'
+import { ArrowUpRight, Mic, X } from 'lucide-react'
 import { PantessaMark } from '@/components/Logo'
 import ShareButton from '@/components/ShareButton'
-import VoiceButton from '@/components/VoiceButton'
 import Sheet from '@/components/mobile/Sheet'
-import { PHONE_MQ, isPhoneViewport } from '@/lib/phone-shell'
+import { isPhoneViewport } from '@/lib/phone-shell'
 import { analytics } from '@/lib/analytics'
-import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorPlaceholderFirst, askDoorSymbol, askPillInitial, askPillStep, useAskDoor } from '@/lib/ask-door'
+import { askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorPlaceholderFirst, askPillInitial, askPillStep, useAskDoor } from '@/lib/ask-door'
+import { useSymbolSearch } from '@/lib/symbol-search'
 import { useHydrated } from '@/lib/use-hydrated'
 import type { CtaBarState } from '@/lib/cta-bar'
 import { appScrollTop, getAppScroller, onAppScroll } from '@/lib/app-scroller'
@@ -47,39 +47,10 @@ import { FREE_FLEET_FALLBACK } from '@/lib/free-fleet'
 import { missingAppIds } from '@/lib/ask-apps'
 import { CATALOG } from '@/lib/mcp-data'
 import type { InjectedPrompt } from '@/lib/trade-asks'
-import { canSellAsk } from '@/lib/sell-gate'
-import { useHeld } from '@/lib/use-held'
-import { canTradeAsk } from '@/lib/trade-venue-gate'
-import { useTradable } from '@/lib/use-tradable'
 
 // ChatInterface is heavy (wagmi, the store, every card); it loads only when
 // a visitor actually sends something through the door.
 const ChatInterface = dynamic(() => import('@/components/ChatInterface'), { ssr: false })
-
-const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-
-/** The phone posture, live (false on the server and until the first client
- *  read, so the server HTML never guesses). */
-function usePhonePosture(): boolean {
-  const [phone, setPhone] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia(PHONE_MQ)
-    const on = () => setPhone(mq.matches)
-    on()
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return phone
-}
-
-/** QA's drive contract (squad mobile-native): a labeled tap that opens THE
- *  Sheet wears `data-sheet-open="<the Sheet's id>"`. The door is a Sheet only
- *  on a phone (on /t too since 2026-11-16: it opens there as a composer and
- *  its send goes to the app), so the attribute is there exactly then. */
-function useDoorSheetOpener(): { 'data-sheet-open'?: 'ask' } {
-  const phone = usePhonePosture()
-  return phone ? { 'data-sheet-open': 'ask' } : {}
-}
 
 /** The nav / drawer / markets-rail trigger. Renders nothing where the door
  *  is hidden. `rail` is the nav pill docked in the markets watchlist column
@@ -91,7 +62,6 @@ function useDoorSheetOpener(): { 'data-sheet-open'?: 'ask' } {
 export function AskDoorTrigger({ variant = 'nav' }: { variant?: 'nav' | 'drawer' | 'rail' }) {
   const pathname = usePathname()
   const openDoor = useAskDoor((s) => s.openDoor)
-  const opener = useDoorSheetOpener()
   if (askDoorHidden(pathname)) return null
   return (
     <button
@@ -99,9 +69,9 @@ export function AskDoorTrigger({ variant = 'nav' }: { variant?: 'nav' | 'drawer'
       className={variant === 'drawer' ? 'nav__tab drawer__ask' : variant === 'rail' ? 'nav__ask mkt-frame__ask' : 'nav__ask'}
       onClick={() => openDoor()}
       aria-label="Ask Pantessa"
+      aria-haspopup="dialog"
       title="Ask Pantessa — one sentence, guarded build, your wallet signs (⌘K)"
       data-ask-door={variant}
-      {...opener}
     >
       <span className="nav__ask-mark" aria-hidden="true">
         <PantessaMark size={16} />
@@ -132,9 +102,10 @@ function AskDoorPill() {
   // agrees on; the symbol's own line follows once hydrated (lib/ask-door
   // askDoorPlaceholderFirst has the production failure this prevents).
   const hydrated = useHydrated()
-  const open = useAskDoor((s) => s.open)
+  const sheetOpen = useAskDoor((s) => s.open)
+  const searchOpen = useSymbolSearch((s) => s.open)
+  const open = sheetOpen || searchOpen
   const openDoor = useAskDoor((s) => s.openDoor)
-  const opener = useDoorSheetOpener()
   const [fab, setFab] = useState<CtaBarState>({ shown: true, anchorY: 0 })
   // THE PILL YIELDS (squad pre-gtm, FIRSTRUN — DEADENDS F5): a floating pill
   // covers whatever scrolls under it, and on /t that was Ask the chart's own
@@ -181,8 +152,8 @@ function AskDoorPill() {
       aria-label="Ask Pantessa"
       title="Ask Pantessa — one sentence, guarded build, your wallet signs"
       data-ask-door="pill"
+      aria-haspopup="dialog"
       data-away={fab.shown ? undefined : ''}
-      {...opener}
     >
       <span className="askdoor-pill__mark" aria-hidden="true">
         <PantessaMark size={22} />
@@ -206,10 +177,7 @@ function AskDoorSheet() {
   const pathname = usePathname()
   const router = useRouter()
   const open = useAskDoor((s) => s.open)
-  const draft = useAskDoor((s) => s.draft)
-  const setDraft = useAskDoor((s) => s.setDraft)
   const closeDoor = useAskDoor((s) => s.closeDoor)
-  const openDoor = useAskDoor((s) => s.openDoor)
   const fire = useAskDoor((s) => s.fire)
   const takeFire = useAskDoor((s) => s.takeFire)
   const setCurrentChatId = useYeetfulStore((s) => s.setCurrentChatId)
@@ -225,41 +193,30 @@ function AskDoorSheet() {
 
   // Live = an ask was sent; the sheet is the runtime until closed.
   const [prompt, setPrompt] = useState<InjectedPrompt | null>(null)
-  const [voiceLive, setVoiceLive] = useState(false)
-  const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const postureRef = useRef<boolean | null>(null)
   const hidden = askDoorHidden(pathname)
-  const briefChips = useAskDoor((s) => s.briefChips)
-  // A Sell suggestion only for a wallet that holds the token (lib/sell-gate).
-  const held = useHeld()
-  const tradable = useTradable()
-  const chips = useMemo(
-    () => askDoorChips(pathname, briefChips).filter((c) => canSellAsk(c.ask, held) && canTradeAsk(c.ask, tradable)),
-    [pathname, briefChips, held, tradable],
-  )
-  const sym = askDoorSymbol(pathname)
-  const placeholder = askDoorPlaceholder(pathname)
-  // The phone Sheet's one-row composer is ~240px wide: the long placeholder
-  // wrapped to a clipped second line there. A short one fits.
-  const phonePlaceholder = sym ? `Ask about ${sym}…` : 'Ask Pantessa anything…'
 
-  // ⌘K / Ctrl+K toggles; Esc closes the idle sheet (a live runtime keeps its
-  // build — close it with the button so a stray Esc never loses a sign card).
+  // ⌘K / Ctrl+K toggles the one panel (the search); with an ask running in
+  // the sheet it closes the sheet. Esc closes a sheet still waiting to send
+  // (a live runtime keeps its build — close it with the button so a stray
+  // Esc never loses a sign card).
   useEffect(() => {
     if (hidden) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         const s = useAskDoor.getState()
+        const search = useSymbolSearch.getState()
         if (s.open) s.closeDoor()
+        else if (search.open) search.closeSearch()
         else s.openDoor()
         return
       }
-      if (e.key === 'Escape' && useAskDoor.getState().open && !prompt && !voiceLive) closeDoor()
+      if (e.key === 'Escape' && useAskDoor.getState().open && !prompt) closeDoor()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [hidden, prompt, voiceLive, closeDoor])
+  }, [hidden, prompt, closeDoor])
 
   // A route change closes the door and drops the live runtime (the /t page
   // it navigated to owns the next ask).
@@ -271,7 +228,7 @@ function AskDoorSheet() {
     setPrompt(null)
   }, [pathname, closeDoor])
 
-  // Open: focus the composer, lock the page scroll. Close: drop the runtime.
+  // Open: lock the page scroll. Close: drop the runtime.
   useEffect(() => {
     if (!open) {
       setPrompt(null)
@@ -279,20 +236,10 @@ function AskDoorSheet() {
     }
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const t = setTimeout(() => inputRef.current?.focus(), 30)
     return () => {
-      clearTimeout(t)
       document.body.style.overflow = prev
     }
   }, [open])
-
-  // Auto-grow the textarea (one line to four).
-  useEffect(() => {
-    const el = inputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
-  }, [draft, open])
 
   const send = useCallback(
     (raw: string) => {
@@ -301,7 +248,6 @@ function AskDoorSheet() {
       const href = askDoorNav(text)
       if (href) {
         analytics.askDoor(text, 'nav', pathname)
-        setDraft('')
         closeDoor()
         router.push(href)
         return
@@ -311,20 +257,19 @@ function AskDoorSheet() {
       // page) takes the send: the sheet was only the composer.
       const handoff = useAskDoor.getState().handoff
       if (handoff) {
-        setDraft('')
         closeDoor()
         handoff(text)
         return
       }
       setCurrentChatId(null)
-      setDraft('')
       setPrompt({ text, send: true, at: Date.now() })
     },
-    [pathname, router, closeDoor, setDraft, setCurrentChatId],
+    [pathname, router, closeDoor, setCurrentChatId],
   )
 
   // A surface opened the door WITH an ask to run (openDoor(text, { send:
-  // true }) — the wallet window's flag fixes and its rebalance): send it
+  // true }) — the search panel's Ask row and chips, the wallet window's flag
+  // fixes and its rebalance): send it
   // as the sheet opens. Taken before sending so a re-render can't fire twice.
   // A fired ask may name the MCPs its gate needs (a bridge leg → NEAR
   // Intents). Turn them on FIRST — the same slug→id step the /i runtime
@@ -371,63 +316,22 @@ function AskDoorSheet() {
   if (!open) postureRef.current = null
   else if (mounted && postureRef.current === null) postureRef.current = isPhoneViewport()
 
-  if (!mounted || hidden || !open) return null
+  // Up only for an ask: one running (`prompt`), or one about to (`fire`,
+  // held a moment for its apps or a settling wallet).
+  const askText = prompt?.text ?? fire?.text ?? ''
+  if (!mounted || hidden || !open || !askText) return null
 
   const live = !!prompt
-  const appHref = draft.trim() ? `/chat?prompt=${encodeURIComponent(draft.trim())}` : '/chat'
+  const appHref = `/chat?prompt=${encodeURIComponent(askText)}`
 
   const runtime = live ? (
     <div className="askdoor__runtime">
       <ChatInterface simple injectedPrompt={prompt} />
     </div>
-  ) : null
-  const composer = (
-    <>
-      <div className={`askdoor__composer ${voiceLive ? 'is-listening' : ''}`}>
-        <textarea
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              send(draft)
-            }
-          }}
-          placeholder={postureRef.current ? phonePlaceholder : placeholder}
-          aria-label="Ask Pantessa"
-          rows={1}
-          className="askdoor__input"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <VoiceButton
-          onInterim={(t) => setDraft(t)}
-          onFinal={(t) => {
-            setVoiceLive(false)
-            send(t)
-          }}
-          onCancel={() => setVoiceLive(false)}
-          onStateChange={(s) => setVoiceLive(s === 'listening')}
-        />
-        <button
-          type="button"
-          className={`askdoor__send ${draft.trim() ? 'is-ready' : ''}`}
-          onClick={() => send(draft)}
-          disabled={!draft.trim()}
-          aria-label="Send"
-        >
-          <ArrowUp className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="askdoor__chips" aria-label="Try one">
-        {chips.map((c) => (
-          <button key={c.label} type="button" className="askdoor__chip" onClick={() => send(c.ask)} title={c.ask}>
-            {c.label}
-          </button>
-        ))}
-      </div>
-    </>
+  ) : (
+    <p className="askdoor__pending mono" role="status">
+      SENDING TO PANTESSA…
+    </p>
   )
 
   if (postureRef.current) {
@@ -436,37 +340,30 @@ function AskDoorSheet() {
         open
         onClose={closeDoor}
         id="ask"
-        size={live ? 'full' : 'auto'}
-        className={live ? 'askdoor-sheet askdoor-sheet--live' : 'askdoor-sheet'}
+        size="full"
+        className="askdoor-sheet askdoor-sheet--live"
         title={
           <span className="askdoor__sheettitle">
             <PantessaMark size={18} />
-            <span className="askdoor__sheetask">{live ? prompt.text : sym ? `Act on ${sym}` : 'Ask Pantessa'}</span>
+            <span className="askdoor__sheetask">{askText}</span>
           </span>
         }
-        footer={live ? undefined : <p className="askdoor__sheetfoot mono">ONE SENTENCE · GUARDED BUILD · NOTHING MOVES UNTIL YOU SIGN</p>}
       >
         <div className="askdoor__sheetbody" data-ask-door="sheet" data-live={live ? '1' : '0'}>
-          {live ? (
-            <>
-              <div className="askdoor__sheetbar">
-                <ShareButton signInLane />
-                <SpineLink href={appHref} className="askdoor__app" title="Open the full app">
-                  Open the app <ArrowUpRight className="h-3.5 w-3.5" />
-                </SpineLink>
-              </div>
-              {runtime}
-            </>
-          ) : (
-            composer
-          )}
+          <div className="askdoor__sheetbar">
+            {live && <ShareButton signInLane />}
+            <SpineLink href={appHref} className="askdoor__app" title="Open the full app">
+              Open the app <ArrowUpRight className="h-3.5 w-3.5" />
+            </SpineLink>
+          </div>
+          {runtime}
         </div>
       </Sheet>
     )
   }
 
   return createPortal(
-    <div className={`askdoor ${live ? 'askdoor--live' : ''}`} data-ask-door="sheet" data-live={live ? '1' : '0'}>
+    <div className="askdoor askdoor--live" data-ask-door="sheet" data-live={live ? '1' : '0'}>
       <button className="askdoor__backdrop" aria-label="Close" onClick={closeDoor} />
       <div className="askdoor__sheet" role="dialog" aria-modal="true" aria-label="Ask Pantessa">
         <header className="askdoor__head">
@@ -474,13 +371,9 @@ function AskDoorSheet() {
             <PantessaMark size={18} />
             <span className="askdoor__word">pantessa</span>
           </span>
-          {live ? (
-            <span className="askdoor__asktext" title={prompt.text}>
-              {prompt.text}
-            </span>
-          ) : (
-            <span className="askdoor__eyebrow mono">{sym ? `ACT ON ${sym}` : 'ASK FROM ANYWHERE'} · YOUR WALLET SIGNS</span>
-          )}
+          <span className="askdoor__asktext" title={askText}>
+            {askText}
+          </span>
           <span className="askdoor__headright">
             {/* Share, just like the app's header: a signed-in owner flips the
                 thread public + copies /p/<slug>; a connect-only wallet gets
@@ -495,21 +388,7 @@ function AskDoorSheet() {
             </button>
           </span>
         </header>
-
-        {live ? (
-          runtime
-        ) : (
-          <>
-            {composer}
-            <p className="askdoor__foot mono">
-              ONE SENTENCE · GUARDED BUILD · NOTHING MOVES UNTIL YOU SIGN
-              <span className="askdoor__foot-kbd">
-                <kbd>{isMac() ? '⌘' : 'Ctrl'}</kbd>
-                <kbd>K</kbd> anywhere · <kbd>Esc</kbd> closes
-              </span>
-            </p>
-          </>
-        )}
+        {runtime}
       </div>
     </div>,
     document.body,
@@ -526,7 +405,7 @@ export default function AskDoor() {
   )
 }
 
-// Other surfaces open the door with a draft (a symbol page's "Ask about X"
-// affordances, a docs example, a landing tile) via the store directly:
+// Other surfaces open the panel holding a draft (a symbol page's "Ask about
+// X" affordances, a docs example, a landing tile) via the store directly:
 //   useAskDoor.getState().openDoor('Buy $20 of ETH')
 export { useAskDoor }

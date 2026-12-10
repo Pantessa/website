@@ -21,33 +21,47 @@
 // (lib/symbol-search searchIntent) the Ask row leads and Enter sends it to
 // Pantessa through the Ask door. Typing alone never sends: an answer is
 // metered, so only Enter or a press on the row spends one.
+//
+// ONE PANEL, EVERY PAGE (2026-12-10, Nate: "anytime ask pops up should be the
+// same search … select from logos of apps like aave, lido, near intents,
+// uniswap … replace stocks, crypto, perps … just logo not name"). The panel
+// is mounted once in the root layout and every Ask on the site opens it (the
+// nav's Ask, the pill, ⌘K, a surface's draft: lib/ask-door openDoor). It took
+// the old Ask sheet's mic and its suggestion chips. The row under the box is
+// the apps, as marks: picking one keeps the markets that app trades and sends
+// a sentence with that app turned on (lib/symbol-search SEARCH_APPS).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { usePathname } from '@/lib/page-path'
-import { ArrowUpRight, Clock, CornerDownLeft, Search, TrendingUp, Wallet, X } from 'lucide-react'
+import { ArrowUpRight, Clock, CornerDownLeft, LayoutGrid, Search, Sparkles, TrendingUp, Wallet, X } from 'lucide-react'
 import { PantessaMark } from '@/components/Logo'
 import TokenIcon from '@/components/TokenIcon'
-import { HyperliquidMark, RobinhoodMark } from '@/components/protocol-marks'
-import { useAskDoor } from '@/lib/ask-door'
+import VoiceButton from '@/components/VoiceButton'
+import { HyperliquidMark, RobinhoodMark, getProtocolMark } from '@/components/protocol-marks'
+import { askDoorChips, searchPanelHidden, useAskDoor } from '@/lib/ask-door'
+import { canSellAsk } from '@/lib/sell-gate'
+import { canTradeAsk } from '@/lib/trade-venue-gate'
+import { useTradable } from '@/lib/use-tradable'
 import { hlPerpsWarm, warmHlPerps } from '@/lib/charts'
 import { fmtIndexValue } from '@/lib/macro'
 import { venueLabel } from '@/lib/markets'
 import { fmtLivePrice, type Quote } from '@/lib/markets-quotes'
 import {
-  SEARCH_FILTERS,
+  SEARCH_APPS,
   SEARCH_KIND_LABEL,
   SEARCH_POPULAR,
+  appMarkets,
   hitsFor,
   isSearchKey,
   matchRange,
   readRecent,
+  searchApp,
   searchIntent,
   searchSymbols,
   useSymbolSearch,
   writeRecent,
-  type SearchFilter,
   type SearchHit,
 } from '@/lib/symbol-search'
 import { useHeld } from '@/lib/use-held'
@@ -242,8 +256,13 @@ function SearchPanel() {
   const closeSearch = useSymbolSearch((s) => s.closeSearch)
   const openDoor = useAskDoor((s) => s.openDoor)
   const held = useHeld()
+  const tradable = useTradable()
+  const briefChips = useAskDoor((s) => s.briefChips)
   const [q, setQ] = useState(seed)
-  const [filter, setFilter] = useState<SearchFilter>('all')
+  // The picked app's id (lib/symbol-search SEARCH_APPS), or null for all.
+  const [appId, setAppId] = useState<string | null>(null)
+  const app = searchApp(appId)
+  const [voiceLive, setVoiceLive] = useState(false)
   const [cursor, setCursor] = useState(0)
   const [recent] = useState(() => readRecent())
   const input = useRef<HTMLInputElement | null>(null)
@@ -266,12 +285,12 @@ function SearchPanel() {
 
   const groups = useMemo<Group[]>(() => {
     if (typed) {
-      const hits = searchSymbols(typed, { filter, limit: 30 })
+      const hits = searchSymbols(typed, { app: appId, limit: 30 })
       return hits.length ? [{ id: 'results', label: `${hits.length === 30 ? 'Top 30' : hits.length} ${hits.length === 1 ? 'match' : 'matches'}`, icon: <Search aria-hidden />, hits }] : []
     }
     const seen = new Set<string>()
     const take = (id: string, label: string, icon: React.ReactNode, symbols: readonly string[], max: number): Group | null => {
-      const hits = hitsFor(symbols, filter, seen).slice(0, max)
+      const hits = hitsFor(symbols, 'all', seen, appId).slice(0, max)
       for (const h of hits) seen.add(h.symbol)
       return hits.length ? { id, label, icon, hits } : null
     }
@@ -279,11 +298,21 @@ function SearchPanel() {
     return [
       take('recent', 'Recent', <Clock aria-hidden />, recent.filter((s) => s !== viewing), 5),
       take('held', 'In your wallet', <Wallet aria-hidden />, heldSyms, 6),
-      take('popular', 'Opened most', <TrendingUp aria-hidden />, SEARCH_POPULAR, 10),
+      app
+        ? take('app', `On ${app.name}`, <LayoutGrid aria-hidden />, appMarkets(app.id, 12, seen).map((h) => h.symbol), 12)
+        : take('popular', 'Opened most', <TrendingUp aria-hidden />, SEARCH_POPULAR, 10),
     ].filter((g): g is Group => g !== null)
     // `warm`: the live listing landing re-ranks what is on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed, filter, held, recent, viewing, warm])
+  }, [typed, appId, held, recent, viewing, warm])
+
+  // The page's own suggestions (the old Ask sheet's chips): a symbol page's
+  // real trade asks, the curated examples elsewhere. Shown before a word is
+  // typed, with no app picked. A press sends, like every chip.
+  const chips = useMemo(
+    () => (typed || appId ? [] : askDoorChips(pathname ?? '/', briefChips).filter((c) => canSellAsk(c.ask, held) && canTradeAsk(c.ask, tradable))),
+    [typed, appId, pathname, briefChips, held, tradable],
+  )
 
   const flat = useMemo(() => groups.flatMap((g) => g.hits), [groups])
   const tapeMap = useTapes(useMemo(() => flat.slice(0, 30).map((h) => h.symbol), [flat]), true)
@@ -298,7 +327,7 @@ function SearchPanel() {
   const onAsk = canAsk && at === askAt
   const current = onAsk ? null : (flat[at - shift] ?? null)
 
-  useEffect(() => setCursor(0), [typed, filter])
+  useEffect(() => setCursor(0), [typed, appId])
   useEffect(() => {
     input.current?.focus()
   }, [])
@@ -321,11 +350,20 @@ function SearchPanel() {
 
   // The press IS the send (the door's chip contract): it runs in the door's
   // sheet, or in the app where the page hands its asks over (/t).
-  const ask = useCallback(() => {
-    closeSearch()
-    if (typed) openDoor(typed, { send: true })
-    else openDoor()
-  }, [closeSearch, openDoor, typed])
+  // A picked app rides along: the sentence runs with it turned on.
+  const send = useCallback(
+    (text: string) => {
+      const t = text.trim()
+      closeSearch()
+      if (t) openDoor(t, { send: true, ...(app ? { mcps: [app.slug] } : {}) })
+    },
+    [closeSearch, openDoor, app],
+  )
+  const ask = useCallback(() => send(typed), [send, typed])
+  const pickApp = (id: string | null) => {
+    setAppId(id)
+    input.current?.focus()
+  }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
@@ -334,6 +372,7 @@ function SearchPanel() {
       e.preventDefault()
       e.stopPropagation()
       e.nativeEvent.stopImmediatePropagation()
+      // With nothing typed ⌘K is the toggle it is everywhere else.
       ask()
     } else if (e.key === 'Escape') {
       e.preventDefault()
@@ -346,10 +385,10 @@ function SearchPanel() {
       e.preventDefault()
       setCursor(Math.max(at - 1, 0))
     } else if (e.key === 'Tab') {
-      // Tab walks the classes; the box keeps the keyboard.
+      // Tab walks the apps (All first); the box keeps the keyboard.
       e.preventDefault()
-      const i = SEARCH_FILTERS.findIndex((f) => f.id === filter)
-      setFilter(SEARCH_FILTERS[(i + (e.shiftKey ? SEARCH_FILTERS.length - 1 : 1)) % SEARCH_FILTERS.length].id)
+      const ids: (string | null)[] = [null, ...SEARCH_APPS.map((a) => a.id)]
+      setAppId(ids[(ids.indexOf(appId) + (e.shiftKey ? ids.length - 1 : 1)) % ids.length])
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if (onAsk) ask()
@@ -365,6 +404,7 @@ function SearchPanel() {
       </span>
       <span className="ssx__askText">
         Ask Pantessa <strong>&ldquo;{typed}&rdquo;</strong>
+        {app && <span className="ssx__askApp"> with {app.name}</span>}
       </span>
       <span className="ssx__askHint mono">{onAsk ? '↵' : '⌘K'}</span>
     </button>
@@ -384,7 +424,7 @@ function SearchPanel() {
               className="ssx__input"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search a market, or ask anything"
+              placeholder={voiceLive ? 'Listening…' : app ? `Search or ask on ${app.name}` : 'Search a market, or ask anything'}
               aria-label="Search markets or ask Pantessa"
               role="combobox"
               aria-expanded
@@ -402,6 +442,16 @@ function SearchPanel() {
                 <X aria-hidden />
               </button>
             )}
+            <VoiceButton
+              className="ssx__mic"
+              onInterim={(t) => setQ(t)}
+              onFinal={(t) => {
+                setVoiceLive(false)
+                send(t)
+              }}
+              onCancel={() => setVoiceLive(false)}
+              onStateChange={(st) => setVoiceLive(st === 'listening')}
+            />
             <kbd className="ssx__esc mono" aria-hidden>
               esc
             </kbd>
@@ -411,12 +461,18 @@ function SearchPanel() {
           </button>
         </div>
 
-        <div className="ssx__filters" role="tablist" aria-label="Market class">
-          {SEARCH_FILTERS.map((f) => (
-            <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className="ssx__filter" tabIndex={-1} onClick={() => { setFilter(f.id); input.current?.focus() }}>
-              {f.label}
-            </button>
-          ))}
+        <div className="ssx__filters" role="tablist" aria-label="App">
+          <button type="button" role="tab" aria-selected={appId === null} className="ssx__filter" tabIndex={-1} onClick={() => pickApp(null)}>
+            All
+          </button>
+          {SEARCH_APPS.map((a) => {
+            const Mark = getProtocolMark(a.id)
+            return (
+              <button key={a.id} type="button" role="tab" aria-selected={appId === a.id} aria-label={a.name} title={a.name} className="ssx__filter ssx__filter--app" data-app={a.id} tabIndex={-1} onClick={() => pickApp(appId === a.id ? null : a.id)}>
+                {Mark ? <Mark size={17} /> : a.name}
+              </button>
+            )
+          })}
         </div>
 
         <div className="ssx__body">
@@ -476,10 +532,28 @@ function SearchPanel() {
 
             {typed && flat.length === 0 && !askLeads && (
               <p className="ssx__none">
-                No chart for &ldquo;{typed}&rdquo;{filter !== 'all' ? ` in ${SEARCH_FILTERS.find((f) => f.id === filter)?.label}` : ''}. Try a ticker (AAPL, ETH) or a company name.
+                No chart for &ldquo;{typed}&rdquo;{app ? ` on ${app.name}` : ''}. Try a ticker (AAPL, ETH) or a company name.
               </p>
             )}
-            {!typed && flat.length === 0 && <p className="ssx__none">Nothing listed here yet. Type a ticker or a company name.</p>}
+            {!typed && flat.length === 0 && (
+              <p className="ssx__none">{app ? `No listed market trades on ${app.name}. Type what you want to do there and press Enter.` : 'Nothing listed here yet. Type a ticker or a company name.'}</p>
+            )}
+
+            {chips.length > 0 && (
+              <section className="ssx__group ssx__try" aria-label="Try one">
+                <h3 className="ssx__label mono">
+                  <Sparkles aria-hidden />
+                  Ask Pantessa
+                </h3>
+                <div className="ssx__chips">
+                  {chips.map((c) => (
+                    <button key={c.label} type="button" className="ssx__chip" tabIndex={-1} onClick={() => send(c.ask)} title={c.ask}>
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {!askLeads && askRow}
           </div>
@@ -492,7 +566,7 @@ function SearchPanel() {
                 </span>
                 <div className="ssx__pvId">
                   <span className="ssx__pvName">Ask Pantessa</span>
-                  <span className="ssx__pvSym mono">One sentence in</span>
+                  <span className="ssx__pvSym mono">{app ? `One sentence in · ${app.name}` : 'One sentence in'}</span>
                 </div>
               </div>
               <p className="ssx__pvAsk">&ldquo;{typed}&rdquo;</p>
@@ -543,7 +617,7 @@ function SearchPanel() {
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
           <span><kbd>↵</kbd> {onAsk ? 'ask' : 'open'}</span>
           <span><kbd>⌘K</kbd> ask</span>
-          <span><kbd>tab</kbd> class</span>
+          <span><kbd>tab</kbd> app</span>
           <span className="ssx__footEnd">Looking is free. Nothing moves until you sign.</span>
         </div>
       </div>
@@ -551,15 +625,19 @@ function SearchPanel() {
   )
 }
 
-/** Mounted once per markets page (MarketsSide): owns the `/` key and the panel. */
+/** Mounted once in the root layout: owns the `/` key and the panel, on every
+ *  page but the ones that live inside someone else's (lib/ask-door
+ *  searchPanelHidden). Every Ask on the site opens this panel. */
 export default function SymbolSearch() {
   const open = useSymbolSearch((s) => s.open)
   const openSearch = useSymbolSearch((s) => s.openSearch)
   const closeSearch = useSymbolSearch((s) => s.closeSearch)
   const hydrated = useHydrated()
   const pathname = usePathname()
+  const hidden = searchPanelHidden(pathname ?? '')
 
   useEffect(() => {
+    if (hidden) return
     const onKey = (e: KeyboardEvent) => {
       if (useSymbolSearch.getState().open) return
       if (!isSearchKey(e, e.target as HTMLElement | null)) return
@@ -568,13 +646,13 @@ export default function SymbolSearch() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [openSearch])
+  }, [openSearch, hidden])
 
   // A navigation (the picked chart, the back button) closes the panel.
   useEffect(() => {
     closeSearch()
   }, [pathname, closeSearch])
 
-  if (!hydrated || !open) return null
+  if (!hydrated || !open || hidden) return null
   return createPortal(<SearchPanel />, document.body)
 }
