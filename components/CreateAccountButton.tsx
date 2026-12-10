@@ -33,18 +33,27 @@ import { useSwipeToClose } from '@/components/mobile/useSwipeToClose'
 // Apple is switched on for the app in Privy's dashboard. A person who signs in
 // with Apple is a separate Privy user, so a separate wallet, from the same
 // person's email or Google sign-in unless the methods are linked.
-type OAuthProviderId = 'google' | 'apple'
-const APPLE_ENABLED = process.env.NEXT_PUBLIC_EMBEDDED_APPLE_ENABLED === '1'
+//
+// 2026-12-10, later the same day: Nate switched Apple and X on in Privy's
+// dashboard and asked for both on the door. Each is ON unless its switch is
+// set to 0 (NEXT_PUBLIC_EMBEDDED_APPLE_ENABLED, NEXT_PUBLIC_EMBEDDED_X_ENABLED),
+// which takes a broken provider off the door without a code change. X is
+// `twitter` at Privy (components/EmbeddedAuth translates).
+type OAuthProviderId = 'google' | 'apple' | 'x'
+const APPLE_ENABLED = process.env.NEXT_PUBLIC_EMBEDDED_APPLE_ENABLED !== '0'
+const X_ENABLED = process.env.NEXT_PUBLIC_EMBEDDED_X_ENABLED !== '0'
 const OAUTH_PROVIDERS: ReadonlyArray<{ id: OAuthProviderId; label: string }> = [
   { id: 'google', label: 'Continue with Google' },
   ...(APPLE_ENABLED ? [{ id: 'apple' as const, label: 'Continue with Apple' }] : []),
+  ...(X_ENABLED ? [{ id: 'x' as const, label: 'Continue with X' }] : []),
 ]
 /** Whether the Apple lane is on in this build (other doors that list the
  *  lanes themselves, like /app/connect's, read the same switch). */
 export const appleSignInEnabled = APPLE_ENABLED
+export const xSignInEnabled = X_ENABLED
 /** The app layout (/app/connect) lists Apple first: the person is on an iPhone. */
 const APP_PROVIDERS = [...OAUTH_PROVIDERS].sort((a, b) => (a.id === 'apple' ? -1 : b.id === 'apple' ? 1 : 0))
-const PROVIDER_NAME: Record<OAuthProviderId, string> = { google: 'Google', apple: 'Apple' }
+const PROVIDER_NAME: Record<OAuthProviderId, string> = { google: 'Google', apple: 'Apple', x: 'X' }
 
 /**
  * "Create an account" — the dead-simple, no-extension onboarding path.
@@ -494,7 +503,7 @@ export function CreateAccountModal({
                       2026-11-30); the name stays on aria-label and title. A
                       LONE provider keeps its words: by itself the logo read as
                       a wide empty button (375px stranger drill, 2026-08-18). */}
-                  {p.id === 'google' ? <GoogleGlyph /> : <AppleGlyph />}
+                  {p.id === 'google' ? <GoogleGlyph /> : p.id === 'apple' ? <AppleGlyph /> : <XGlyph />}
                   {OAUTH_PROVIDERS.length === 1 && <span>{p.label}</span>}
                 </button>
               ))}
@@ -507,7 +516,7 @@ export function CreateAccountModal({
                   names the email code without a direction — in this layout the
                   email row LEADS — so the caption states the fact and the full
                   line stays on the button's title. */}
-              {!oauthOk && <p className="ca__lanenote">{APPLE_ENABLED ? 'Google and Apple' : 'Google'} won&rsquo;t sign you in inside {escape.app}&rsquo;s browser.</p>}
+              {!oauthOk && <p className="ca__lanenote">{OAUTH_PROVIDERS.length > 1 ? `${OAUTH_PROVIDERS.slice(0, -1).map((p) => PROVIDER_NAME[p.id]).join(', ')} and ${PROVIDER_NAME[OAUTH_PROVIDERS[OAUTH_PROVIDERS.length - 1].id]}` : 'Google'} won&rsquo;t sign you in inside {escape.app}&rsquo;s browser.</p>}
             </div>
 
             {/* Lane 3 — email OTP, as ONE row (field + accent submit) rather
@@ -615,6 +624,15 @@ function AppleGlyph() {
         fill="currentColor"
         d="M16.37 12.73c-.02-2.2 1.8-3.26 1.88-3.31-1.02-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.2 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.66-2.14.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.34-3.53ZM14.18 6.27c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23Z"
       />
+    </svg>
+  )
+}
+
+/** X's mark, one path in the text colour, sized like the G. */
+function XGlyph() {
+  return (
+    <svg width={17} height={17} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
     </svg>
   )
 }

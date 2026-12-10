@@ -6,9 +6,10 @@
 //  · it feeds lib/embedded-wallet's bridge, which the wagmi connector reads
 //    (the wallet, whether anyone is signed in, create-wallet, sign-out);
 //  · it hands the doors what they need through `useEmbeddedAuth()`: send an
-//    email code, verify it, start Google, add a method to the account.
+//    email code, verify it, start Google, Apple or X, add a method to the
+//    account.
 //
-// One instance on purpose. Privy finishes a Google (or Apple) redirect inside
+// One instance on purpose. Privy finishes a Google, Apple or X redirect inside
 // `useLoginWithOAuth`: every mounted copy of that hook tries to redeem the
 // returned code, and a second redemption fails. So the hook lives here, once,
 // and everything else calls `startOAuth` from the context. The same call
@@ -35,7 +36,8 @@ import { base } from 'wagmi/chains'
 import { WALLET_CHAINS } from '@/lib/wallet-chains'
 import { privyAppId, privyClientId, setEmbeddedBridge, type EmbeddedBridgeWallet } from '@/lib/embedded-wallet'
 
-export type EmbeddedOAuthProvider = 'google' | 'apple'
+/** The door's names. X is `twitter` at Privy; `startOAuth` translates. */
+export type EmbeddedOAuthProvider = 'google' | 'apple' | 'x'
 
 /** How the account signs in, in the shape components/sign-in-methods/words
  *  reads (`methodsOf`). */
@@ -43,6 +45,8 @@ export type EmbeddedMethods = {
   email: { email?: string } | null
   google: { email?: string } | null
   apple: { email?: string } | null
+  /** X shows a handle, not an address. */
+  x: { handle?: string } | null
 }
 
 export type EmbeddedOAuthState = { status: 'initial' | 'loading' | 'done' } | { status: 'error'; error: unknown }
@@ -55,7 +59,7 @@ export type EmbeddedAuth = {
   methods: EmbeddedMethods | null
   /** The account's embedded wallet address, lower case, once known. */
   walletAddress: string | null
-  /** Where a Google or Apple round trip stands on this page load. */
+  /** Where a Google, Apple or X round trip stands on this page load. */
   oauth: EmbeddedOAuthState
   sendEmailCode(email: string): Promise<void>
   loginWithEmailCode(code: string): Promise<void>
@@ -91,7 +95,7 @@ export function useEmbeddedAuth(): EmbeddedAuth {
 const PRIVY_CONFIG: PrivyClientConfig = {
   // Only read by Privy's own modal, which the site never opens. Kept in step
   // with the door all the same.
-  loginMethods: ['email', 'google'],
+  loginMethods: ['email', 'google', 'apple', 'twitter'],
   embeddedWallets: {
     // Every account made here gets one wallet, an ordinary key pair (EOA).
     ethereum: { createOnLogin: 'users-without-wallets' },
@@ -153,6 +157,7 @@ function EmbeddedAuthBridge({ children }: { children: ReactNode }) {
   const emailAddr = user?.email?.address ?? null
   const googleEmail = user?.google ? user.google.email ?? '' : null
   const appleEmail = user?.apple ? user.apple.email ?? '' : null
+  const xHandle = user?.twitter ? user.twitter.username ?? '' : null
   const walletAddress = (listed?.address ?? onFile?.address ?? null)?.toLowerCase() ?? null
 
   const value = useMemo<EmbeddedAuth>(
@@ -165,19 +170,20 @@ function EmbeddedAuthBridge({ children }: { children: ReactNode }) {
               email: emailAddr !== null ? { email: emailAddr } : null,
               google: googleEmail !== null ? { email: googleEmail } : null,
               apple: appleEmail !== null ? { email: appleEmail } : null,
+              x: xHandle !== null ? { handle: xHandle } : null,
             }
           : null,
       walletAddress: ready && authenticated ? walletAddress : null,
       oauth: oauthState,
       sendEmailCode: (email) => sendCode({ email }),
       loginWithEmailCode: (code) => loginWithCode({ code }),
-      startOAuth: (provider) => initOAuth({ provider }),
+      startOAuth: (provider) => initOAuth({ provider: provider === 'x' ? 'twitter' : provider }),
       sendLinkEmailCode: (email) => linkEmail.sendCode({ email }),
       linkEmailWithCode: async (code) => {
         await linkEmail.linkWithCode({ code })
       },
     }),
-    [ready, authenticated, emailAddr, googleEmail, appleEmail, walletAddress, oauthState, sendCode, loginWithCode, initOAuth, linkEmail],
+    [ready, authenticated, emailAddr, googleEmail, appleEmail, xHandle, walletAddress, oauthState, sendCode, loginWithCode, initOAuth, linkEmail],
   )
 
   return <EmbeddedAuthContext.Provider value={value}>{children}</EmbeddedAuthContext.Provider>

@@ -93,7 +93,7 @@ export default function TermsPage() {
         <p>
           You can access the Service by connecting a self-custodied wallet (verified with a Sign-In
           With Ethereum signature), or by creating an embedded wallet through Privy
-          using email or Google. Authentication and the embedded
+          using email, Google, Apple or X. Authentication and the embedded
           wallet are provided by Privy and governed by Privy&rsquo;s terms; see our{' '}
           <Link href="/docs/privacy">Privacy Policy</Link> for what we receive.
         </p>

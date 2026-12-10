@@ -1,7 +1,7 @@
 'use client'
 
 // "Sign-in methods" (wire D, squad app-transact 2026-11-30). One block on the
-// dashboard overview: which of email, Google and Apple this account can sign
+// dashboard overview: which of email, Google, Apple and X this account can sign
 // in with, and a way to add the others, so the same wallet opens from any of
 // them (on this site and in the iPhone app). Linking is Privy's, through
 // components/EmbeddedAuth: Google and Apple leave for the provider and come
@@ -20,7 +20,7 @@ import { EMBEDDED_CONNECTOR_ID } from '@/lib/embedded-wallet'
 import { useEmbeddedAuth } from '@/components/EmbeddedAuth'
 import { inAppBrowserOf, inAppEscapeCopy } from '@/lib/inapp-browser'
 import { oauthAllowedIn } from '@/lib/mobile-wallet'
-import { appleSignInEnabled } from '@/components/CreateAccountButton'
+import { appleSignInEnabled, xSignInEnabled } from '@/components/CreateAccountButton'
 import { METHOD_LABEL, linkFailureOf, linkFailureWords, methodRows, methodsOf, type MethodId } from './words'
 import './sign-in-methods.css'
 import { MethodsPanel, type EmailStep, type MethodsNote } from './MethodsPanel'
@@ -51,9 +51,9 @@ function EmbeddedMethods() {
   const fieldRef = useRef<HTMLInputElement>(null)
 
   const has = methodsOf(auth.methods)
-  const rows = methodRows(appleSignInEnabled)
+  const rows = methodRows(appleSignInEnabled, xSignInEnabled)
 
-  // Back from Google or Apple: say how it went, once.
+  // Back from Google, Apple or X: say how it went, once.
   const reported = useRef(false)
   useEffect(() => {
     if (reported.current || !isInitialized) return
@@ -63,7 +63,7 @@ function EmbeddedMethods() {
     } catch {
       return
     }
-    if (pending !== 'google' && pending !== 'apple') return
+    if (pending !== 'google' && pending !== 'apple' && pending !== 'x') return
     if (oauthState.status === 'loading') return
     reported.current = true
     try {
@@ -79,7 +79,7 @@ function EmbeddedMethods() {
     if (emailStep !== 'closed') fieldRef.current?.focus()
   }, [emailStep])
 
-  async function addOAuth(method: 'google' | 'apple') {
+  async function addOAuth(method: 'google' | 'apple' | 'x') {
     setNote(null)
     const browser = inAppBrowserOf(navigator.userAgent)
     if (!oauthAllowedIn(browser)) {

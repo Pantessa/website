@@ -46,7 +46,18 @@ export function webDoorPins(check: Check) {
   )
 
   // ── wire D: sign-in methods words ──
-  check('web-door: the methods block lists Apple only while its switch is on', methodRows(true).join() === 'email,google,apple' && methodRows(false).join() === 'email,google')
+  check(
+    'web-door: the methods block lists Apple and X only while their switches are on',
+    methodRows(true).join() === 'email,google,apple' && methodRows(false).join() === 'email,google' && methodRows(true, true).join() === 'email,google,apple,x' && methodRows(false, true).join() === 'email,google,x',
+  )
+  const xHas = methodsOf({ email: null, google: null, apple: null, x: { handle: 'askPantessa' } })
+  check(
+    'web-door: an X sign-in shows its handle with one @, counts as on with no handle, and is named on the connect card and in the confirm step',
+    xHas.x.on && xHas.x.detail === '@askPantessa' && !xHas.google.on &&
+      methodsOf({ x: { handle: '@a' } }).x.detail === '@a' && methodsOf({ x: {} }).x.on && methodsOf({ x: {} }).x.detail === null && !methodsOf(null).x.on &&
+      signedInAsLine(true, { x: { handle: 'askPantessa' } }) === 'Signed in with X · @askPantessa' &&
+      linkConfirmWords('x').startsWith('Add an X account to this wallet?') && linkFailureWords('cancelled', 'x') === 'X was not added. Nothing changed.',
+  )
   const m = methodsOf({ email: { email: 'a@b.co' }, apple: { email: '' } })
   check('web-door: methodsOf reads which methods are on and the address each shows', m.email.on && m.email.detail === 'a@b.co' && !m.google.on && m.apple.on && m.apple.detail === null && !methodsOf(null).email.on)
   check(
@@ -122,7 +133,7 @@ export function webDoorPins(check: Check) {
     'web-door (sources): the methods block links through the one embedded sign-in (Privy) and shows only for the embedded wallet',
     /useEmbeddedAuth\(\)/.test(methods) && /await auth\.startOAuth\(method\)/.test(methods) && /await auth\.sendLinkEmailCode\(addr\)/.test(methods) && /await auth\.linkEmailWithCode\(otp\.trim\(\)\)/.test(methods) &&
       /if \(connector\?\.id !== EMBEDDED_CONNECTOR_ID\)/.test(methods) &&
-      /You sign in with your own wallet\. Email, Google and Apple sign-in are for accounts made here\./.test(methods) &&
+      /You sign in with your own wallet\. Email, Google, Apple and X sign-in are for accounts made here\./.test(methods) &&
       /\{!activeOrgId && embeddedEnabled && <SignInMethods \/>\}/.test(readFileSync('app/dashboard/page.tsx', 'utf8')),
   )
 
