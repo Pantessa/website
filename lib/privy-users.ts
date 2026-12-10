@@ -46,8 +46,8 @@ export function privyUserToAccount(u: PrivyUser): CdpEndUser {
   const linked = u.linked_accounts ?? []
   const email = linked.find((a) => a.type === 'email' && a.address)
   const social = linked.find((a) => (a.type === 'google_oauth' || a.type === 'apple_oauth') && a.email)
-  const first = linked.find((a) => a.type === 'email' || a.type === 'google_oauth' || a.type === 'apple_oauth')
-  const method = first?.type === 'google_oauth' ? 'google' : first?.type === 'apple_oauth' ? 'apple' : first?.type === 'email' ? 'email' : 'unknown'
+  const first = linked.find((a) => a.type === 'email' || a.type === 'google_oauth' || a.type === 'apple_oauth' || a.type === 'twitter_oauth')
+  const method = first?.type === 'google_oauth' ? 'google' : first?.type === 'apple_oauth' ? 'apple' : first?.type === 'twitter_oauth' ? 'x' : first?.type === 'email' ? 'email' : 'unknown'
   const last = linked.reduce<number | null>((m, a) => (typeof a.latest_verified_at === 'number' && (m === null || a.latest_verified_at > m) ? a.latest_verified_at : m), null)
   return {
     userId: u.id,

@@ -54,8 +54,9 @@ export default function PrivacyPage() {
           <strong>Sign-in and account data.</strong>{' '}When you sign in or create an embedded wallet,
           authentication is handled by Privy (Horkos, Inc.). Depending on
           the method, we or Privy receive: your <strong>email address</strong> (email sign-in), or
-          basic profile details from <strong>Google</strong>{' '}single sign-on (such as your name,
-          email, and a provider account identifier). We never receive your Google, X, or wallet
+          basic profile details from <strong>Google</strong>, <strong>Apple</strong> or{' '}
+          <strong>X</strong>{' '}single sign-on (such as your name, email or handle, and a provider
+          account identifier). We never receive your Google, X, or wallet
           password, and the embedded wallet&rsquo;s private keys are held in Privy&rsquo;s secure
           infrastructure, not by us. Embedded wallets created before December 10, 2026 were made
           through Coinbase Developer Platform, which still holds those keys.

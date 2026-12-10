@@ -1,30 +1,33 @@
 // Sign-in methods (wire D, squad app-transact 2026-11-30): the pure parts.
-// Which of email, Google and Apple an embedded-wallet account has, and the
+// Which of email, Google, Apple and X an embedded-wallet account has, and the
 // plain sentence for each way adding one can fail. No React, so the harness
 // pins it (scripts/web-door-pins.ts).
 
-export type MethodId = 'email' | 'google' | 'apple'
+export type MethodId = 'email' | 'google' | 'apple' | 'x'
 
-export const METHOD_LABEL: Record<MethodId, string> = { email: 'Email', google: 'Google', apple: 'Apple' }
+export const METHOD_LABEL: Record<MethodId, string> = { email: 'Email', google: 'Google', apple: 'Apple', x: 'X' }
 
 /** The rows, in the order the app lists them (Apple first on an iPhone is
  *  the app's business; here email leads because every account made here can
- *  have one). Apple only while its switch is on. */
-export function methodRows(appleEnabled: boolean): MethodId[] {
-  return appleEnabled ? ['email', 'google', 'apple'] : ['email', 'google']
+ *  have one). Apple and X only while their switches are on. */
+export function methodRows(appleEnabled: boolean, xEnabled = false): MethodId[] {
+  return ['email', 'google', ...(appleEnabled ? (['apple'] as const) : []), ...(xEnabled ? (['x'] as const) : [])]
 }
 
 type AuthMethods = {
   email?: { email?: string } | null
   google?: { email?: string } | null
   apple?: { email?: string } | null
+  x?: { handle?: string } | null
 } | null | undefined
 
 /** What this account has: per method, null (not added) or the address it
- *  shows (which may be empty: Apple can hide the email). */
+ *  shows (which may be empty: Apple can hide the email). X shows its
+ *  handle. */
 export function methodsOf(m: AuthMethods): Record<MethodId, { on: boolean; detail: string | null }> {
   const one = (x: { email?: string } | null | undefined) => ({ on: !!x, detail: x?.email?.trim() || null })
-  return { email: one(m?.email), google: one(m?.google), apple: one(m?.apple) }
+  const handle = m?.x?.handle?.trim().replace(/^@/, '')
+  return { email: one(m?.email), google: one(m?.google), apple: one(m?.apple), x: { on: !!m?.x, detail: handle ? `@${handle}` : null } }
 }
 
 export type LinkFailure = 'already_linked' | 'account_exists' | 'cancelled' | 'failed'
@@ -73,7 +76,7 @@ export function linkFailureWords(f: LinkFailure, method: MethodId): string {
 export function signedInAsLine(embedded: boolean, m: AuthMethods): string | null {
   if (!embedded) return 'Your own wallet'
   const has = methodsOf(m)
-  const parts = (['apple', 'google', 'email'] as const)
+  const parts = (['apple', 'google', 'x', 'email'] as const)
     .filter((id) => has[id].on)
     .map((id) => (has[id].detail ? `${METHOD_LABEL[id]} · ${has[id].detail}` : METHOD_LABEL[id]))
   if (parts.length === 0) return null
@@ -87,5 +90,5 @@ export const LINK_WARNING = 'Anyone who can sign in with a method you add can op
 export function linkConfirmWords(method: MethodId): string {
   return method === 'email'
     ? 'Add an email address to this wallet? Whoever reads that inbox can sign in and open it.'
-    : `Add ${method === 'apple' ? 'an' : 'a'} ${METHOD_LABEL[method]} account to this wallet? Whoever signs in with that ${METHOD_LABEL[method]} account can open it.`
+    : `Add ${method === 'apple' || method === 'x' ? 'an' : 'a'} ${METHOD_LABEL[method]} account to this wallet? Whoever signs in with that ${METHOD_LABEL[method]} account can open it.`
 }

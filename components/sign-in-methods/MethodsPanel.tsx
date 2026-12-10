@@ -48,7 +48,7 @@ export function MethodsPanel({ view, on = NOOP }: { view: MethodsView; on?: Meth
         <div id="sign-in-methods" className="scroll-mt-24" data-signin-methods="external">
           <p className="text-sm font-semibold text-[color:var(--fg)]">Sign-in methods</p>
           <p className="text-xs text-[color:var(--muted-2)] mt-1">
-            You sign in with your own wallet. Email, Google and Apple sign-in are for accounts made here.
+            You sign in with your own wallet. Email, Google, Apple and X sign-in are for accounts made here.
           </p>
         </div>
       </Card>
