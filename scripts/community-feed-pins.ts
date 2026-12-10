@@ -497,9 +497,10 @@ export async function communityFeedPinsServed(check: Check, base: string): Promi
   const html = await res.text()
   const lit = (h: string, seat: string) => (h.match(new RegExp(`aria-label="${seat}" aria-current="page"`, 'g')) ?? []).length
   check(
-    'community feed (served): /community answers 200 to a stranger in the markets frame — the h1, the composer folded, the feed list, no sign-in wall, no brochure nav; COMMUNITY lit in the column and the bar, MARKETS not',
+    // RE-PINNED 2026-12-10: the COMMUNITY seat is hidden for now (AppSpine SHOW_COMMUNITY_SEAT), so the page lights nothing; the page itself is unchanged.
+    'community feed (served): /community answers 200 to a stranger in the markets frame — the h1, the composer folded, the feed list, no sign-in wall, no brochure nav; no COMMUNITY seat (hidden for now) and MARKETS not lit',
     res.status === 200 && /<h1 class="cmy-page__title">Chart ideas, videos and trades with proof<\/h1>/.test(html) && /data-community="feed"/.test(html) && /data-composer="" data-open="false"/.test(html) && /data-feed-list=""/.test(html) &&
-      !/<header class="nav/.test(html) && lit(html, 'COMMUNITY') === 2 && lit(html, 'MARKETS') === 0 && (html.match(/aria-label="Workspace"/g) ?? []).length === 2 && !/Sign in to (see|read|view)/i.test(html),
+      !/<header class="nav/.test(html) && !/aria-label="COMMUNITY"/.test(html) && lit(html, 'MARKETS') === 0 && (html.match(/aria-label="Workspace"/g) ?? []).length === 2 && !/Sign in to (see|read|view)/i.test(html),
     `status=${res.status} lit=${lit(html, 'COMMUNITY')} markets=${lit(html, 'MARKETS')}`,
   )
   check(
@@ -508,12 +509,9 @@ export async function communityFeedPinsServed(check: Check, base: string): Promi
   )
   const home = await (await fetch(`${base}/`, { headers: INTERNAL, cache: 'no-store' })).text()
   check(
-    'community feed (served): on the markets home the COMMUNITY seat is there, unlit, directly before LEADERS in both postures, and MARKETS keeps its light',
-    lit(home, 'COMMUNITY') === 0 && lit(home, 'MARKETS') === 2 && (home.match(/<a [^>]*aria-label="COMMUNITY"[^>]*href="\/community"/g) ?? []).length === 2 &&
-      ['aside', 'nav'].every((tag) => {
-        const part = home.match(new RegExp(`<${tag} [^>]*aria-label="Workspace"[\\s\\S]*?</${tag}>`))?.[0] ?? ''
-        return /aria-label="COMMUNITY"[\s\S]*aria-label="LEADERS"/.test(part) && part.indexOf('aria-label="COMMUNITY"') > part.indexOf('aria-label="CHATS"')
-      }),
+    // RE-PINNED 2026-12-10 (Nate: "hide leaders and community for now"): neither seat is drawn on the home; MARKETS keeps its light.
+    'community feed (served): on the markets home the COMMUNITY and LEADERS seats are hidden for now (both postures), and MARKETS keeps its light',
+    !/aria-label="COMMUNITY"/.test(home) && !/aria-label="LEADERS"/.test(home) && lit(home, 'MARKETS') === 2,
     `community=${lit(home, 'COMMUNITY')} markets=${lit(home, 'MARKETS')}`,
   )
   const sm = await (await fetch(`${base}/sitemap.xml`, { cache: 'no-store' })).text()
