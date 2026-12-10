@@ -416,6 +416,47 @@ export function cleanLine(text: string, max: number): string {
   return clampPostText(text, max)
 }
 
+// ── A display name on the share image (2026-12-10) ──────────────────────
+//
+// The image is drawn with the faces in assets/og-fonts, and a character none
+// of them holds goes one of two ways in the renderer (next/og):
+//   · an EMOJI is drawn as a picture (it fetches the emoji's own artwork), so
+//     the wolf in a name draws;
+//   · any other SYMBOL is looked up in two symbol faces fetched at render
+//     time. They miss whole blocks, and a miss draws as an empty box: the
+//     Ethereum diamond U+27E0 in "DeFi Dad [diamond] defidad.eth" did, on the live
+//     card, 2026-12-10.
+// So a name on the image keeps its letters, numbers and punctuation in any
+// script, its emoji, and the symbols every bundled face holds; any other
+// symbol is left out. The page's own text is not touched: a browser has
+// faces for these, the image renderer does not.
+
+/**
+ * Symbols every face on the card holds: Latin-1, the euro and the trade mark sign. Pinned against the font files
+ * in assets/og-fonts (scripts/called-record-pins.ts), so widening this without the glyphs fails a pin.
+ */
+export const CARD_FACE_SYMBOLS = /^[\u0020-\u00ff\u20ac\u2122]$/
+/** Drawn as a picture, not from a face: an emoji, a skin tone, a flag's letters. */
+const EMOJI_CHAR = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}]$/u
+/** A symbol (currency, math, arrows, shapes, dingbats), a private-use character or an unassigned one: the classes a face can simply lack. */
+const SYMBOL_CHAR = /^[\p{S}\p{Co}\p{Cn}]$/u
+
+/** Pure: can the share image draw this one character of a name? */
+export function cardDraws(ch: string): boolean {
+  if (!SYMBOL_CHAR.test(ch)) return true
+  return EMOJI_CHAR.test(ch) || CARD_FACE_SYMBOLS.test(ch)
+}
+
+/**
+ * A display name as the share image prints it: cleaned to one line (cleanLine), with every symbol the image cannot
+ * draw left out and the gap closed. Emoji stay. Empty when nothing drawable is left; the caller then prints the handle.
+ */
+export function cardName(name: string, max: number): string {
+  let kept = ''
+  for (const ch of name) kept += cardDraws(ch) ? ch : ' '
+  return cleanLine(kept, max)
+}
+
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
