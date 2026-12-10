@@ -6,7 +6,7 @@
 
 import Link from 'next/link'
 import { useEffect, useRef } from 'react'
-import { LayoutDashboard, KeyRound, Bot, Activity, Building2, LineChart, MessageSquare, BookOpen, AlertTriangle, CreditCard, Globe, Palette, ScrollText, ShieldAlert, ShieldCheck, Users, Landmark, Inbox, Smartphone } from 'lucide-react'
+import { LayoutDashboard, KeyRound, Bot, Activity, Building2, LineChart, MessageSquare, BookOpen, AlertTriangle, CreditCard, Globe, Palette, ScrollText, ShieldAlert, ShieldCheck, Users, Landmark, Inbox, Smartphone, Tag } from 'lucide-react'
 import { isAdminAddress } from '@/lib/admin'
 
 // Links-first order (Nate, 2026-07-22): App rides right under Overview,
@@ -35,6 +35,8 @@ export const DASH_SECTIONS = [
   // a QR and a code, and the list of phones on the account.
   { href: '/app/pair', label: 'iPhone app', icon: Smartphone, exact: false },
   { href: '/dashboard/plan', label: 'Usage', icon: CreditCard, exact: false },
+  // PRICING (2026-12-10, Nate: "add pricing button to the settings nav"): the public /pricing page, so a plan is one press from billing.
+  { href: '/pricing', label: 'Pricing', icon: Tag, exact: false },
   { href: '/dashboard/activity', label: 'Activity', icon: Activity, exact: false },
   { href: '/dashboard/org', label: 'Organization', icon: Building2, exact: false },
   { href: '/docs', label: 'Docs', icon: BookOpen, exact: false },
