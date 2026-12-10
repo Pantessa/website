@@ -469,7 +469,7 @@ function SearchPanel() {
             const Mark = getProtocolMark(a.id)
             return (
               <button key={a.id} type="button" role="tab" aria-selected={appId === a.id} aria-label={a.name} title={a.name} className="ssx__filter ssx__filter--app" data-app={a.id} tabIndex={-1} onClick={() => pickApp(appId === a.id ? null : a.id)}>
-                {Mark ? <Mark size={17} /> : a.name}
+                {Mark ? <Mark size={16} /> : a.name}
               </button>
             )
           })}
