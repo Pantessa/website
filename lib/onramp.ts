@@ -493,6 +493,28 @@ export function clampFundUsd(raw: unknown): number {
   return Math.min(ONRAMP_MAX_USD, Math.max(ONRAMP_MIN_USD, Math.ceil(n)))
 }
 
+/** The amounts a card door offers as one tap (2026-12-10, Nate: "let the user
+ *  enter how much they want to fund their wallet"). A door with no ask to size
+ *  the buy to shows these beside a typed amount; the first is the default. */
+export const FUND_AMOUNT_PRESETS = [25, 50, 100] as const
+
+/** A typed card amount, read the way the session route will clamp it: whole
+ *  dollars, rounded up, inside ONRAMP_MIN_USD..ONRAMP_MAX_USD. Out of range is
+ *  an error the door shows, never a silent clamp: the buyer sees the number
+ *  they will pay before the wallet prompt. Null when the field is empty. */
+export function readFundAmount(text: string): { usd: number } | { error: string } | null {
+  // A comma before three digits groups thousands ("1,000"); any other comma is
+  // a decimal point ("25,5" is $26, never $255).
+  const t = text.replace(/[$\s]/g, '').replace(/,(?=\d{3}(?!\d))/g, '').replace(',', '.')
+  if (!t) return null
+  const n = Number(t)
+  if (!Number.isFinite(n) || n <= 0) return { error: 'Enter an amount in dollars.' }
+  const usd = Math.ceil(n)
+  if (usd < ONRAMP_MIN_USD) return { error: `Card checkouts start at $${ONRAMP_MIN_USD}.` }
+  if (usd > ONRAMP_MAX_USD) return { error: `Up to $${ONRAMP_MAX_USD} per checkout.` }
+  return { usd }
+}
+
 /** Fail closed. STRIPE_SECRET_KEY is what mints the session; the flag is what
  *  says we mean it. Both, or no chip at all. */
 export function onrampEnabled(): boolean {

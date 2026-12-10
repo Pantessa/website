@@ -62,7 +62,7 @@ export function appsStartPins(check: Check) {
   check('apps start (wired): the board draws the cells, a price only when a quote answered, and every ask still goes to the chat with its app',
     start.includes('cells.map((c) =>') && start.includes('useQuotes(symbols)') && start.includes('{live && cell.quote && (') && start.includes('onAsk(a.prompt, cell.server.slug)'))
   check('apps start (wired): the screen builds and signs nothing; its buy is the shared card door',
-    !/SendTx|SignOrder|useSendTransaction|useSignTypedData|writeContract|startOnrampSession/.test(start) && start.includes('fund.buy(eth)'))
+    !/SendTx|SignOrder|useSendTransaction|useSignTypedData|writeContract|startOnrampSession/.test(start) && start.includes('fund.buy(eth, amount.usd)'))
   const hook = code('components/apps/useAppsStart.ts')
   check('apps start (wired): emptiness comes from the shared holdings read, and a landing re-reads past the caches',
     hook.includes("from '@/lib/held-read'") && hook.includes('readHeld(address, 0, true)') && hook.includes('onLanded: recheck'))

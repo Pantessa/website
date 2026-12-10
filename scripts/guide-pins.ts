@@ -557,8 +557,8 @@ export function guidePins(check: Check): void {
 
   const panelSrc = src('components/WalletPanel.tsx')
   check(
-    'first-run: the wallet window at $0 (every chain read, nothing held) wears the empty door with the card buy as its action and the receive address second — on the page and in the popup',
-    /walletEmpty = !!view && funded\.length === 0 && emptyChains\.length > 0/.test(panelSrc) && /<EmptyDoor[\s\S]*?id="wallet-empty"[\s\S]*?onClick: \(\) => void buy\(\)/.test(panelSrc) && /setReceive\(true\)/.test(panelSrc) && WALLET_EMPTY_DOOR.lines.length === 3,
+    'first-run: the wallet window at $0 (every chain read, nothing held) wears the empty door with the card buy (its How much? form) as its action and the receive address second — on the page and in the popup',
+    /walletEmpty = !!view && funded\.length === 0 && emptyChains\.length > 0/.test(panelSrc) && /<EmptyDoor[\s\S]*?id="wallet-empty"[\s\S]*?onClick: \(\) => openCard\(\)/.test(panelSrc) && /data-wallet-card-form[\s\S]*?void buy\(amount\.usd\)/.test(panelSrc) && /setReceive\(true\)/.test(panelSrc) && WALLET_EMPTY_DOOR.lines.length === 3,
   )
   const mintSrc = src('components/MintLinkForm.tsx')
   const studioSrc = src('components/LinksStudioView.tsx')
