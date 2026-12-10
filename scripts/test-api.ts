@@ -452,6 +452,7 @@ import { assetPageBuildPins, assetPagePins } from './asset-page-pins'
 import { iosConnectServerPins, iosConnectServerPinsServed } from './ios-connect-server-pins'
 import { swapBuildDirectPins, swapBuildPins, swapBuildRecordPins, swapBuildServedPins, swapMeterServedPins } from './swap-build-pins'
 import { webDoorPins } from './web-door-pins'
+import { embeddedWalletPins } from './embedded-wallet-pins'
 import { calledChartPins, calledChartPinsServed } from './called-chart-pins'
 import { calledRecordPins, calledRecordPinsServed } from './called-record-pins'
 import { calledHomePins, calledHomePinsServed } from './called-home-pins'
@@ -36732,6 +36733,7 @@ async function main() {
   // ── squad ios-connect (2026-11-30): the phone's read-only yfa_ token + /api/app/* (SERVER lane) ──
   iosConnectServerPins(check)
   webDoorPins(check)
+  await embeddedWalletPins(check)
   await iosConnectServerPinsServed(check, BASE)
 
   // ── squad app-transact (2026-11-30): wire C, /api/swap/build + allowlist + the build/refresh meter (SERVER lane) ──
