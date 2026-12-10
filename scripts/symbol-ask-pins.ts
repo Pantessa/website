@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { arrivalAllowed, ARRIVAL_MAX_MCPS } from '../lib/arrival-fence'
 import { useAskDoor } from '../lib/ask-door'
+import { useSymbolSearch } from '../lib/symbol-search'
 import { FIRST_PARTY_APP_SLUGS } from '../lib/ask-apps'
 import { chartPairFor } from '../lib/charts'
 import { earnsChatCard, midChatCardServers } from '../lib/splash/types'
@@ -88,15 +89,16 @@ export function symbolAskPins(check: Check) {
   const shutOnSend = afterSend.open === false && afterSend.fire === null
   useAskDoor.getState().openDoor('Why is AAPL moving?')
   const drafted = useAskDoor.getState()
-  const opensAsComposer = drafted.open === true && drafted.draft === 'Why is AAPL moving?' && drafted.fire === null
+  // ONE PANEL (2026-12-10): a draft opens the search panel holding it; the sheet stays shut.
+  const opensAsComposer = drafted.open === false && drafted.fire === null && useSymbolSearch.getState().open === true && useSymbolSearch.getState().seed === 'Why is AAPL moving?'
+  useSymbolSearch.getState().closeSearch()
   useAskDoor.getState().closeDoor()
-  useAskDoor.getState().setDraft('')
   useAskDoor.getState().setHandoff(null)
   useAskDoor.getState().openDoor('Buy $5 of ETH', { send: true })
   const sheetRuns = useAskDoor.getState().fire?.text === 'Buy $5 of ETH' && useAskDoor.getState().open === true
   useAskDoor.getState().takeFire()
   useAskDoor.getState().closeDoor()
-  check('symbol ask (door): while a page hands its asks to the app, a SEND handed to the door goes to the page (with its apps) and the sheet stays shut, a draft still opens the sheet as a composer and fires nothing; with no handoff the sheet runs the ask again',
+  check('symbol ask (door): while a page hands its asks to the app, a SEND handed to the door goes to the page (with its apps) and the sheet stays shut, a draft opens the search panel holding it and fires nothing; with no handoff the sheet runs the ask again',
     sent.length === 1 && JSON.stringify(sent[0]) === JSON.stringify(['Fix gas on Arbitrum', { mcps: ['near-intents'] }]) && shutOnSend && opensAsComposer && sheetRuns, JSON.stringify(sent))
 
   // ── the wiring, at the source ───────────────────────────────────────────
@@ -115,8 +117,8 @@ export function symbolAskPins(check: Check) {
       ac.includes("if (reply.kind === 'act') toApp(id, reply.chip.ask)") && ac.includes('onAsk?.(ask)') && !/\border:/.test(ac) && !ac.includes('injectedPrompt') && !ac.includes('useConnectToAct') &&
       ac.includes('onClick={appOnClick(s.ask)}') && ac.includes('href={promptHref(s.ask)}') && ac.includes('A TRADE OPENS IN THE APP · YOUR WALLET SIGNS · THE REST ANSWER HERE') &&
       !css.includes('.mk-ask__ticket') && !css.includes('.mk-ask__runtime'))
-  check('symbol ask (wired, sheet): on a page with a handoff the ⌘K sheet is only the composer — its send closes it and goes to the page, after the navigation asks and before any runtime is mounted',
-    /const handoff = useAskDoor\.getState\(\)\.handoff\s+if \(handoff\) \{\s+setDraft\(''\)\s+closeDoor\(\)\s+handoff\(text\)\s+return\s+\}\s+setCurrentChatId\(null\)/.test(ad) && ad.indexOf('const href = askDoorNav(text)') < ad.indexOf('const handoff = useAskDoor.getState().handoff'))
+  check('symbol ask (wired, sheet): on a page with a handoff the sheet runs nothing — its send closes it and goes to the page, after the navigation asks and before any runtime is mounted',
+    /const handoff = useAskDoor\.getState\(\)\.handoff\s+if \(handoff\) \{\s+closeDoor\(\)\s+handoff\(text\)\s+return\s+\}\s+setCurrentChatId\(null\)/.test(ad) && ad.indexOf('const href = askDoorNav(text)') < ad.indexOf('const handoff = useAskDoor.getState().handoff'))
   const ci = code('components/ChatInterface.tsx')
   check('symbol ask (wired, receiver): /chat fires an arrival with the apps its page named, and an ask it has to PARK (no wallet here, or "Don\'t run it") keeps those apps for the unedited send',
     ci.includes('setComposerSend({ text: arrival.text, mcps: arrival.mcps })') && (ci.match(/parkAsk\(arrival\.text, arrival\.mcps\)/g) ?? []).length === 2 && ci.includes('parkedAppsRef.current = [...apps]') && ci.includes('sendChip(text, parkedAppsRef.current)'))

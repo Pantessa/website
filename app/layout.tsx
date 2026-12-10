@@ -7,6 +7,7 @@ import '@/components/sleek/sleek.css' // the squad mobile-sleek kit: the cut cor
 import { Suspense } from 'react'
 import Navigation from '@/components/Navigation'
 import AskDoor from '@/components/AskDoor'
+import SymbolSearch from '@/components/markets/search/SymbolSearch'
 import { AppShellMount } from '@/components/AppShell'
 import Providers from '@/components/Providers'
 import ViaTracker from '@/components/ViaTracker'
@@ -146,6 +147,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {/* Ask from anywhere: the docked pill + ⌘K sheet on every brochure
               page (hides itself on /chat, /embed, /i — see lib/ask-door). */}
           <AskDoor />
+          <SymbolSearch />
           {/* The privacy question, for visitors in the EEA, the UK and
               Switzerland only (lib/consent-rules). Analytics, the journey
               log and the referral cookie wait for its answer. */}

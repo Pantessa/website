@@ -13,18 +13,72 @@ import { create } from 'zustand'
 import { CHART_INDEXES, chartPairFor, liveHlPerpNames, pairTicker, parseChartAsk, perpTwinOf, type ChartPair } from '@/lib/charts'
 import { MACRO_ROWS, macroRow, macroRowMatches } from '@/lib/macro'
 import { ROBINHOOD_TICKERS } from '@/lib/robinhood-tickers'
+import { venuesFor } from '@/lib/symbol-venues'
 import { COIN_NAMES, symbolName } from '@/lib/watchlists'
 
 export type SearchKind = 'stock' | 'coin' | 'perp' | 'macro'
 export type SearchFilter = 'all' | SearchKind
 
-export const SEARCH_FILTERS: readonly { id: SearchFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'stock', label: 'Stocks' },
-  { id: 'coin', label: 'Crypto' },
-  { id: 'perp', label: 'Perps' },
-  { id: 'macro', label: 'Macro' },
+// ── Apps (2026-12-10, Nate: "make search more integrated with apps and allow
+// the user to select from logos of apps like aave, lido, near intents, uniswap
+// … replace stocks, crypto, perps") ───────────────────────────────────────────
+// The row under the box is the apps, drawn as their marks. Picking one does
+// two things: the list keeps the markets that app trades (the venue map's own
+// rows, lib/symbol-venues), and a sentence sent from the box runs with that
+// app turned on (`slug`, resolved through lib/ask-apps' families).
+
+export interface SearchApp {
+  /** The venue key: lib/symbol-venues `venue`, components/protocol-marks. */
+  id: string
+  name: string
+  /** The app a sentence sent under this pick runs with. */
+  slug: string
+}
+
+export const SEARCH_APPS: readonly SearchApp[] = [
+  { id: 'uniswap', name: 'Uniswap', slug: 'uniswap-free' },
+  { id: 'cow', name: 'CoW Swap', slug: 'cow-free' },
+  { id: 'hyperliquid', name: 'Hyperliquid', slug: 'hyperliquid-free' },
+  { id: 'robinhood', name: 'Robinhood Chain', slug: 'robinhood-free' },
+  { id: 'near', name: 'NEAR Intents', slug: 'near-intents-free' },
+  { id: 'aave', name: 'Aave', slug: 'aave-free' },
+  { id: 'morpho', name: 'Morpho', slug: 'morpho-free' },
+  { id: 'lido', name: 'Lido', slug: 'lido-free' },
 ]
+
+export const searchApp = (id: string | null | undefined): SearchApp | null => SEARCH_APPS.find((a) => a.id === id) ?? null
+
+const appsBySymbol = new Map<string, ReadonlySet<string>>()
+
+/** The apps that trade a market: every venue the venue map lists a row for.
+ *  The map sizes its CoW and Lido rows off a live price and drops them without
+ *  one; a stand-in price keeps them, since only the venue is read here. NEAR
+ *  Intents moves a coin across chains wherever it trades spot. */
+export function searchAppsOf(pair: ChartPair): ReadonlySet<string> {
+  const known = appsBySymbol.get(pair.symbol)
+  if (known) return known
+  const apps = new Set(venuesFor(pair.symbol, pair, { last: 1 }).map((r) => r.venue))
+  if (apps.has('uniswap')) apps.add('near')
+  appsBySymbol.set(pair.symbol, apps)
+  return apps
+}
+
+const onApp = (hit: SearchHit, app: string | null | undefined): boolean => !app || searchAppsOf(hit.pair).has(app)
+
+/** The markets an app trades, the ones a desk opens first leading. For the
+ *  list a picked app shows before a word is typed. */
+export function appMarkets(app: string, limit = 12, skip: ReadonlySet<string> = new Set()): SearchHit[] {
+  const out: SearchHit[] = []
+  const seen = new Set<string>(skip)
+  for (const symbol of [...SEARCH_POPULAR, ...candidates().map(([s]) => s)]) {
+    if (out.length >= limit) break
+    const hit = searchHitFor(symbol)
+    if (!hit || seen.has(hit.symbol) || !onApp(hit, app)) continue
+    seen.add(hit.symbol)
+    out.push(hit)
+  }
+  return out
+}
 
 export const SEARCH_KIND_LABEL: Readonly<Record<SearchKind, string>> = { stock: 'Stock', coin: 'Crypto', perp: 'Perp', macro: 'Macro' }
 
@@ -95,8 +149,8 @@ export function searchScore(symbol: string, name: string, queryRaw: string): num
   return 0
 }
 
-/** What a query finds, best first. `filter` narrows to one class. */
-export function searchSymbols(queryRaw: string, opts: { filter?: SearchFilter; limit?: number } = {}): SearchHit[] {
+/** What a query finds, best first. `filter` narrows to one class, `app` to the markets one app trades. */
+export function searchSymbols(queryRaw: string, opts: { filter?: SearchFilter; app?: string | null; limit?: number } = {}): SearchHit[] {
   const q = String(queryRaw ?? '').trim()
   if (!q || q.length > 40) return []
   const filter = opts.filter ?? 'all'
@@ -104,6 +158,7 @@ export function searchSymbols(queryRaw: string, opts: { filter?: SearchFilter; l
   const scored = new Map<string, { hit: SearchHit; score: number }>()
   const put = (hit: SearchHit, score: number) => {
     if (filter !== 'all' && hit.kind !== filter) return
+    if (!onApp(hit, opts.app)) return
     const prev = scored.get(hit.symbol)
     if (!prev || prev.score < score) scored.set(hit.symbol, { hit, score })
   }
@@ -174,12 +229,12 @@ export function matchRange(text: string, queryRaw: string): [number, number] | n
  *  class a desk opens first; each must clear chartPairFor to be drawn. */
 export const SEARCH_POPULAR: readonly string[] = ['BTC', 'ETH', 'SOL', 'HYPE', 'NVDA', 'AAPL', 'TSLA', 'SP500', 'GOLD', 'US10Y']
 
-export function hitsFor(symbols: readonly string[], filter: SearchFilter = 'all', skip: ReadonlySet<string> = new Set()): SearchHit[] {
+export function hitsFor(symbols: readonly string[], filter: SearchFilter = 'all', skip: ReadonlySet<string> = new Set(), app: string | null = null): SearchHit[] {
   const out: SearchHit[] = []
   const seen = new Set<string>(skip)
   for (const s of symbols) {
     const hit = searchHitFor(s)
-    if (!hit || seen.has(hit.symbol) || (filter !== 'all' && hit.kind !== filter)) continue
+    if (!hit || seen.has(hit.symbol) || (filter !== 'all' && hit.kind !== filter) || !onApp(hit, app)) continue
     seen.add(hit.symbol)
     out.push(hit)
   }
