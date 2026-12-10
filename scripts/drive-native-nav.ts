@@ -699,10 +699,8 @@ const rowDesktop: NavScenario = {
     const r3 = await read()
     const studio = await page.locator('main .linkstudio, main h1').filter({ hasText: /links|board/i }).count()
     v.push(r3.drawerW === 248 && /intent links/i.test(r3.heading) && /tab=links/.test(r3.url) && studio > 0 ? pass('desktop', 'LINKS opens the drawer on Intent links AND the main screen shows the links view', `${r3.url} studio=${studio}`) : fail('desktop', 'LINKS opens the drawer on Intent links AND the main screen shows the links view', JSON.stringify({ ...r3, studio })))
-    await click('CHATS')
-    await wait(500)
-    const r4 = await read()
-    v.push(r4.drawerW === 248 && /chat history/i.test(r4.heading) && /tab=chats/.test(r4.url) ? pass('desktop', 'CHATS opens the drawer on Chat history', r4.url) : fail('desktop', 'CHATS opens the drawer on Chat history', JSON.stringify(r4)))
+    // No CHATS seat in the column since 2026-12-10 (AppSpine DESKTOP_HIDDEN_TABS): APPS opens the same /chat.
+    v.push((await page.locator('aside[aria-label="Workspace"] [aria-label="CHATS"]').count()) === 0 ? pass('desktop', 'the column has no CHATS seat', '0') : fail('desktop', 'the column has no CHATS seat', 'found one'))
     const errs = (page as any).__errors ?? []
     v.push(errs.length === 0 ? pass('desktop', 'no page errors', '0') : fail('desktop', 'no page errors', errs.join(' | ').slice(0, 300)))
     return v
@@ -745,7 +743,6 @@ const rowDoor: NavScenario = {
       ['APPS', '/chat'],
       ['JOBS', '/chat?tab=jobs'],
       ['LINKS', '/chat?tab=links'],
-      ['CHATS', '/chat?tab=chats'],
       ['WALLET', '/wallet'],
       ['Settings', '/dashboard'],
     ] as const) {

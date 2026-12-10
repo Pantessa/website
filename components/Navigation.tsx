@@ -14,7 +14,7 @@ import { YeetfulMark } from '@/components/Logo'
 import { AskDoorTrigger } from '@/components/AskDoor'
 import { isMarketsPath, MARKETS_HREF } from '@/lib/markets'
 import { isProgressPath } from '@/lib/progress'
-import { homeHrefFor, isCommunityPath } from '@/lib/app-entry'
+import { homeHrefFor, isCalledPath, isCommunityPath } from '@/lib/app-entry'
 import SiteAccount, { signInLabel, signInPill } from '@/components/SiteAccount'
 import SpineLink from '@/components/SpineLink'
 import Sheet from '@/components/mobile/Sheet'
@@ -116,6 +116,8 @@ export default function Navigation() {
   if (isProgressPath(pathname)) return null
   // The community surface (/community and every room under /g/ — squad community, 2026-11-09): the spine is its navigation too.
   if (isCommunityPath(pathname)) return null
+  // Called it (/x and everything under it, 2026-12-10, Nate: "remove the top bar and make it so it's like inside the app"): the spine is its navigation too (app/x/layout.tsx).
+  if (isCalledPath(pathname)) return null
 
   const inDashboard = pathname.startsWith('/dashboard')
   const showDashboardCta = mounted && (isConnected || !!sessionAddress)

@@ -50,7 +50,7 @@ import { useRouter } from 'next/navigation'
 import { usePathname } from '@/lib/page-path'
 import { BookOpen, Boxes, CandlestickChart, ChartColumn, Ellipsis, Flame, Link2, ListChecks, MessageSquare, Settings, Trophy, Users, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { COMMUNITY_HREF, homeHrefFor, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'
+import { CALLED_HREF, COMMUNITY_HREF, homeHrefFor, isCalledPath, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { DEFAULT_TAB, parseTabParam, syncTabParam, tabUrl } from '@/lib/app-tab-url'
 import { PHONE_MQ } from '@/lib/phone-shell'
@@ -89,6 +89,32 @@ const TABS_BELOW_WALLET: SpineTab[] = [
   { tab: 'chats', label: 'CHATS', title: 'Your chat history', Icon: MessageSquare },
 ]
 const TABS = [...TABS_ABOVE_WALLET, ...TABS_BELOW_WALLET]
+
+// NO CHATS SEAT IN THE COLUMN (2026-12-10, Nate: "remove chats as this is
+// the same as app"). APPS opens the same /chat. The tab id stays known, so
+// ?tab=chats still opens the history drawer, and the PHONE bar keeps its
+// CHATS seat: on a phone it is the only way back to the conversation.
+const DESKTOP_HIDDEN_TABS: ReadonlySet<RailTab> = new Set<RailTab>(['chats'])
+
+// COMMUNITY AND LEADERS ARE HIDDEN FOR NOW (2026-12-10, Nate: "hide leaders
+// and community for now as there is nothing there yet"). Only the seats go:
+// /community, /g/* and /leaderboard still open for anyone with the address.
+// Flip these to bring a seat back in the column, the bar and MORE.
+const SHOW_COMMUNITY_SEAT = false
+const SHOW_LEADERS_SEAT = false
+
+// THE X SEAT (2026-12-10, Nate: "put our X page … inside the app … handle
+// with x logo on the side left"). /x, /x/<handle> and /x/<handle>/<SYMBOL>
+// sit inside the app frame (app/x/layout.tsx) and light this seat by PATH,
+// like COMMUNITY. Public: a plain link, never a door.
+const CALLED_TITLE = 'Called it: type any X handle and see every market call they made, judged'
+function XLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden fill="currentColor" className={className}>
+      <path d="M18.9 2H22l-7.3 8.3L23 22h-6.8l-5.3-6.9L4.8 22H1.7l7.8-8.9L0 2h7l4.8 6.3L18.9 2zm-1.2 18h1.9L6.4 3.9H4.4L17.7 20z" />
+    </svg>
+  )
+}
 
 // Drawer tabs the PHONE bar folds behind MORE (see the capacity note in the
 // component). The desktop column has room for every seat.
@@ -178,7 +204,8 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   // The community rides the markets frame, so the path decides which of the
   // two seats is lit (never both).
   const onCommunity = isCommunityPath(pathname)
-  const onMarkets = surface === 'markets' && !onCommunity
+  const onCalled = isCalledPath(pathname)
+  const onMarkets = surface === 'markets' && !onCommunity && !onCalled
   // THE SIGNED-IN HOME (2026-11-19): the logo and MARKETS go to /markets, the
   // index without the hero and the brochure, once there is a session or a
   // wallet; a stranger's home is still `/` (lib/app-entry homeHrefFor).
@@ -567,6 +594,26 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             <span className="mono text-[9px] font-medium tracking-wide">MARKETS</span>
           </Link>
 
+          <Link
+            href={CALLED_HREF}
+            title={CALLED_TITLE}
+            aria-label="X"
+            aria-current={onCalled ? 'page' : undefined}
+            data-seat="called"
+            className={cn(
+              'relative w-12 flex flex-col items-center gap-0.5 py-1.5 rounded-lg transition-colors',
+              onCalled
+                ? 'bg-[var(--surf-2)] text-white'
+                : 'text-[color:var(--muted)] hover:text-white hover:bg-[var(--surf-2)]',
+            )}
+          >
+            {onCalled && (
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
+            )}
+            <XLogo className="w-4 h-4 my-px" />
+            <span className="mono text-[9px] font-medium tracking-wide">HANDLE</span>
+          </Link>
+
           {tabsAboveWallet.map(desktopTab)}
 
           {/* WALLET is a destination PAGE (/wallet: the "Wallet details"
@@ -593,7 +640,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             <span className="mono text-[9px] font-medium tracking-wide">WALLET</span>
           </SpineLink>
 
-          {tabsBelowWallet.map(desktopTab)}
+          {tabsBelowWallet.filter((t) => !DESKTOP_HIDDEN_TABS.has(t.tab)).map(desktopTab)}
 
           {/* LEADERS + ANALYTICS are public destination PAGES (2026-10-15):
               the system's progress in the open, seated under the personal
@@ -601,6 +648,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               there is no door to open. Each lights on its own page. */}
           {/* COMMUNITY (2026-11-09): the feed and the rooms, public, directly
               above LEADERS. A plain link; lit on /community and every room. */}
+          {SHOW_COMMUNITY_SEAT && (
           <Link
             href={COMMUNITY_HREF}
             title={COMMUNITY_TITLE}
@@ -619,6 +667,8 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             <Flame className="w-[18px] h-[18px]" />
             <span className="mono text-[8px] font-medium tracking-normal">COMMUNITY</span>
           </Link>
+          )}
+          {SHOW_LEADERS_SEAT && (
           <Link
             href={LEADERBOARD_HREF}
             title={LEADERBOARD_TITLE}
@@ -637,6 +687,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             <Trophy className="w-[18px] h-[18px]" />
             <span className="mono text-[9px] font-medium tracking-wide">LEADERS</span>
           </Link>
+          )}
           {showAnalytics && (
           <Link
             href={ANALYTICS_HREF}
@@ -718,6 +769,20 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           <CandlestickChart className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">MARKETS</span>
         </Link>
+        <Link
+          href={CALLED_HREF}
+          title={CALLED_TITLE}
+          aria-label="X"
+          aria-current={onCalled ? 'page' : undefined}
+          data-seat="called"
+          className={cn(PHONE_SEAT, onCalled ? 'text-white' : 'text-[color:var(--muted)]')}
+        >
+          {onCalled && (
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
+          )}
+          <XLogo className="w-4 h-4 my-px" />
+          <span className="mono text-[10px] font-medium tracking-wide">HANDLE</span>
+        </Link>
         {tabsAboveWallet.map(mobileTab)}
         <SpineLink
           href={WALLET_PAGE_HREF}
@@ -734,6 +799,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           <span className="mono text-[10px] font-medium tracking-wide">WALLET</span>
         </SpineLink>
         {tabsBelowWallet.map(mobileTab)}
+        {SHOW_COMMUNITY_SEAT && (
         <Link
           href={COMMUNITY_HREF}
           title={COMMUNITY_TITLE}
@@ -747,6 +813,8 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           <Flame className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">COMMUNITY</span>
         </Link>
+        )}
+        {SHOW_LEADERS_SEAT && (
         <Link
           href={LEADERBOARD_HREF}
           title={LEADERBOARD_TITLE}
@@ -761,6 +829,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           <Trophy className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">LEADERS</span>
         </Link>
+        )}
         {showAnalytics && (
         <Link
           href={ANALYTICS_HREF}
@@ -807,7 +876,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           <button
             type="button"
             onClick={() => setMoreOpen((o) => !o)}
-            title="More — community, leaderboard, analytics, docs and settings"
+            title="More — docs and settings"
             aria-label="More"
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
@@ -843,6 +912,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               </span>
             </button>
           ))}
+          {SHOW_COMMUNITY_SEAT && (
           <Link href={COMMUNITY_HREF} role="menuitem" aria-current={onCommunity ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
             <Flame className="w-[18px] h-[18px] flex-shrink-0" />
             <span className="min-w-0">
@@ -850,6 +920,8 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               <span className="block text-[12px] truncate">Chart ideas, videos and trades with proof</span>
             </span>
           </Link>
+          )}
+          {SHOW_LEADERS_SEAT && (
           <Link href={LEADERBOARD_HREF} role="menuitem" aria-current={onLeaderboard ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
             <Trophy className="w-[18px] h-[18px] flex-shrink-0" />
             <span className="min-w-0">
@@ -857,6 +929,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               <span className="block text-[12px] truncate">Who moved the money</span>
             </span>
           </Link>
+          )}
           {showAnalytics && (
           <Link href={ANALYTICS_HREF} role="menuitem" aria-current={onAnalytics ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
             <ChartColumn className="w-[18px] h-[18px] flex-shrink-0" />
