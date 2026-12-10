@@ -635,7 +635,3 @@
 
 /* "@handle · 275K followers": each part keeps its words together when the line wraps. */
 .xrc-who__part { white-space: nowrap; }
-
-/* /x INSIDE THE APP (2026-12-10, app/x/layout.tsx): the column beside the
-   spine. .mkt-shell already lays the spine and this column side by side. */
-.xshell > .xshell__frame { flex: 1 1 auto; min-width: 0; }

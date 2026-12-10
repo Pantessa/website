@@ -5675,6 +5675,11 @@
    the spine's tab bar is its last row, in flow, and .mkt-frame scrolls. */
 .mkt-shell { display: flex; align-items: stretch; min-height: 100dvh; }
 .mkt-shell > .mkt-frame { flex: 1 1 auto; min-width: 0; }
+/* The app frame for reading pages (/x, /docs, /blog — components/app-frame/AppFrame, 2026-12-10). No brochure nav above, so the docs rail sticks near the top. */
+.mkt-shell > .appframe__col { flex: 1 1 auto; min-width: 0; }
+.appframe .docs { min-height: 100vh; }
+.appframe .docs__rail { top: 20px; }
+@media (max-width: 1023px) { .appframe .docs__rail, :root[data-app-shell] .appframe .docs__rail { top: 0; } }
 .mkt-frame {
   --mkt-top-h: 52px;                   /* .mkt-frame__top — the ask + account strip; the rail docks under it */
   --mkt-rail-w: clamp(300px, 21vw, 360px);

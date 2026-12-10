@@ -183,7 +183,7 @@ export function isPublicAppPath(href: string): boolean {
   // …and the community: the feed, every room, and Telegram's Mini App entry (squad community, 2026-11-09).
   // …and Called it: the door, every account and every record (squad called-it, 2026-11-11).
   // …and the dial's paper run (/dial — 2026-12-08): it only replays rules on past prices.
-  return isDialPath(path) || isMarketsPath(path) || isProgressPath(path) || isCommunityPath(path) || isTelegramEntryPath(path) || isCalledPath(path) || path === '/chat' || path === '/chat/' || path === '/policy-pool' || path === '/policy-pool/'
+  return isDialPath(path) || isMarketsPath(path) || isProgressPath(path) || isCommunityPath(path) || isTelegramEntryPath(path) || isCalledPath(path) || isFramedReadPath(path) || path === '/chat' || path === '/chat/' || path === '/policy-pool' || path === '/policy-pool/'
 }
 
 // ── Called it (squad called-it, 2026-11-11) ─────────────────────────────
@@ -194,6 +194,24 @@ export function isPublicAppPath(href: string): boolean {
 // pinned in scripts/called-record-pins.ts.
 
 export const CALLED_HREF = '/x'
+
+// /docs and /blog stand in the app frame for everyone (2026-12-10,
+// components/app-frame/AppFrame): the brochure nav hides there, the DOCS and
+// BLOG seats light by path, and the spine's gate never sends a reader home.
+export const BLOG_HREF = '/blog'
+const underPath = (pathname: string, root: string) => {
+  const path = pathname.split(/[?#]/)[0]
+  return path === root || path.startsWith(`${root}/`)
+}
+export function isDocsPath(pathname: string): boolean {
+  return underPath(pathname, '/docs')
+}
+export function isBlogPath(pathname: string): boolean {
+  return underPath(pathname, BLOG_HREF)
+}
+export function isFramedReadPath(pathname: string): boolean {
+  return isDocsPath(pathname) || isBlogPath(pathname)
+}
 
 export function isCalledPath(pathname: string): boolean {
   const path = pathname.split(/[?#]/)[0]

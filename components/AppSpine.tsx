@@ -48,9 +48,9 @@ import { useCallback, useEffect, useState, useRef, type MouseEvent } from 'react
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { usePathname } from '@/lib/page-path'
-import { BookOpen, Boxes, CandlestickChart, ChartColumn, Ellipsis, Flame, Link2, ListChecks, MessageSquare, Settings, Trophy, Users, Wallet } from 'lucide-react'
+import { BookOpen, Boxes, Newspaper, CandlestickChart, ChartColumn, Ellipsis, Flame, Link2, ListChecks, MessageSquare, Settings, Trophy, Users, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CALLED_HREF, COMMUNITY_HREF, homeHrefFor, isCalledPath, isCommunityPath, isPublicAppPath } from '@/lib/app-entry'
+import { BLOG_HREF, CALLED_HREF, COMMUNITY_HREF, homeHrefFor, isBlogPath, isCalledPath, isCommunityPath, isDocsPath, isPublicAppPath } from '@/lib/app-entry'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { DEFAULT_TAB, parseTabParam, syncTabParam, tabUrl } from '@/lib/app-tab-url'
 import { PHONE_MQ } from '@/lib/phone-shell'
@@ -205,7 +205,10 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   // two seats is lit (never both).
   const onCommunity = isCommunityPath(pathname)
   const onCalled = isCalledPath(pathname)
-  const onMarkets = surface === 'markets' && !onCommunity && !onCalled
+  // The docs and the blog ride the app frame too (2026-12-10): lit by path.
+  const onDocs = isDocsPath(pathname)
+  const onBlog = isBlogPath(pathname)
+  const onMarkets = surface === 'markets' && !onCommunity && !onCalled && !onDocs && !onBlog
   // THE SIGNED-IN HOME (2026-11-19): the logo and MARKETS go to /markets, the
   // index without the hero and the brochure, once there is a session or a
   // wallet; a stranger's home is still `/` (lib/app-entry homeHrefFor).
@@ -539,7 +542,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
   // MORE is only drawn below sm, where the folded seats are hidden: it wears
   // the tick for them there (a folded screen showing over the chat).
   const foldedLit = !offChat && PHONE_MORE_TABS.has(seatForScreen(phoneScreen) as RailTab)
-  const moreLit = moreLitFor(surface, phoneScreen) || onCommunity || foldedLit
+  const moreLit = moreLitFor(surface, phoneScreen) || onCommunity || onDocs || onBlog || foldedLit
   // The one sheet-row class (components/mobile/Sheet SHEET_ROW, polish R1):
   // every lane's sheet list wears it, so MORE is the reference.
   const moreItem = SHEET_ROW
@@ -716,10 +719,34 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             href="/docs"
             title="Docs — how Pantessa builds, guards and signs"
             aria-label="DOCS"
-            className="relative w-12 flex flex-col items-center gap-0.5 py-1.5 rounded-lg text-[color:var(--muted)] hover:text-white hover:bg-[var(--surf-2)] transition-colors"
+            aria-current={onDocs ? 'page' : undefined}
+            className={cn(
+              'relative w-12 flex flex-col items-center gap-0.5 py-1.5 rounded-lg transition-colors',
+              onDocs ? 'bg-[var(--surf-2)] text-white' : 'text-[color:var(--muted)] hover:text-white hover:bg-[var(--surf-2)]',
+            )}
           >
+            {onDocs && (
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
+            )}
             <BookOpen className="w-[18px] h-[18px]" />
             <span className="mono text-[9px] font-medium tracking-wide">DOCS</span>
+          </Link>
+          {/* BLOG (2026-12-10, Nate: "we can [add] blog to the left panel as well"): public, a plain link, under DOCS. */}
+          <Link
+            href={BLOG_HREF}
+            title="Blog — notes from Pantessa"
+            aria-label="BLOG"
+            aria-current={onBlog ? 'page' : undefined}
+            className={cn(
+              'relative w-12 flex flex-col items-center gap-0.5 py-1.5 rounded-lg transition-colors',
+              onBlog ? 'bg-[var(--surf-2)] text-white' : 'text-[color:var(--muted)] hover:text-white hover:bg-[var(--surf-2)]',
+            )}
+          >
+            {onBlog && (
+              <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
+            )}
+            <Newspaper className="w-[18px] h-[18px]" />
+            <span className="mono text-[9px] font-medium tracking-wide">BLOG</span>
           </Link>
         </div>
 
@@ -850,10 +877,27 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           href="/docs"
           title="Docs — how Pantessa builds, guards and signs"
           aria-label="DOCS"
-          className={cn(PHONE_SEAT, 'text-[color:var(--muted)] max-sm:hidden')}
+          aria-current={onDocs ? 'page' : undefined}
+          className={cn(PHONE_SEAT, 'max-sm:hidden', onDocs ? 'text-white' : 'text-[color:var(--muted)]')}
         >
+          {onDocs && (
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
+          )}
           <BookOpen className="w-[18px] h-[18px]" />
           <span className="mono text-[10px] font-medium tracking-wide">DOCS</span>
+        </Link>
+        <Link
+          href={BLOG_HREF}
+          title="Blog — notes from Pantessa"
+          aria-label="BLOG"
+          aria-current={onBlog ? 'page' : undefined}
+          className={cn(PHONE_SEAT, 'max-sm:hidden', onBlog ? 'text-white' : 'text-[color:var(--muted)]')}
+        >
+          {onBlog && (
+            <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
+          )}
+          <Newspaper className="w-[18px] h-[18px]" />
+          <span className="mono text-[10px] font-medium tracking-wide">BLOG</span>
         </Link>
         <SpineLink
           href="/dashboard"
@@ -876,7 +920,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
           <button
             type="button"
             onClick={() => setMoreOpen((o) => !o)}
-            title="More — docs and settings"
+            title="More — docs, blog and settings"
             aria-label="More"
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
@@ -939,11 +983,18 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             </span>
           </Link>
           )}
-          <Link href="/docs" role="menuitem" onClick={() => setMoreOpen(false)} className={moreItem}>
+          <Link href="/docs" role="menuitem" aria-current={onDocs ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
             <BookOpen className="w-[18px] h-[18px] flex-shrink-0" />
             <span className="min-w-0">
               <span className="block text-[15px] font-medium text-[color:var(--fg)]">Docs</span>
               <span className="block text-[12px] truncate">How Pantessa builds, guards and signs</span>
+            </span>
+          </Link>
+          <Link href={BLOG_HREF} role="menuitem" aria-current={onBlog ? 'page' : undefined} onClick={() => setMoreOpen(false)} className={moreItem}>
+            <Newspaper className="w-[18px] h-[18px] flex-shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-[15px] font-medium text-[color:var(--fg)]">Blog</span>
+              <span className="block text-[12px] truncate">Notes from Pantessa</span>
             </span>
           </Link>
           <Link

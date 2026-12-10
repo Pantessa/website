@@ -44,9 +44,12 @@ export function useAppShellMode() {
     // shell is right from the server render; dashboard + docs stay authed.
     // A connected wallet on the dashboard is in the app shell too: it sees
     // the dashboard's sign-in card there (lib/app-entry dashboardGate).
-    chrome: (authed && (onDashboard || onDocs)) || (mounted && !!walletAddress && onDashboard) || onChat,
-    // The rail is collapsible via the shared toggle (dashboard + docs only).
-    collapsible: authed && (onDashboard || onDocs),
+    // The docs are app mode for EVERYONE since 2026-12-10 (app/docs/layout:
+    // the spine beside them, no brochure nav), and their rail no longer
+    // collapses: the spine is the way back.
+    chrome: (authed && onDashboard) || onDocs || (mounted && !!walletAddress && onDashboard) || onChat,
+    // The rail is collapsible via the shared toggle (dashboard only).
+    collapsible: authed && onDashboard,
     homeHref,
   }
 }
