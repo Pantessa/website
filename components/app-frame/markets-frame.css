@@ -1,0 +1,39 @@
+/* THE MARKETS FRAME FOR A READING PAGE (components/app-frame/MarketsFrame,
+   2026-12-10). The grid is /markets' own (.mkt-frame in app/x402-design.css);
+   this sheet only says what differs. `data-app-user` on <html>
+   (lib/app-user-posture) picks the look: without it, the home's guest bar;
+   with it, the markets layout. */
+
+/* The page brings its own gutters (and its own <main>), so the column has none;
+   the search bar over it keeps the frame's. */
+.mkt-frame--page > .mkt-frame__main--page { padding: 0; }
+.mkt-frame--page .mkt-frame__bar--page { margin: 0; padding: 12px var(--mkt-pad-r) 12px var(--mkt-pad-l); }
+.mkt-frame--page .mkt-frame__bar--page > .mkt-search { flex: 0 1 560px; min-width: 0; }
+
+/* The guest bar's eyebrow (the home's words, lib/markets-copy SPLASH). */
+.mkt-page-eyebrow { display: none; align-items: center; gap: var(--sp-3); margin: 0; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); white-space: nowrap; }
+.mkt-page-eyebrow b { font-weight: 600; color: var(--accent); }
+.mkt-page-eyebrow span { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.mkt-page-eyebrow span::before { content: ''; width: 18px; height: 1px; background: var(--line-2); }
+
+/* ── A GUEST: the home's top bar, no rail, the page full width ── */
+:root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__rail,
+:root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__bar--page { display: none; }
+@media (min-width: 1024px) {
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "main"; --mkt-pad-r: var(--mkt-pad-l); }
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__side { display: contents; }
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__top { grid-area: top; justify-content: flex-end; padding: 0 var(--mkt-pad-l); border-left: 0; }
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__lead { display: flex; align-items: center; min-width: 0; margin-right: auto; }
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-page-eyebrow { display: flex; }
+  /* The one field opens out beside Sign in, as on the home (search.css). */
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__top .ssx-one { display: inline-flex; flex: 0 1 clamp(260px, 28vw, 380px); }
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__top .ssx-one__long { display: inline; }
+  :root:not([data-app-user]) .mkt-frame.mkt-frame--page .mkt-frame__top:has(.ssx-one) .mkt-frame__alerts { margin-right: 0; }
+}
+
+/* ── In the app on a phone: the strip is the top bar and carries the search,
+   so the bar over the page steps aside (the rail drops under the page as on
+   /markets). ── */
+@media (max-width: 1023px) {
+  .mkt-frame--page .mkt-frame__bar--page { display: none; }
+}

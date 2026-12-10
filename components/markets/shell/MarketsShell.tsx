@@ -21,13 +21,14 @@ import '@/components/markets/markets.css'
 // `surface` names which spine seat lights: the markets pages leave it, the
 // public progress pages (/leaderboard, /analytics — 2026-10-15) ride the same
 // frame and light their own seat.
-export default function MarketsShell({ sym = false, surface = 'markets', children }: { sym?: boolean; surface?: 'markets' | 'leaderboard' | 'analytics'; children: React.ReactNode }) {
+// `frameClass` (2026-12-10): a reading page on this frame (components/app-frame/MarketsFrame) adds its class to the grid.
+export default function MarketsShell({ sym = false, surface = 'markets', frameClass, children }: { sym?: boolean; surface?: 'markets' | 'leaderboard' | 'analytics'; frameClass?: string; children: React.ReactNode }) {
   const frame = { [FRAME_ATTR]: '' }
   const scroll = { [SCROLL_ATTR]: '' }
   return (
     <div className="mkt-shell" {...frame}>
       <AppSpine surface={surface} />
-      <div className={sym ? 'mkt-frame mkt-frame--sym' : 'mkt-frame'} {...scroll}>
+      <div className={['mkt-frame', sym && 'mkt-frame--sym', frameClass].filter(Boolean).join(' ')} {...scroll}>
         {children}
       </div>
     </div>
