@@ -7,6 +7,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/hl-auto",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/jobs",
       "schedule": "* * * * *"
     },

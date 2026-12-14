@@ -30,6 +30,8 @@ import { normalizeWorth } from '@/lib/chain-lexicon'
 import { chartSymbolByName } from '@/lib/charts'
 import { englishAsk } from '@/lib/ask-lingua'
 import { CARD_CLAUSE } from '@/lib/swap-intent'
+import { hlStopOrderAsk, hlTargetOrderAsk } from '@/lib/hl-asks'
+import { hlAutoAsk, parseHlAutoAsk } from '@/lib/hl-auto'
 
 export interface RescueChip {
   label: string
@@ -37,12 +39,24 @@ export interface RescueChip {
   /** Which dapp's grammar the sentence belongs to — the route turns these
    *  into the working-set slugs the chip needs (lib/ask-apps). */
   venue: 'hyperliquid' | 'lido' | 'aave' | 'morpho' | 'swap' | 'bridge'
+  /** What the ask named that this reading cannot carry ("a stop at 1300").
+   *  A chip with this set is OFFERED with those words, never built unasked. */
+  drops?: string
+  /** The sentence that adds the dropped part once the position exists. */
+  then?: string
+  /** The chip's sentence was checked against its own grammar here (an auto
+   *  trade rule), so the ladder's `verify` is not asked. */
+  selfVerified?: boolean
 }
 
 export interface RescueResult {
   chips: RescueChip[]
   /** What the net understood, for the reply line and the trace. */
   read: string
+  /** Set when the one reading leaves out a part of the ask (a price-level
+   *  stop or target). The route says so and offers the chip; it never
+   *  re-enters the ladder with a reading that silently drops it. */
+  dropped?: { what: string; then: string }
 }
 
 interface Slots {
@@ -53,6 +67,30 @@ interface Slots {
   /** "with a 5% stop" / "10% take profit" — a second action riding a perp
    *  open. A reading that drops it is never offered. */
   protect?: { pct: number; kind: 'stop' | 'take profit' }
+  /** "with a stop loss at 1300" / "target 1600": a stop or target named by
+   *  PRICE. No canonical open carries it; the reading says so. */
+  levels?: { px: number; kind: 'stop' | 'target' }[]
+  /** "close my eth long", "exit", "reduce": about a position that exists.
+   *  Never read as a new position. */
+  closing?: boolean
+  /** Every number in the sentence. A perp reading that leaves one of them
+   *  out ("when it hits 1300", "below 1300", "for 2 days") is not offered. */
+  numbers?: number[]
+  /** "$10k", "2m": a suffix the grammar does not read. Never guessed. */
+  suffixed?: boolean
+  /** "when it drops to 1300" / "if it breaks above 1500" / "once it hits
+   *  1400": the open waits for a price. That is an auto trade rule, which the
+   *  wallet reviews and signs once; it is never a market order now. */
+  waitsFor?: { direction: 'falls' | 'rises' | null }
+  /** A percent anywhere ("drops 5%"): a move, not a price. No rule is guessed from it. */
+  percent?: boolean
+  /** A later time said in words ("tomorrow at noon", "next week"): the order is not for now. */
+  later?: boolean
+  /** "at 1400" / "@ 1400" / "limit 1400": the price of a resting order. */
+  limitPx?: number
+  /** "post only", "reduce only", "trailing", "twap"... an order type no
+   *  canonical sentence carries. A perp reading is not offered at all. */
+  orderType?: string
   side?: 'long' | 'short'
   fromChain?: string
   toChain?: string
@@ -71,6 +109,7 @@ interface Slots {
 // A question is a READ — the planner (with its data tools) owns those. A
 // polite imperative ("can you buy…", "could you stake…") is still an ask.
 const QUESTION_RE = /^(?:what|whats|what's|how|why|when|which|who|where|should|is|are|does|do|did|will|would it|explain|tell me|show|list|compare)\b/i
+const NEGATED_RE = /\b(?:don['’]?t|do\s+not|never|shouldn['’]?t|should\s+not|won['’]?t|will\s+not|not)\s+(?:\w+\s+){0,3}?(?:long|short|buy|sell|open|place|swap|stake|bridge|borrow|lend|supply|deposit|withdraw)\b/i
 const POLITE_RE = /^(?:can|could|would|will)\s+you\b|^(?:please|pls|hey|hi|yo|ok|okay)\b[\s,]*/i
 
 const CHAIN_WORDS: Record<string, string> = {
@@ -151,6 +190,27 @@ function readSlots(raw: string): Slots {
     s.protect = { pct: Number(pct), kind: /^(?:take|tp)/.test(word) ? 'take profit' : 'stop' }
   }
 
+  // A stop or target named by price, a limit price, an order type. Read so
+  // that no perp reading can drop one of them (2026-12-14: "long $25 of eth
+  // on hyperliquid with a stop loss at 1300" was read as the bare long and
+  // built as a market order with no stop).
+  const NUM = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?)(?![\d,.]*\s?(?:%|x\b|times\b))`
+  const lvls = [...m.matchAll(new RegExp(String.raw`\b(stop(?:[\s-]?loss)?|sl|take[\s-]?profit|tp|target)\s+(?:order\s+)?(?:at|of|@|price)?\s*${NUM}`, 'g'))]
+  if (lvls.length) s.levels = lvls.map((l) => ({ px: Number(l[2].replace(/,/g, '')), kind: /^(?:take|tp|target)/.test(l[1]) ? ('target' as const) : ('stop' as const) }))
+  const noLvl = lvls.reduce((t, l) => t.replace(l[0], ' '), m)
+  const px = noLvl.match(new RegExp(String.raw`(?:\bat|@|\blimit(?:\s+(?:price|at|of))?)\s*${NUM}`))
+  if (px) s.limitPx = Number(px[1].replace(/,/g, ''))
+  const type = m.match(/\b(post[\s-]?only|reduce[\s-]?only|trailing|twap|bracket|oco|ioc|fok|alo)\b/)
+  if (type) s.orderType = type[1]
+  s.closing = /\b(?:clos(?:e|ing)|exit|flatten|reduce|trim|unwind|cancel)\b/.test(m)
+  s.numbers = [...m.matchAll(/(?<![a-z\d.])\d[\d,]*(?:\.\d+)?(?![a-z]{2,}|\d)/g)].map((d) => Number(d[0].replace(/,/g, '')))
+  s.suffixed = /\d\s?[km]\b/.test(m)
+  s.percent = /%|\bpercent\b/.test(m)
+  s.later = /\b(?:tomorrow|tonight|later|noon|midnight|next\s+(?:week|month|hour|day)|in\s+(?:an?|\d+)\s+(?:min(?:ute)?s?|hours?|days?|weeks?)|(?:on|by|this)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/.test(m)
+  const falls = /\b(?:drops?|falls?|dips?|sinks?|slides?|goes\s+down|comes?\s+down|down\s+to|below|under|at\s+or\s+below)\b/.test(m)
+  const rises = /\b(?:rises?|climbs?|breaks?(?:\s+out)?|pumps?|goes\s+up|up\s+to|above|over|at\s+or\s+above)\b/.test(m)
+  if (/\b(?:when|if|once|as\s+soon\s+as)\b/.test(m) || falls || rises) s.waitsFor = { direction: falls === rises ? null : falls ? 'falls' : 'rises' }
+
   const ok = (w?: string): w is string => !!w && /^[a-z][a-z0-9.]{1,11}$/.test(w) && !STOP.has(w)
   const from = m.match(/\bfrom\s+(?:my\s+)?([a-z]+)\b/)
   const to = m.match(/\b(?:to|onto)\s+([a-z]+)\b(?!\s+work)/)
@@ -206,23 +266,64 @@ function compose(s: Slots): RescueChip[] {
   const stable = !!tok && /^usd[ctg]?$|^dai$|^usdc\.e$/.test(tok)
   const ethLike = !!tok && /^(?:w?eth|ether|ethereum)$/.test(tok)
 
+  // A perp reading carries every number the sentence named, or it is not
+  // offered: a condition ("when it hits 1300", "below 1300"), a duration, a
+  // suffix ("$10k") or a sentence about closing is never read as a plain open.
+  const carried = [s.usd, s.units, s.leverage, s.protect?.pct, s.limitPx, ...(s.levels ?? []).map((l) => l.px)]
+  const perpUnread = !!s.closing || !!s.suffixed || !!s.later || (s.numbers ?? []).some((n) => !carried.includes(n))
+
+  // "long $25 of eth when it drops to 1300": an open that waits for a price
+  // is an auto trade rule. The reading is that rule's own sentence, which
+  // arms nothing: the turn answers with what it would do and where to review
+  // and sign it. Offered only when exactly one number is left over (the
+  // price), and with both directions as chips when the words do not say which.
+  if (s.verbs.has('perp') && s.side && tok && !stable && s.waitsFor && s.usd !== undefined && !s.closing && !s.suffixed && !s.later && !s.percent && !s.protect && !s.levels?.length && !s.orderType && s.units === undefined) {
+    const left = (s.numbers ?? []).filter((n) => ![s.usd, s.leverage].includes(n))
+    const price = left.length === 1 ? left[0] : s.limitPx
+    if (price !== undefined && price > 0 && left.every((n) => n === price)) {
+      for (const direction of s.waitsFor.direction ? [s.waitsFor.direction] : (['falls', 'rises'] as const)) {
+        const resume = hlAutoAsk({ kind: 'price', coin: up(tok), side: s.side, usd: s.usd, leverage: s.leverage ?? null, direction, triggerPx: price, period: null, times: 1, stopPct: null })
+        if (parseHlAutoAsk(resume)?.ok) out.push({ venue: 'hyperliquid', resume, label: resume, selfVerified: true })
+      }
+      if (out.length) return out
+    }
+  }
+
   // Perps — side + coin, sized or not (the HL layer asks the size with chips).
-  if (s.verbs.has('perp') && s.side && tok && !stable) {
+  if (s.verbs.has('perp') && s.side && tok && !stable && !perpUnread) {
     const lev = s.leverage ? `${s.leverage}x ` : ''
     const size = s.usd !== undefined ? `$${s.usd} of ${up(tok)}` : s.units !== undefined ? `${s.units} ${up(tok)}` : up(tok)
     const Side = `${s.side[0].toUpperCase()}${s.side.slice(1)}`
     if (s.protect) {
+      // A percent stop beside a price or a second level: no one sentence carries both.
+      if (s.levels?.length || s.limitPx !== undefined || s.orderType) return out
       // The whole ask or nothing: long + stop is a two-step JOB the compiler
       // builds. The bare long is never offered beside it — it would drop the stop.
       const guard = `protect my ${up(tok)} ${s.side} with a ${s.protect.pct}% ${s.protect.kind}`
       add('hyperliquid', `${lev}${s.side} ${size} on hyperliquid, then ${guard}`, `${lev}${Side} ${size} on Hyperliquid, then a ${s.protect.pct}% ${s.protect.kind}`)
       return out
     }
-    add('hyperliquid', `${lev}${s.side} ${size} on hyperliquid`, `${lev}${Side} ${size} on Hyperliquid`)
+    // An order type the grammar does not carry: no reading is offered. The
+    // Hyperliquid layer names what it builds instead; the net never guesses.
+    if (s.orderType) return out
+    // A limit price rides the sentence (the Hyperliquid layer builds it as a
+    // resting order); a reading without it would be a different order.
+    const at = s.limitPx !== undefined && s.limitPx > 0 ? ` at ${s.limitPx}` : ''
+    add('hyperliquid', `${lev}${s.side} ${size}${at} on hyperliquid`, `${lev}${Side} ${size}${at} on Hyperliquid`)
+    if (s.levels?.length) {
+      // A stop or target by price is its own order on a position that exists.
+      // The open is offered with that said, and is never built unasked.
+      const chip = out[out.length - 1]
+      const side = s.side
+      chip.drops = s.levels.map((l) => `${l.kind === 'stop' ? 'a stop' : 'a target'} at ${l.px}`).join(' and ')
+      chip.then = s.levels.map((l) => (l.kind === 'stop' ? hlStopOrderAsk : hlTargetOrderAsk)({ coin: up(tok), side, price: l.px })).join('", then "')
+      chip.label = `${chip.label} (no ${[...new Set(s.levels.map((l) => l.kind))].join(' or ')} yet)`
+      return out
+    }
   }
   // A perp word with a coin and no side ("perp hype", "leverage eth", "hype
   // futures"): the two sides as chips — the HL layer asks the size next.
-  if (s.verbs.has('perp') && !s.side && tok && !stable && !s.protect) {
+  if (s.verbs.has('perp') && !s.side && tok && !stable && !s.protect && !s.levels?.length && !s.orderType && s.limitPx === undefined && !perpUnread) {
     const lev = s.leverage ? `${s.leverage}x ` : ''
     add('hyperliquid', `${lev}long ${up(tok)} on hyperliquid`, `${lev}Long ${up(tok)} on Hyperliquid`)
     add('hyperliquid', `${lev}short ${up(tok)} on hyperliquid`, `${lev}Short ${up(tok)} on Hyperliquid`)
@@ -373,6 +474,8 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
   if (/0x[0-9a-f]{8,}|\.eth\b|https?:\/\//i.test(text)) return null // addresses + links: never re-worded
   const stripped = text.replace(POLITE_RE, '')
   if (QUESTION_RE.test(stripped)) return null
+  // "don't long $25 of eth": telling us not to trade is never read as the trade.
+  if (NEGATED_RE.test(stripped)) return null
   const slots = readSlots(englishAsk(stripped))
   // No verb at all is still an ask when a price names the thing it buys
   // ("$10 of AAPL please"); compose() reads that shape as a buy.
@@ -383,7 +486,7 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
     const key = c.resume.toLowerCase()
     if (seen.has(key) || key === text.toLowerCase()) continue
     seen.add(key)
-    if (verify(c.resume)) chips.push(c)
+    if (c.selfVerified || verify(c.resume)) chips.push(c)
     if (chips.length >= max) break
   }
   if (!chips.length) return null
@@ -392,5 +495,14 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
     slots.usd !== undefined ? `$${slots.usd}` : slots.units !== undefined ? String(slots.units) : null,
     slots.token ? up(slots.token) : null,
   ].filter(Boolean)
-  return { chips, read: bits.join(' · ') }
+  const partial = chips.length === 1 && chips[0].drops && chips[0].then ? { what: chips[0].drops, then: chips[0].then } : undefined
+  return { chips, read: bits.join(' · '), ...(partial ? { dropped: partial } : {}) }
+}
+
+/** The auto trade rules an order that waits for a price reads as ("long $25 of
+ *  eth when it drops to 1300"): each chip is a sentence `parseHlAutoAsk` reads
+ *  back. Empty when the sentence is not one. For the Hyperliquid layer, which
+ *  answers such a sentence before the net is reached; it arms nothing. */
+export function hlWaitingOrderRules(message: string, builds: Parameters<typeof rescueIntent>[1]): RescueChip[] {
+  return (rescueIntent(message, builds)?.chips ?? []).filter((c) => c.selfVerified)
 }

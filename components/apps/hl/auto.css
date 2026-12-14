@@ -1,0 +1,174 @@
+/* AUTO TRADES on the Hyperliquid app page (squad hyper, lane `auto`).
+ * Prefix `hla-`. The look is SLEEK (components/sleek/sleek.css): black
+ * ground, flat fills, hairlines, hard edges. No gradient, glow, shadow or
+ * blur. Violet (--accent) is chrome and "picked"; gold marks a rule that is
+ * being held back. Green and red are the market's and are not used here: a
+ * rule's state is not a price moving.
+ *
+ * The panel sizes itself to its own width (a container query), because the
+ * same section is a whole page at 1440 and a 390px column on a phone.
+ */
+
+.hla {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px 0 8px;
+  border-top: 1px solid var(--line);
+}
+
+.hla-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hla-head__title { color: var(--muted); }
+.hla-mode {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg);
+  border: 1px solid var(--line-2);
+  padding: 4px 8px;
+}
+
+.hla-lead { margin: 0; max-width: 68ch; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); }
+
+/* ── The rules ────────────────────────────────────────────────────────── */
+.hla-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
+.hla-rule { display: flex; align-items: flex-start; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.hla-rule__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hla-rule__sentence { margin: 0; font-size: var(--fs-base); line-height: 1.4; color: var(--fg); overflow-wrap: anywhere; }
+.hla-rule__state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-md); color: var(--muted); }
+.hla-rule__last { margin: 0; font-size: var(--fs-md); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.hla-rule__ago { color: var(--muted-2); white-space: nowrap; }
+.hla-rule__acts { flex: none; display: flex; align-items: center; gap: 4px; }
+.hla-rule[data-hl-auto-rule='paused'] .hla-rule__sentence,
+.hla-rule[data-hl-auto-rule='expired'] .hla-rule__sentence,
+.hla-rule[data-hl-auto-rule='done'] .hla-rule__sentence { color: var(--muted); }
+
+.hla-state { display: inline-flex; align-items: center; gap: 7px; color: var(--fg); font-weight: 500; }
+.hla-state::before { content: ''; width: 8px; height: 8px; flex: none; background: var(--muted-2); }
+.hla-state--watching::before { background: var(--accent); }
+.hla-state--refused::before { background: var(--gold); }
+.hla-state--done::before { background: var(--fg); }
+.hla-state--quiet { color: var(--muted); }
+
+/* A quiet text action: Pause, Delete, Cancel. A full press target on touch. */
+.hla-act {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 36px; padding: 0 10px;
+  border: 0; background: none;
+  font: inherit; font-size: var(--fs-md); color: var(--muted);
+  text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 4px;
+  cursor: pointer; white-space: nowrap;
+}
+.hla-act:hover { color: var(--fg); text-decoration-color: var(--fg); }
+.hla-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hla-act--strong { color: var(--fg); }
+@media (pointer: coarse) { .hla-act { min-height: 44px; } }
+
+/* ── Examples ─────────────────────────────────────────────────────────── */
+.hla-examples { display: flex; flex-direction: column; gap: 10px; }
+.hla-examples__label { font-size: var(--fs-md); color: var(--muted-2); }
+.hla-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.hla-chip {
+  display: inline-flex; align-items: center;
+  min-height: 44px; padding: 8px 14px;
+  border: 1px solid var(--line-2); background: none;
+  font: inherit; font-size: var(--fs-md); line-height: 1.35; color: var(--fg); text-align: left;
+  cursor: pointer;
+}
+.hla-chip:hover { border-color: var(--fg); }
+.hla-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hla-chip--plain { border-color: var(--line); color: var(--muted); }
+
+/* ── The form ─────────────────────────────────────────────────────────── */
+.hla-form { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; scroll-margin-top: 16px; }
+.hla-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.hla-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hla-input {
+  width: 100%; min-width: 0; height: 44px; padding: 0 12px;
+  border: 1px solid var(--line-2); border-radius: 0; background: var(--bg);
+  color: var(--fg); font: inherit; font-size: var(--fs-input);
+  appearance: none; -webkit-appearance: none;
+}
+select.hla-input {
+  padding-right: 30px;
+  /* A flat chevron (a drawn shape, not a gradient). */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23999'/%3E%3C/svg%3E");
+  background-position: calc(100% - 12px) 50%;
+  background-repeat: no-repeat;
+}
+.hla-input:focus { outline: none; border-color: var(--fg); }
+.hla-input::placeholder { color: var(--muted-2); }
+.hla-money { position: relative; display: block; }
+.hla-money > span { position: absolute; left: 12px; top: 0; height: 44px; display: flex; align-items: center; color: var(--muted); font-family: var(--font-mono); pointer-events: none; }
+.hla-money > .hla-input { padding-left: 26px; }
+
+.hla-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line-2); }
+.hla-seg--four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hla-seg > button {
+  min-height: 42px; padding: 0 8px;
+  border: 0; border-left: 1px solid var(--line-2); background: none;
+  color: var(--muted); font: inherit; font-size: var(--fs-md); text-transform: capitalize;
+  cursor: pointer;
+}
+.hla-seg > button:first-child { border-left: 0; }
+.hla-seg > button[aria-pressed='true'] { background: var(--fg); color: var(--bg); font-weight: 600; }
+.hla-seg > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.hla-seg--four > button { text-transform: none; }
+
+/* What the wallet is about to sign, in the same few lines the text carries. */
+.hla-terms { padding: 16px 18px; --sk-edge: var(--line-2); --sk-fill: var(--surf-1); }
+.hla-terms__sentence { margin: 0 0 10px; font-size: var(--fs-md); line-height: 1.45; color: var(--fg); overflow-wrap: anywhere; }
+.hla-terms__lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hla-terms__lines > li:nth-child(-n + 2) { color: var(--fg); }
+.hla-terms__problem { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--gold); }
+.hla-terms__lines + .hla-terms__problem { margin-top: 10px; }
+
+.hla-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.hla-go__why { flex: 1 1 100%; margin: 0; max-width: 68ch; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hla-go .sk-btn:disabled { background: var(--surf-2); color: var(--muted-2); cursor: default; }
+.hla-door { border: 0; }
+
+.hla-note { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted-2); }
+.hla-note--ok { color: var(--fg); }
+.hla-note--bad { color: var(--gold); }
+
+/* The one line in a column (`side` density). */
+.hla-side { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: var(--fs-md); color: var(--muted); }
+
+/* ── Narrow: a phone, or a column ─────────────────────────────────────── */
+@container (max-width: 560px) {
+  .hla-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hla-grid > :first-child { grid-column: 1 / -1; }
+  .hla-seg--four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hla-seg--four > button:nth-child(3) { border-left: 0; }
+  .hla-seg--four > button:nth-child(n + 3) { border-top: 1px solid var(--line-2); }
+  .hla-rule { flex-direction: column; gap: 4px; }
+  .hla-rule__acts { margin-left: -10px; }
+  .hla-chip { flex: 1 1 100%; }
+  .hla-go .sk-btn { flex: 1 1 100%; }
+}
+
+/* Round 2: the exact text the wallet signs, word for word, above the button. */
+.hla-head__right { display: inline-flex; align-items: baseline; gap: 14px; }
+.hla-terms__lines > li.hla-terms__live { color: var(--fg); font-weight: 600; }
+.hla-signed { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hla-signed__label { color: var(--muted); margin: 0; }
+.hla-signed__text {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line-2);
+  background: var(--surf-1);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hla-signed__text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hla-signed__why { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); }

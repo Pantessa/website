@@ -65,13 +65,13 @@ import { INTENT_SLUG_RE, mintSlug } from '@/lib/intent-links'
 import prismaDb from '@/lib/db'
 import { fiatClause, fiatInAsk, mentionsFiat, prettyChainWord } from '@/lib/chain-lexicon'
 import { warmFiatRates } from '@/lib/ecb-fx'
-import { arbitrumUsdcBalance, buildHlExecTurn, fetchHlSnapshot, hlAgentOf, HL_MIN_DEPOSIT_USDC, hlCanonicalAsk, hlMinOpenUsd, hlOpenCollateralShortfall, hlUnsizedChips, nearestHlCoins, parseHlIntent, type HlOpenShortfall, type HlOrderIntent } from '@/lib/hyperliquid-exec'
+import { arbitrumUsdcBalance, buildHlExecTurn, fetchHlSnapshot, hlAgentOf, HL_MIN_DEPOSIT_USDC, hlCanonicalAsk, hlMinOpenUsd, hlOpenCollateralShortfall, hlRestingNearMiss, hlUnsizedChips, nearestHlCoins, parseHlIntent, type HlOpenShortfall, type HlOrderIntent } from '@/lib/hyperliquid-exec'
 import { parseGuardianArm } from '@/lib/hl-guardian'
 import { fenceGuardianCoin } from '@/lib/hl-guardian-fence'
 
 import { hlOrderListings, hlPerpUniverse } from '@/lib/hl-universe'
 import { HL_BUILDER_DEXES, HL_BUILDER_DEX_NAMES, hlDexOf, hlTickerOf, isOrderableHlDex, orderableHlTickers, resolveHlCoin } from '@/lib/hl-dex'
-import { rescueIntent } from '@/lib/intent-rescue'
+import { hlWaitingOrderRules, rescueIntent } from '@/lib/intent-rescue'
 import { starterDoor } from '@/lib/starter-door'
 import { lookOnlyDoor } from '@/lib/look-only-door'
 import { HOUSE_UNAVAILABLE_REPLY } from '@/lib/fetch-words'
@@ -79,6 +79,7 @@ import { buildFailedTurn, HOUSE_DOWN_CHIPS, leaksBuildPlumbing, swapAskSentence 
 import { buildsNatively } from '@/scripts/ask-ladder'
 import { noPoolChips, nothingToSellChips, unpriceableSellChips } from '@/lib/wall-chips'
 import { armGuardianPolicy } from '@/lib/hl-guardian-store'
+import { hlAutoChatTurn } from '@/lib/hl-auto-chat'
 import { compileJobAsk, stampSwapFeeTier, type CompiledJob } from '@/lib/jobs'
 import { planEthSupply } from '@/lib/aave-exec'
 import { wrapGasReserveWei } from '@/lib/weth-wrap'
@@ -1354,6 +1355,14 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
       return await prepareSwapTurn(swapFollowUp.intent, walletAddress, pendingVenue, workingContext, nativeTrace, pendingChainId, swapFeeBps, contentOrigin)
     }
 
+    // Hyperliquid auto trades ("Auto long $50 of ETH on Hyperliquid when it
+    // falls to 1300"). Runs BEFORE DCA, the jobs compiler and every venue
+    // layer: its grammar demands the leading word "auto" and the venue, and a
+    // cadence or a condition in it must never become a one-shot order or a
+    // spot schedule. lib/hl-auto-chat owns the whole turn.
+    const hlAutoTurn = await hlAutoChatTurn({ message, walletAddress, walletProven, activeServers, internalRun, trace: nativeTrace })
+    if (hlAutoTurn) return NextResponse.json(hlAutoTurn)
+
     // DCA — recurring buys ("buy $10 of AAPL every week"), the due-period
     // chip's resume string, and pause/resume/cancel/list. Runs BEFORE the
     // jobs compiler and the swap layer: a cadence-bearing buy must become a
@@ -1859,6 +1868,33 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     // swap layer so "buy 10 syrup perp on hyperliquid" isn't mistaken for a
     // spot swap.
     const hlIntent = parseHlIntent(message)
+    // A priced or bracketed order this layer does not build as written (a stop
+    // attached to a new order, post-only, a price range): named here, with the
+    // sentences that ARE built, so no later layer re-reads it without its
+    // price and builds a market order.
+    const hlNearMiss = hlIntent ? null : hlRestingNearMiss(message)
+    if (hlNearMiss) {
+      const hlAgent = hlAgentOf(activeServers)
+      // An order that waits for a price ("long $25 of eth when it drops to
+      // 1300") is not built here, and it IS what an auto trade rule does.
+      // The intent net composes that rule's own sentence; offered as a chip,
+      // it arms nothing: the next turn shows the rule to review and sign.
+      if (hlAgent.agent && hlAgent.usable && (hlNearMiss.reason === 'condition-unread' || hlNearMiss.reason === 'price-unread')) {
+        const rules = hlWaitingOrderRules(message, buildsNatively)
+        if (rules.length) {
+          nativeTrace({ type: 'status', label: `native hl layer: the order waits for a price, offered as ${rules.length} auto trade rule${rules.length === 1 ? '' : 's'}, nothing built` })
+          return NextResponse.json({
+            reply: `🧭 Nothing was built: an order that waits for a price is not a market or limit order. It is an auto trade: a rule that watches the mark, then opens once. ${rules.length === 1 ? 'Tap it to see exactly what it would do.' : 'Which way must the price move?'} Nothing is armed until you review and sign it.`,
+            clarify: { question: rules.length === 1 ? 'Set it up as an auto trade?' : 'Which way?', options: rules.map((c) => ({ label: c.label, resume: c.resume })) },
+            buildPath: 'native-hl-exec',
+          })
+        }
+      }
+      if (hlAgent.agent && hlAgent.usable) {
+        nativeTrace({ type: 'status', label: `native hl layer claimed the turn: not built as written (${hlNearMiss.reason}), offering ${hlNearMiss.options.length} sentence${hlNearMiss.options.length === 1 ? '' : 's'} it does build` })
+        return NextResponse.json({ reply: hlNearMiss.reply, ...(hlNearMiss.options.length ? { clarify: { question: hlNearMiss.question, options: hlNearMiss.options } } : {}), buildPath: 'native-hl-exec' })
+      }
+    }
     if (hlIntent) {
       const hlAgent = hlAgentOf(activeServers)
       if (hlAgent.agent && hlAgent.usable) {
@@ -1867,7 +1903,9 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         // knows what they meant: offer the same ask with the listed coin.
         // A failed universe read falls through — the build refuses by name.
         let hlOnBuilderDex = false
-        if (hlIntent.kind !== 'deposit') {
+        // (A cancel that names no coin has no market to resolve: its build
+        // reads the wallet's live orders and names each one.)
+        if (hlIntent.kind !== 'deposit' && hlIntent.coin !== undefined) {
           // The coin resolves on the MAIN book first, then on the builder
           // dexes the order layer places orders on (lib/hl-dex — `SP500` is
           // `xyz:SP500`). "Isn't a Hyperliquid perp" is said only when every
@@ -1890,7 +1928,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
             if (near.length) {
               return NextResponse.json({
                 reply: `📈 **${hlIntent.coin}** isn't a Hyperliquid perp. Did you mean ${near.map((n) => `**${n}**`).join(' or ')}? Pick one and I'll build it.`,
-                clarify: { question: `Which market?`, options: near.map((n) => ({ label: hlCanonicalAsk(hlIntent, n).replace(/ on hyperliquid$/, '').replace(/^./, (c) => c.toUpperCase()), resume: hlCanonicalAsk(hlIntent, n) })) },
+                clarify: { question: `Which market?`, options: near.map((n) => ({ label: hlCanonicalAsk(hlIntent, n).replace(/ on hyperliquid$/i, '').replace(/^./, (c) => c.toUpperCase()), resume: hlCanonicalAsk(hlIntent, n) })) },
                 buildPath: 'native-hl-exec',
               })
             }
@@ -1966,7 +2004,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
             if (autoTurn) return autoTurn
           }
         }
-        const what = hlIntent.kind === 'deposit' ? `deposit ${hlIntent.amountUsdc} USDC` : `${hlIntent.kind} ${hlIntent.coin}`
+        const what = hlIntent.kind === 'deposit' ? `deposit ${hlIntent.amountUsdc} USDC` : `${hlIntent.kind} ${hlIntent.coin ?? 'orders (every market)'}`
         nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${what} on Hyperliquid — planner bypassed` })
         try {
           const turn = await buildHlExecTurn(hlIntent, walletAddress, nativeTrace, message)
@@ -2753,6 +2791,18 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         // miss the ladder again, the inner pass offers it as the one chip
         // it always was — which renders now. Two or more readings are a
         // real question and stay chips.
+        // A reading that leaves out a part of the ask (a stop or target named
+        // by price) is said and offered, never built unasked: the trader
+        // would hold a position they believe is protected.
+        if (rescue.dropped) {
+          const chip = rescue.chips[0]
+          nativeTrace({ type: 'status', label: `intent net: the one reading leaves out ${rescue.dropped.what}; offered with that said, nothing built` })
+          return NextResponse.json({
+            reply: `🧭 I can open the position, but not with ${rescue.dropped.what} in the same step. Open it first. Once it has filled, say "${rescue.dropped.then}" and I'll build that as its own order.`,
+            clarify: { question: 'Open it without that?', options: [{ label: chip.label, resume: chip.resume }] },
+            buildPath: 'native-intent-net',
+          })
+        }
         if (one && !turnScope()?.rescue) {
           const chip = rescue.chips[0]
           nativeTrace({ type: 'status', label: `intent net: one reading (${rescue.read}) — building “${chip.resume}” in this turn, nothing to tap` })
@@ -2761,6 +2811,16 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
           return await prefixRescuedReply(inner, chip.label, { from: message, as: chip.resume, venue: chip.venue })
         }
         nativeTrace({ type: 'status', label: `intent net claimed the turn: no grammar read the ask (${rescue.read}) — offering ${rescue.chips.length} buildable reading${rescue.chips.length === 1 ? '' : 's'}: ${rescue.chips.map((c) => `“${c.resume}”`).join(' · ').slice(0, 300)}` })
+        // Every reading is an auto trade rule (the open waits for a price):
+        // the words did not say which way the price must move. Tapping one
+        // arms nothing; the next turn shows the rule to review and sign.
+        if (rescue.chips.every((c) => c.selfVerified)) {
+          return NextResponse.json({
+            reply: `🧭 That reads as an auto trade: it waits for the price, then opens once. Which way must the price move? Nothing is armed until you review and sign it.`,
+            clarify: { question: 'Which way?', options: rescue.chips.map((c) => ({ label: c.label, resume: c.resume })) },
+            buildPath: 'native-intent-net',
+          })
+        }
         return NextResponse.json({
           reply: one
             ? `🧭 I read that as **${rescue.chips[0].label}**. Tap it and I'll build it — if the wallet is short on that chain, I'll plan the move from what you hold.`

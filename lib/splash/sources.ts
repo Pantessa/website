@@ -445,17 +445,25 @@ const hyperliquidSource: SplashSource = {
          *  free-mcps#33, hence the withdrawable fallback below. */
         availableToTradeUsd?: string | null
         positions?: HlPosition[]
+        /** Builder dexes (stocks, commodities, FX), one entry per dex the
+         *  account trades on. Absent on MCP builds before 0.2.0. */
+        dexes?: { dex?: string; positionCount?: number; positions?: HlPosition[] }[]
       }
       pnl?: Record<string, { pnl: string | null }> | null
     }
     const positions = Array.isArray(data.perp?.positions) ? data.perp!.positions! : []
+    const dexes = Array.isArray(data.perp?.dexes) ? data.perp!.dexes! : []
+    const dexPositions = dexes.flatMap((d) => (Array.isArray(d.positions) ? d.positions : []))
+    // The count is the venue's, over every dex: an account that only trades
+    // stock perps is not "nothing open".
+    const openCount = positions.length + dexes.reduce((n, d) => n + (Number(d.positionCount) > 0 ? Number(d.positionCount) : Array.isArray(d.positions) ? d.positions.length : 0), 0)
     const accountValue = Number(data.perp?.accountValueUsd ?? 0)
     const base = { id: 'hyperliquid-positions', mcpSlug: server.slug, mcpName: server.name }
 
     // No account, no positions → no card (the affinity contract).
-    if (positions.length === 0 && accountValue === 0) return null
+    if (openCount === 0 && accountValue === 0) return null
 
-    const rows: StatRow[] = positions.slice(0, 5).map((p) => {
+    const rows: StatRow[] = [...positions, ...dexPositions].slice(0, 5).map((p) => {
       const size = Number(p.szi ?? 0)
       const pnl = Number(p.unrealizedPnl ?? 0)
       const lev = p.leverage?.value
@@ -472,7 +480,8 @@ const hyperliquidSource: SplashSource = {
         value: valueUsd > 0 ? `$${valueUsd.toFixed(2)}${sizeText ? ` · ${sizeText}` : ''}` : sizeText ?? pnlText,
         sub: [valueUsd > 0 || sizeText ? pnlText : null, `entry $${p.entryPx ?? '—'}`, p.liquidationPx ? `liq $${p.liquidationPx}` : null].filter(Boolean).join(' · '),
         tone: pnl >= 0 ? ('pos' as const) : ('neg' as const),
-        chartSymbol: p.coin ?? null,
+        // A builder-dex name ("xyz:TSLA") is not a chart symbol.
+        chartSymbol: p.coin && !p.coin.includes(':') ? p.coin : null,
       }
     })
     // ACTIONS FIRST: each open position gets a real guardian arm + a real
@@ -513,7 +522,14 @@ const hyperliquidSource: SplashSource = {
     // use, so `withdrawableUsd` reads ~0 for a fully funded account and the
     // open chip never appeared. Same rule as lib/hyperliquid-exec hlCollateralUsd.
     const idleCollateral = Number(data.perp?.availableToTradeUsd ?? data.perp?.withdrawableUsd ?? 0)
-    if (positions.length === 0 && idleCollateral >= 12) {
+    // Only builder-dex positions: the close reads the bare ticker (the
+    // Guardian's stop is main book only, so no Protect chip here).
+    if (positions.length === 0) {
+      const p = dexPositions[0]
+      const ticker = p?.coin?.split(':')[1]
+      if (p && ticker) prompts.push({ label: `Close ${ticker}`, prompt: `Close my ${ticker} ${Number(p.szi ?? 0) >= 0 ? 'long' : 'short'} on Hyperliquid` })
+    }
+    if (openCount === 0 && idleCollateral >= 12) {
       prompts.push({ label: 'Long $12 of ETH', prompt: 'Long $12 of ETH on Hyperliquid' })
     }
     if (prompts.length < 3) prompts.push({ label: 'How am I doing?', prompt: 'Summarize my Hyperliquid positions — PnL, risk, anything near liquidation?' })
@@ -521,7 +537,7 @@ const hyperliquidSource: SplashSource = {
       ...base,
       render: 'rows',
       title: 'Your Hyperliquid account',
-      subtitle: `${positions.length} open ${positions.length === 1 ? 'position' : 'positions'}`,
+      subtitle: `${openCount} open ${openCount === 1 ? 'position' : 'positions'}`,
       headline:
         accountValue > 0
           ? { value: `$${accountValue.toLocaleString('en-US', { maximumFractionDigits: 2 })}`, caption: 'account value' }

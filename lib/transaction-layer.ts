@@ -59,7 +59,7 @@ export interface Eip712OrderRequest {
     action: unknown
     nonce: number
     isTestnet: boolean
-    expected: { coin: string; kind: 'open' | 'close'; isBuy: boolean }
+    expected: { coin: string; kind: 'open' | 'close' | 'limit' | 'stop' | 'target' | 'cancel'; isBuy: boolean }
     /** Optional guarded pre-action the card signs FIRST (explicit-leverage
      *  asks: the updateLeverage set). Its own action+nonce+typedData — the
      *  relay re-derives and re-guards it exactly like the order. */

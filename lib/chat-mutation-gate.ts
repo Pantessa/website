@@ -22,7 +22,7 @@
 // silent SIWE). Reads (list my dcas) and signature-gated arms (spot guard,
 // DCA autopilot arm, DCA create) stay connect-to-act.
 
-export type ChatMutation = 'guardian-arm' | 'guardian-job-step' | 'dca-manage' | 'dca-autopilot' | 'spot-manage'
+export type ChatMutation = 'guardian-arm' | 'guardian-job-step' | 'dca-manage' | 'dca-autopilot' | 'spot-manage' | 'hl-auto-arm'
 
 /** True when the SIWE session address is the asserted wallet. Fail closed on
  *  either side missing. */
@@ -37,6 +37,7 @@ const WHAT: Record<ChatMutation, string> = {
   'dca-manage': 'Pausing, resuming or canceling a recurring buy changes a standing plan on your account',
   'dca-autopilot': 'Taking a recurring buy off autopilot changes a standing plan on your account',
   'spot-manage': 'Pausing, resuming or retiring a spot protection changes what watches your wallet',
+  'hl-auto-arm': 'An auto trade opens a Hyperliquid position later with no further signature',
 }
 
 /** The user-facing reply — names the change, asks for the one free signature,

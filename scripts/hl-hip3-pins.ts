@@ -560,6 +560,39 @@ export async function hlHip3ServedPins(check: Check, base: string, wallet?: stri
   }
 }
 
+/** The account tile (lib/splash/sources) counts positions on every dex: the
+ *  MCP's `portfolio` lists builder-dex positions under `perp.dexes` since
+ *  0.2.0. Fixture shapes are that tool's own. No network. */
+export async function hlHip3SplashPins(check: Check): Promise<void> {
+  const { SPLASH_SOURCES } = await import('../lib/splash/sources')
+  const { hlHeadline, hlView } = await import('../lib/apps-trade')
+  const src = SPLASH_SOURCES.find((x) => x.id === 'hyperliquid')!
+  const server = { slug: 'hyperliquid-free', name: 'Hyperliquid (Free)' } as Parameters<typeof src.build>[2]
+  const pos = (coin: string, szi: string) => ({ coin, szi, entryPx: '100', positionValue: '250', unrealizedPnl: '1.5', liquidationPx: '80', leverage: { value: 3 } })
+  const tile = async (perp: unknown) => {
+    const t = await src.build(async () => ({ perp, pnl: null }), '0x00000000000000000000000000000000000000aa', server)
+    return Array.isArray(t) ? t[0] : t
+  }
+  const onlyStocks = await tile({ accountValueUsd: '0', withdrawableUsd: '0', positions: [], dexes: [{ dex: 'xyz', positionCount: 2, positions: [pos('xyz:TSLA', '0.7'), pos('xyz:NVDA', '-1')] }] })
+  const mixed = await tile({ accountValueUsd: '900', withdrawableUsd: '10', positions: [pos('ETH', '0.2')], dexes: [{ dex: 'xyz', positionCount: 26, positions: [pos('xyz:TSLA', '0.7')] }] })
+  const before = await tile({ accountValueUsd: '900', withdrawableUsd: '10', positions: [pos('ETH', '0.2')] })
+  const none = await tile({ accountValueUsd: '0', withdrawableUsd: '0', positions: [], dexes: [] })
+  const rows = (t: typeof onlyStocks) => (t && t.render === 'rows' ? t.rows : [])
+  check(
+    'hip3 tile: an account that only holds builder-dex positions is not "nothing open": the tile lists them, counts them, offers a close by bare ticker and no Guardian stop',
+    !!onlyStocks && onlyStocks.render === 'rows' && onlyStocks.subtitle === '2 open positions' && rows(onlyStocks).length === 2 && rows(onlyStocks)[0].label === 'xyz:TSLA long 3x' && rows(onlyStocks)[0].chartSymbol === null &&
+      (onlyStocks.prompts ?? []).some((p) => p.prompt === 'Close my TSLA long on Hyperliquid') && !(onlyStocks.prompts ?? []).some((p) => /protect/i.test(p.prompt)) &&
+      hlHeadline(hlView([onlyStocks])) === 'Two positions open.',
+    JSON.stringify(onlyStocks),
+  )
+  check(
+    'hip3 tile: the count is the venue\'s over every dex (1 main + 26 on xyz reads 27), an MCP answer without `dexes` reads as before, and no account is still no tile',
+    !!mixed && mixed.render === 'rows' && mixed.subtitle === '27 open positions' && hlView([mixed]).openCount === 27 && rows(mixed)[0].chartSymbol === 'ETH' &&
+      !!before && before.render === 'rows' && before.subtitle === '1 open position' && none === null,
+    JSON.stringify([mixed && mixed.render === 'rows' ? mixed.subtitle : mixed, before && before.render === 'rows' ? before.subtitle : before, none]),
+  )
+}
+
 // Runnable alone (the harness imports this file — guard on argv).
 if (process.argv[1]?.endsWith('hl-hip3-pins.ts')) {
   let pass = 0
@@ -572,6 +605,7 @@ if (process.argv[1]?.endsWith('hl-hip3-pins.ts')) {
   hlHip3Pins(check)
   void (async () => {
     await hlHip3SignPins(check)
+    await hlHip3SplashPins(check)
     if (process.argv.includes('--live')) {
       await hlHip3LivePins(check)
       if (process.env.BASE) await hlHip3ServedPins(check, process.env.BASE, process.env.WALLET)
