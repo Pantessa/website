@@ -401,6 +401,23 @@ export function hlOrdersPins(check: Check): void {
     JSON.stringify(trigTampers.filter(([, want, ids]) => !ids.includes(want))),
   )
 
+  // ── 6b. Builder dexes: the same builders, the dex's own asset id ───────────
+  const TSLA: HlMarketSnapshot = { ...ETH, assetIndex: 110001, coin: 'xyz:TSLA', szDecimals: 3, markPx: 300, positionSzi: 0, dex: 'xyz', dexIndex: 1, localIndex: 1 }
+  const tslaMarket = { dex: 'xyz', dexIndex: 1, localIndex: 1, isTestnet: false }
+  const tslaLimit = buildHlLimitAction({ kind: 'limit', coin: 'xyz:TSLA', isBuy: true, limitPx: 280, notionalUsd: 28 }, TSLA)
+  const tslaStop = buildHlTriggerAction({ kind: 'stop', coin: 'xyz:TSLA', triggerPx: 270 }, { ...TSLA, positionSzi: 0.2 })
+  const tslaCtx = { markPx: 300, assetIndex: 110001, withdrawableUsd: 100, positionSzi: 0, szDecimals: 3, ...tslaMarket }
+  check(
+    'builder dex (xyz): a limit and a stop order on xyz:TSLA carry the dex\'s own asset id (110001 = 100000 + slot 1 x 10000 + row 1), and each guard holds that id to the market\'s dex and row: a main-book id, another dex\'s slot or another row is refused',
+    tslaLimit.orders[0].a === 110001 && tslaLimit.orders[0].p === '280' && tslaLimit.orders[0].s === '0.1' && guardHlLimitBuild({ coin: 'xyz:TSLA', isBuy: true, limitPx: 280 }, tslaLimit, tslaCtx).ok &&
+      tslaStop.orders[0].a === 110001 && tslaStop.orders[0].s === '0.2' && tslaStop.orders[0].p === '243' && guardHlTriggerBuild({ coin: 'xyz:TSLA', kind: 'stop', triggerPx: 270 }, tslaStop, { ...tslaCtx, positionSzi: 0.2 }).ok &&
+      !guardHlLimitBuild({ coin: 'xyz:TSLA', isBuy: true }, { ...tslaLimit, orders: [{ ...tslaLimit.orders[0], a: 1 }] }, tslaCtx).ok &&
+      failedIds(guardHlLimitBuild({ coin: 'xyz:TSLA', isBuy: true }, tslaLimit, { ...tslaCtx, dexIndex: 2 })).includes('asset-market') &&
+      failedIds(guardHlTriggerBuild({ coin: 'xyz:TSLA', kind: 'stop' }, tslaStop, { ...tslaCtx, positionSzi: 0.2, localIndex: 0 })).includes('asset-market') &&
+      hlActionSummary(tslaStop, { coin: 'xyz:TSLA', kind: 'stop' }) === 'stop order resting on Hyperliquid: sell 0.2 xyz:TSLA at market when the mark falls to 270, reduce-only, no worse than 243',
+    JSON.stringify({ tslaLimit, tslaStop, s: hlActionSummary(tslaStop, { coin: 'xyz:TSLA', kind: 'stop' }) }),
+  )
+
   // ── 7. Cancel: built from the live read, held to it ──────────────────────
   check(
     'open orders: the venue\'s rows become rows a cancel can name: each perp order with its asset id (ETH 1, BTC 0, xyz:TSLA 110001: the dex slot is read, never assumed), its kind from the venue\'s own label (Limit, Stop Market, Take Profit Market), and a spot order kept with NO asset id, so it is named and never cancelled by guess',
@@ -643,8 +660,25 @@ export async function hlOrdersLivePins(check: Check): Promise<void> {
   const users = [...new Set(tape.flatMap((t) => t.users))].slice(0, 8)
   let stopBuilt = false
   let cancelBuilt = false
+  let limitBuilt = false
   for (const user of users) {
-    if (stopBuilt && cancelBuilt) break
+    if (stopBuilt && cancelBuilt && limitBuilt) break
+    if (!stopBuilt || !limitBuilt) {
+      const state = (await post({ type: 'clearinghouseState', user })) as { withdrawable: string; assetPositions: { position: { coin: string; szi: string } }[] }
+      if (!limitBuilt && Number(state.withdrawable) >= 50) {
+        const built = await buildHlExecTurn(parseHlIntent(ask)!, user, () => {}, ask)
+        const action = (built.orderRequest as { hl?: { action?: HlWireLimitOrderAction; feeApproval?: unknown; pre?: unknown } } | undefined)?.hl
+        if (action?.action) {
+          limitBuilt = true
+          console.log(`   live: "${ask}" for a public account with free collateral →\n     ${built.reply}\n     action: ${JSON.stringify(action.action)}${action.pre ? ' (+ a leverage step)' : ''}${action.feeApproval ? ' (+ a fee-cap approval)' : ''}`)
+          check(
+            'live (read-only): the same limit for a public account that HAS free collateral builds whole: one Gtc order on ETH\'s live id, a buy at the asked price under the live mark, not reduce-only, and the guard passes. It is never signed',
+            built.guardrails?.ok === true && hlActionShape(action.action) === 'gtc' && action.action.orders[0].a === ethAsset && action.action.orders[0].b === true && Number(action.action.orders[0].p) === px && action.action.orders[0].r === false && /rests on Hyperliquid's book/.test(built.reply),
+            built.reply,
+          )
+        }
+      }
+    }
     if (!stopBuilt) {
       const state = (await post({ type: 'clearinghouseState', user })) as { assetPositions: { position: { coin: string; szi: string } }[] }
       const pos = state.assetPositions.find((p) => p.position.coin === 'ETH' && Number(p.position.szi) !== 0)
@@ -684,6 +718,7 @@ export async function hlOrdersLivePins(check: Check): Promise<void> {
       }
     }
   }
+  if (!limitBuilt) console.log('   live: no public account on the ETH tape showed $50 of free collateral just now, so the whole limit build was not shown (not a failure)')
   if (!stopBuilt) console.log('   live: no public account on the ETH tape held an ETH position just now, so the stop build was not shown (not a failure)')
   if (!cancelBuilt) console.log('   live: no public account on the ETH tape had 1 to 30 resting ETH orders just now, so the cancel build was not shown (not a failure)')
 }
