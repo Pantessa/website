@@ -4,7 +4,12 @@
 // arm path. Practice mode only; it refuses a server that says `live`.
 //
 //   BASE=http://localhost:4843 npx tsx scripts/hl-auto-drive.ts up   <dir>
+//   BASE=http://localhost:4843 npx tsx scripts/hl-auto-drive.ts brakes <dir>
 //   BASE=http://localhost:4843 npx tsx scripts/hl-auto-drive.ts down <dir>
+//
+// `brakes` (after `up`) presses the owner's brakes over HTTP: a pause sent
+// with another site's Origin is refused, "Pause all" pauses every watching
+// rule in one call, and one rule is resumed by hand.
 //
 // `up` makes a fresh key, writes it to <dir>/.env.local as PRIVATE_KEY (run
 // scripts/apps-page-shot.mjs from <dir> and it signs in as this wallet
@@ -63,7 +68,7 @@ async function signIn(account: ReturnType<typeof privateKeyToAccount>): Promise<
 }
 
 async function main() {
-  if ((cmd !== 'up' && cmd !== 'down') || !dir) throw new Error('usage: tsx scripts/hl-auto-drive.ts up|down <dir>')
+  if ((cmd !== 'up' && cmd !== 'down' && cmd !== 'brakes') || !dir) throw new Error('usage: tsx scripts/hl-auto-drive.ts up|brakes|down <dir>')
   testDb()
   const { default: prisma } = await import('../lib/db')
   const envFile = join(dir, '.env.local')
@@ -82,8 +87,32 @@ async function main() {
       workingSets: (await prisma.walletWorkingSet.deleteMany({ where: { ownerAddress: w } })).count,
       askFailures: (await prisma.askFailure.deleteMany({ where: { wallet: w } })).count,
       visitorEvents: (await prisma.visitorEvent.deleteMany({ where: { wallet: w } })).count,
+      // The owner's own rate window (pause, delete, pause all).
+      windows: await prisma.$executeRaw`DELETE FROM unsigned_turn_windows WHERE key = ${`ha:w:${w}`}`,
     }
     console.log(`removed for ${w.slice(0, 8)}...: ${JSON.stringify(out)}`)
+    await prisma.$disconnect()
+    return
+  }
+
+  if (cmd === 'brakes') {
+    const pk = readFileSync(envFile, 'utf8').match(/^PRIVATE_KEY=(.*)$/m)?.[1]?.trim() as `0x${string}`
+    const owner = privateKeyToAccount(pk)
+    const auth = { 'content-type': 'application/json', cookie: `yf_session=${await signIn(owner)}`, ...HDR }
+    const list = async () => ((await (await fetch(`${BASE}/api/hl/auto`, { headers: auth })).json()) as { rules: { id: string; status: string }[] }).rules
+    const rules = await list()
+    const watching = rules.filter((r) => r.status === 'armed')
+    if (!watching.length) throw new Error('hl-auto drive: no watching rule. Run `up` first.')
+    const foreign = await fetch(`${BASE}/api/hl/auto/${watching[0].id}`, { method: 'PATCH', headers: { ...auth, origin: 'https://example.com' }, body: JSON.stringify({ paused: true }) })
+    console.log(`pause sent with another site's Origin -> ${foreign.status}`)
+    const foreignAll = await fetch(`${BASE}/api/hl/auto/pause-all`, { method: 'POST', headers: { ...auth, 'sec-fetch-site': 'cross-site' }, body: '{}' })
+    console.log(`pause all sent cross-site -> ${foreignAll.status}`)
+    const noSession = await fetch(`${BASE}/api/hl/auto/pause-all`, { method: 'POST', headers: { 'content-type': 'application/json', ...HDR }, body: '{}' })
+    console.log(`pause all with no session -> ${noSession.status}`)
+    const all = await fetch(`${BASE}/api/hl/auto/pause-all`, { method: 'POST', headers: auth, body: '{}' })
+    console.log(`pause all -> ${all.status} ${JSON.stringify(await all.json())}; states now: ${(await list()).map((r) => r.status).join(', ')}`)
+    const resume = await fetch(`${BASE}/api/hl/auto/${watching[0].id}`, { method: 'PATCH', headers: auth, body: JSON.stringify({ paused: false }) })
+    console.log(`resume one by hand -> ${resume.status}; states now: ${(await list()).map((r) => r.status).join(', ')}`)
     await prisma.$disconnect()
     return
   }

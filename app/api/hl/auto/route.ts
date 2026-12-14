@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionAddress } from '@/lib/auth'
+import { CROSS_SITE_REFUSAL, sameOrigin } from '@/lib/community/origin'
 import { isInternalRun } from '@/lib/internal-run'
 import { bumpAndCheckBrokerCall, clientIpFrom } from '@/lib/turn-limits'
 import {
@@ -51,6 +52,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!sameOrigin(req.headers)) return NextResponse.json(CROSS_SITE_REFUSAL, { status: 403 })
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
   // The delegation route's hourly per-IP fence. Loopback exempt.
@@ -70,6 +72,8 @@ export async function POST(req: NextRequest) {
     if (!result.ok) return NextResponse.json({ error: result.error, ...(result.code ? { code: result.code } : {}), mode: hlAutoMode() }, { status: result.status })
     return NextResponse.json({ rule: result.rule })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    // The caller gets plain words; the cause stays in the server log.
+    console.error('[hl-auto] arm failed:', (e as Error).message)
+    return NextResponse.json({ error: 'The rule could not be armed just now. Nothing was armed. Try again.' }, { status: 500 })
   }
 }

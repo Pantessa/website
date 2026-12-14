@@ -6,7 +6,9 @@
 // falls to 1300". This panel is the one place on a page that asks a wallet
 // for a signature without going through the chat, because what is signed is
 // not an order: it is the rule's own text (lib/hl-auto hlAutoConsentText),
-// composed here from the form, shown above the button in plain lines, and
+// composed here from the form, drawn above the button word for word (the
+// same string the wallet is then asked to sign: an embedded wallet shows no
+// prompt of its own, so this panel is where the text is read), and
 // re-derived on the server before anything is armed and before every fire.
 // The panel builds no order and holds no key.
 //
@@ -149,6 +151,10 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   const [now, setNow] = useState(0)
   const formRef = useRef<HTMLDivElement | null>(null)
   const [showForm, setShowForm] = useState(0)
+  // The time and the nonce of the text on screen. They are fixed BEFORE the
+  // press, so what is read is, to the character, what is signed.
+  const [draft, setDraft] = useState<{ issuedAt: number; nonce: string } | null>(null)
+  const [fromLink, setFromLink] = useState(false)
 
   const wallet = address.toLowerCase()
   const owner = mounted && !!session.address && session.address === wallet
@@ -226,8 +232,9 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     }
   }, [owner, full, wallet])
 
-  const fill = useCallback((t: HlAutoTerms) => {
+  const fill = useCallback((t: HlAutoTerms, opts?: { fromLink?: boolean }) => {
     setForm(formOf(t))
+    setFromLink(opts?.fromLink === true)
     setOpen(true)
     setError('')
     setNotice('')
@@ -262,7 +269,8 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       }
       const parsed = parseHlAutoAsk(sentence)
       if (!parsed?.ok) return false
-      fill(parsed.terms)
+      // Filled, never sent: the form says where it came from and waits.
+      fill(parsed.terms, { fromLink: true })
       return true
     }
     const read = () => {
@@ -317,6 +325,30 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     }
   }, [open, shapeProblem, termsKey])
 
+  // The exact text the wallet will be asked to sign, composed once the server
+  // has checked the terms. Mode and network come from that same answer, so
+  // the badge, the button and the signature cannot disagree. A text left on
+  // screen is re-stamped every four minutes (a signature arms a rule only
+  // while it is ten minutes fresh).
+  const checkKey = check?.ok ? JSON.stringify([check.terms, check.mode, check.network]) : ''
+  useEffect(() => {
+    if (!open || !checkKey) {
+      setDraft(null)
+      return
+    }
+    const stamp = () => setDraft({ issuedAt: Date.now(), nonce: hex(16) })
+    stamp()
+    const id = window.setInterval(stamp, 4 * 60_000)
+    return () => window.clearInterval(id)
+  }, [open, checkKey])
+  const signRecord = useMemo(() => {
+    if (!check?.ok || !draft) return null
+    return { wallet, network: check.network, mode: check.mode, terms: check.terms, issuedAt: draft.issuedAt, expiresAt: hlAutoDefaultExpiry(check.terms, draft.issuedAt), nonce: draft.nonce }
+    // checkKey stands for the three fields of `check` this reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey, draft, wallet])
+  const signText = useMemo(() => (signRecord ? hlAutoConsentText(signRecord) : ''), [signRecord])
+
   const fail = (e: unknown, fallback: string) => {
     const msg = e instanceof Error ? e.message : String(e)
     setError(isUserRejectedSignError(msg) ? 'You declined in the wallet. Nothing changed.' : msg.length < 220 ? msg || fallback : fallback)
@@ -352,18 +384,22 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   /** One press, one signature: compose the rule's text from the checked
    *  terms, ask the wallet to sign it, hand both to the arm route. */
   const arm = async () => {
-    if (!check?.ok) return
+    if (!check?.ok || !signRecord || !signText) return
     setError('')
     setNotice('')
+    if (Date.now() - signRecord.issuedAt > 8 * 60_000) {
+      // The tab slept past the timer. Never sign a text other than the one
+      // on screen: re-stamp it and ask for the press again.
+      setDraft({ issuedAt: Date.now(), nonce: hex(16) })
+      setError('The text above was refreshed with the current time. Read it and press again.')
+      return
+    }
     setBusy('signing')
     try {
-      const issuedAt = Date.now()
-      const expiresAt = hlAutoDefaultExpiry(check.terms, issuedAt)
-      const nonce = hex(16)
-      const text = hlAutoConsentText({ wallet, network: check.network, mode: check.mode, terms: check.terms, issuedAt, expiresAt, nonce })
-      const signature = await signMessageAsync({ message: text })
+      const { terms: signedTerms, mode: signedMode, issuedAt, expiresAt, nonce } = signRecord
+      const signature = await signMessageAsync({ message: signText })
       setBusy('arming')
-      const res = await fetch('/api/hl/auto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ terms: check.terms, mode: check.mode, issuedAt, expiresAt, nonce, signature }) })
+      const res = await fetch('/api/hl/auto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ terms: signedTerms, mode: signedMode, issuedAt, expiresAt, nonce, signature }) })
       const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
       if (res.status === 409 && data.code === 'delegation-required') {
         setDelegation('none')
@@ -374,12 +410,24 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       if (!res.ok) throw new Error(data.error || 'The rule was not armed.')
       setBusy('')
       setOpen(false)
+      setFromLink(false)
       setForm(BLANK)
-      setNotice(check.mode === 'live' ? 'Armed. It is watching now.' : 'Armed in practice mode. It is watching now.')
+      setNotice(signedMode === 'live' ? 'Armed, live. It is watching now.' : 'Armed in practice mode. It is watching now.')
       await load()
     } catch (e) {
       fail(e, 'The rule was not armed.')
     }
+  }
+
+  /** The wallet-level stop: every watching rule of this wallet, one call. */
+  const pauseAll = async () => {
+    setError('')
+    setNotice('')
+    const res = await fetch('/api/hl/auto/pause-all', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null)
+    const data = (await res?.json().catch(() => ({}))) as { error?: string; paused?: number } | undefined
+    if (!res?.ok) setError(data?.error || 'Pause all did not go through. Try again, or pause each rule.')
+    else setNotice(data?.paused ? `Paused ${data.paused} auto ${data.paused === 1 ? 'trade' : 'trades'}. Each stays paused until you resume it.` : 'Nothing was watching. Nothing changed.')
+    await load()
   }
 
   const act = async (id: string, what: 'pause' | 'resume' | 'delete') => {
@@ -413,7 +461,10 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     )
   }
 
-  const practice = mode !== 'live'
+  // One answer for the badge, the card and the button: the mode the text
+  // on screen carries when there is one, the server's own otherwise.
+  const signMode = check?.ok ? check.mode : mode
+  const practice = signMode !== 'live'
   const coins = (() => {
     const busiest = [...marks].filter(([, c]) => c.dayNtlVlm >= 1_000_000).sort((a, b) => b[1].dayNtlVlm - a[1].dayNtlVlm).slice(0, 40).map(([coin]) => coin)
     return busiest.includes(form.coin) || !form.coin ? busiest : [form.coin, ...busiest]
@@ -430,16 +481,23 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     <section className="hla" data-hl-auto={owner ? 'owner' : 'visitor'} aria-label="Auto trades">
       <header className="hla-head">
         <span className="sk-label hla-head__title">Auto trades</span>
-        {mounted && mode && (
-          <span className="hla-mode" data-hl-auto-mode={mode}>
-            {practice ? 'Practice mode' : 'Live'}
-          </span>
-        )}
+        <span className="hla-head__right">
+          {owner && watching > 0 && (
+            <button type="button" className="hla-act" onClick={() => void pauseAll()} data-hl-auto-pause-all="">
+              Pause all
+            </button>
+          )}
+          {mounted && signMode && (
+            <span className="hla-mode" data-hl-auto-mode={signMode}>
+              {practice ? 'Practice mode' : 'Live'}
+            </span>
+          )}
+        </span>
       </header>
 
       <p className="hla-lead">
         A rule you sign once. It opens one order when its price or its day comes, inside limits you read before you sign.
-        {mounted && mode && practice ? ` ${PRACTICE_LINE}` : ''}
+        {mounted && signMode && practice ? ` ${PRACTICE_LINE}` : ''}
       </p>
 
       {owner && shown.length > 0 && (
@@ -448,7 +506,10 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
             const state = hlAutoStateWord({ status: r.status, expiresAt: new Date(r.expiresAt).getTime(), firesDone: r.firesDone, times: r.times, lastCode: r.lastCode }, now)
             const mark = markOf(r.terms.coin)
             const live = r.status === 'armed' || r.status === 'firing'
-            const held = live && !!r.lastCode && !!r.lastNote
+            // A rule Pantessa paused by itself (trading turned off, a stop
+            // that did not arm) says why, ahead of its last receipt.
+            const flagged = (r.status === 'paused' || r.status === 'done') && !!r.lastCode && !!r.lastNote
+            const held = (live && !!r.lastCode && !!r.lastNote) || flagged
             const lastLine = held ? r.lastNote : r.lastRun ? r.lastRun.reason : r.lastNote
             return (
               <li key={r.id} className="hla-rule" data-hl-auto-rule={r.status}>
@@ -526,6 +587,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
               className="hla-chip hla-chip--plain"
               onClick={() => {
                 setForm(BLANK)
+                setFromLink(false)
                 setOpen(true)
                 setShowForm((n) => n + 1)
               }}
@@ -539,6 +601,11 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
 
       {open && (
         <div ref={formRef} className="hla-form" data-hl-auto-form="">
+          {fromLink && (
+            <p className="hla-note hla-note--bad" data-hl-auto-from-link="">
+              This form was filled in from a link, not by you. Read every line of the text below before you sign. Nothing is armed until you do.
+            </p>
+          )}
           <div className="hla-grid">
             <label className="hla-field">
               <span className="sk-label">Market</span>
@@ -641,7 +708,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
                   <li>{preview.leverage}</li>
                   <li>{preview.until}</li>
                   <li>{preview.stop}</li>
-                  {practice && <li>{PRACTICE_LINE}</li>}
+                  {practice ? <li>{PRACTICE_LINE}</li> : <li className="hla-terms__live">Real orders with real money. This rule trades while you are away.</li>}
                 </ul>
               </>
             ) : (
@@ -653,6 +720,16 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
               </p>
             )}
           </div>
+
+          {signText && (
+            <div className="hla-signed" data-hl-auto-signed="">
+              <p className="sk-label hla-signed__label">The exact text your wallet signs</p>
+              <pre className="hla-signed__text" tabIndex={0} aria-label="The exact text your wallet signs" data-hl-auto-signed-text="">
+                {signText}
+              </pre>
+              <p className="hla-signed__why">Pressing the button signs these words and nothing else. Some wallets sign without showing them again, so read them here.</p>
+            </div>
+          )}
 
           {error && (
             <p className="hla-note hla-note--bad" role="alert">
@@ -686,8 +763,8 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
                 </button>
               </>
             ) : (
-              <button type="button" className="sk-btn" disabled={busy !== '' || !check?.ok || delegation === 'unknown'} onClick={() => void arm()} data-hl-auto-arm="">
-                {busy === 'signing' ? 'Waiting for your wallet' : busy === 'arming' ? 'Arming' : practice ? 'Sign to arm, in practice mode' : 'Sign to arm'}
+              <button type="button" className="sk-btn" disabled={busy !== '' || !check?.ok || !signText || delegation === 'unknown'} onClick={() => void arm()} data-hl-auto-arm="" data-hl-auto-arm-mode={signMode ?? ''}>
+                {busy === 'signing' ? 'Waiting for your wallet' : busy === 'arming' ? 'Arming' : practice ? 'Sign to arm, in practice mode' : 'Sign to arm, live: real orders'}
               </button>
             )}
             <button
@@ -695,6 +772,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
               className="hla-act"
               onClick={() => {
                 setOpen(false)
+                setFromLink(false)
                 setError('')
               }}
             >
