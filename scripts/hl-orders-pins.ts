@@ -440,6 +440,15 @@ export function hlOrdersPins(check: Check): void {
       same(buildHlCancelAction(eth.picked), { type: 'cancel', cancels: [{ a: 1, o: 5001 }, { a: 1, o: 5002 }, { a: 1, o: 5003 }] }) && same(buildHlCancelAction(tsla.picked), { type: 'cancel', cancels: [{ a: 110001, o: 6001 }] }) &&
       hlCancelScope(eth.picked) === 'ETH' && hlCancelScope(all.picked) === HL_ALL_COINS && hlCancelScope(tsla.picked) === 'xyz:TSLA',
   )
+  // The account page's row buttons name a builder-dex order by its BARE ticker.
+  const bare = parseHlIntent('Cancel my TSLA order 6001 on Hyperliquid') as HlCancelIntent
+  check(
+    'cancel (builder dex): "Cancel my TSLA order 6001 on Hyperliquid" (the bare ticker, as the account page writes it) finds the order on xyz:TSLA and cancels it under the dex\'s asset id; the same id named on ETH is refused with the right sentence',
+    same(bare, { kind: 'cancel', coin: 'TSLA', oid: 6001 }) && same(buildHlCancelAction(selectHlCancels(bare, ROWS).picked), { type: 'cancel', cancels: [{ a: 110001, o: 6001 }] }) &&
+      guardHlCancelBuild(buildHlCancelAction(selectHlCancels(bare, ROWS).picked), { open: ROWS, coin: hlCancelScope(selectHlCancels(bare, ROWS).picked) }).ok &&
+      same(parseHlIntent(selectHlCancels({ kind: 'cancel', coin: 'ETH', oid: 6001 }, ROWS).options?.[0].resume ?? ''), { kind: 'cancel', coin: 'xyz:TSLA', oid: 6001 }),
+    JSON.stringify(selectHlCancels({ kind: 'cancel', coin: 'ETH', oid: 6001 }, ROWS)),
+  )
   const stranger = selectHlCancels({ kind: 'cancel', coin: 'ETH', oid: 999 }, ROWS)
   const wrongCoin = selectHlCancels({ kind: 'cancel', coin: 'BTC', oid: 5001 }, ROWS)
   const noneOnCoin = selectHlCancels({ kind: 'cancel', coin: 'HYPE' }, ROWS)
