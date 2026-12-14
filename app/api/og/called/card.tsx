@@ -14,6 +14,7 @@ import {
   callQuote,
   callQuoteFit,
   clampPostWidth,
+  cardName,
   cleanLine,
   fmtCallPrice,
   fmtCount,
@@ -313,8 +314,10 @@ function Scoreboard({ input, address }: { input: CalledCardInput; address: strin
   const { record, handle, symbol, kind } = input
   const C = OG_COLUMN
   // X gave no display name (a bare profile): the handle is the name, printed once.
-  const bare = !record || !record.profile.name.trim() || record.profile.name.trim().toLowerCase() === record.handle
-  const name = record && !bare ? cleanLine(record.profile.name, 24) : handle ? `@${handle}` : ''
+  // A symbol none of the card's faces holds is left out of the name (card-layout cardName): it would draw as an empty box.
+  const plain = record ? cardName(record.profile.name, 24) : ''
+  const bare = !record || !plain || plain.toLowerCase() === record.handle
+  const name = record && !bare ? plain : handle ? `@${handle}` : ''
   const market = marketWords(record, handle, symbol)
   // The display line: "@handle on ETH". It may take two lines; a long handle steps the size down.
   const display = handle ? `@${handle}${market ? ` ${market}` : ''}` : ''
@@ -479,8 +482,9 @@ function OneCallCard({ input, address }: { input: CalledCardInput; address: stri
   const unread = scale ? unreadShare(scale, record.coverage?.from) : 0
   const quote = callQuote(call.text, call.quote)
   const fit = callQuoteFit(textUnits(quote.text))
-  const bare = !record.profile.name.trim() || record.profile.name.trim().toLowerCase() === record.handle
-  const name = bare ? `@${record.handle}` : cleanLine(record.profile.name, 24)
+  const plain = cardName(record.profile.name, 24)
+  const bare = !plain || plain.toLowerCase() === record.handle
+  const name = bare ? `@${record.handle}` : plain
   const under = [bare ? null : `@${record.handle}`, record.profile.followers != null ? `${fmtCount(record.profile.followers)} followers` : null].filter(Boolean).join(' · ')
   const parts = headlineParts(record.words.headline)
   const since = sinceLine(call)
@@ -633,9 +637,9 @@ function ProfileCard({ input, address }: { input: CalledCardInput; address: stri
   const profile = input.profile as CalledProfileInput
   const C = OG_COLUMN
   const top = profile.entries[0]
-  const bare = !top.name || !top.name.trim() || top.name.trim().toLowerCase() === handle
-  // A display name's symbols and emoji are left out: the card's faces have no glyph for most of them, and a missing one draws as an empty box.
-  const plain = bare ? '' : cleanLine((top.name as string).replace(/[\p{S}\p{Co}\p{Cn}\u200d\ufe0f]/gu, ' ').replace(/\s+/g, ' ').trim(), 30)
+  // One rule for a name on every card (card-layout cardName): a symbol the card's faces cannot draw is left out, an emoji stays.
+  const shown = cardName(top.name ?? '', 30)
+  const plain = shown.toLowerCase() === handle ? '' : shown
   const name = plain || `@${handle}`
   const parts = headlineParts(profile.line)
   const counts = parts ? parts.counts.filter((c) => c.kind !== 'total') : []

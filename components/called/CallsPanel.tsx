@@ -31,7 +31,7 @@ import PaidReturn from '@/components/called/PaidReturn'
 import { withComesBack } from '@/lib/called-it/next-path'
 import { appScrollTop, scrollAppTo } from '@/lib/app-scroller'
 import { chartPairFor, chartUnitOf } from '@/lib/charts'
-import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, LEAN_WORDS, VERDICT_WORDS, fmtDay, judgedLine, leanDetail, leanOf, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord } from '@/lib/called-it/spec'
+import { ADDED_MARK, DEAD_BAND, DELETED_NOTE, EDITED_NOTE, FREE_SCANS_PER_DAY, JUDGE_DAYS, LABEL_CAVEAT, SCAN_ANSWER_PRICE, SCAN_POST_CAP, SCAN_WINDOW_DAYS, LEAN_WORDS, VERDICT_WORDS, fmtDay, judgedLine, leanDetail, leanOf, moveLine, recordHref, sinceLine, type CalledCall, type CalledRecord } from '@/lib/called-it/spec'
 import { calledImageHref, fmtCount, headlineParts } from '@/lib/called-it/card-layout'
 import { plotStatus, safeNextHref, useCalled, useCalledAddress, useXViewer, viewerOwns } from '@/lib/called-it/use-record'
 import { calledPost, myCalledPost, postHref } from '@/lib/share-posts'
@@ -620,7 +620,7 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
                 </span>
               ))}
             </span>
-            {record.words.method} Right from +{Math.round(DEAD_BAND * 100)}%, wrong from -{Math.round(DEAD_BAND * 100)}%. <span data-called-caveat="">{LABEL_CAVEAT}</span> {DELETED_NOTE} {pinned} of {record.calls.length} pinned; the count is every call the scan found, pinned or not. Not investment advice.
+            {record.words.method} Right from +{Math.round(DEAD_BAND * 100)}%, wrong from -{Math.round(DEAD_BAND * 100)}%. <span data-called-caveat="">{LABEL_CAVEAT}</span> {DELETED_NOTE} {EDITED_NOTE} {pinned} of {record.calls.length} pinned; the count is every call the scan found, pinned or not. Not investment advice.
           </p>
           <button type="button" className="xcc-link xcc__methodmore" aria-expanded={methodOpen} aria-controls="xcc-method" onClick={() => setMethodOpen((o) => !o)}>
             {methodOpen ? 'Show less' : 'How a call is judged: read it all'}

@@ -83,9 +83,13 @@ export function bestCallOf<T extends Rankable>(calls: readonly T[]): T | null {
   return [...hits].sort((a, b) => targetHit(b) - targetHit(a) || b.impact - a.impact || b.postedAt - a.postedAt)[0]
 }
 
-/** The call an address names, if the record holds it (any origin: a pasted post has an address too). */
-export function callById<T extends Pick<CalledCall, 'postId'>>(calls: readonly T[], postId: string | null): T | null {
-  return postId ? (calls.find((c) => c.postId === postId) ?? null) : null
+/**
+ * The call an address names, if the record holds it (any origin: a pasted post has an address too). An address that
+ * names an older version of an edited post names the call that version was folded into (spec foldEdits).
+ */
+export function callById<T extends Pick<CalledCall, 'postId'> & { versions?: readonly string[] }>(calls: readonly T[], postId: string | null): T | null {
+  if (!postId) return null
+  return calls.find((c) => c.postId === postId) ?? calls.find((c) => c.versions?.includes(postId)) ?? null
 }
 
 /**
@@ -95,7 +99,7 @@ export function callById<T extends Pick<CalledCall, 'postId'>>(calls: readonly T
  * record (which draws pasted posts with their mark). The chart may still open
  * a pasted call's card; that is callById.
  */
-export function leadCallOf<T extends Pick<CalledCall, 'postId' | 'origin'>>(record: { scanned: boolean; calls: readonly T[] }, postId: string | null): T | null {
+export function leadCallOf<T extends Pick<CalledCall, 'postId' | 'origin'> & { versions?: readonly string[] }>(record: { scanned: boolean; calls: readonly T[] }, postId: string | null): T | null {
   if (!record.scanned) return null
   return callById(record.calls.filter((c) => c.origin === 'scan'), postId)
 }
