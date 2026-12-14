@@ -458,7 +458,8 @@ function parseHlIntentRaw(m: string, loose: boolean): HlIntent | null {
   if (hlOpenFenced(m, loose)) return null
   const open = m.match(
     new RegExp(
-      String.raw`\b(long|short|buy|sell)${FILLER}\s+(?:\$([\d.]+)(?:\s+(?:of|worth of))?\s+([a-z0-9]{2,10})|([\d.]+)\s+([a-z0-9]{2,10}))\s*(?:perp)?${venueTail}`,
+      // (A one-letter coin only right after "of", and only a listed one: "$25 of S".)
+      String.raw`\b(long|short|buy|sell)${FILLER}\s+(?:\$([\d.]+)(?:\s+(?:of|worth of)\s+(?=(?:[sw]|[a-z0-9]{2,10})\b)|\s+(?=[a-z0-9]{2,10}\b))([a-z0-9]{1,10})|([\d.]+)\s+([a-z0-9]{2,10}))\s*(?:perp)?${venueTail}`,
     ),
   )
   if (open) {
@@ -533,6 +534,17 @@ function hlPriceOf(raw: string): number {
   return hlPlainNumber(raw)
 }
 
+/** Listed tickers that are also words of this grammar, or one letter long
+ *  (the venue's `meta` and its xyz dex, read 2026-12-14: S, W, ME; xyz:COIN,
+ *  xyz:NOW, xyz:BE). They are read as a coin ONLY in the fixed slots the page
+ *  composers write (lib/hl-asks): "$25 of S", "on my ME long", "my COIN
+ *  order". Review L10. */
+const HL_WORD_TICKERS = new Set(['s', 'w', 'me', 'coin', 'now', 'be'])
+/** The coin in a composer's fixed slot. */
+function hlSlotCoin(word: string | undefined): string | null {
+  return hlRestCoin(word) ?? (word && HL_WORD_TICKERS.has(word) ? word.toUpperCase() : null)
+}
+
 function hlRestCoin(word: string | undefined): string | null {
   return word && /^[a-z0-9]{2,10}$/.test(word) && !/^\d+$/.test(word) && !NOT_A_COIN.has(word) && !SLOT_NOT_A_COIN.has(word) && !HL_REST_FILLER.has(word) && !['stop', 'target', 'limit', 'orders', 'everything', 'open'].includes(word)
     ? word.toUpperCase()
@@ -548,12 +560,12 @@ function parseHlCancel(m: string): HlCancelIntent | 'fenced' | null {
   const tail = m.match(new RegExp(String.raw`\s${VENUE}(?:\s+please)?[.!]?$`))
   if (!tail) return null
   const body = m.slice(lead[0].length, m.length - tail[0].length).trim()
-  const got = body.match(/^(?:(all|every|each)\s+(?:of\s+)?)?(?:(?:my|the)\s+)?(?:(?:open|resting)\s+)?(?:([a-z0-9]{2,10})\s+)?(?:(stop|target|limit)\s+)?(orders?|everything)(?:\s+(?:(?:id|number|no\.?)\s+)?#?\s?(\d+))?$/)
+  const got = body.match(/^(?:(all|every|each)\s+(?:of\s+)?)?(?:(?:my|the)\s+)?(?:(?:open|resting)\s+)?(?:([a-z0-9]{1,10})\s+)?(?:(stop|target|limit)\s+)?(orders?|everything)(?:\s+(?:(?:id|number|no\.?)\s+)?#?\s?(\d+))?$/)
   if (!got) return 'fenced'
   const [, allWord, coinWord, typeWord, noun, oidRaw] = got
   let coin: string | null = null
   if (coinWord !== undefined) {
-    coin = hlRestCoin(coinWord)
+    coin = hlSlotCoin(coinWord)
     if (!coin) return 'fenced'
   }
   const out: HlCancelIntent = { kind: 'cancel' }
@@ -590,11 +602,13 @@ function parseHlTrigger(m: string): HlTriggerIntent | 'fenced' | null {
   if (sides.length > 1) return 'fenced'
   const side = sides[0] as 'long' | 'short' | undefined
   // The coin: "on my ETH long", "for eth", "my eth position", "eth ORDER".
+  // (The composers' own slot first: "on my S long", "on my ME position".)
   const coinAt =
+    rest.match(/\b(?:on|for)\s+(?:my|the)\s+([a-z0-9]{1,10})\s+(?:long|short|position|perp)\b/) ??
     rest.match(/\b(?:on|for)\s+(?:(?:my|the)\s+)?([a-z0-9]{2,10})\b(?:\s+(?:long|short|position|perp))?/) ??
     rest.match(/\b(?:my|the)\s+([a-z0-9]{2,10})\s+(?:long|short|position|perp)\b/) ??
     rest.match(/\b([a-z0-9]{2,10})\s+ORDER\b/)
-  const coin = hlRestCoin(coinAt?.[1])
+  const coin = hlSlotCoin(coinAt?.[1])
   if (!coin || !coinAt) return 'fenced'
   rest = rest.replace(coinAt[0], coinAt[0].replace(new RegExp(String.raw`\b${coinAt[1]}\b`), ' ')).replace(/\b(?:long|short)\b/, ' ').replace('ORDER', ' ')
   const left = rest.split(/[\s,.!]+/).filter((w) => w && !HL_REST_FILLER.has(w))
@@ -1433,7 +1447,12 @@ export function hlActionSummary(action: HlWireAction, expected: HlConsentInput['
     return `${stop ? 'stop' : 'target'} order resting on Hyperliquid: ${o.b ? 'buy' : 'sell'} ${o.s} ${coin} at market when the mark ${falls ? 'falls' : 'rises'} to ${t.trigger.triggerPx}, reduce-only, no worse than ${o.p}`
   }
   if (t.limit?.tif === 'Gtc') {
-    return `limit order resting on Hyperliquid: ${o.b ? 'buy (long)' : 'sell (short)'} ${o.s} ${coin} at ${o.p}, good until cancelled${o.r ? ', reduce-only' : ''}`
+    // The builder fee, only when it rides THIS action, from the action's own
+    // numbers (f is tenths of a basis point: 100 = 0.1%). Review L3.
+    const fee = (action as HlWireLimitOrderAction).builder
+    const feeTo = fee ? (fee.b.toLowerCase() === TREASURY_ADDRESS.toLowerCase() ? 'Pantessa' : fee.b.toLowerCase()) : ''
+    const feeNote = fee ? `, ${fee.f / 1000}% builder fee to ${feeTo} on what fills` : ''
+    return `limit order resting on Hyperliquid: ${o.b ? 'buy (long)' : 'sell (short)'} ${o.s} ${coin} at ${o.p}, good until cancelled${o.r ? ', reduce-only' : ''}${feeNote}`
   }
   const verb = expected.kind === 'close' ? 'close' : o.b ? 'buy (long)' : 'sell (short)'
   const tail = o.r ? ', reduce-only' : ''

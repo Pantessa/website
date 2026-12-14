@@ -56,6 +56,7 @@ import {
 } from '../lib/hyperliquid-exec'
 import {
   HL_CANCEL_MAX,
+  HL_FROZEN_CANCEL_ERROR,
   HL_TRIGGER_MIN_AWAY,
   buildHlCancelAction,
   buildHlLimitAction,
@@ -588,7 +589,7 @@ export function hlOrdersPins(check: Check): void {
   }
   check(
     'consent (what the wallet reads): one line per action, from the action\'s own numbers: the limit\'s side, size and price; the stop\'s and the target\'s size, the direction the mark must travel, the trigger and the worst price; every order id a cancel removes',
-    lines.limit === 'limit order resting on Hyperliquid: buy (long) 0.0178 ETH at 1400, good until cancelled' &&
+    lines.limit === `limit order resting on Hyperliquid: buy (long) 0.0178 ETH at 1400, good until cancelled${limit.builder ? `, ${limit.builder.f / 1000}% builder fee to Pantessa on what fills` : ''}` &&
       lines.stop === 'stop order resting on Hyperliquid: sell 0.5 ETH at market when the mark falls to 1300, reduce-only, no worse than 1170' &&
       lines.target === 'target order resting on Hyperliquid: sell 0.5 ETH at market when the mark rises to 1600, reduce-only, no worse than 1440' &&
       lines.shortStop === 'stop order resting on Hyperliquid: buy 0.57 ETH at market when the mark rises to 1650, reduce-only, no worse than 1815' &&
@@ -1045,6 +1046,54 @@ export function hlOrdersReviewPins(check: Check): void {
     tinyStop.orders[0].p === '0.000011' && guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, tinyStop, tinyCtx).ok &&
       stopAt(1300).orders[0].p === '1170' && guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1300), tctx()).ok && same(failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, nudged, tctx())), ['worst-price']),
     JSON.stringify([tinyStop.orders[0], failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, tinyStop, tinyCtx))]),
+  )
+
+  // ── What a person reads ──
+  const withFee = buildHlLimitAction({ kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1400, notionalUsd: 25 }, ETH, { builderFee: true })
+  const noFee = buildHlLimitAction({ kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1400, notionalUsd: 25 }, ETH, { builderFee: false })
+  const feeLine = hlActionSummary(withFee, { coin: 'ETH', kind: 'limit', isBuy: true })
+  const plainLine = hlActionSummary(noFee, { coin: 'ETH', kind: 'limit', isBuy: true })
+  const foreign = { ...withFee, builder: { b: `0x${'ab'.repeat(20)}`, f: 50 } } as HlWireLimitOrderAction
+  check(
+    'L3: the limit\'s signed line names the builder fee when, and only when, the action carries one, from the action\'s own numbers (100 tenths of a basis point reads 0.1%), in ASCII; with no fee on the action the line says nothing about a fee; another recipient or rate is printed as it is, never as ours; the older market lines are untouched',
+    (HL_BUILDER_FEE_TENTH_BPS > 0
+      ? withFee.builder?.f === HL_BUILDER_FEE_TENTH_BPS && feeLine === `limit order resting on Hyperliquid: buy (long) 0.0178 ETH at 1400, good until cancelled, ${HL_BUILDER_FEE_TENTH_BPS / 1000}% builder fee to Pantessa on what fills`
+      : withFee.builder === undefined) &&
+      plainLine === 'limit order resting on Hyperliquid: buy (long) 0.0178 ETH at 1400, good until cancelled' && noFee.builder === undefined &&
+      /, 0\.05% builder fee to 0x(?:ab){20} on what fills$/.test(hlActionSummary(foreign, { coin: 'ETH', kind: 'limit', isBuy: true })) &&
+      ASCII.test(feeLine) && ASCII.test(hlConsentMessage({ from: `0x${'11'.repeat(20)}`, action: withFee, nonce: 1, isTestnet: false, expected: { coin: 'ETH', kind: 'limit', isBuy: true } })),
+    JSON.stringify([feeLine, plainLine]),
+  )
+  const hlOrders = readFileSync(new URL('../lib/hl-orders.ts', import.meta.url), 'utf8')
+  check(
+    'L4: the cancel card lists EVERY order it cancels, each with what it is (side, size, price or trigger, id): no "and N more"',
+    /const lines = pick\.picked\.map\(\(r\) => `- \$\{hlOpenOrderLine\(r\)\}`\)/.test(hlOrders) && !/and \$\{n - 8\} more/.test(hlOrders) && !/picked\.slice\(0, 8\)/.test(hlOrders),
+  )
+  check(
+    'M4: a frozen account (kill switch on) that sends a cancel is told the truth: the switch is on, the cancel was NOT sent, orders already resting on Hyperliquid stay live and can still fill, and the two ways out (Hyperliquid\'s own site, or lift the switch). The freeze itself is unchanged: the relay still refuses',
+    ASCII.test(HL_FROZEN_CANCEL_ERROR) && /kill switch is ON/.test(HL_FROZEN_CANCEL_ERROR) && /did not send this cancel/.test(HL_FROZEN_CANCEL_ERROR) && /resting on Hyperliquid stay live/.test(HL_FROZEN_CANCEL_ERROR) && /Hyperliquid's own site/.test(HL_FROZEN_CANCEL_ERROR) && /lift the kill switch/.test(HL_FROZEN_CANCEL_ERROR) &&
+      /kind === 'cancel' \? HL_FROZEN_CANCEL_ERROR :/.test(relaySrc) && /if \(grant\?\.paused\) \{[\s\S]{0,700}status: 403/.test(relaySrc),
+  )
+  check(
+    'L7: the relay wears the same hourly per-IP fence as the delegation route (bumpAndCheckBrokerCall), placed after the signer is recovered and before any venue read',
+    at('await bumpAndCheckBrokerCall(clientIpFrom(req.headers))') > at('Signature recovers to a different wallet than `from`.') && at('await bumpAndCheckBrokerCall(clientIpFrom(req.headers))') > at('Consent recovers to a different wallet') &&
+      at('await bumpAndCheckBrokerCall(clientIpFrom(req.headers))') < at('readHlOpenOrders(from, isTestnet)') && at('await bumpAndCheckBrokerCall(clientIpFrom(req.headers))') < at('snap = await fetchHlSnapshot('),
+  )
+  const odd = ['S', 'W', 'ME', 'COIN', 'NOW', 'BE']
+  const roundTrips = (coin: string): boolean =>
+    same(parseHlIntent(hlLimitAsk({ coin, side: 'long', usd: 25, price: 0.5 })), { kind: 'limit', coin, isBuy: true, limitPx: 0.5, notionalUsd: 25 }) &&
+    same(parseHlIntent(hlLimitAsk({ coin, side: 'short', usd: 25, price: 0.5, leverage: 3 })), { kind: 'limit', coin, isBuy: false, limitPx: 0.5, notionalUsd: 25, leverage: 3 }) &&
+    same(parseHlIntent(hlStopOrderAsk({ coin, side: 'long', price: 0.4 })), { kind: 'stop', coin, triggerPx: 0.4, side: 'long' }) &&
+    same(parseHlIntent(hlTargetOrderAsk({ coin, side: 'short', price: 0.4 })), { kind: 'target', coin, triggerPx: 0.4, side: 'short' }) &&
+    same(parseHlIntent(hlCancelOrderAsk({ coin, oid: 123456 })), { kind: 'cancel', coin, oid: 123456 }) &&
+    same(parseHlIntent(hlCancelAllAsk({ coin })), { kind: 'cancel', coin })
+  check(
+    'L10: every composer round-trips for the listed tickers that are one letter long or a word of the grammar (S, W, ME on the main book; COIN, NOW, BE on xyz; read from the venue 2026-12-14), and for an ordinary one; a one-letter coin is read ONLY in a composer\'s fixed slot, so "long $25 of a ..." and "cancel my open orders" are not coins',
+    [...odd, 'ETH', 'kPEPE'.toUpperCase()].every(roundTrips) &&
+      same(parseHlIntent('Long $25 of S on Hyperliquid'), { kind: 'open', coin: 'S', isBuy: true, notionalUsd: 25 }) &&
+      (parseHlIntent('long $25 of a on hyperliquid') as { coin?: string } | null)?.coin !== 'A' && same(parseHlIntent('cancel all my open orders on hyperliquid'), { kind: 'cancel' }) &&
+      same(parseHlIntent('Place a stop order at 1300 on my ETH long on Hyperliquid'), { kind: 'stop', coin: 'ETH', triggerPx: 1300, side: 'long' }),
+    odd.filter((c) => !roundTrips(c)).join(', '),
   )
 }
 

@@ -29,7 +29,8 @@ import {
   type HlWireSendAssetAction,
   type HlWireTriggerOrderAction,
 } from '@/lib/hyperliquid-exec'
-import { guardHlCancelBuild, guardHlLimitBuild, guardHlTriggerBuild, readHlOpenOrders } from '@/lib/hl-orders'
+import { guardHlCancelBuild, guardHlLimitBuild, guardHlTriggerBuild, HL_FROZEN_CANCEL_ERROR, readHlOpenOrders } from '@/lib/hl-orders'
+import { bumpAndCheckBrokerCall, clientIpFrom } from '@/lib/turn-limits'
 import type { GuardrailReport } from '@/lib/tx-guardrails'
 import { policyCheck } from '@/lib/tx-guardrails'
 import { getActiveGrant, recordLedger, spentTodayUsd, toPolicy } from '@/lib/grant-store'
@@ -333,6 +334,13 @@ export async function POST(req: NextRequest) {
   if (Math.abs(Date.now() - nonce) > HL_NONCE_MAX_AGE_MS) {
     return NextResponse.json({ error: 'This build is stale (nonce >2 min old) — ask again for a fresh quote.' }, { status: 400 })
   }
+  // A validly signed, fresh request costs four to seven reads of the venue's
+  // metered info API below, and any throwaway key can sign one. The same
+  // hourly per-IP fence the delegation route and the broker desk wear
+  // (loopback exempt), after recovery so a bad signature never spends it.
+  if (await bumpAndCheckBrokerCall(clientIpFrom(req.headers))) {
+    return NextResponse.json({ error: 'Too many requests from this network. Try again within the hour.' }, { status: 429 })
+  }
 
   // 2 — re-guard against the live venue. First the shape again: it must be
   //     the one its caller says it is. A resting order sent as an "open", a
@@ -390,7 +398,9 @@ export async function POST(req: NextRequest) {
   const grant = await getActiveGrant(from.toLowerCase())
   if (grant?.paused) {
     await recordLedger({ grantId: grant.id, host: HL_EXEC_POLICY_HOST, amountUsd: 0, ok: false, note: 'blocked: ACCOUNT_FROZEN (hl submit)', orgId: grant.orgId ?? undefined })
-    return NextResponse.json({ error: 'Your account kill switch is ON — unpause it to trade.' }, { status: 403 })
+    // The freeze holds for a cancel too (the owner's call, unchanged). What it
+    // does NOT do is reach orders already resting on the venue: say so.
+    return NextResponse.json({ error: kind === 'cancel' ? HL_FROZEN_CANCEL_ERROR : 'Your account kill switch is ON — unpause it to trade.' }, { status: 403 })
   }
   if (grant) {
     const spent = await spentTodayUsd(grant.id)

@@ -104,6 +104,13 @@ export const HL_TARGET_MAX_RATIO = 3
  *  something a person reads. */
 export const HL_CANCEL_MAX = 40
 
+/** What the relay answers when a FROZEN account (kill switch on) sends a
+ *  cancel. The freeze stops Pantessa from sending anything, a cancel included;
+ *  it does not reach orders already resting on the venue, and the answer must
+ *  say so (review M4). ASCII. */
+export const HL_FROZEN_CANCEL_ERROR =
+  "Your account kill switch is ON, so Pantessa did not send this cancel. Orders already resting on Hyperliquid stay live there and can still fill. Cancel them on Hyperliquid's own site, or lift the kill switch and ask again."
+
 const pctAway = (px: number, mark: number): string => `${((Math.abs(px - mark) / mark) * 100).toFixed(1)}%`
 
 // ── Limit order that opens and rests ───────────────────────────────────────
@@ -714,8 +721,10 @@ async function cancelTurn(intent: HlCancelIntent, wallet: string, trace: (event:
   const nonce = Date.now()
   const typedData = hlActionTypedData(action, nonce, isTestnet)
   const n = pick.picked.length
-  const lines = pick.picked.slice(0, 8).map((r) => `- ${hlOpenOrderLine(r)}`)
-  if (n > 8) lines.push(`- and ${n - 8} more`)
+  // Every order this signature cancels, each with what it is (review L4): the
+  // wallet's own text carries ids only, so the card is where a person sees
+  // that order 5002 is their stop. selectHlCancels caps the list at HL_CANCEL_MAX.
+  const lines = pick.picked.map((r) => `- ${hlOpenOrderLine(r)}`)
   const protective = pick.picked.filter((r) => r.kind !== 'limit')
   const protectNote = protective.length
     ? ` ${protective.length === 1 ? 'One of these is a' : `${protective.length} of these are`} stop or target order${protective.length === 1 ? '' : 's'}: the position stays open without ${protective.length === 1 ? 'it' : 'them'}.`
