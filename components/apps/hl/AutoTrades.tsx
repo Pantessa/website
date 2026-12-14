@@ -46,6 +46,7 @@ import {
   type HlAutoTerms,
 } from '@/lib/hl-auto'
 import { isUserRejectedSignError } from '@/lib/hyperliquid-exec'
+import { reportWalletRefusal, walletErrorWords, type WalletArtifact } from '@/lib/wallet-refusal'
 import { useSession } from '@/lib/session'
 import './auto.css'
 
@@ -351,8 +352,16 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   }, [checkKey, draft, wallet])
   const signText = useMemo(() => (signRecord ? hlAutoConsentText(signRecord) : ''), [signRecord])
 
-  const fail = (e: unknown, fallback: string) => {
+  /** A wallet's own refusal (not the person's "no", not a server answer) is
+   *  filed where every other sign button files its own (/dashboard/failures). */
+  const fromWallet = (e: unknown): never => {
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { fromWallet: true })
+  }
+  const fail = (e: unknown, fallback: string, artifact?: WalletArtifact, ask?: string) => {
     const msg = e instanceof Error ? e.message : String(e)
+    if (artifact && msg && (e as { fromWallet?: boolean } | null)?.fromWallet && !isUserRejectedSignError(msg)) {
+      reportWalletRefusal({ wallet: connected ?? wallet, chainId, artifact, ask: ask ?? fallback, detail: walletErrorWords(e), buildPath: 'native-hl-auto' })
+    }
     setError(isUserRejectedSignError(msg) ? 'You declined in the wallet. Nothing changed.' : msg.length < 220 ? msg || fallback : fallback)
     setBusy('')
   }
@@ -370,7 +379,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       if (!cj.active) {
         if (!cj.id || !cj.typedData) throw new Error('Could not start the approval.')
         const message = { ...cj.typedData.message, nonce: BigInt(cj.typedData.message.nonce as number) }
-        const signature = await signTypedDataAsync({ ...cj.typedData, message } as Parameters<typeof signTypedDataAsync>[0])
+        const signature = await signTypedDataAsync({ ...cj.typedData, message } as Parameters<typeof signTypedDataAsync>[0]).catch(fromWallet)
         const activated = await fetch('/api/hl/delegation', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: cj.id, from: wallet, signature }) })
         const aj = (await activated.json().catch(() => ({}))) as { error?: string }
         if (!activated.ok) throw new Error(aj.error || 'Hyperliquid did not accept the approval.')
@@ -379,7 +388,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       setNotice('Trading is enabled. Now sign the rule.')
       setBusy('')
     } catch (e) {
-      fail(e, 'The approval did not go through.')
+      fail(e, 'The approval did not go through.', 'hl-agent', 'Approve the Pantessa agent on Hyperliquid (auto trades panel)')
     }
   }
 
@@ -399,7 +408,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     setBusy('signing')
     try {
       const { terms: signedTerms, mode: signedMode, issuedAt, expiresAt, nonce } = signRecord
-      const signature = await signMessageAsync({ message: signText })
+      const signature = await signMessageAsync({ message: signText }).catch(fromWallet)
       setBusy('arming')
       const res = await fetch('/api/hl/auto', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ terms: signedTerms, mode: signedMode, issuedAt, expiresAt, nonce, signature }) })
       const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
@@ -417,7 +426,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       setNotice(signedMode === 'live' ? 'Armed, live. It is watching now.' : 'Armed in practice mode. It is watching now.')
       await load()
     } catch (e) {
-      fail(e, 'The rule was not armed.')
+      fail(e, 'The rule was not armed.', 'consent', 'Sign an auto trade rule on Hyperliquid')
     }
   }
 

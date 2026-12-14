@@ -1875,6 +1875,21 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     const hlNearMiss = hlIntent ? null : hlRestingNearMiss(message)
     if (hlNearMiss) {
       const hlAgent = hlAgentOf(activeServers)
+      // An order that waits for a price ("long $25 of eth when it drops to
+      // 1300") is not built here, and it IS what an auto trade rule does.
+      // The intent net composes that rule's own sentence; offered as a chip,
+      // it arms nothing: the next turn shows the rule to review and sign.
+      if (hlAgent.agent && hlAgent.usable && (hlNearMiss.reason === 'condition-unread' || hlNearMiss.reason === 'price-unread')) {
+        const rules = (rescueIntent(message, buildsNatively)?.chips ?? []).filter((c) => c.selfVerified)
+        if (rules.length) {
+          nativeTrace({ type: 'status', label: `native hl layer: the order waits for a price, offered as ${rules.length} auto trade rule${rules.length === 1 ? '' : 's'}, nothing built` })
+          return NextResponse.json({
+            reply: `🧭 Nothing was built: an order that waits for a price is not a market or limit order. It is an auto trade: a rule that watches the mark, then opens once. ${rules.length === 1 ? 'Tap it to see exactly what it would do.' : 'Which way must the price move?'} Nothing is armed until you review and sign it.`,
+            clarify: { question: rules.length === 1 ? 'Set it up as an auto trade?' : 'Which way?', options: rules.map((c) => ({ label: c.label, resume: c.resume })) },
+            buildPath: 'native-hl-exec',
+          })
+        }
+      }
       if (hlAgent.agent && hlAgent.usable) {
         nativeTrace({ type: 'status', label: `native hl layer claimed the turn: not built as written (${hlNearMiss.reason}), offering ${hlNearMiss.options.length} sentence${hlNearMiss.options.length === 1 ? '' : 's'} it does build` })
         return NextResponse.json({ reply: hlNearMiss.reply, ...(hlNearMiss.options.length ? { clarify: { question: hlNearMiss.question, options: hlNearMiss.options } } : {}), buildPath: 'native-hl-exec' })

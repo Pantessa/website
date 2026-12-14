@@ -20552,10 +20552,6 @@ async function main() {
     // payment sigs, votes). Wire and delete the entry; never add one silently.
     const REFUSAL_ALLOW: Record<string, string> = {
       'components/GuardianPanel.tsx': 'dashboard arm surface, not a stranger sign path (queued)',
-      // Added 2026-12-14 (squad hyper, qa), NOT silently: the auto trades panel signs the agent
-      // approval and a rule's consent text; neither moves money at signing. Queued for lane auto:
-      // wire reportWalletRefusal into its fail() and delete this entry.
-      'components/apps/hl/AutoTrades.tsx': 'Hyperliquid agent approval + auto-trade consent (no money moves at signing) — queued for wiring',
       'components/ArmDcaButton.tsx': 'spend-permission arm (autopilot DCA) — queued',
       'components/ArmSpotGuardButton.tsx': 'spend-permission arm (spot guardian) — queued',
       'components/SignNftListingButton.tsx': 'Seaport listing (opensea-listing artifact exists) — queued',
