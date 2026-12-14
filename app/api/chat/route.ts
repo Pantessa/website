@@ -43,7 +43,7 @@ import {
   type LidoPositionPayload,
   type LidoStakeParams,
 } from '@/lib/lido-stake'
-import { DEST_GAS_FLOOR_ETH, FUNDING_CHAIN_WORD, FUNDING_SCAN_CHAINS, fundingFallbackForFailures, offerFundingPlan, scanFundingSources, softenClaimedFailureBlock, type FundingRefusalFacts } from '@/lib/funding-plan'
+import { DEST_GAS_FLOOR_ETH, FUNDING_CHAIN_WORD, FUNDING_SCAN_CHAINS, fundingFallbackForFailures, isDollarSymbol, offerFundingPlan, scanFundingSources, softenClaimedFailureBlock, type FundingRefusalFacts } from '@/lib/funding-plan'
 import {
   parseCrossChainSwap,
   parseCrossChainFollowUp,
@@ -5865,6 +5865,10 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
               // A holding of what the swap BUYS never funds it: "Buy $50 of
               // ETH" from an ETH-only wallet planned ETH → USDC → ETH.
               buyToken: buySym,
+              // A dollar stable with none of it on this chain: the planner may
+              // answer with the swap straight across when the stable itself
+              // cannot be bridged here (USDT onto Base, 2026-12-14).
+              ...(isDollarSymbol(sellSym) && held < 0.01 ? { stableSell: { amountHuman: intent.sellAmountHuman } } : {}),
             },
             trace,
           })

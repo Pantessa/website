@@ -49,16 +49,23 @@
  *      job) composes NEAR Intents into its apps (lib/ask-apps). The ladder
  *      above assumes every free dapp is on, but the default chat set has no
  *      NEAR Intents; the chip send is what turns it on.
+ *   8. deliverable ⇒ every cross-chain leg of every chip lands a token the
+ *      bridge lists on that chain (lib/funding-plan FUNDING_DELIVERABLE). A
+ *      chip reading "Swap 111 USDT from Ethereum to USDT on Base" compiles as
+ *      a sentence and can never build: 1Click has no USDT on Base. It was
+ *      offered live on 2026-12-14 to a wallet holding $1,107 of USDT.
  *
  *   npm run audit:funding           # report + nonzero exit on findings
  *   npm run audit:funding -- -v     # also print every outcome row
  */
 import { askAppSlugs } from '../lib/ask-apps'
 import {
+  canDeliver,
   classifyFundingBalances,
   decideFundingTurn,
   DEST_GAS_FLOOR_ETH,
   FUNDING_CHAIN_WORD,
+  FUNDING_DELIVERABLE,
   FUNDING_STABLES,
   fundingPlanUsd,
   type FundingBalanceRead,
@@ -71,6 +78,7 @@ import { buyDollarsOf, swapShortfallTurn, type SwapShortfallAsk } from '../lib/s
 import { bridgeAlternatives, bridgeCardChip } from '../lib/bridge-shortfall'
 import { laneGasFloorPresetUsd, layerCardKind, layerPlanUsd, layerShortfallTurn, LAYER_SHORTFALL, ONRAMP_LANE_CHAIN_ID, type LayerShortfallAsk } from '../lib/layer-shortfall'
 import { compileJobAsk, parseRobinhoodFunding } from '../lib/jobs'
+import { expectedOriginChainId, parseCrossChainSwap } from '../lib/cross-chain-swap'
 import { planDownsizedRobinhoodBuy, planRobinhoodFundingAdvice, robinhoodBuyNeedUsd, type FundingOrigin } from '../lib/lifi-bridge'
 import { buildsNatively, simulateLadder } from './ask-ladder'
 
@@ -866,6 +874,41 @@ const SCENARIOS: Scenario[] = [
     expect: 'refusal',
     layerCard: { ask: nftAsk(1, 0.02), expect: 'direct' },
   },
+  // ── A stable the bridge cannot land (2026-12-14) ──────────────────────
+  // Live: chat cmxn79khj…, "Swap 100 USDT for ETH on Base" from a wallet
+  // holding $1,107.05 of USDT on Ethereum. Both chips read "Swap … USDT from
+  // Ethereum to USDT on Base, then swap 100 USDT for ETH on Base"; 1Click
+  // lists no USDT on Base, so neither could build. Invariant 8 is the gate.
+  {
+    name: 'THE USDT-ON-BASE WALL — $1,107.05 USDT + gas on Ethereum → "Swap 100 USDT for ETH on Base": ONE leg straight across, USDT on Ethereum in, ETH on Base out',
+    need: { chainId: 8453, token: 'USDT', amountHuman: 100, followupResume: 'swap 100 USDT for ETH on Base', actionLabel: 'the swap', buyToken: 'ETH', stableSell: { amountHuman: '100' } },
+    reads: [R(8453, 0.001, 0), R(42161, 0.001, 1.99), R(10, 0, 0), R(1, 0.01, 1.83, [{ symbol: 'USDT', balance: 1107.05 }])],
+    expect: 'offer',
+  },
+  {
+    name: 'same wallet → "Swap 100 USDT for UNI on Base": UNI cannot be delivered either, so USDC comes over and the swap spends USDC',
+    need: { chainId: 8453, token: 'USDT', amountHuman: 100, followupResume: 'swap 100 USDT for UNI on Base', actionLabel: 'the swap', buyToken: 'UNI', stableSell: { amountHuman: '100' } },
+    reads: [R(8453, 0.001, 0), R(42161, 0.001, 1.99), R(10, 0, 0), R(1, 0.01, 1.83, [{ symbol: 'USDT', balance: 1107.05 }])],
+    expect: 'offer',
+  },
+  {
+    name: 'same wallet → a custom MCP refuses for 50 USDT on Base (no follow-up): USDC comes over and converts to USDT on Base',
+    need: { chainId: 8453, token: 'USDT', amountHuman: 50, followupResume: '', actionLabel: 'the Foo action' },
+    reads: [R(8453, 0.001, 0), R(42161, 0.001, 1.99), R(10, 0, 0), R(1, 0.01, 1.83, [{ symbol: 'USDT', balance: 1107.05 }])],
+    expect: 'offer',
+  },
+  {
+    name: 'same wallet → "Swap 100 USDT for ETH on Arbitrum": Arbitrum USDT is USDT0 at the bridge, so the same straight-across leg',
+    need: { chainId: 42161, token: 'USDT', amountHuman: 100, followupResume: 'swap 100 USDT for ETH on Arbitrum', actionLabel: 'the swap', buyToken: 'ETH', stableSell: { amountHuman: '100' } },
+    reads: [R(8453, 0.001, 0), R(42161, 0.001, 0), R(10, 0, 0), R(1, 0.01, 0, [{ symbol: 'USDT', balance: 1107.05 }])],
+    expect: 'offer',
+  },
+  {
+    name: '$40 USDT + gas on Ethereum → "Swap 100 USDT for ETH on Base": not enough anywhere, the refusal names the USDT and offers no dead chip',
+    need: { chainId: 8453, token: 'USDT', amountHuman: 100, followupResume: 'swap 100 USDT for ETH on Base', actionLabel: 'the swap', buyToken: 'ETH', stableSell: { amountHuman: '100' } },
+    reads: [R(8453, 0.001, 0), R(42161, 0, 0), R(10, 0, 0), R(1, 0.01, 0, [{ symbol: 'USDT', balance: 40 }])],
+    expect: 'refusal',
+  },
 ]
 
 /** Price a need at `ethUsd` the way offerFundingPlan does: the token plan, the
@@ -965,6 +1008,20 @@ function cascadeLandingFindings(need: FundingNeed, reads: FundingBalanceRead[], 
   return out
 }
 
+/** Invariant 8: the cross-chain legs of a chip that land a token the bridge
+ *  does not list on that chain. Only chains the table measures are judged. */
+function undeliverableLegs(resume: string): string[] {
+  const out: string[] = []
+  for (const seg of resume.split(/,\s*then\s+/i)) {
+    const cc = parseCrossChainSwap(seg)
+    if (!cc || 'problem' in cc) continue
+    const destId = expectedOriginChainId(cc.destinationChain)
+    if (destId === null || !FUNDING_DELIVERABLE[destId]) continue
+    if (!canDeliver(destId, cc.destinationToken)) out.push(seg)
+  }
+  return out
+}
+
 const LANE_CHAIN_ID: Record<string, number> = { base: 8453, ethereum: 1 }
 
 /** Copy mentions the refusal owes the user: every holding ≥ $0.50. */
@@ -1034,6 +1091,10 @@ for (const s of SCENARIOS) {
       for (const leg of roundTripLegs(s.need, chip.resume)) {
         console.log(header)
         flag(`chip sells the ${s.need.buyToken} its follow-up buys back — "${leg}" in "${chip.resume}"`)
+      }
+      for (const leg of undeliverableLegs(chip.resume)) {
+        console.log(header)
+        flag(`chip bridges to a token the bridge does not list there — "${leg}" in "${chip.resume}"`)
       }
       if (outcome.gate === 'cross-chain' && !askAppSlugs(chip.resume).includes('near-intents-mcp-yeetful')) {
         console.log(header)
@@ -1653,6 +1714,10 @@ for (const shape of SHAPES) {
         for (const leg of roundTripLegs(need, chip.resume)) {
           console.log(header)
           flag(`chip sells the ${need.buyToken} its follow-up buys back — "${leg}" in "${chip.resume}"`)
+        }
+        for (const leg of undeliverableLegs(chip.resume)) {
+          console.log(header)
+          flag(`chip bridges to a token the bridge does not list there — "${leg}" in "${chip.resume}"`)
         }
         if (outcome.gate === 'cross-chain' && !askAppSlugs(chip.resume).includes('near-intents-mcp-yeetful')) {
           console.log(header)

@@ -116,6 +116,49 @@ export const FUNDING_STABLES: Record<number, FundingStable[]> = {
 export const sourceReaches = (s: Pick<FundingSource, 'chainId' | 'crossChain'>, destChainId: number): boolean =>
   s.chainId === destChainId || s.crossChain !== false
 
+/**
+ * What a NEAR Intents leg can DELIVER on each scanned chain, under a symbol
+ * the cross-chain grammar compiles. FUNDING_STABLES above is the ORIGIN side
+ * of the same fact; until 2026-12-14 the destination side was assumed.
+ *
+ * Live that day: "Swap 100 USDT for ETH on Base" from a wallet holding $1,107
+ * of USDT on Ethereum and none on Base was answered with two chips reading
+ * "Swap 111 USDT from Ethereum to USDT on Base, then swap 100 USDT for ETH on
+ * Base". 1Click lists no USDT on Base, so neither chip could ever build, and
+ * the visitor read it as "you don't have the USDT".
+ *
+ * Measured 2026-12-14 against the live 1Click asset list and dry quotes
+ * ($100 of USDT from Ethereum, or USDC from Base for the Ethereum rows):
+ *
+ *   Base      ETH 99.64% · USDC 99.92%          USDT, DAI: not assets
+ *   Arbitrum  ETH 99.64% · USDC 99.92%          USDT is `USDT0` (no digits in
+ *                                               our token slot), DAI: no
+ *   Optimism  ETH 99.63% · USDC 99.92% · USDT 99.98%          DAI: no
+ *   Ethereum  ETH 99.60% · USDC 99.68% · USDT 99.72% · DAI 99.70%
+ *
+ * (WETH quoted on some chains and answered NO_QUOTE on others; cbBTC, WBTC
+ * and UNI quote on Ethereum. None is listed until a flow needs it and the
+ * guard has been driven with it.)
+ */
+export const FUNDING_DELIVERABLE: Record<number, readonly string[]> = {
+  1: ['ETH', 'USDC', 'USDT', 'DAI'],
+  8453: ['ETH', 'USDC'],
+  42161: ['ETH', 'USDC'],
+  10: ['ETH', 'USDC', 'USDT'],
+}
+
+/** Can a cross-chain leg land `token` on `chainId`? */
+export const canDeliver = (chainId: number, token: string): boolean =>
+  (FUNDING_DELIVERABLE[chainId] ?? []).includes(token.toUpperCase())
+
+/** Symbols that are a dollar wherever they sit. By SYMBOL on purpose: a
+ *  chain's `stables` map only lists what its registry pins (Base's has no
+ *  USDT), and the routes below never touch the destination copy of the token.
+ *  They sell the wallet's own holding on its origin chain, which the scan
+ *  resolved by contract. */
+const DOLLAR_SYMBOLS = new Set(['USDC', 'USDT', 'DAI', 'USDBC'])
+export const isDollarSymbol = (token: string): boolean => DOLLAR_SYMBOLS.has(token.toUpperCase())
+
 /** Extra dollars a hop plan sells, to cover the stable-to-stable venue spread
  *  on the conversion leg. 1% is far more than any USDT/DAI ↔ USDC pool
  *  charges; the surplus lands as the user's own USDC on the origin. */
@@ -274,6 +317,13 @@ export interface FundingNeed {
    *  Set only where the follow-up is a swap; a gas-only probe leaves it
    *  unset, since ETH spent on gas isn't bought back. */
   buyToken?: string
+  /** Set by a SWAP caller when the sell token is a dollar stable and none of
+   *  it is on the swap chain: the whole sell, as the user typed it. With it,
+   *  a sell token that cannot be bridged onto the chain (canDeliver) still
+   *  has an honest answer: the same dollars swapped straight across into the
+   *  buy token, or brought over as USDC and spent as USDC (routeStableSell).
+   *  Leave it unset when part of the sell is already on the chain. */
+  stableSell?: { amountHuman: string }
 }
 
 /** Is this holding the token the need's follow-up buys? Exact symbols, on
@@ -1171,7 +1221,56 @@ export type FundingDecision =
  * (scripts/audit-funding.ts) can drive the REAL decision logic across
  * fabricated wallet states.
  */
-export function decideFundingTurn(params: {
+export function decideFundingTurn(params: DecideFundingParams): FundingDecision {
+  const { need, needUsd, gasUsd, scan, destChainName } = params
+  const trace = params.trace ?? (() => {})
+  // A dollar stable the bridge cannot land on this chain (USDT on Base): every
+  // cross-chain leg the planner would write ends in a token 1Click does not
+  // list, so the chips could never build. Three honest answers, in order.
+  if (need.amountHuman > 0 && isDollarSymbol(need.token) && !canDeliver(need.chainId, need.token)) {
+    const TOKEN = need.token.toUpperCase()
+    // 1. Money already ON the chain converts where it sits, as before. Other
+    //    chains' rows are marked as having no leg to here, so they are named
+    //    in a refusal and never planned.
+    const localSources = scan.sources.map((s) => (s.chainId === need.chainId ? s : { ...s, crossChain: false, hopGas: false }))
+    if (planFundingChips(need, needUsd, localSources, gasUsd).kind !== 'offer') {
+      // 2. A swap whose whole sell is elsewhere: the same dollars, swapped
+      //    straight across into what it buys. One leg, no follow-up.
+      const direct = planDirectStableSwap(need, scan.sources)
+      if (direct) {
+        trace({
+          type: 'status',
+          label: `funding layer claimed the turn: ${TOKEN} has no bridge onto ${destChainName} — offering the swap straight across instead (${direct.chips[0].resume})`,
+        })
+        return {
+          kind: 'offer',
+          turn: {
+            reply:
+              `**We can make this happen.** You're holding ${direct.sourceSummary} — none of it is ${TOKEN} on ${destChainName}, and ${TOKEN} can't be bridged onto ${destChainName}. ` +
+              `${direct.buy} can be delivered there, so I'll swap it straight across: ${direct.amount} ${direct.source.token} from ${direct.source.chainWord} in, ${direct.buy} out on ${destChainName} (NEAR Intents, delivered to your own address). One step, built and guard-checked when it's your turn to sign.`,
+            clarify: { question: `Swap it straight across?`, options: direct.chips },
+            buildPath: 'native-funding-offer',
+          },
+        }
+      }
+      // 3. Bring USDC over instead: a swap spends it as USDC, anything else
+      //    converts it to the stable on arrival.
+      const via = viaUsdcNeed(need, scan)
+      if (via) {
+        trace({ type: 'note', level: 'info', label: `funding layer: ${TOKEN} has no bridge onto ${destChainName} — planning USDC there instead (${via.spendsUsdc ? 'the swap spends it as USDC' : `converted to ${TOKEN} on arrival`})` })
+        const decided = decideDeliverableTurn({ ...params, need: via.need, needUsd: via.needUsd })
+        const note = `${TOKEN} can't be bridged onto ${destChainName}, so this brings USDC over and ${via.spendsUsdc ? 'spends that instead, a dollar for a dollar' : `converts it to ${TOKEN} there`}.`
+        if (decided.kind === 'offer') return { kind: 'offer', turn: { ...decided.turn, reply: `${decided.turn.reply} ${note}` } }
+        if (decided.kind === 'refusal') return { ...decided, insufficient: `${TOKEN} can't be bridged onto ${destChainName}, so I priced it as USDC brought over instead. ${decided.insufficient}` }
+        return decided
+      }
+    }
+    return decideDeliverableTurn({ ...params, scan: { ...scan, sources: localSources } })
+  }
+  return decideDeliverableTurn(params)
+}
+
+interface DecideFundingParams {
   need: FundingNeed
   needUsd: number
   gasUsd: number
@@ -1181,7 +1280,105 @@ export function decideFundingTurn(params: {
    *  set only when the follow-up sizes itself to whatever arrives. */
   flexMinUsd?: number
   trace?: (event: unknown) => void
-}): FundingDecision {
+}
+
+/**
+ * The swap straight across: a stable sell whose token cannot land on the swap
+ * chain, bought into a token that can. `Swap 100 USDT from Ethereum to ETH on
+ * Base` is ONE NEAR Intents leg and exactly what "Swap 100 USDT for ETH on
+ * Base" meant from a wallet whose USDT is on Ethereum. Sized at the sell the
+ * user typed (a stable is its dollars), from one source that covers it: no
+ * funding margin, since nothing has to arrive short of a follow-up.
+ * Null when the need is no such swap or no single source covers it.
+ */
+export function planDirectStableSwap(
+  need: FundingNeed,
+  sources: FundingSource[],
+): { chips: FundingChip[]; source: FundingSource; amount: string; buy: string; sourceSummary: string } | null {
+  const sellUsd = Number(need.stableSell?.amountHuman)
+  const buy = need.buyToken?.toUpperCase()
+  if (!need.stableSell || !buy || !(sellUsd >= MIN_LEG_USD)) return null
+  if (buy === need.token.toUpperCase() || !canDeliver(need.chainId, buy)) return null
+  const dest = FUNDING_CHAIN_WORD[need.chainId]
+  if (!dest) return null
+  // Rows that ride a leg of their own, off the swap chain, and are not the
+  // token being bought. Same ranking as every plan: the asked token first.
+  const ranked = rankFundingSources(
+    need,
+    sources.filter((s) => s.usd >= DUST_USD && s.chainId !== need.chainId && s.crossChain !== false && !isBuyToken(need, s)),
+  )
+  const source = ranked.find((s) => s.usd >= sellUsd)
+  if (!source) return null
+  const sameToken = source.token.toUpperCase() === need.token.toUpperCase()
+  // The user's own number when it is their own token; priced otherwise.
+  const amount = sameToken ? need.stableSell.amountHuman : sourceAmountFor(source, sellUsd)
+  const chips: FundingChip[] = [
+    {
+      label: `Swap it across (${amount} ${source.token} on ${source.chainWord} → ${buy} on ${dest})`,
+      resume: `Swap ${amount} ${source.token} from ${source.chainWord} to ${buy} on ${dest}`,
+    },
+  ]
+  // The same trade where the money already sits: no bridge at all. Offered
+  // when the row IS the asked token and the buy token is one this file has
+  // measured on that chain.
+  if (sameToken && canDeliver(source.chainId, buy)) {
+    chips.push({ label: `Swap on ${source.chainWord} instead`, resume: `Swap ${amount} ${source.token} for ${buy} on ${source.chainWord}` })
+  }
+  chips.push({ label: 'Not now', resume: 'Never mind — leave my funds where they are.' })
+  return { chips, source, amount, buy, sourceSummary: ranked.slice(0, 4).map(sourceWords).join(', ') }
+}
+
+/**
+ * The same need, restated in USDC: what to plan when the needed stable cannot
+ * be bridged onto the chain and no swap straight across exists.
+ *  - A swap whose whole sell is missing (stableSell) spends USDC instead of
+ *    the stable it named: `swap 100 USDC for UNI on Base`.
+ *  - Anything else gets the stable itself: USDC lands, converts on the
+ *    chain's own venue (1% over, for the spread), then the follow-up runs.
+ * Null when neither is honest: a follow-up that BUYS USDC would sell the USDC
+ * it just received, and a chain with no venue cannot convert.
+ */
+export function viaUsdcNeed(
+  need: FundingNeed,
+  scan: Pick<FundingScan, 'sources' | 'stranded'>,
+): { need: FundingNeed; needUsd: number; spendsUsdc: boolean } | null {
+  const dest = FUNDING_CHAIN_WORD[need.chainId]
+  if (!dest || need.buyToken?.toUpperCase() === 'USDC') return null
+  const TOKEN = need.token.toUpperCase()
+  if (need.stableSell && need.buyToken) {
+    const sell = Number(need.stableSell.amountHuman)
+    if (!(sell > 0)) return null
+    // USDC already on the chain counts toward the sell, as any need's does.
+    const there = [...scan.sources, ...scan.stranded]
+      .filter((s) => s.chainId === need.chainId && s.token.toUpperCase() === 'USDC')
+      .reduce((a, s) => a + s.balance, 0)
+    const short = Number(Math.max(0, sell - there).toFixed(6))
+    if (short <= 0) return null
+    const { stableSell: _spent, ...rest } = need
+    return {
+      need: { ...rest, token: 'USDC', amountHuman: short, followupResume: `swap ${need.stableSell.amountHuman} USDC for ${need.buyToken.toUpperCase()} on ${dest}` },
+      needUsd: fundingPlanUsd(short, 1),
+      spendsUsdc: true,
+    }
+  }
+  if (!chainById(need.chainId)?.uniswap) return null
+  const convert = Math.ceil(need.amountHuman * (1 + CONVERT_HOP_BPS / 10_000) * 100) / 100
+  const { stableSell: _unused, ...rest } = need
+  return {
+    need: {
+      ...rest,
+      token: 'USDC',
+      amountHuman: convert,
+      followupResume: [`swap ${convert} USDC for ${TOKEN} on ${dest}`, need.followupResume].filter(Boolean).join(', then '),
+    },
+    needUsd: fundingPlanUsd(convert, 1),
+    spendsUsdc: false,
+  }
+}
+
+/** The decision for a need whose token CAN land on its chain (or whose
+ *  sources were already narrowed to the chain itself). */
+function decideDeliverableTurn(params: DecideFundingParams): FundingDecision {
   const { need, needUsd, gasUsd, scan, destChainName, flexMinUsd } = params
   const trace = params.trace ?? (() => {})
   const plan = planFundingChips(need, needUsd, scan.sources, gasUsd)
