@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
     // `fired` keeps the stub's shape for anything that already reads it.
     return NextResponse.json({ ...summary, fired: summary.practiced + summary.filled })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    console.error('[hl-auto] sweep failed:', (e as Error).message)
+    return NextResponse.json({ error: 'The sweep failed. See the server log.' }, { status: 500 })
   }
 }
 

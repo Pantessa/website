@@ -29,6 +29,7 @@
 
 import { recoverMessageAddress } from 'viem'
 import { hlNum } from '@/lib/hl-asks'
+import { formatPx } from '@/lib/hl-guardian'
 import { buildReport, type GuardrailCheck, type GuardrailReport } from '@/lib/tx-guardrails'
 import {
   HL_EXEC_SLIPPAGE_BPS,
@@ -66,6 +67,17 @@ export const HL_AUTO_MIN_DAY_VOLUME_USD = 1_000_000
 /** The mark (and the mid the order is priced from) may differ from the oracle
  *  price by at most this: a wick on a thin book must not fire a rule. */
 export const HL_AUTO_ORACLE_MAX_DIVERGENCE_PCT = 2
+/** The order is priced from the MARK. When the book's mid sits further than
+ *  this from the mark, an order at the mark would either miss or pay a wide
+ *  book, so the rule waits. */
+export const HL_AUTO_MARK_MID_MAX_PCT = 1
+/** The most an auto order may carry as Pantessa's builder fee, in tenths of a
+ *  basis point (100 = 0.1%, the venue's own cap for perps). The consent text
+ *  names this figure; it is a constant on purpose, never an env value, so the
+ *  browser and the server always write the same text. */
+export const HL_AUTO_MAX_BUILDER_FEE_TENTH_BPS = 100
+/** The same venue rejection this many times in a row stops the rule. */
+export const HL_AUTO_MAX_SAME_REJECTIONS = 3
 /** "with a N% stop": the Guardian stop armed after a fill. */
 export const HL_AUTO_STOP_MIN_PCT = 1
 export const HL_AUTO_STOP_MAX_PCT = 50
@@ -317,7 +329,7 @@ export function hlAutoSummaryLines(t: HlAutoTerms, expiresAt: number): { what: s
       ? `It sets ${t.leverage}x on ${t.coin} before the order, never higher.`
       : `It uses your leverage setting on ${t.coin}, lowered to ${HL_AUTO_MAX_LEVERAGE}x first if it is higher.`,
     until: `It stops for good on ${new Date(expiresAt).toISOString().slice(0, 10)}.`,
-    stop: 'Pause or delete it any time. The agent that places the order can trade for you and can never withdraw.',
+    stop: 'Pause or delete it any time, or pause all your auto trades at once. The agent that places the order can trade for you and can never withdraw.',
   }
 }
 
@@ -342,25 +354,35 @@ export const HL_AUTO_MODE_LINE = {
  */
 export function hlAutoConsentText(r: Omit<HlAutoRecord, 'signature'>): string {
   const t = r.terms
+  const opposite = t.side === 'long' ? 'short' : 'long'
+  const modeKept = 'Your margin mode (cross or isolated) is never changed.'
   const lev = t.leverage
-    ? `Leverage: ${t.leverage}x on ${t.coin}, set before the order. Never higher.`
-    : `Leverage: your account's setting on ${t.coin}. If that is above ${HL_AUTO_MAX_LEVERAGE}x, the rule lowers it to ${HL_AUTO_MAX_LEVERAGE}x on ${t.coin} before the order. Never higher than ${HL_AUTO_MAX_LEVERAGE}x.`
+    ? `Leverage: ${t.leverage}x on ${t.coin}, set before the order when your setting differs. Never higher. ${modeKept}`
+    : `Leverage: your account's setting on ${t.coin}. If that is above ${HL_AUTO_MAX_LEVERAGE}x, the rule lowers it to ${HL_AUTO_MAX_LEVERAGE}x on ${t.coin} before the order. Never higher than ${HL_AUTO_MAX_LEVERAGE}x. ${modeKept}`
+  const slip = HL_EXEC_SLIPPAGE_BPS / 100
   return [
     HL_AUTO_CONSENT_HEADER,
     r.mode === 'live' ? HL_AUTO_MODE_LINE.live : HL_AUTO_MODE_LINE.practice,
     `Rule: ${hlAutoAsk(t)}`,
     `What it does: ${hlAutoWhat(t)}`,
-    `Order: immediate-or-cancel at the mark, at most ${HL_EXEC_SLIPPAGE_BPS / 100}% away. Nothing rests on the book. Main book only.`,
-    `Size: ${usdWords(t.usd)} per trade, ${t.times} ${t.times === 1 ? 'trade' : 'trades'} in all, ${usdWords(hlAutoLifetimeUsd(t))} at most over the life of this rule.`,
+    `Order: immediate-or-cancel, priced from the ${t.coin} mark, with a limit at most ${slip}% away from it. Nothing rests on the book. Main book only.`,
+    `Size: ${usdWords(t.usd)} per trade at most, counted at ${slip}% above the mark (the limit price of a buy). ${t.times} ${t.times === 1 ? 'trade' : 'trades'} in all, ${usdWords(hlAutoLifetimeUsd(t))} at most over the life of this rule.`,
     lev,
+    `Fee: Hyperliquid charges its own trading fee. If this wallet has approved Pantessa's builder fee on Hyperliquid, an order may also carry it: at most ${HL_AUTO_MAX_BUILDER_FEE_TENTH_BPS / 1000}% of the order. If not, the order carries no Pantessa fee.`,
     `Daily limit: all auto trades on this wallet together open at most ${usdWords(HL_AUTO_DAILY_CAP_USD)} in one UTC day.`,
-    `It will not trade if: the mark and the oracle price differ by more than ${HL_AUTO_ORACLE_MAX_DIVERGENCE_PCT}%, ${t.coin} traded less than ${usdWords(HL_AUTO_MIN_DAY_VOLUME_USD)} today, your free collateral does not cover the margin, your kill switch is on, or the agent is no longer approved.`,
+    `It will not trade if: the mark and the oracle price differ by more than ${HL_AUTO_ORACLE_MAX_DIVERGENCE_PCT}%, the mark and the book's mid price differ by more than ${HL_AUTO_MARK_MID_MAX_PCT}%, ${t.coin} traded less than ${usdWords(HL_AUTO_MIN_DAY_VOLUME_USD)} today, your free collateral does not cover the margin, you hold a ${opposite} on ${t.coin}, the trade would have to change your margin mode on ${t.coin}, your ${t.coin} position or leverage setting could not be read, your kill switch is on, or the agent is no longer approved.`,
+    ...(t.stopPct
+      ? [
+          `Stop: a rule with a stop trades only while you hold no ${t.coin} position and have no Guardian stop or target on ${t.coin}, so it never changes a stop of your own. If the stop cannot be armed after a fill, the rule pauses and Pantessa tells you the position has no stop.`,
+        ]
+      : []),
+    `It pauses or stops by itself if: you turn trading off for this wallet (it stays paused until you resume it), Hyperliquid rejects the same order ${HL_AUTO_MAX_SAME_REJECTIONS} times in a row, or a trade breaks part way.`,
     `Expires: ${new Date(r.expiresAt).toISOString()}`,
     `Wallet: ${r.wallet.toLowerCase()}`,
     `Network: ${r.network}`,
     `Issued: ${new Date(r.issuedAt).toISOString()}`,
     `Nonce: ${r.nonce}`,
-    'Signing lets the Pantessa agent you approved place these orders for you, and nothing else. The agent can trade. The agent can never withdraw. You can pause or delete this rule at any time.',
+    'Signing lets the Pantessa agent you approved do what this text says for you, and nothing else. The agent can trade. The agent can never withdraw. You can pause or delete this rule, or pause every auto trade on this wallet at once, at any time in Auto trades on the Hyperliquid page of Pantessa.',
   ].join('\n')
 }
 
@@ -457,8 +479,17 @@ export function evaluateHlAutoRule(
 
 /** The order layer's own intent for one fire. Notional in, never units: the
  *  size is derived from the live price and rounded DOWN. */
-export function hlAutoOrderIntent(t: HlAutoTerms): HlOrderIntent {
-  return { kind: 'open', coin: t.coin, isBuy: t.side === 'long', notionalUsd: t.usd, ...(t.leverage ? { leverage: t.leverage } : {}) }
+export function hlAutoOrderIntent(t: HlAutoTerms, sizeUnits?: number): HlOrderIntent {
+  return { kind: 'open', coin: t.coin, isBuy: t.side === 'long', notionalUsd: t.usd, ...(sizeUnits !== undefined ? { sizeUnits } : {}), ...(t.leverage ? { leverage: t.leverage } : {}) }
+}
+
+/** The price a fire's size is cut at: the limit price of a BUY at this mark
+ *  (the mark plus the order layer's slippage, formatted exactly as the order
+ *  layer formats it). Sizing there, not at the mark, is what makes "$X at
+ *  most" true for a buy that fills at its limit. A sell is sized at the same
+ *  price, so it is never larger than the buy would be. */
+export function hlAutoSizingPx(markPx: number, szDecimals: number): number {
+  return Number(formatPx(markPx * (1 + HL_EXEC_SLIPPAGE_BPS / 10_000), szDecimals))
 }
 
 // ── The facts a fire is judged on (read by the I/O half, never chosen) ─────
@@ -474,7 +505,8 @@ export interface HlAutoMarket {
   delisted: boolean
   /** The venue's mark price (what a trigger is judged on). */
   markPx: number | null
-  /** The book's mid (what the order is priced from). */
+  /** The book's mid. The order is NOT priced from it; it must sit close to
+   *  the mark and the oracle price or the rule waits. */
   midPx: number | null
   oraclePx: number | null
   /** The venue's 24h notional volume, in dollars. */
@@ -488,6 +520,9 @@ export interface HlAutoAccount {
   accountLeverage: { type: 'cross' | 'isolated'; value: number } | null
   /** The builder fee already approved for the treasury, tenths of a bp. */
   approvedBuilderFeeTenthBps: number | null
+  /** The account's signed position on this market right now (0 = flat);
+   *  null = unread, and an unread position refuses the fire. */
+  positionSzi: number | null
 }
 
 export interface HlAutoFireFacts {
@@ -496,8 +531,13 @@ export interface HlAutoFireFacts {
   network: HlAutoNetwork
   /** The database claim for this period was won by THIS sweep. */
   claimWon: boolean
-  /** spend_grants.paused: the wallet's kill switch. */
+  /** The wallet's kill switch: true when ANY of its spend grants is frozen,
+   *  expired or not, until someone thaws it. */
   killSwitchPaused: boolean
+  /** Does a Guardian policy (a stop or a target, armed or paused) already
+   *  exist on this coin for this wallet? null = unread. Read, and judged,
+   *  only for a rule that carries a stop. */
+  guardianPolicyOnCoin?: boolean | null
   /** The wallet's delegation row, or null when there is none. */
   delegation: { status: string; expiresAt: number | null; network: string } | null
   market: HlAutoMarket | null
@@ -564,7 +604,7 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
   block('mark-read', pricesRead, m ? `${m.coin} mark ${m.markPx}, mid ${m.midPx}, oracle ${m.oraclePx}.` : '', `The ${t.coin} mark could not be read.`)
   block(
     'main-book',
-    !!m && !m.delisted && !m.coin.includes(':') && Number.isInteger(m.assetIndex) && m.assetIndex >= 0 && m.assetIndex < 10_000 && m.coin.toUpperCase() === t.coin.toUpperCase(),
+    !!m && !m.delisted && !m.coin.includes(':') && Number.isInteger(m.assetIndex) && m.assetIndex >= 0 && m.assetIndex < 10_000 && m.coin === t.coin,
     'A live market on the main book.',
     `${t.coin} is not a live market on the main Hyperliquid book.`,
   )
@@ -580,6 +620,15 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
       ? `The ${t.coin} mark (${m!.markPx}) or mid (${m!.midPx}) is more than ${HL_AUTO_ORACLE_MAX_DIVERGENCE_PCT}% from the oracle price (${m!.oraclePx}). Waiting for them to agree.`
       : 'The oracle price could not be compared.',
   )
+  const markMidOk = pricesRead && pctApart(m!.midPx as number, m!.markPx as number) <= HL_AUTO_MARK_MID_MAX_PCT
+  block(
+    'mark-mid',
+    markMidOk,
+    `The book's mid is within ${HL_AUTO_MARK_MID_MAX_PCT}% of the mark the order is priced from.`,
+    pricesRead
+      ? `The ${t.coin} mid (${m!.midPx}) is more than ${HL_AUTO_MARK_MID_MAX_PCT}% from the mark (${m!.markPx}) the order is priced from. Waiting for the book to settle.`
+      : 'The mid could not be compared with the mark.',
+  )
   const volOk = !!m && typeof m.dayVolumeUsd === 'number' && Number.isFinite(m.dayVolumeUsd) && m.dayVolumeUsd >= HL_AUTO_MIN_DAY_VOLUME_USD
   block('volume', volOk, `${t.coin} traded ${usdWords(Math.round(m?.dayVolumeUsd ?? 0))} today.`, `${t.coin} traded less than ${usdWords(HL_AUTO_MIN_DAY_VOLUME_USD)} today (or its volume could not be read).`)
 
@@ -587,6 +636,36 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
   block('condition-live', verdict.due, verdict.reason, verdict.reason)
 
   block('account-read', !!a && typeof a.collateralUsd === 'number' && Number.isFinite(a.collateralUsd), 'Account read.', 'The Hyperliquid account could not be read.')
+  // What the account already holds on this market. A rule OPENS: it never
+  // trades against a position on the other side (that would shrink it, not
+  // open anything), and it never trades blind to one it could not read.
+  const szi = a && typeof a.positionSzi === 'number' && Number.isFinite(a.positionSzi) ? a.positionSzi : null
+  block('position-read', szi !== null, szi === 0 ? `No ${t.coin} position open.` : `Holds ${szi} ${t.coin}.`, `Your ${t.coin} position could not be read.`)
+  const oppositeHeld = szi !== null && (t.side === 'long' ? szi < 0 : szi > 0)
+  block(
+    'no-opposite',
+    szi !== null && !oppositeHeld,
+    `No ${t.side === 'long' ? 'short' : 'long'} on ${t.coin} to trade against.`,
+    szi === null ? `Your ${t.coin} position could not be read.` : `You hold a ${t.side === 'long' ? 'short' : 'long'} on ${t.coin}. An auto ${t.side} would shrink it instead of opening a position, so the rule waits.`,
+  )
+  if (t.stopPct !== null) {
+    // The stop is armed on the WHOLE position on that coin. So a rule with a
+    // stop trades only into a flat market with no Guardian policy of the
+    // owner's on it: it can never stretch over, overwrite or resume theirs.
+    const policy = f.guardianPolicyOnCoin
+    block(
+      'stop-clear',
+      szi === 0 && policy === false,
+      `No ${t.coin} position and no Guardian stop or target on ${t.coin}: the stop will cover this trade only.`,
+      szi === null
+        ? `Your ${t.coin} position could not be read, so the stop cannot be promised.`
+        : szi !== 0
+          ? `You already hold a ${t.coin} position. A rule with a stop trades only when you hold none, so its stop never covers a position of your own.`
+          : policy === true
+            ? `You already have a Guardian stop or target on ${t.coin}. A rule with a stop never changes it, so the rule waits.`
+            : `Your Guardian stops on ${t.coin} could not be read.`,
+    )
+  }
   // The leverage this fire trades at. A rule that names one sets it. A rule
   // that names none trades at the account's setting on this market, and when
   // that is above the cap it LOWERS it to the cap first (the consent text
@@ -599,8 +678,17 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
   let setLeverage: number | null = null
   let leverageBad = ''
   if (t.leverage !== null) {
+    // A named leverage is set only on an account whose margin mode on this
+    // market is already the one the update would carry. An unread setting or
+    // a different mode refuses: an update never switches cross and isolated.
     leverage = t.leverage
-    if (!(acct && acct.value === t.leverage && acct.type === wantMode)) setLeverage = t.leverage
+    if (!acct) {
+      leverageBad = `Your leverage setting on ${t.coin} could not be read, so the rule cannot set ${t.leverage}x without risking a change of margin mode.`
+    } else if (acct.type !== wantMode) {
+      leverageBad = `Your ${t.coin} margin is ${acct.type}. Setting ${t.leverage}x here would switch it to ${wantMode}, and an auto trade does not change your margin mode.`
+    } else if (acct.value !== t.leverage) {
+      setLeverage = t.leverage
+    }
   } else if (!acct) {
     leverageBad = `Your leverage setting on ${t.coin} could not be read, and the rule names none.`
   } else if (acct.value <= cap) {
@@ -639,7 +727,11 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
   let leverageAction: HlWireLeverageAction | null = null
   let notional: number | null = null
   if (m && pricesRead) {
-    const intent = hlAutoOrderIntent({ ...t, coin: m.coin })
+    // Priced from the MARK (what the signed text says), sized at the limit
+    // price of a buy so the dollars named are a ceiling, not a midpoint.
+    const mark = m.markPx as number
+    const sizingPx = hlAutoSizingPx(mark, m.szDecimals)
+    const intent = hlAutoOrderIntent({ ...t, coin: m.coin }, t.usd / sizingPx)
     const snap: HlMarketSnapshot = {
       assetIndex: m.assetIndex,
       coin: m.coin,
@@ -648,8 +740,8 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
       localIndex: m.assetIndex,
       ...(m.onlyIsolated ? { marginMode: 'isolated' as const } : {}),
       szDecimals: m.szDecimals,
-      markPx: m.midPx as number,
-      positionSzi: 0,
+      markPx: mark,
+      positionSzi: szi ?? 0,
       maxLeverage: m.maxLeverage,
       accountLeverage: a?.accountLeverage ?? null,
       approvedBuilderFeeTenthBps: a?.approvedBuilderFeeTenthBps ?? null,
@@ -665,11 +757,11 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
     }
     if (order) {
       const inner = guardHlExecBuild(intent, order, {
-        markPx: m.midPx as number,
+        markPx: mark,
         assetIndex: m.assetIndex,
         dex: null,
         withdrawableUsd: collateral,
-        positionSzi: 0,
+        positionSzi: szi ?? 0,
         szDecimals: m.szDecimals,
         isTestnet: f.network === 'Testnet',
       })
@@ -677,16 +769,28 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
       notional = inner.valueUsd
       const o = order.orders.length === 1 ? order.orders[0] : null
       block('opens-only', !!o && o.r === false && o.b === (t.side === 'long'), `Opens the ${t.side} the rule names.`, 'The order is not a plain open of the side the rule names.')
+      // The ceiling is judged where the order can fill worst: a buy at its
+      // own limit price, a sell at the same distance above the mark.
+      const atWorst = o ? Number((Number(o.s) * Math.max(Number(o.p), sizingPx)).toFixed(2)) : null
       block(
         'size-capped',
-        notional !== null && notional > 0 && notional <= t.usd + 0.01 && notional <= HL_AUTO_MAX_USD,
-        `About ${usdWords(notional ?? 0)}, at most the ${usdWords(t.usd)} the rule names.`,
-        `The order is about ${usdWords(notional ?? 0)}, more than the ${usdWords(t.usd)} the rule names.`,
+        notional !== null && notional > 0 && atWorst !== null && atWorst <= t.usd && atWorst <= HL_AUTO_MAX_USD,
+        `About ${usdWords(notional ?? 0)} at the mark and ${usdWords(atWorst ?? 0)} at the limit: at most the ${usdWords(t.usd)} the rule names.`,
+        `The order would be ${usdWords(atWorst ?? 0)} at its limit, more than the ${usdWords(t.usd)} the rule names.`,
+      )
+      const limitOff = o ? pctApart(Number(o.p), mark) : Infinity
+      block('priced-from-mark', limitOff <= HL_EXEC_SLIPPAGE_BPS / 100 + 0.01, `Limit ${o?.p} is within ${HL_EXEC_SLIPPAGE_BPS / 100}% of the mark ${mark}.`, `Limit ${o?.p} is more than ${HL_EXEC_SLIPPAGE_BPS / 100}% from the mark ${mark}.`)
+      block(
+        'fee-capped',
+        order.builder === undefined || (Number.isInteger(order.builder.f) && order.builder.f > 0 && order.builder.f <= HL_AUTO_MAX_BUILDER_FEE_TENTH_BPS),
+        order.builder ? `Carries a builder fee of ${order.builder.f / 1000}%, inside the ${HL_AUTO_MAX_BUILDER_FEE_TENTH_BPS / 1000}% the rule names.` : 'Carries no Pantessa fee.',
+        'The order carries a builder fee above what the rule names.',
       )
     }
     if (leverageAction) {
       const lev = guardHlLeverageBuild({ ...intent, leverage: setLeverage ?? undefined }, leverageAction, { assetIndex: m.assetIndex, maxLeverage: m.maxLeverage, dex: null, ...(m.onlyIsolated ? { marginMode: 'isolated' as const } : {}) })
       for (const c of lev.checks) checks.push(c)
+      block('mode-kept', !!acct && leverageAction.isCross === (acct.type === 'cross'), `Stays ${acct?.type} margin.`, 'The leverage update would change the margin mode.')
       block('lev-capped', leverageAction.leverage === (t.leverage ?? cap) && leverageAction.leverage <= cap && leverageAction.leverage === leverage, `Sets ${leverageAction.leverage}x: ${t.leverage ? "the rule's own" : 'the limit, down from the account setting'}.`, 'The leverage update is not what the rule allows.')
     }
   } else {

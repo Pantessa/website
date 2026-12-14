@@ -19,7 +19,9 @@ import {
   HL_AUTO_DAILY_CAP_USD,
   HL_AUTO_MAX_DAYS,
   HL_AUTO_MAX_LEVERAGE,
+  HL_AUTO_MAX_BUILDER_FEE_TENTH_BPS,
   HL_AUTO_MAX_RULES,
+  HL_AUTO_MAX_SAME_REJECTIONS,
   HL_AUTO_MAX_TIMES,
   HL_AUTO_MAX_USD,
   HL_AUTO_MAX_WEEKLY_TIMES,
@@ -83,7 +85,7 @@ const ethMarket = (over: Partial<HlAutoMarket> = {}): HlAutoMarket => ({
   dayVolumeUsd: 600_000_000,
   ...over,
 })
-const account = (over: Partial<HlAutoAccount> = {}): HlAutoAccount => ({ collateralUsd: 500, accountLeverage: { type: 'cross', value: 3 }, approvedBuilderFeeTenthBps: null, ...over })
+const account = (over: Partial<HlAutoAccount> = {}): HlAutoAccount => ({ collateralUsd: 500, accountLeverage: { type: 'cross', value: 3 }, approvedBuilderFeeTenthBps: null, positionSzi: 0, ...over })
 
 async function signed(terms: HlAutoTerms, over: Partial<HlAutoRecord> = {}): Promise<{ record: HlAutoRecord; key: `0x${string}` }> {
   const key = generatePrivateKey()
@@ -189,14 +191,25 @@ async function main() {
   check('consent: no em dash, curly quote, ellipsis or middle dot', !/[—–‘’“”…·]/.test(text))
   check('consent: carries the sentence', text.includes(`Rule: ${hlAutoAsk(full)}`))
   check('consent: says the agent can never withdraw', text.includes('The agent can never withdraw.'))
-  check('consent: names the per-trade size, the count and the lifetime total', text.includes('$100 per trade, 1 trade in all, $100 at most'))
+  check('consent: names the per-trade size, the count and the lifetime total', text.includes('Size: $100 per trade at most, counted at 1% above the mark (the limit price of a buy). 1 trade in all, $100 at most over the life of this rule.'))
   check('consent: names the leverage', text.includes('Leverage: 3x on BTC'))
   check('consent: names the daily limit', text.includes('at most $2500 in one UTC day'))
   check('consent: names the oracle fence, the volume floor, the margin, the kill switch and the agent', /differ by more than 2%/.test(text) && /less than \$1000000 today/.test(text) && /collateral does not cover the margin/.test(text) && /kill switch is on/.test(text) && /agent is no longer approved/.test(text))
-  check('consent: names the order shape', /immediate-or-cancel at the mark, at most 1% away/.test(text) && /Main book only/.test(text))
+  check('consent: names the order shape', /immediate-or-cancel, priced from the BTC mark, with a limit at most 1% away from it/.test(text) && /Main book only/.test(text))
   check('consent: names the expiry, the wallet, the network, issuedAt and the nonce', text.includes(`Expires: ${new Date(record.expiresAt).toISOString()}`) && text.includes(`Wallet: ${record.wallet}`) && text.includes('Network: Mainnet') && text.includes(`Issued: ${new Date(NOW).toISOString()}`) && text.includes('Nonce: a1b2c3d4e5f60718'))
-  check('consent: a rule with no leverage says what it does to a higher account setting', hlAutoConsentText({ ...record, terms: price }).includes("Leverage: your account's setting on ETH. If that is above 5x, the rule lowers it to 5x on ETH before the order. Never higher than 5x."))
+  check('consent: a rule with no leverage says what it does to a higher account setting', hlAutoConsentText({ ...record, terms: price }).includes("Leverage: your account's setting on ETH. If that is above 5x, the rule lowers it to 5x on ETH before the order. Never higher than 5x. Your margin mode (cross or isolated) is never changed."))
   check('consent: the stop is named', text.includes('arms a 10% stop'))
+  // Round 2 (security review): the text says exactly what the code does.
+  const plainText = hlAutoConsentText({ ...record, terms: price })
+  check('consent (M1): a named leverage says the margin mode is never changed', text.includes('Leverage: 3x on BTC, set before the order when your setting differs. Never higher. Your margin mode (cross or isolated) is never changed.'))
+  check('consent (M2): the will-not-trade list names the opposite side, the margin mode and an unread position', /you hold a long on BTC/.test(text) && /you hold a short on ETH/.test(plainText) && /would have to change your margin mode on BTC/.test(text) && /your BTC position or leverage setting could not be read/.test(text))
+  check('consent (M2): a rule with a stop says it trades only into a flat coin with no Guardian policy, and what happens if the stop fails', /^Stop: a rule with a stop trades only while you hold no BTC position and have no Guardian stop or target on BTC, so it never changes a stop of your own\. If the stop cannot be armed after a fill, the rule pauses and Pantessa tells you the position has no stop\.$/m.test(text))
+  check('consent (M2): a rule with no stop carries no Stop line', !/^Stop:/m.test(plainText))
+  check('consent (M5): the will-not-trade list names the mark and mid fence', /the mark and the book's mid price differ by more than 1%/.test(text))
+  check('consent (L9): the fee line names the cap and promises nothing', text.includes("Fee: Hyperliquid charges its own trading fee. If this wallet has approved Pantessa's builder fee on Hyperliquid, an order may also carry it: at most 0.1% of the order. If not, the order carries no Pantessa fee.") && HL_AUTO_MAX_BUILDER_FEE_TENTH_BPS === 100)
+  check('consent (H2, M7, L6): it says how to stop everything and when it stops itself', /pause every auto trade on this wallet at once/.test(text) && /you turn trading off for this wallet \(it stays paused until you resume it\)/.test(text) && /rejects the same order 3 times in a row/.test(text) && HL_AUTO_MAX_SAME_REJECTIONS === 3)
+  check('consent: the last line no longer says "place these orders ... and nothing else"', text.includes('do what this text says for you, and nothing else.') && !text.includes('place these orders for you'))
+  check('consent: the text has no env value in it (the browser and the server must write the same words)', !/process\.env/.test(readFileSync(new URL('../lib/hl-auto.ts', import.meta.url), 'utf8')))
   const changes: [string, Partial<HlAutoRecord> | { terms: Partial<HlAutoTerms> }][] = [
     ['coin', { terms: { coin: 'ETH' } }],
     ['side', { terms: { side: 'long' } }],
@@ -262,8 +275,8 @@ async function main() {
   check('guard: a due, signed, funded rule passes', okPlan.ok && okPlan.refusal === null, JSON.stringify(okPlan.refusal))
   const o = okPlan.order!.orders[0]
   check('guard: the order is the order layer\'s IOC open', okPlan.order!.type === 'order' && okPlan.order!.grouping === 'na' && okPlan.order!.orders.length === 1 && o.r === false && o.b === true && o.t.limit.tif === 'Ioc' && o.a === 1)
-  check('guard: the limit is within 1% of the mid', Math.abs(Number(o.p) - 1299.6) / 1299.6 <= 0.0101, o.p)
-  check('guard: the size rounds down, never above the rule\'s dollars', Number(o.s) * 1299.6 <= 50 && Number(o.s) * 1299.6 > 49.8, o.s)
+  check('guard (M5): the limit is 1% above the MARK, not the mid', o.p === '1312.5' && Math.abs(Number(o.p) - 1299.5) / 1299.5 <= 0.0101, o.p)
+  check('guard (L2): the size is cut at the limit price, so the fill is at most the rule\'s dollars even at the limit', Number(o.s) * Number(o.p) <= 50 && Number(o.s) * Number(o.p) > 49.8 && Number(o.s) === Math.floor((50 / 1312.5) * 1e4) / 1e4, o.s)
   check('guard: no leverage action when the rule names none', okPlan.leverageAction === null && okPlan.leverage === 3)
   check('guard: the action keeps the venue key order through a jsonb-style round trip', JSON.stringify(canonicalizeHlAction(JSON.parse(JSON.stringify({ grouping: 'na', orders: [{ a: o.a, b: o.b, p: o.p, r: o.r, s: o.s, t: o.t }], type: 'order' })))) === JSON.stringify(okPlan.order))
 
@@ -284,6 +297,42 @@ async function main() {
   await refuses('a delisted market', 'main-book', { market: ethMarket({ delisted: true }) })
   await refuses('a builder-dex asset id', 'main-book', { market: ethMarket({ assetIndex: 110_052 }) })
   await refuses('a market that is not the rule\'s coin', 'main-book', { market: ethMarket({ coin: 'BTC' }) })
+  await refuses('a market whose name differs only by case (L3: kPEPE is not KPEPE)', 'main-book', { market: ethMarket({ coin: 'eth' }) })
+  const kpepe = await signed({ ...sched, coin: 'kPEPE' })
+  const kMarket = (coin: string) => ethMarket({ coin, markPx: 0.01, midPx: 0.01, oraclePx: 0.01, szDecimals: 0 })
+  check('guard (L3): a rule signed for kPEPE is refused against a market named KPEPE', planHlAutoFire(kpepe.record, await verifyHlAutoConsent(kpepe.record), facts({ market: kMarket('KPEPE') })).refusal?.code === 'main-book')
+  check('guard (L3): the same rule passes against kPEPE itself', planHlAutoFire(kpepe.record, await verifyHlAutoConsent(kpepe.record), facts({ market: kMarket('kPEPE') })).ok)
+  // M5, the reviewer's case: trigger 99, mark 98.1, mid 101.9, oracle 100.
+  const m5 = await signed({ ...price, triggerPx: 99 })
+  const m5Market = (over: Partial<HlAutoMarket> = {}) => ethMarket({ markPx: 98.1, midPx: 101.9, oraclePx: 100, szDecimals: 2, ...over })
+  const m5Plan = planHlAutoFire(m5.record, await verifyHlAutoConsent(m5.record), facts({ market: m5Market() }))
+  check('guard (M5): mark 98.1 with mid 101.9 is held back by the mark and mid fence, not fired', !m5Plan.ok && m5Plan.refusal?.code === 'mark-mid', `${m5Plan.refusal?.code}: ${m5Plan.refusal?.note}`)
+  check('guard (M5): whatever was built in that case is priced from the mark: 99.081, never 102.92', m5Plan.order?.orders[0].p === '99.081', m5Plan.order?.orders[0].p)
+  const m5Close = planHlAutoFire(m5.record, await verifyHlAutoConsent(m5.record), facts({ market: m5Market({ midPx: 98.6, oraclePx: 99 }) }))
+  check('guard (M5): with the mid inside 1% of the mark the rule fires, limit 99.081 (1% over the mark 98.1)', m5Close.ok && m5Close.order?.orders[0].p === '99.081' && m5Close.report.checks.some((c) => c.id === 'priced-from-mark' && c.ok), JSON.stringify(m5Close.refusal))
+  check('mark and mid fence: exactly 1% apart passes, a hair over refuses', planHlAutoFire(m5.record, { ok: true, note: '' }, facts({ market: m5Market({ markPx: 50, midPx: 50.5, oraclePx: 50.2 }) })).ok && planHlAutoFire(m5.record, { ok: true, note: '' }, facts({ market: m5Market({ markPx: 50, midPx: 50.51, oraclePx: 50.2 }) })).refusal?.code === 'mark-mid')
+  // L2, the reviewer's case: a $1,000 rule must never be more than $1,000 at its limit.
+  const big = await signed({ ...sched, coin: 'ETH', usd: 1000 })
+  const bigPlan = planHlAutoFire(big.record, await verifyHlAutoConsent(big.record), facts({ market: ethMarket() }))
+  const bo = bigPlan.order?.orders[0]
+  check('guard (L2): a $1,000 long is at most $1,000 at its own limit price', bigPlan.ok && !!bo && Number(bo.s) * Number(bo.p) <= 1000 && Number(bo.s) * Number(bo.p) > 999, bo ? `${bo.s} at ${bo.p}` : JSON.stringify(bigPlan.refusal))
+  const bigShort = await signed({ ...sched, coin: 'ETH', usd: 1000, side: 'short' })
+  const bsPlan = planHlAutoFire(bigShort.record, await verifyHlAutoConsent(bigShort.record), facts({ market: ethMarket() }))
+  const bso = bsPlan.order?.orders[0]
+  check('guard (L2): a $1,000 short is the same size as the long, limit 1% under the mark', bsPlan.ok && !!bso && bso.s === bo?.s && bso.b === false && Number(bso.p) < 1299.5 && Number(bso.s) * 1299.5 * 1.01 <= 1000.01, bso ? `${bso.s} at ${bso.p}` : '')
+  // M2: what the account already holds.
+  await refuses('(M2) a long when the account holds a short on that coin', 'no-opposite', { account: account({ positionSzi: -2.5 }) })
+  await refuses('(M2) when the position could not be read', 'position-read', { account: account({ positionSzi: null }) })
+  check('guard (M2): a long on top of a long of the same coin is allowed when the rule carries no stop', planHlAutoFire(live.record, { ok: true, note: '' }, facts({ account: account({ positionSzi: 10 }) })).ok)
+  const shortRule = await signed({ ...price, side: 'short', direction: 'rises', triggerPx: 1290 })
+  check('guard (M2): a short is refused when the account holds a long, and not fatal', planHlAutoFire(shortRule.record, await verifyHlAutoConsent(shortRule.record), facts({ account: account({ positionSzi: 0.4 }) })).refusal?.code === 'no-opposite')
+  const stopRule = await signed({ ...price, stopPct: 10 })
+  const stopPlan = async (over: Partial<HlAutoFireFacts>) => planHlAutoFire(stopRule.record, await verifyHlAutoConsent(stopRule.record), facts({ guardianPolicyOnCoin: false, ...over }))
+  check('guard (M2): a rule with a stop fires into a flat coin with no Guardian policy', (await stopPlan({})).ok)
+  check('guard (M2): a rule with a stop is refused on top of ANY position on that coin, same side included', (await stopPlan({ account: account({ positionSzi: 10 }) })).refusal?.code === 'stop-clear')
+  check('guard (M2): a rule with a stop is refused when a Guardian policy already exists on that coin', (await stopPlan({ guardianPolicyOnCoin: true })).refusal?.code === 'stop-clear')
+  check('guard (M2): a rule with a stop is refused when the Guardian policies could not be read', (await stopPlan({ guardianPolicyOnCoin: null })).refusal?.code === 'stop-clear' && (await stopPlan({ guardianPolicyOnCoin: undefined })).refusal?.code === 'stop-clear')
+  check('guard (M2): a rule with no stop does not ask about Guardian policies', planHlAutoFire(live.record, { ok: true, note: '' }, facts({ guardianPolicyOnCoin: true })).ok)
   // The oracle fence: 2% passes, a hair over refuses, on the mark AND on the mid.
   check('oracle fence: mark exactly 2% under the oracle passes', planHlAutoFire(live.record, { ok: true, note: '' }, facts({ market: ethMarket({ markPx: 1274, midPx: 1274, oraclePx: 1300 }) })).refusal?.code !== 'oracle-fence')
   await refuses('a mark 2.01% under the oracle (a wick)', 'oracle-fence', { market: ethMarket({ markPx: 1273.8, midPx: 1299, oraclePx: 1300 }) })
@@ -323,6 +372,17 @@ async function main() {
   check('guard: a 2x rule on an account at 3x sets 2x first', levPlan.ok && levPlan.leverageAction?.type === 'updateLeverage' && levPlan.leverageAction.leverage === 2 && levPlan.leverageAction.asset === 1 && levPlan.leverageAction.isCross === true && levPlan.leverage === 2)
   const levSame = planHlAutoFire(lev.record, await verifyHlAutoConsent(lev.record), facts({ account: account({ accountLeverage: { type: 'cross', value: 2 } }) }))
   check('guard: a 2x rule on an account already at 2x sends no leverage action', levSame.ok && levSame.leverageAction === null)
+  // M1: a named leverage never switches cross and isolated.
+  const isoPlan = planHlAutoFire(lev.record, await verifyHlAutoConsent(lev.record), facts({ account: account({ accountLeverage: { type: 'isolated', value: 3 } }) }))
+  check('guard (M1): a 2x rule on an account that is ISOLATED on that coin is refused, and no leverage update is built', !isoPlan.ok && isoPlan.refusal?.code === 'leverage' && isoPlan.leverageAction === null && /does not change your margin mode/.test(isoPlan.refusal.note), JSON.stringify(isoPlan.refusal))
+  const isoSame = planHlAutoFire(lev.record, await verifyHlAutoConsent(lev.record), facts({ account: account({ accountLeverage: { type: 'isolated', value: 2 } }) }))
+  check('guard (M1): even at the same multiple, isolated on a cross market is refused (the fire would trade in a mode it cannot promise)', !isoSame.ok && isoSame.refusal?.code === 'leverage' && isoSame.leverageAction === null)
+  const unreadLev = planHlAutoFire(lev.record, await verifyHlAutoConsent(lev.record), facts({ account: account({ accountLeverage: null }) }))
+  check('guard (M1): a named leverage with an unread account setting is refused, never sent blind', !unreadLev.ok && unreadLev.refusal?.code === 'leverage' && unreadLev.leverageAction === null)
+  const isoMarket = planHlAutoFire(lev.record, await verifyHlAutoConsent(lev.record), facts({ market: ethMarket({ onlyIsolated: true }), account: account({ accountLeverage: { type: 'isolated', value: 3 } }) }))
+  check('guard (M1): on an isolated-only market an isolated account keeps isolated (isCross false)', isoMarket.ok && isoMarket.leverageAction?.isCross === false && isoMarket.report.checks.some((c) => c.id === 'mode-kept' && c.ok), JSON.stringify(isoMarket.refusal))
+  check('guard (M1): the refusal is not one of the codes that stop a rule for good', !['consent', 'terms', 'window', 'mode', 'network'].includes(isoPlan.refusal?.code ?? ''))
+  check('guard (M1): every leverage update that passes keeps the account\'s own mode', [levPlan, high].every((p) => p.leverageAction?.isCross === true && p.report.checks.some((c) => c.id === 'mode-kept' && c.ok)))
   const lev4 = await signed({ ...price, leverage: 4 })
   check('guard: a 4x rule on a coin whose max fell to 3x refuses', planHlAutoFire(lev4.record, await verifyHlAutoConsent(lev4.record), facts({ market: ethMarket({ maxLeverage: 3 }) })).refusal?.code === 'terms')
   // Small asks.
@@ -380,6 +440,24 @@ async function main() {
   if (store) {
     check('source: the store has ONE exchange client, inside the live submit function', (store.match(/new ExchangeClient\(/g) ?? []).length === 1)
     check('source: the store decides practice or live by handing hlAutoLive() to the pure fire', /fireHlAutoRule\([^)]*\blive\b/.test(store) && /export function hlAutoLive\(\): boolean \{\s*return process\.env\.HL_AUTO_LIVE === '1'/.test(store))
+    // Round 2 source fences.
+    check('source (H1): the armed-to-firing flip carries the count this pass read, and the count is written as an increment', /where: \{ id: row\.id, status: 'armed', firesDone: row\.firesDone \}, data: \{ status: 'firing'/.test(store) && /firesDone: \{ increment: 1 \}/.test(store) && !/firesDone: row\.firesDone \+ 1/.test(store) && !/data: \{[^}]*\bfiresDone,/.test(store))
+    check('source (H2): the sweep and the arm read the freeze from ANY grant row, never from getActiveGrant', !/getActiveGrant/.test(store) && /killSwitchPaused: frozen/.test(store) && /paused: true \}, select/.test(store) && (store.match(/hlAutoWalletFrozen\(/g) ?? []).length >= 3)
+    check('source (L4): delete overwrites the signature', /data: \{ status: 'deleted', signature: DELETED_SIGNATURE/.test(store))
+    check('source (L7): a pass has a time budget and a practice rule cut short goes back to watching', /HL_AUTO_SWEEP_BUDGET_MS = 20_000/.test(store) && /clock\(\) - startedAt > HL_AUTO_SWEEP_BUDGET_MS/.test(store) && /if \(row\.mode !== 'live'\) \{/.test(store))
+    const guardian = readFileSync(new URL('../lib/hl-guardian-store.ts', import.meta.url), 'utf8')
+    check('source (M7): revoking and retiring the agent both pause the wallet\'s auto trades', (guardian.match(/await pauseAutoRulesOf\(/g) ?? []).length === 2 && /pauseHlAutoRulesForAgentOff/.test(guardian))
+    const idRoute = readFileSync(new URL('../app/api/hl/auto/[id]/route.ts', import.meta.url), 'utf8')
+    const pauseAllRoute = readFileSync(new URL('../app/api/hl/auto/pause-all/route.ts', import.meta.url), 'utf8')
+    const armRoute = readFileSync(new URL('../app/api/hl/auto/route.ts', import.meta.url), 'utf8')
+    const cronRoute = readFileSync(new URL('../app/api/cron/hl-auto/route.ts', import.meta.url), 'utf8')
+    check('source (M4): pause, resume, delete and pause-all carry no per-IP fence; they are fenced by the session wallet', [idRoute, pauseAllRoute].every((r) => !/bumpAndCheckBrokerCall|clientIpFrom/.test(r) && /hlAutoOwnerCallOver\(addr\)/.test(r)))
+    check('source (L11): every mutation checks it came from our own page', [idRoute, pauseAllRoute, armRoute].every((r) => /if \(!sameOrigin\(req\.headers\)\) return NextResponse\.json\(CROSS_SITE_REFUSAL, \{ status: 403 \}\)/.test(r)))
+    check('source (L10): no route answers a 500 with the raw error text', [idRoute, pauseAllRoute, armRoute, cronRoute].every((r) => !/error: \(e as Error\)\.message/.test(r)))
+    const panel = readFileSync(new URL('../components/apps/hl/AutoTrades.tsx', import.meta.url), 'utf8')
+    check('source (M3): the panel draws the exact text it signs, and signs the text it drew', /data-hl-auto-signed-text/.test(panel) && /signMessageAsync\(\{ message: signText \}\)/.test(panel) && (panel.match(/hlAutoConsentText\(signRecord\)/g) ?? []).length === 1 && (panel.match(/signMessageAsync\(/g) ?? []).length === 1)
+    check('source (M3): live mode has its own plain line and its own button words; a linked form says so', /Real orders with real money/.test(panel) && /Sign to arm, live/.test(panel) && /filled in from a link/.test(panel))
+    check('source (L8): badge and button read the mode from the same answer as the signed text', /const signMode = /.test(panel) && !/practice \? 'Sign to arm, in practice mode' : 'Sign to arm'\}/.test(panel))
     check('source: the sweep reads only armed rows of its own network and env', /status: 'armed'/.test(store) && /network: envNetwork/.test(store) && /originEnv: hlAutoEnv\(\)/.test(store))
   }
 

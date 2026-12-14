@@ -209,7 +209,20 @@ export async function signL1ActionWithDelegation(
  *  venue-side ahead of our clock) — retire the row so the client offers a
  *  fresh "enable trading" instead of looping on a dead key. */
 export async function retireDelegation(id: string): Promise<void> {
-  await prisma.hlGuardianDelegation.update({ where: { id }, data: { status: 'revoked' } }).catch(() => {})
+  const row = await prisma.hlGuardianDelegation.update({ where: { id }, data: { status: 'revoked' } }).catch(() => null)
+  if (row) await pauseAutoRulesOf(row.wallet)
+}
+
+/** Trading is off for this wallet, so its auto trades pause too, and stay
+ *  paused when trading is enabled again (lib/hl-auto-store; loaded on demand
+ *  because that file imports this one). Never blocks the revoke itself. */
+async function pauseAutoRulesOf(wallet: string): Promise<void> {
+  try {
+    const { pauseHlAutoRulesForAgentOff } = await import('@/lib/hl-auto-store')
+    await pauseHlAutoRulesForAgentOff(wallet)
+  } catch (e) {
+    console.warn('[hl-guardian] could not pause auto trades after a revoke:', (e as Error).message)
+  }
 }
 
 /** Local revoke: the loop stands down immediately. (The venue-side approval
@@ -224,6 +237,7 @@ export async function revokeDelegation(wallet: string): Promise<void> {
     where: { wallet: wallet.toLowerCase(), status: 'active' },
     data: { status: 'paused' },
   })
+  await pauseAutoRulesOf(wallet)
 }
 
 // ── Positions (for the UI picker + the sweep) ──────────────────────────────

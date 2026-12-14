@@ -150,3 +150,25 @@ select.hla-input {
   .hla-chip { flex: 1 1 100%; }
   .hla-go .sk-btn { flex: 1 1 100%; }
 }
+
+/* Round 2: the exact text the wallet signs, word for word, above the button. */
+.hla-head__right { display: inline-flex; align-items: baseline; gap: 14px; }
+.hla-terms__lines > li.hla-terms__live { color: var(--fg); font-weight: 600; }
+.hla-signed { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hla-signed__label { color: var(--muted); margin: 0; }
+.hla-signed__text {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line-2);
+  background: var(--surf-1);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hla-signed__text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hla-signed__why { margin: 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); }
