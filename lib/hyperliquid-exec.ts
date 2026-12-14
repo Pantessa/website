@@ -506,6 +506,13 @@ function parseHlTrigger(m: string): HlTriggerIntent | 'fenced' | null {
   return { kind, coin, triggerPx, ...(side ? { side } : {}) }
 }
 
+/** Order types and lifetimes this layer does not build. A limit here is good
+ *  until cancelled and nothing else: a sentence that asks for post-only, IOC,
+ *  reduce-only, TWAP, scale, or an order that expires must not come back as a
+ *  plain limit. */
+const HL_LIMIT_TYPE = String.raw`\b(?:post[\s-]?only|alo|ioc|fok|reduce[\s-]?only|twap|scaled?|gtd|gtt|day\s+order|good\s+for|good\s+(?:un)?til+\s+(?!cancel)|expir\w*|valid\s+(?:for|(?:un)?til+))`
+const HL_LIMIT_TYPE_RE = new RegExp(HL_LIMIT_TYPE, 'g')
+
 /** "long $25 of eth at 1400 on hyperliquid", "limit long $25 of eth at 1400
  *  on hl", "buy $25 of eth perp at 1400 limit on hl", "3x short $50 of btc at
  *  48000 on hyperliquid". The price comes out, the word "limit" comes out, and
@@ -532,7 +539,7 @@ function parseHlLimit(m: string): HlLimitIntent | 'fenced' | null {
     .replace(/\s+/g, ' ')
     .trim()
   // An order type this layer does not build must not come back as a plain limit.
-  if (/\b(?:post[\s-]?only|alo|ioc|fok|twap|scale|reduce[\s-]?only)\b/.test(rest)) return 'fenced'
+  if (new RegExp(HL_LIMIT_TYPE).test(m)) return 'fenced'
   const inner = parseHlIntentText(rest)
   if (!inner || inner.kind !== 'open') return 'fenced'
   return {
@@ -559,7 +566,7 @@ function parseHlResting(m: string, venueWorded: boolean): HlRestingIntent | 'fen
 /** A sentence this layer does NOT build as written, with the nearest
  *  sentences it does build. */
 export interface HlRestingNearMiss {
-  reason: 'bracket' | 'two-orders' | 'order-type' | 'range' | 'no-venue'
+  reason: 'bracket' | 'two-orders' | 'order-type' | 'range' | 'no-venue' | 'price-unread'
   /** Plain words: what is not built, and that nothing was. */
   reply: string
   question: string
@@ -568,7 +575,7 @@ export interface HlRestingNearMiss {
 }
 
 const HL_TRIGGER_PHRASE = String.raw`(?:\b(?:with|and|plus)\s+)?(?:an?\s+)?\b(stop|target)\s+orders?\s+(?:at|@)\s*${HL_PRICE}`
-const HL_LIMIT_TYPE_RE = /\b(?:post[\s-]?only|alo|ioc|fok|reduce[\s-]?only)\b/g
+
 
 /**
  * The fence, said out loud. `parseHlIntent` returns null for a priced or
@@ -642,13 +649,13 @@ export function hlRestingNearMiss(message: string): HlRestingNearMiss | null {
   // 2. A priced long or short that is not a plain limit.
   if (!/\b(?:long|short|buy|sell)\b/.test(m) || ![...m.matchAll(HL_AT_PRICE_RE), ...m.matchAll(HL_LIMIT_PRICE_RE)].length) return null
   const here = venueWorded ? '' : ' on hyperliquid'
-  if (HL_LIMIT_TYPE_RE.test(m)) {
-    HL_LIMIT_TYPE_RE.lastIndex = 0
-    const plain = read(m.replace(HL_LIMIT_TYPE_RE, ' ') + here)
+  if (new RegExp(HL_LIMIT_TYPE).test(m)) {
+    // "good for a day", "expires in 2 hours": the lifetime's own words go too.
+    const plain = read(m.replace(/\b(?:good\s+for|expir\w*(?:\s+in)?|valid\s+for)\s+(?:an?\s+|\d+\s*)?(?:minutes?|hours?|days?|weeks?|m|h|d)\b/g, ' ').replace(HL_LIMIT_TYPE_RE, ' ') + here)
     if (plain?.kind === 'limit') add(plain)
     return done(
       'order-type',
-      '🚫 Pantessa builds one kind of limit on Hyperliquid: it rests on the book until it fills or you cancel it. Post-only, immediate-or-cancel and reduce-only limits are not built, so nothing was built.',
+      '🚫 Pantessa builds one kind of limit on Hyperliquid: it rests on the book until it fills or you cancel it. Post-only, immediate-or-cancel, reduce-only, TWAP and scale orders, and orders that expire, are not built, so nothing was built.',
       'Place a plain limit instead?',
     )
   }
@@ -666,7 +673,12 @@ export function hlRestingNearMiss(message: string): HlRestingNearMiss | null {
     if (one?.kind === 'limit') add(one)
     return done('no-venue', '📈 That reads as a limit order on Hyperliquid. Nothing is built yet. Tap it and I build it for your wallet to sign.', 'Is this the order?')
   }
-  return null
+  // Anything else with a price in it. If the sentence without its price is a
+  // market order, that is the reading a later layer would build: say no, and
+  // offer the market order only under its own name.
+  const bare = read(m.replace(HL_AT_PRICE_RE, ' ').replace(HL_LIMIT_PRICE_RE, ' ').replace(/\blimit(?:\s+(?:order|price))?\b/g, ' '))
+  if (bare?.kind === 'open') add(bare)
+  return done('price-unread', '🚫 That names a price, and I could not read it as one limit order, so nothing was built. A market order ignores the price you named.', 'Build it at the market instead?')
 }
 
 /** The size chips for an unsized open — the exact strings the HL layer
