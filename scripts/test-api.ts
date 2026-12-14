@@ -307,7 +307,7 @@ import { clarifyOf } from '../lib/clarify'
 import { fundingPathOf, NEVER_MIND_RESUME_RE } from '../lib/funding-path'
 import { fundSegment as destinationFundSegment, LIFI_DESTINATIONS, LIFI_DESTINATION_CHAINS } from '../lib/lifi-destinations'
 import { SLOW_TURN_CAPTION, SLOW_TURN_MS } from '../lib/turn-status'
-import { classifyFundingBalances, decideFundingTurn, destGasLegUsd, detectBalanceShortfall, FUNDING_CHAIN_WORD, FUNDING_SCAN_CHAINS, fundingPlanUsd, gasTopupLegUsd, MIN_LEG_USD, planFundingChips, planGasTopup, planStrandedRescue, promisableCapacityUsd, rankFundingSources, shortRefusalCopy, softenClaimedFailureBlock, strandedCoversPlan, type FundingNeed, type FundingSource } from '../lib/funding-plan'
+import { canDeliver, classifyFundingBalances, decideFundingTurn, destGasLegUsd, detectBalanceShortfall, FUNDING_CHAIN_WORD, FUNDING_SCAN_CHAINS, fundingPlanUsd, gasTopupLegUsd, MIN_LEG_USD, planFundingChips, planGasTopup, planStrandedRescue, promisableCapacityUsd, rankFundingSources, shortRefusalCopy, softenClaimedFailureBlock, strandedCoversPlan, type FundingNeed, type FundingSource } from '../lib/funding-plan'
 import { buyDollarsOf, swapBuyFundChip, swapBuyResume, swapShortfallTurn, type SwapShortfallAsk } from '../lib/swap-shortfall'
 import { laneGasFloorPresetUsd, layerCardKind, layerFundChip, layerShortfallTurn, type LayerShortfallAsk } from '../lib/layer-shortfall'
 import { DEST_GAS_FLOOR_ETH, FUNDING_STABLES } from '../lib/funding-plan'
@@ -396,6 +396,7 @@ import { battlefieldPins } from './battlefield-pins'
 import { tapePins } from './tape-pins'
 import { botUaPins, CRAWL_UAS, PERSON_UA } from './bot-ua-pins'
 import { campaignLandingPins } from './campaign-landing-pins'
+import { calledEditsPins } from './called-edits-pins'
 import { consentPins } from './consent-pins'
 import { venueManifestLivePins, venueManifestPins } from './venue-manifest-pins'
 import { chartHeatLivePins, chartHeatPins } from './chart-heat-pins'
@@ -8570,6 +8571,23 @@ async function main() {
       'growth people: last seen takes the latest of a sign-in, a turn and an arrival',
       gAcctRow.lastSeenAt === '2026-09-20T00:00:00.000Z' && gWalletRow.lastSeenAt === '2026-09-21T00:00:00.000Z',
     )
+    // 2026-12-14: an owner wallet first seen in September signed a trade on
+    // 12-13 and sat twenty rows down a list sorted by join date. The list
+    // reads most recently seen first; a returning wallet's new activity tops it.
+    const gReturn = G.mergePeople(
+      [gAcct],
+      [
+        { wallet: '0xcc', firstAt: '2026-09-15T00:00:00.000Z', lastAt: '2026-09-16T00:00:00.000Z' },
+        { wallet: '0xdd', firstAt: '2026-08-20T00:00:00.000Z', lastAt: '2026-12-13T12:30:00.000Z' },
+      ],
+      () => undefined,
+      () => false,
+    )
+    check(
+      'growth people: the list reads most recently seen first, not newest joined',
+      gReturn.map((x) => x.key).join(',') === '0xdd,u1,0xcc',
+      JSON.stringify(gReturn.map((x) => ({ k: x.key, seen: x.lastSeenAt, joined: x.createdAt }))),
+    )
     // Found in the browser, on Nate's own row: the same address holds BOTH an
     // email and a Google account, so an email-keyed row collided and React
     // left orphan rows behind on every filter change. The id is the key.
@@ -9747,6 +9765,51 @@ async function main() {
       0,
     )
     check('funding plan: the needed token on the destination chain is never a source (already counted)', destTokenExcluded.kind === 'short')
+
+    // ── A stable the bridge cannot land (live 2026-12-14, chat cmxn79khj…):
+    // "Swap 100 USDT for ETH on Base" from a wallet with $1,107.05 of USDT on
+    // Ethereum was offered "Swap 111 USDT from Ethereum to USDT on Base, then
+    // swap 100 USDT for ETH on Base". 1Click lists no USDT on Base.
+    {
+      const usdtWallet: FundingSource[] = [
+        { chainId: 1, chainWord: 'Ethereum', token: 'USDT', balance: 1107.05, usd: 1107.05, crossChain: true, hopGas: true },
+        { chainId: 42161, chainWord: 'Arbitrum', token: 'USDC', balance: 1.99, usd: 1.99 },
+      ]
+      const usdtScan = { sources: usdtWallet, stranded: [], ethUsd: 1452, readChains: ['Base', 'Arbitrum', 'Optimism', 'Ethereum'], failedChains: [] }
+      const usdtNeed = (buy: string, chainId = 8453): FundingNeed => ({
+        chainId, token: 'USDT', amountHuman: 100, followupResume: `swap 100 USDT for ${buy} on ${FUNDING_CHAIN_WORD[chainId]}`, actionLabel: 'the swap', buyToken: buy, stableSell: { amountHuman: '100' },
+      })
+      const resumesOf = (need: FundingNeed) => {
+        const d = decideFundingTurn({ need, needUsd: fundingPlanUsd(need.amountHuman, 1), gasUsd: 0, scan: usdtScan, destChainName: FUNDING_CHAIN_WORD[need.chainId] })
+        return d.kind === 'offer' ? d.turn.clarify.options.map((o) => o.resume) : []
+      }
+      check('deliverable: the bridge lands ETH and USDC on Base, never USDT or DAI; USDT lands on Optimism and Ethereum', canDeliver(8453, 'eth') && canDeliver(8453, 'USDC') && !canDeliver(8453, 'USDT') && !canDeliver(8453, 'DAI') && !canDeliver(42161, 'USDT') && canDeliver(10, 'USDT') && canDeliver(1, 'USDT'))
+      const across = resumesOf(usdtNeed('ETH'))
+      check(
+        'funding plan: USDT short on Base for a USDT→ETH swap is ONE leg straight across, never a bridge to USDT on Base',
+        across[0] === 'Swap 100 USDT from Ethereum to ETH on Base' && across.includes('Swap 100 USDT for ETH on Ethereum') && !across.some((r) => /to USDT on Base/i.test(r)),
+        JSON.stringify(across),
+      )
+      const viaUsdc = resumesOf(usdtNeed('UNI'))
+      check(
+        'funding plan: a buy the bridge cannot land either (UNI) brings USDC over and the swap spends USDC',
+        viaUsdc.length > 0 && /^Swap [\d.]+ USDT from Ethereum to USDC on Base, then swap 100 USDC for UNI on Base$/.test(viaUsdc[0]) && !viaUsdc.some((r) => /to USDT on Base/i.test(r)),
+        JSON.stringify(viaUsdc),
+      )
+      const bridgeOnly = resumesOf({ chainId: 8453, token: 'USDT', amountHuman: 50, followupResume: '', actionLabel: 'the Foo action' })
+      const bridgeOnlyJob = bridgeOnly[0] ? compileJobAsk(bridgeOnly[0]) : null
+      check(
+        'funding plan: a bare USDT-on-Base need (a custom MCP refusal) lands USDC and converts it there, and the chip compiles as a job',
+        /^Swap [\d.]+ USDT from Ethereum to USDC on Base, then swap 50\.5 USDC for USDT on Base$/.test(bridgeOnly[0] ?? '') && !!bridgeOnlyJob && !('problem' in bridgeOnlyJob) && !('clarify' in bridgeOnlyJob),
+        JSON.stringify(bridgeOnly),
+      )
+      const landsThere = resumesOf(usdtNeed('ETH', 10))
+      check(
+        'funding plan: where the bridge DOES land the stable (USDT on Optimism) the plan is unchanged: bridge it, then swap',
+        /^Swap [\d.]+ USDT from Ethereum to USDT on Optimism, then swap 100 USDT for ETH on Optimism$/.test(landsThere[0] ?? ''),
+        JSON.stringify(landsThere),
+      )
+    }
 
     // ── The short-refusal copy (live 2026-07-23: a wallet holding $20 USDC
     // on Base with zero gas ETH hit the HYPE house link four times and was
@@ -28724,14 +28787,16 @@ async function main() {
       useAskDoor.getState().setHandoff((text, opts) => doorCalls.push([text, opts]))
       useAskDoor.getState().openDoor('Fix gas on Arbitrum', { send: true, mcps: ['near-intents'] })
       const sentOpen = useAskDoor.getState().open
+      // RE-PINNED 2026-12-10 (one panel): a bare open is the search panel, never the sheet.
       useAskDoor.getState().openDoor()
-      const composerOpen = useAskDoor.getState().open
+      const composerOpen = useAskDoor.getState().open === false && useSymbolSearchStore.getState().open === true
+      useSymbolSearchStore.getState().closeSearch()
       useAskDoor.getState().closeDoor()
       useAskDoor.getState().setHandoff(null)
-      useAskDoor.getState().openDoor()
+      useAskDoor.getState().openDoor('Buy $5 of ETH', { send: true })
       const sheetOpen = useAskDoor.getState().open
       useAskDoor.getState().closeDoor()
-      check('ask chat door: while a page hands its asks to the app, a send handed to the door goes to the page with its apps and the sheet stays shut; a bare open is the sheet as a composer; with no handoff the sheet opens as before', doorCalls.length === 1 && JSON.stringify(doorCalls[0]) === JSON.stringify(['Fix gas on Arbitrum', { mcps: ['near-intents'] }]) && sentOpen === false && composerOpen === true && sheetOpen === true)
+      check('ask chat door: while a page hands its asks to the app, a send handed to the door goes to the page with its apps and the sheet stays shut; a bare open is the search panel (one panel, 2026-12-10); with no handoff a send opens the sheet as before', doorCalls.length === 1 && JSON.stringify(doorCalls[0]) === JSON.stringify(['Fix gas on Arbitrum', { mcps: ['near-intents'] }]) && sentOpen === false && composerOpen === true && sheetOpen === true)
 
       // The wiring, at the source.
       const ciSrc = await readFile('components/ChatInterface.tsx', 'utf8')
@@ -29685,7 +29750,7 @@ async function main() {
       // RE-PINNED 2026-10-13 (cockpit): the Trade tab composes no Sell any more (its ticket moved to the right column: RailTicket).
       'components/markets/trade/ExecStrip.tsx', 'components/markets/trade/RouteTable.tsx', 'components/markets/trade/RailTicket.tsx',
       'components/markets/chart/MarketChart.tsx', 'components/markets/technicals/TechnicalsTab.tsx', 'components/markets/ai/AiBrief.tsx',
-      'components/markets/ai/MorningTape.tsx', 'components/AskDoor.tsx', 'components/markets/watchlist/WatchlistRail.tsx',
+      'components/markets/ai/MorningTape.tsx', 'components/markets/search/SymbolSearch.tsx', 'components/markets/watchlist/WatchlistRail.tsx',
       'components/markets/community/CommunityTab.tsx', 'components/ChartOverlay.tsx', 'components/markets/shell/SymbolPage.tsx',
     ]
     const sgUngated: string[] = []
@@ -29847,7 +29912,7 @@ async function main() {
       const vgSurfaces = [
         'components/markets/trade/QuickAct.tsx', 'components/markets/trade/ExecStrip.tsx', 'components/markets/trade/RouteTable.tsx',
         'components/markets/trade/RailTicket.tsx', 'components/markets/chart/MarketChart.tsx', 'components/markets/technicals/TechnicalsTab.tsx',
-        'components/markets/ai/AiBrief.tsx', 'components/markets/ai/MorningTape.tsx', 'components/AskDoor.tsx',
+        'components/markets/ai/AiBrief.tsx', 'components/markets/ai/MorningTape.tsx', 'components/markets/search/SymbolSearch.tsx',
         'components/markets/watchlist/WatchlistRail.tsx', 'components/markets/community/CommunityTab.tsx', 'components/ChartOverlay.tsx',
         'components/markets/shell/SymbolPage.tsx',
       ]
@@ -36664,6 +36729,8 @@ async function main() {
   botUaPins(check)
   // A Called it link (2026-12-09): a phone lands on /x/<handle>, a desktop on the chart; crawlers and moves inside the site are left alone.
   campaignLandingPins(check)
+  // An edited post is one call (2026-12-10): X keeps every version under its own id; the record folds them and counts once.
+  calledEditsPins(check)
   // The privacy choice (2026-12-08): who is asked, what waits for the answer, the prompt's two equal buttons.
   consentPins(check)
   // The venue manifest (2026-11-02): pinned contracts, selectors, guards and bounds per venue, read from the builders' own constants; the served route + page agree.

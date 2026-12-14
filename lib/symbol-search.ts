@@ -57,7 +57,9 @@ const appsBySymbol = new Map<string, ReadonlySet<string>>()
 export function searchAppsOf(pair: ChartPair): ReadonlySet<string> {
   const known = appsBySymbol.get(pair.symbol)
   if (known) return known
-  const apps = new Set(venuesFor(pair.symbol, pair, { last: 1 }).map((r) => r.venue))
+  // Only the apps the row shows: the house's own rows (the Spot Guardian is `pantessa`) are not an app.
+  const listed = new Set(SEARCH_APPS.map((a) => a.id))
+  const apps = new Set(venuesFor(pair.symbol, pair, { last: 1 }).map((r) => r.venue).filter((v) => listed.has(v)))
   if (apps.has('uniswap')) apps.add('near')
   appsBySymbol.set(pair.symbol, apps)
   return apps

@@ -8,6 +8,7 @@ import {
   ADDED_MARK,
   DEAD_BAND,
   DELETED_NOTE,
+  EDITED_NOTE,
   JUDGE_DAYS,
   LABEL_CAVEAT,
   FREE_SCANS_PER_DAY,
@@ -157,6 +158,7 @@ export default function CalledItDocsPage() {
             day while the day&rsquo;s free pool lasts. After that, with a wallet signed in, a scan costs {SCAN_ANSWER_PRICE}{' '}
             answers from your plan, and nothing is spent until you say yes. These numbers can change.
           </li>
+          <li>{EDITED_NOTE} X keeps every version of an edited post under its own id; the record keeps the newest one.</li>
           <li>{DELETED_NOTE} Posts from protected accounts are never shown.</li>
         </ul>
 

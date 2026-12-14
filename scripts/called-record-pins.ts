@@ -58,6 +58,9 @@ import {
   RAIL_MIN_DX,
   avatarFetchUrl,
   calledImageHref,
+  CARD_FACE_SYMBOLS,
+  cardDraws,
+  cardName,
   clampPostText,
   clampPostWidth,
   fmtCallPrice,
@@ -211,6 +214,51 @@ function bars(f: (i: number) => number, n = 400): Candle[] {
 }
 
 const idAt = (ms: number, seq: number) => ((BigInt(ms - TWITTER_EPOCH_MS) << BigInt(22)) | BigInt(seq)).toString()
+
+/**
+ * The code points a TrueType file has a glyph for, read from its `cmap` table (formats 4 and 12, the two these
+ * faces use). Enough to say "this face can draw this character"; it shapes nothing.
+ */
+export function fontCodePoints(b: Buffer): Set<number> {
+  const out = new Set<number>()
+  let cmap = 0
+  for (let i = 0; i < b.readUInt16BE(4); i++) {
+    const o = 12 + i * 16
+    if (b.toString('latin1', o, o + 4) === 'cmap') cmap = b.readUInt32BE(o + 8)
+  }
+  if (!cmap) return out
+  for (let i = 0; i < b.readUInt16BE(cmap + 2); i++) {
+    const sub = cmap + b.readUInt32BE(cmap + 4 + i * 8 + 4)
+    const format = b.readUInt16BE(sub)
+    if (format === 4) {
+      const segX2 = b.readUInt16BE(sub + 6)
+      const ends = sub + 14
+      const starts = ends + segX2 + 2
+      const deltas = starts + segX2
+      const offsets = deltas + segX2
+      for (let s = 0; s < segX2 / 2; s++) {
+        const end = b.readUInt16BE(ends + s * 2)
+        const start = b.readUInt16BE(starts + s * 2)
+        const delta = b.readInt16BE(deltas + s * 2)
+        const offset = b.readUInt16BE(offsets + s * 2)
+        for (let c = start; c <= end && c !== 0xffff; c++) {
+          let glyph = offset === 0 ? (c + delta) & 0xffff : b.readUInt16BE(offsets + s * 2 + offset + (c - start) * 2)
+          if (offset !== 0 && glyph) glyph = (glyph + delta) & 0xffff
+          if (glyph) out.add(c)
+        }
+      }
+    } else if (format === 12) {
+      for (let g = 0; g < b.readUInt32BE(sub + 12); g++) {
+        const o = sub + 16 + g * 12
+        const start = b.readUInt32BE(o)
+        const end = b.readUInt32BE(o + 4)
+        const glyph = b.readUInt32BE(o + 8)
+        for (let c = start; c <= end; c++) if (glyph + (c - start)) out.add(c)
+      }
+    }
+  }
+  return out
+}
 
 export function calledRecordPins(check: Check): void {
   // ── The /x splash (2026-11-12): what a tile and the hero draw ──
@@ -382,6 +430,30 @@ export function calledRecordPins(check: Check): void {
       !/[\ud800-\udbff]$/.test(clampPostText(family, 9).slice(0, -1)) && !/[\ud800-\udbff]$/.test(clampPostWidth(family, 12).slice(0, -1)) && textUnits('WWWW') > textUnits('iiii') && textUnits('日本') === 4 &&
       cleanLine('‮evil‬ Name\u0000⁦ 🦄', 24) === 'evil Name 🦄' && !/[‪-‮⁦-⁩\u0000-\u001f]/.test(cleanLine('a‮b⁧c\u0003d', 24)),
     `${cl} | ${cw}`,
+  )
+  // A NAME ON THE IMAGE (2026-12-10): the live card drew an empty box for the Ethereum diamond in "DeFi Dad [diamond] defidad.eth".
+  // An emoji is drawn as a picture; any other symbol needs a glyph, and the card's faces hold few.
+  const faces = ['geist-500.ttf', 'geist-600.ttf', 'fraunces-600.ttf', 'newsreader-500.ttf'].map((f) => fontCodePoints(readFileSync(new URL(`../assets/og-fonts/${f}`, import.meta.url))))
+  const cardSrc = read('app/api/og/called/card.tsx')
+  const keptSymbols: number[] = []
+  for (let cp = 0x20; cp <= 0x2bff; cp++) {
+    const ch = String.fromCodePoint(cp)
+    if (/[\p{S}]/u.test(ch) && !/[\p{Extended_Pictographic}]/u.test(ch) && cardDraws(ch)) keptSymbols.push(cp)
+  }
+  const noGlyph = keptSymbols.filter((cp) => faces.some((f) => !f.has(cp)))
+  check(
+    'called-it card name: a symbol the card\'s faces cannot draw is left out of a name and the gap closed (the Ethereum diamond, a star, an arrow, a private-use mark), so no empty box is drawn; an emoji stays (it is drawn as a picture: a wolf, a flag, a skin tone, a joined family), and so do letters of any script, numbers, punctuation and the symbols the faces hold ($ | + ~ and the euro); a name with nothing drawable left is empty, and the card then prints the handle',
+    cardName('DeFi Dad \u27e0 defidad.eth', 24) === 'DeFi Dad defidad.eth' && cardName('Wolf \u{1f43a}', 24) === 'Wolf \u{1f43a}' && cardName('\u2605 Ann \u2192 Bo \ue000', 24) === 'Ann Bo' &&
+      cardName('A | B + $ETH ~ \u20ac5', 24) === 'A | B + $ETH ~ \u20ac5' && cardName('\u{1f1fa}\u{1f1f8} Sam \u{1f44d}\u{1f3fd} \u{1f468}\u200d\u{1f469}\u200d\u{1f467}', 24) === '\u{1f1fa}\u{1f1f8} Sam \u{1f44d}\u{1f3fd} \u{1f468}\u200d\u{1f469}\u200d\u{1f467}' &&
+      cardName('\u5c71\u7530 \u039e\u03b9 \u0416', 24) === '\u5c71\u7530 \u039e\u03b9 \u0416' && cardName('\u27e0\u27e0', 24) === '' && cardName('', 24) === '' && cardName('\u202eevil\u202c Name\u0000', 24) === 'evil Name' &&
+      !cardDraws('\u27e0') && cardDraws('\u{1f43a}') && cardDraws('a') && cardDraws('.') && CARD_FACE_SYMBOLS.test('$') && !CARD_FACE_SYMBOLS.test('\u27e0'),
+    cardName('DeFi Dad \u27e0 defidad.eth', 24),
+  )
+  check(
+    'called-it card name: every symbol the rule keeps for the faces to draw has a glyph in each face a name is set in (Geist 500 and 600, Fraunces 600 and its stand-in Newsreader), read from the font files themselves; all three cards print a name through the one rule, and none keeps a rule of its own',
+    keptSymbols.length > 20 && noGlyph.length === 0 && faces.every((f) => !f.has(0x27e0) && !f.has(0x1f43a)) &&
+      (cardSrc.match(/cardName\(/g) ?? []).length === 3 && /cardName\(top\.name \?\? '', 30\)/.test(cardSrc) && !/cleanLine\([^)]*name/.test(cardSrc) && !/\\p\{S\}/.test(cardSrc),
+    noGlyph.map((cp) => `U+${cp.toString(16)}`).join(' '),
   )
   const post = 'Loading up here.\nThis is the  bottom, mark this post. $250K (soon)?'
   const sq = splitQuote(post, 'This is the bottom')
@@ -580,7 +652,7 @@ export function calledRecordPins(check: Check): void {
     'called-it owner, names and the way back (review): "this viewer is the owner" is the record being verified AND X\'s user id on the cookie being the record\'s own, never the cookie\'s handle; a display name and a post\'s text are isolated (<bdi>) where a page prints them and a name is cleaned before it is drawn; Verify with X is mounted with no path of this lane\'s making (it reads its own page on press); a display name is not an input of any share text',
     /const mine = !!record\.verified && !!me && !!record\.profile\.xUserId && me\.xUserId === record\.profile\.xUserId/.test(recordPage) && !/me\.handle/.test(code(recordPage)) && !/me\.handle/.test(code(handlePage)) &&
       /<bdi>\{name\}<\/bdi>/.test(recordPage) && /cleanLine\(record\.profile\.name, 60\)/.test(recordPage) && /<bdi>\{cleanLine\(top\?\.name \?\? '', 60\)\}<\/bdi>/.test(handlePage) && /<p className="xrc-call__text">\s*<bdi>/.test(callCard) &&
-      /cleanLine\(record\.profile\.name, 24\)/.test(ogCard) && /<VerifyWithX symbol=\{symbol\} \/>/.test(parts) && !/<VerifyWithX[^>]*next=/.test(mineSrc.join('\n')) && !/profile|\.name\b/.test(code(read('lib/share-posts.ts')).slice(code(read('lib/share-posts.ts')).indexOf('export interface CalledPostInput'))),
+      /cardName\(record\.profile\.name, 24\)/.test(ogCard) && /<VerifyWithX symbol=\{symbol\} \/>/.test(parts) && !/<VerifyWithX[^>]*next=/.test(mineSrc.join('\n')) && !/profile|\.name\b/.test(code(read('lib/share-posts.ts')).slice(code(read('lib/share-posts.ts')).indexOf('export interface CalledPostInput'))),
   )
   check(
     'called-it what is counted, in the source (review R1, R8): the landing draws what the scan found and what viewers pasted as two groups, the pasted group under spec\'s mark and never inside the tally; a card and a picture card for a pasted post wear spec\'s ADDED_MARK (not a string of their own); a record nobody scanned offers the scan and its picture is its own kind, never "record"; the coverage line and the added line a page or a picture prints are the record\'s own words; nothing says "since" about what was read; how it is judged says what a label is and that a deleted post leaves',
