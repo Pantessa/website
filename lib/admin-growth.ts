@@ -434,8 +434,14 @@ export function mergePeople(
       }
     })
 
-  // Newest first, the way the account list already read.
-  return [...fromAccounts, ...fromWallets].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  // Most recently seen first, so a returning wallet's new trade is the top
+  // row and not buried under its old join date (2026-12-14: an owner wallet
+  // first seen in September signed on 12-13 and sat twenty rows down).
+  // Ties, and people never seen since joining, fall back to newest joined.
+  const seenMs = (p: Person) => Date.parse(p.lastSeenAt ?? p.createdAt) || 0
+  return [...fromAccounts, ...fromWallets].sort(
+    (a, b) => seenMs(b) - seenMs(a) || Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  )
 }
 
 /** How many people each filter would show — the chip counts. */

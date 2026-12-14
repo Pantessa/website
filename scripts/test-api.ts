@@ -8569,6 +8569,23 @@ async function main() {
       'growth people: last seen takes the latest of a sign-in, a turn and an arrival',
       gAcctRow.lastSeenAt === '2026-09-20T00:00:00.000Z' && gWalletRow.lastSeenAt === '2026-09-21T00:00:00.000Z',
     )
+    // 2026-12-14: an owner wallet first seen in September signed a trade on
+    // 12-13 and sat twenty rows down a list sorted by join date. The list
+    // reads most recently seen first; a returning wallet's new activity tops it.
+    const gReturn = G.mergePeople(
+      [gAcct],
+      [
+        { wallet: '0xcc', firstAt: '2026-09-15T00:00:00.000Z', lastAt: '2026-09-16T00:00:00.000Z' },
+        { wallet: '0xdd', firstAt: '2026-08-20T00:00:00.000Z', lastAt: '2026-12-13T12:30:00.000Z' },
+      ],
+      () => undefined,
+      () => false,
+    )
+    check(
+      'growth people: the list reads most recently seen first, not newest joined',
+      gReturn.map((x) => x.key).join(',') === '0xdd,u1,0xcc',
+      JSON.stringify(gReturn.map((x) => ({ k: x.key, seen: x.lastSeenAt, joined: x.createdAt }))),
+    )
     // Found in the browser, on Nate's own row: the same address holds BOTH an
     // email and a Google account, so an email-keyed row collided and React
     // left orphan rows behind on every filter change. The id is the key.
