@@ -79,6 +79,7 @@ import { buildFailedTurn, HOUSE_DOWN_CHIPS, leaksBuildPlumbing, swapAskSentence 
 import { buildsNatively } from '@/scripts/ask-ladder'
 import { noPoolChips, nothingToSellChips, unpriceableSellChips } from '@/lib/wall-chips'
 import { armGuardianPolicy } from '@/lib/hl-guardian-store'
+import { hlAutoChatTurn } from '@/lib/hl-auto-chat'
 import { compileJobAsk, stampSwapFeeTier, type CompiledJob } from '@/lib/jobs'
 import { planEthSupply } from '@/lib/aave-exec'
 import { wrapGasReserveWei } from '@/lib/weth-wrap'
@@ -1353,6 +1354,14 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
       nativeTrace({ type: 'status', label: `native swap layer: amending the pending ${pendingArtifact.kind} to ${swapFollowUp.intent.sellAmountHuman} ${(swapFollowUp.intent.sellToken ?? '').toUpperCase()} → ${(swapFollowUp.intent.buyToken ?? '').toUpperCase()} on ${pendingVenue === 'uniswap' ? 'Uniswap' : 'CoW'} (${chainById(pendingChainId)?.name})` })
       return await prepareSwapTurn(swapFollowUp.intent, walletAddress, pendingVenue, workingContext, nativeTrace, pendingChainId, swapFeeBps, contentOrigin)
     }
+
+    // Hyperliquid auto trades ("Auto long $50 of ETH on Hyperliquid when it
+    // falls to 1300"). Runs BEFORE DCA, the jobs compiler and every venue
+    // layer: its grammar demands the leading word "auto" and the venue, and a
+    // cadence or a condition in it must never become a one-shot order or a
+    // spot schedule. lib/hl-auto-chat owns the whole turn.
+    const hlAutoTurn = await hlAutoChatTurn({ message, walletAddress, walletProven, activeServers, internalRun, trace: nativeTrace })
+    if (hlAutoTurn) return NextResponse.json(hlAutoTurn)
 
     // DCA — recurring buys ("buy $10 of AAPL every week"), the due-period
     // chip's resume string, and pause/resume/cancel/list. Runs BEFORE the

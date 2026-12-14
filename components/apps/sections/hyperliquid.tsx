@@ -16,6 +16,7 @@
 
 import { useEffect, useState } from 'react'
 import TokenIcon from '@/components/TokenIcon'
+import AutoTrades from '@/components/apps/hl/AutoTrades'
 import { AppLineRow, AskButton, Fact, FactRow, ListBlock, ListRow, SectionFrame, SectionPending } from '@/components/apps/parts'
 import { readArmyContexts } from '@/lib/battle-feed'
 import type { ArmyContext } from '@/lib/battle'
@@ -325,7 +326,7 @@ function GetStarted({ v, tiles, onAsk, onRetry }: { v: HlView; tiles: SplashTile
   )
 }
 
-export function HyperliquidSection({ server, tiles, pending, density, onAsk, onRetry }: AppSectionProps) {
+export function HyperliquidSection({ server, tiles, pending, density, address, onAsk, onRetry }: AppSectionProps) {
   if (pending && tiles.length === 0) return <SectionPending server={server} line={density === 'line'} />
   const v = hlView(tiles)
   const open = v.positions.length > 0
@@ -419,11 +420,13 @@ export function HyperliquidSection({ server, tiles, pending, density, onAsk, onR
             </div>
             <PositionsTable positions={v.positions} onAsk={onAsk} />
           </div>
+          <AutoTrades address={address} density={density} onAsk={onAsk} />
           <MarketsBlock n={8} onAsk={onAsk} />
         </>
       ) : (
         <>
           <GetStarted v={v} tiles={tiles} onAsk={onAsk} onRetry={onRetry} />
+          {!v.error && <AutoTrades address={address} density={density} onAsk={onAsk} />}
           {!v.error && <MarketsBlock n={8} onAsk={onAsk} />}
         </>
       )}
