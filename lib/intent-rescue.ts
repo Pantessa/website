@@ -30,6 +30,7 @@ import { normalizeWorth } from '@/lib/chain-lexicon'
 import { chartSymbolByName } from '@/lib/charts'
 import { englishAsk } from '@/lib/ask-lingua'
 import { CARD_CLAUSE } from '@/lib/swap-intent'
+import { hlStopOrderAsk, hlTargetOrderAsk } from '@/lib/hl-asks'
 
 export interface RescueChip {
   label: string
@@ -37,12 +38,21 @@ export interface RescueChip {
   /** Which dapp's grammar the sentence belongs to — the route turns these
    *  into the working-set slugs the chip needs (lib/ask-apps). */
   venue: 'hyperliquid' | 'lido' | 'aave' | 'morpho' | 'swap' | 'bridge'
+  /** What the ask named that this reading cannot carry ("a stop at 1300").
+   *  A chip with this set is OFFERED with those words, never built unasked. */
+  drops?: string
+  /** The sentence that adds the dropped part once the position exists. */
+  then?: string
 }
 
 export interface RescueResult {
   chips: RescueChip[]
   /** What the net understood, for the reply line and the trace. */
   read: string
+  /** Set when the one reading leaves out a part of the ask (a price-level
+   *  stop or target). The route says so and offers the chip; it never
+   *  re-enters the ladder with a reading that silently drops it. */
+  dropped?: { what: string; then: string }
 }
 
 interface Slots {
@@ -53,6 +63,14 @@ interface Slots {
   /** "with a 5% stop" / "10% take profit" — a second action riding a perp
    *  open. A reading that drops it is never offered. */
   protect?: { pct: number; kind: 'stop' | 'take profit' }
+  /** "with a stop loss at 1300" / "target 1600": a stop or target named by
+   *  PRICE. No canonical open carries it; the reading says so. */
+  level?: { px: number; kind: 'stop' | 'target' }
+  /** "at 1400" / "@ 1400" / "limit 1400": the price of a resting order. */
+  limitPx?: number
+  /** "post only", "reduce only", "trailing", "twap"... an order type no
+   *  canonical sentence carries. A perp reading is not offered at all. */
+  orderType?: string
   side?: 'long' | 'short'
   fromChain?: string
   toChain?: string
@@ -151,6 +169,19 @@ function readSlots(raw: string): Slots {
     s.protect = { pct: Number(pct), kind: /^(?:take|tp)/.test(word) ? 'take profit' : 'stop' }
   }
 
+  // A stop or target named by price, a limit price, an order type. Read so
+  // that no perp reading can drop one of them (2026-12-14: "long $25 of eth
+  // on hyperliquid with a stop loss at 1300" was read as the bare long and
+  // built as a market order with no stop).
+  const NUM = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?)(?![\d,.]*\s?(?:%|x\b|times\b))`
+  const lvl = !prot ? m.match(new RegExp(String.raw`\b(stop(?:[\s-]?loss)?|sl|take[\s-]?profit|tp|target)\s+(?:order\s+)?(?:at|of|@|price)?\s*${NUM}`)) : null
+  if (lvl) s.level = { px: Number(lvl[2].replace(/,/g, '')), kind: /^(?:take|tp|target)/.test(lvl[1]) ? 'target' : 'stop' }
+  const noLvl = lvl ? m.replace(lvl[0], ' ') : m
+  const px = noLvl.match(new RegExp(String.raw`(?:\bat|@|\blimit(?:\s+(?:price|at|of))?)\s*${NUM}`))
+  if (px) s.limitPx = Number(px[1].replace(/,/g, ''))
+  const type = m.match(/\b(post[\s-]?only|reduce[\s-]?only|trailing|twap|bracket|oco|ioc|fok|alo)\b/)
+  if (type) s.orderType = type[1]
+
   const ok = (w?: string): w is string => !!w && /^[a-z][a-z0-9.]{1,11}$/.test(w) && !STOP.has(w)
   const from = m.match(/\bfrom\s+(?:my\s+)?([a-z]+)\b/)
   const to = m.match(/\b(?:to|onto)\s+([a-z]+)\b(?!\s+work)/)
@@ -218,11 +249,26 @@ function compose(s: Slots): RescueChip[] {
       add('hyperliquid', `${lev}${s.side} ${size} on hyperliquid, then ${guard}`, `${lev}${Side} ${size} on Hyperliquid, then a ${s.protect.pct}% ${s.protect.kind}`)
       return out
     }
-    add('hyperliquid', `${lev}${s.side} ${size} on hyperliquid`, `${lev}${Side} ${size} on Hyperliquid`)
+    // An order type the grammar does not carry: no reading is offered. The
+    // Hyperliquid layer names what it builds instead; the net never guesses.
+    if (s.orderType) return out
+    // A limit price rides the sentence (the Hyperliquid layer builds it as a
+    // resting order); a reading without it would be a different order.
+    const at = s.limitPx !== undefined && s.limitPx > 0 ? ` at ${s.limitPx}` : ''
+    add('hyperliquid', `${lev}${s.side} ${size}${at} on hyperliquid`, `${lev}${Side} ${size}${at} on Hyperliquid`)
+    if (s.level) {
+      // A stop or target by price is its own order on a position that exists.
+      // The open is offered with that said, and is never built unasked.
+      const chip = out[out.length - 1]
+      chip.drops = `${s.level.kind === 'stop' ? 'a stop' : 'a target'} at ${s.level.px}`
+      chip.then = (s.level.kind === 'stop' ? hlStopOrderAsk : hlTargetOrderAsk)({ coin: up(tok), side: s.side, price: s.level.px })
+      chip.label = `${chip.label} (no ${s.level.kind} yet)`
+      return out
+    }
   }
   // A perp word with a coin and no side ("perp hype", "leverage eth", "hype
   // futures"): the two sides as chips — the HL layer asks the size next.
-  if (s.verbs.has('perp') && !s.side && tok && !stable && !s.protect) {
+  if (s.verbs.has('perp') && !s.side && tok && !stable && !s.protect && !s.level && !s.orderType && s.limitPx === undefined) {
     const lev = s.leverage ? `${s.leverage}x ` : ''
     add('hyperliquid', `${lev}long ${up(tok)} on hyperliquid`, `${lev}Long ${up(tok)} on Hyperliquid`)
     add('hyperliquid', `${lev}short ${up(tok)} on hyperliquid`, `${lev}Short ${up(tok)} on Hyperliquid`)
@@ -392,5 +438,6 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
     slots.usd !== undefined ? `$${slots.usd}` : slots.units !== undefined ? String(slots.units) : null,
     slots.token ? up(slots.token) : null,
   ].filter(Boolean)
-  return { chips, read: bits.join(' · ') }
+  const partial = chips.length === 1 && chips[0].drops && chips[0].then ? { what: chips[0].drops, then: chips[0].then } : undefined
+  return { chips, read: bits.join(' · '), ...(partial ? { dropped: partial } : {}) }
 }

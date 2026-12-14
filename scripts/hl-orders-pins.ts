@@ -19,6 +19,7 @@ import { CancelRequest, OrderRequest } from '@nktkas/hyperliquid/api/exchange'
 import { canonicalize, createL1ActionHash, signL1Action } from '@nktkas/hyperliquid/signing'
 import { hlCancelAllAsk, hlCancelOrderAsk, hlLimitAsk, hlStopOrderAsk, hlTargetOrderAsk } from '../lib/hl-asks'
 import { parseGuardianArm } from '../lib/hl-guardian'
+import { rescueIntent } from '../lib/intent-rescue'
 import { compileJobAsk } from '../lib/jobs'
 import {
   HL_ALL_COINS,
@@ -138,6 +139,35 @@ export function hlOrdersPins(check: Check): void {
       triggerAsks.every(([ask, want]) => same(parseHlIntent(ask), want) && parseGuardianArm(ask) === null) &&
       triggerAsks.filter(([, want]) => want.coin !== 'KPEPE').every(([ask, want]) => hlCanonicalAsk(want) === ask),
     JSON.stringify(triggerAsks.map(([ask]) => [ask, parseHlIntent(ask)])),
+  )
+  // The intent net (lib/intent-rescue) reads loose perp asks into canonical
+  // sentences. It must never offer a reading that drops a stop, a target, a
+  // price or an order type the sentence named.
+  const reads = (a: string) => parseHlIntent(a) !== null
+  const net = (a: string) => rescueIntent(a, reads)
+  const stopByPrice = net('long $25 of eth on hyperliquid with a stop loss at 1300')
+  const limitAndStop = net('long $25 of eth at 1400 on hyperliquid with a stop loss at 1300')
+  const targetByPrice = net('short $50 of btc with take profit 60000')
+  check(
+    'intent net: a stop or target named by price is never dropped in silence. The open is offered with the missing part said, and the follow-up is the venue-side order sentence this layer reads',
+    !!stopByPrice?.dropped && stopByPrice.dropped.what === 'a stop at 1300' && stopByPrice.dropped.then === hlStopOrderAsk({ coin: 'ETH', side: 'long', price: 1300 }) &&
+      same(parseHlIntent(stopByPrice.dropped.then), { kind: 'stop', coin: 'ETH', triggerPx: 1300, side: 'long' }) && /no stop yet/.test(stopByPrice.chips[0].label) &&
+      !!targetByPrice?.dropped && targetByPrice.dropped.then === hlTargetOrderAsk({ coin: 'BTC', side: 'short', price: 60000 }),
+    JSON.stringify([stopByPrice, targetByPrice]),
+  )
+  check(
+    'intent net: a named limit price rides the reading (a resting limit, never a market order), and an order type the grammar does not carry gets no reading at all',
+    same(parseHlIntent(limitAndStop?.chips[0]?.resume ?? ''), { kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1400, notionalUsd: 25 }) && !!limitAndStop?.dropped &&
+      same(parseHlIntent(net('long $40 of eth @ 1390.5')?.chips[0]?.resume ?? ''), { kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1390.5, notionalUsd: 40 }) &&
+      net('long $25 of eth at 1400 post only on hyperliquid') === null && net('long 10x $30 sol reduce only') === null && net('leverage eth with a stop loss at 1300') === null,
+    JSON.stringify([limitAndStop, net('long $40 of eth @ 1390.5')]),
+  )
+  check(
+    'intent net: the readings that carried everything before still do (leverage is not a price, a percent stop is still the two-step job)',
+    net('long eth at 5x with $20')?.chips[0]?.resume === '5x long $20 of ETH on hyperliquid' && !net('long eth at 5x with $20')?.dropped &&
+      net('go 2x long on $12 of HYPE')?.chips[0]?.resume === '2x long $12 of HYPE on hyperliquid' &&
+      /then protect my HYPE long with a 5% stop$/.test(rescueIntent('2x long hype $12, 5% stop', () => true)?.chips[0]?.resume ?? ''),
+    JSON.stringify([net('long eth at 5x with $20'), net('go 2x long on $12 of HYPE')]),
   )
   const cancelAsks: [string, HlCancelIntent][] = [
     [hlCancelOrderAsk({ coin: 'ETH', oid: 123456 }), { kind: 'cancel', coin: 'ETH', oid: 123456 }],

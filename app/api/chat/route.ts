@@ -2776,6 +2776,18 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         // miss the ladder again, the inner pass offers it as the one chip
         // it always was — which renders now. Two or more readings are a
         // real question and stay chips.
+        // A reading that leaves out a part of the ask (a stop or target named
+        // by price) is said and offered, never built unasked: the trader
+        // would hold a position they believe is protected.
+        if (rescue.dropped) {
+          const chip = rescue.chips[0]
+          nativeTrace({ type: 'status', label: `intent net: the one reading leaves out ${rescue.dropped.what}; offered with that said, nothing built` })
+          return NextResponse.json({
+            reply: `🧭 I can open the position, but not with ${rescue.dropped.what} in the same step. Open it first. Once it has filled, say "${rescue.dropped.then}" and I'll build that as its own order.`,
+            clarify: { question: 'Open it without that?', options: [{ label: chip.label, resume: chip.resume }] },
+            buildPath: 'native-intent-net',
+          })
+        }
         if (one && !turnScope()?.rescue) {
           const chip = rescue.chips[0]
           nativeTrace({ type: 'status', label: `intent net: one reading (${rescue.read}) — building “${chip.resume}” in this turn, nothing to tap` })
