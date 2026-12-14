@@ -211,6 +211,74 @@ function leverageIn(m: string): number | undefined {
 // word — a stop, a swap, a send, a close, a "then" — sends it back to null so
 // the jobs compiler / guardian / planner keep the whole sentence.
 const SLOT_OTHER_ACTION_RE = /\b(?:then|after that|afterwards|close|exit|stop|stops|stop[\s-]?loss|take[\s-]?profit|tp|sl|protect|guard|swap|convert|bridge|send|transfer|stake|unstake|supply|lend|borrow|repay|withdraw|deposit|dca|every|weekly|daily|monthly|limit|alert|chart|if|when)\b/
+// Condition words (security review M1, 2026-12-14). "long $25 of eth below
+// 1300", "once it reaches 1300", "until friday": a condition this grammar does
+// not build, so the sentence is not read. `around`, `about` and `near` are a
+// condition unless they sit on the size ("about $20 of hype", "around 0.5
+// eth") or NEAR is the coin ("long $25 of near", "near perp").
+const HL_CONDITION_RE =
+  /~|\b(?:once|until|below|under|above|over)\b|\b(?:around|about|near)\b(?!\s+\$\s?\d)(?!\s+[\d.]+\s+[a-z])(?!\s+(?:on|perps?|perpetuals?|long|short|position)\b)(?<!\bof\s+near)(?<!\b(?:long|short|buy|sell|my|the)\s+near)/
+/** The first condition word in the sentence, or null. */
+function hlConditionWord(m: string): string | null {
+  return m.match(HL_CONDITION_RE)?.[0] ?? null
+}
+// "don't long $25 of eth on hl", "never short ...": telling us NOT to trade.
+const HL_NEGATED_RE = /\b(?:don['’]?t|do\s+not|never|shouldn['’]?t|should\s+not|won['’]?t|will\s+not|not)\s+(?:\w+\s+){0,3}?(?:long|short|buy|sell|open|place)\b/
+
+// ── Money, as this grammar reads it (security review M3) ───────────────────
+// A comma is a thousands separator and nothing else: "$1,250" is 1250,
+// "$12,50" and "$12,5" are unreadable (a comma decimal used to come back 100
+// times larger). A size or a price with a k / m suffix is unreadable too: it
+// is never guessed. This reader is the Hyperliquid grammar's own; the swap
+// grammars read money elsewhere and are not touched.
+const HL_PLAIN_NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`
+const HL_PLAIN_NUMBER_RE = new RegExp(`^${HL_PLAIN_NUMBER}$`)
+const HL_MAGNITUDE = String.raw`(?:[kmb]|mm|bn)\b|\s?(?:thousand|million|billion|grand)\b`
+const HL_DOLLAR_RE = new RegExp(String.raw`\$\s?(\d[\d,.]*\d|\d)(${HL_MAGNITUDE})?`, 'g')
+/** A number written the plain way, or NaN. */
+function hlPlainNumber(raw: string): number {
+  if (!HL_PLAIN_NUMBER_RE.test(raw)) return NaN
+  const n = Number(raw.replace(/,/g, ''))
+  return Number.isFinite(n) && n > 0 ? n : NaN
+}
+/** Every dollar figure in the sentence. `bad` = the first one this grammar
+ *  will not read (a comma that is not a thousands separator, a k / m suffix). */
+function hlDollarsIn(m: string): { values: number[]; bad: string | null } {
+  const values: number[] = []
+  let bad: string | null = null
+  for (const hit of m.matchAll(HL_DOLLAR_RE)) {
+    const n = hlPlainNumber(hit[1])
+    if (hit[2] || !Number.isFinite(n)) bad ??= hit[0].trim()
+    else values.push(n)
+  }
+  return { values, bad }
+}
+
+/**
+ * A number the open grammar did not read (security review M1). Once the size,
+ * the leverage and the coin are taken out of the sentence, any number left is
+ * a price, a level or a time the order would silently drop: "long $25 of eth
+ * 1300 on hl", "... for 1300", "... price 1300", "... at 10:30". Returns that
+ * number as typed, or null when every number was read. PURE.
+ */
+function hlStrayNumber(m: string, intent: { coin: string; notionalUsd?: number; sizeUnits?: number; leverage?: number }): string | null {
+  let t = m
+  if (intent.leverage !== undefined) {
+    for (const re of [...LEVERAGE_RES, ...LOOSE_LEVERAGE_RES]) {
+      t = t.replace(new RegExp(re.source, 'g'), (all: string, n: string) => (Number(n) === intent.leverage ? all.replace(n, ' ') : all))
+    }
+  }
+  const coin = intent.coin.toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (intent.notionalUsd !== undefined) t = t.replace(HL_DOLLAR_RE, ' ')
+  else if (intent.sizeUnits !== undefined && coin) t = t.replace(new RegExp(String.raw`(?<![\w$.,])${HL_PLAIN_NUMBER}\s+(?=${coin}\b)`), ' ')
+  if (coin) t = t.replace(new RegExp(String.raw`\b${coin}\b`, 'g'), ' ')
+  // A euro or pound figure with no rate published is a SIZE nobody converted
+  // (lib/chain-lexicon): the unsized answer asks for it in dollars. It is not
+  // a price, and no order is built from it.
+  if (intent.notionalUsd === undefined && intent.sizeUnits === undefined) t = t.replace(/[€£]\s?\d[\d.,]*/g, ' ')
+  return t.match(/(?<![a-z\d])\$?\s?\d[\d.,:]*[a-z%]*/)?.[0].trim() ?? null
+}
+
 // A question about perps is a READ, not an order ("what is a 2x long?").
 const SLOT_QUESTION_RE = /^(?:(?:can|could|would|will)\s+you\s+|please\s+)*(?:what|whats|what's|how|why|when|which|who|should|is|are|does|do|did|explain|tell me about)\b/
 const SLOT_NOT_A_COIN = new Set([
@@ -234,14 +302,18 @@ function slotCoin(m: string, sideWord: string): string | null {
 }
 /** A second action, both sides at once, or two different dollar figures —
  *  the sentence is more than one open, so no open grammar may claim it. */
-function hlOpenFenced(m: string): boolean {
+function hlOpenFenced(m: string, loose = false): boolean {
   if (SLOT_OTHER_ACTION_RE.test(m)) return true
   if (/\blong\b/.test(m) && /\bshort\b/.test(m)) return true
-  const dollars = [...m.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)/g)].map((d) => d[1].replace(/,/g, ''))
-  return new Set(dollars).size > 1
+  const dollars = hlDollarsIn(m)
+  if (new Set(dollars.values).size > 1) return true
+  // `loose` is the reading BEFORE the 2026-12-14 review: hlRestingNearMiss
+  // uses it to tell "an order with something unread in it" from "not an order".
+  if (loose) return false
+  return dollars.bad !== null || hlConditionWord(m) !== null || HL_NEGATED_RE.test(m)
 }
-function parseHlSlots(m: string, leverage: number | undefined, venueWorded: boolean): HlOrderIntent | HlUnsizedIntent | null {
-  if (hlOpenFenced(m) || SLOT_QUESTION_RE.test(m)) return null
+function parseHlSlots(m: string, leverage: number | undefined, venueWorded: boolean, loose = false): HlOrderIntent | HlUnsizedIntent | null {
+  if (hlOpenFenced(m, loose) || SLOT_QUESTION_RE.test(m)) return null
   const hasLong = /\blong\b/.test(m)
   const hasShort = /\bshort\b/.test(m)
   const perpWorded = venueWorded || /\b(?:perps?|perpetuals?|futures)\b/.test(m)
@@ -263,12 +335,14 @@ function parseHlSlots(m: string, leverage: number | undefined, venueWorded: bool
   const coin = slotCoin(m, sideWord)
   if (!coin) return null
   const withLev = leverage !== undefined ? { leverage } : {}
-  const dollars = [...m.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)/g)].map((d) => Number(d[1].replace(/,/g, '')))
-  if (dollars.length && Number.isFinite(dollars[0]) && dollars[0] > 0) {
+  const dollars = hlDollarsIn(m).values
+  if (dollars.length) {
     return { kind: 'open', coin: coin.toUpperCase(), isBuy, notionalUsd: dollars[0], ...withLev }
   }
-  const units = m.match(new RegExp(String.raw`(?<![\w$.])(\d+(?:\.\d+)?)\s+${coin}\b`))
-  if (units && Number(units[1]) > 0) return { kind: 'open', coin: coin.toUpperCase(), isBuy, sizeUnits: Number(units[1]), ...withLev }
+  // Units: "0.5 eth", "1,000 doge" (a comma is a thousands separator only).
+  const units = m.match(new RegExp(String.raw`(?<![\w$.,])(${HL_PLAIN_NUMBER})\s+${coin}\b`))
+  const unitsN = units ? hlPlainNumber(units[1]) : NaN
+  if (Number.isFinite(unitsN)) return { kind: 'open', coin: coin.toUpperCase(), isBuy, sizeUnits: unitsN, ...withLev }
   return { kind: 'open-unsized', coin: coin.toUpperCase(), isBuy, ...withLev }
 }
 // Filler tolerance (the aave-parse lesson): let "please", "for me", "now",
@@ -326,7 +400,18 @@ export function stripHlDexPrefixes(lowered: string): { text: string; dexOf: Map<
   return { text, dexOf }
 }
 
-function parseHlIntentText(m: string): HlIntent | null {
+function parseHlIntentText(m: string, loose = false): HlIntent | null {
+  const intent = parseHlIntentRaw(m, loose)
+  if (loose || !intent || (intent.kind !== 'open' && intent.kind !== 'open-unsized')) return intent
+  // An open is read only when every number in the sentence was read (review
+  // M1): a number left over is a price or a level the order would drop.
+  if (hlStrayNumber(m, intent) !== null) return null
+  // A question is a read, not an order ("should i long $25 of eth on hl?").
+  if (SLOT_QUESTION_RE.test(m)) return null
+  return intent
+}
+
+function parseHlIntentRaw(m: string, loose: boolean): HlIntent | null {
   const venueWorded = new RegExp(VENUE).test(m)
 
   // Orders that rest on the venue (a limit, a stop order, a target order) and
@@ -334,7 +419,7 @@ function parseHlIntentText(m: string): HlIntent | null {
   // 1400" for a market order and drop the price. `fenced` = the sentence names
   // a price or a resting order this layer cannot build as asked, so no grammar
   // below may claim a part of it.
-  const resting = parseHlResting(m, venueWorded)
+  const resting = loose ? null : parseHlResting(m, venueWorded)
   if (resting === 'fenced') return null
   if (resting) return resting
   const leverage = leverageIn(m)
@@ -342,7 +427,7 @@ function parseHlIntentText(m: string): HlIntent | null {
   // long/short beside the word "perp" is the third door; only the slot
   // reader opens it.)
   if (!venueWorded && leverage === undefined) {
-    return /\b(?:long|short)\b/.test(m) && /\b(?:perps?|perpetuals?)\b/.test(m) ? parseHlSlots(m, undefined, false) : null
+    return /\b(?:long|short)\b/.test(m) && /\b(?:perps?|perpetuals?)\b/.test(m) ? parseHlSlots(m, undefined, false, loose) : null
   }
   // Venue-less leverage asks: the deposit/close shapes below all demand the
   // venue word (they end in VENUE), so only the open shapes are reachable.
@@ -370,7 +455,7 @@ function parseHlIntentText(m: string): HlIntent | null {
   // Never claim PART of an ask (the #595 class). The jobs compiler runs above
   // this gate and takes "long …, then protect it"; if it ever misses one, an
   // open that silently drops the stop is worse than no claim at all.
-  if (hlOpenFenced(m)) return null
+  if (hlOpenFenced(m, loose)) return null
   const open = m.match(
     new RegExp(
       String.raw`\b(long|short|buy|sell)${FILLER}\s+(?:\$([\d.]+)(?:\s+(?:of|worth of))?\s+([a-z0-9]{2,10})|([\d.]+)\s+([a-z0-9]{2,10}))\s*(?:perp)?${venueTail}`,
@@ -390,7 +475,7 @@ function parseHlIntentText(m: string): HlIntent | null {
   // Any order of side / leverage / size / coin. Runs BEFORE the unsized
   // fallback: that one reads "open a 2x long on HYPE for $20" as unsized and
   // asks "how much?" with the answer sitting in the sentence.
-  const slots = parseHlSlots(m, leverage, venueWorded)
+  const slots = parseHlSlots(m, leverage, venueWorded, loose)
   if (slots?.kind === 'open') return slots
 
   // Unsized open — side + coin, no amount: "buy some HYPE and 2x long",
@@ -419,7 +504,7 @@ function parseHlIntentText(m: string): HlIntent | null {
 
 /** A price as a person types it after "at" / "@": "1400", "$1,400.5", ".12".
  *  Never a leverage ("at 5x"), a percent or a clock time. */
-const HL_PRICE = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?|\.\d+)(?![\d,.]*\d)(?!\s*(?:x\b|%|times\b|am\b|pm\b)|:\d)`
+const HL_PRICE = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?|\.\d+)(?![\d,.]*\d)(?!\s*(?:x\b|%|times\b|am\b|pm\b)|:\d)(?!${HL_MAGNITUDE})`
 const HL_AT_PRICE_RE = new RegExp(String.raw`(?:\bat|@)\s*${HL_PRICE}`, 'g')
 /** "limit 1400", "limit price of 1400", "limit at 1400" (the "at" form is
  *  also an at-price; the caller counts a span once). */
@@ -432,9 +517,20 @@ const HL_REST_FILLER = new Set([
   'new', 'market', 'with', 'trigger', 'price', 'reduce', 'only', 'reduce-only', 'now', 'for', 'on', 'position', 'perp', 'id', 'number', 'resting', 'that', 'it',
 ])
 
+/** Words a limit sentence may carry beside its side, size, coin and price. */
+const HL_LIMIT_FILLER = new Set([
+  'long', 'short', 'buy', 'sell', 'of', 'worth', 'perps', 'perpetual', 'perpetuals', 'go', 'going', 'lets', "let's", 'wanna', 'need', 'just', 'in', 'into', 'at', 'using',
+  'leverage', 'leveraged', 'margin', 'x', 'times', 'usd', 'usdc', 'dollars', 'some', 'order', 'limit', 'hey', 'hi', 'ok', 'okay', 'id', "i'd", 'im', "i'm", 'do', 'get', 'take',
+  'will', 'hyperliquid', 'hl', 'size', 'sized', 'exposure', 'notional',
+])
+
 function hlPriceOf(raw: string): number {
-  const n = Number(raw.replace(/,/g, ''))
-  return Number.isFinite(n) && n > 0 ? n : NaN
+  // A comma is a thousands separator only ("1,300"); "13,00" is unreadable.
+  if (raw.startsWith('.')) {
+    const n = Number(raw)
+    return Number.isFinite(n) && n > 0 ? n : NaN
+  }
+  return hlPlainNumber(raw)
 }
 
 function hlRestCoin(word: string | undefined): string | null {
@@ -540,8 +636,18 @@ function parseHlLimit(m: string): HlLimitIntent | 'fenced' | null {
     .trim()
   // An order type this layer does not build must not come back as a plain limit.
   if (new RegExp(HL_LIMIT_TYPE).test(m)) return 'fenced'
+  if (SLOT_QUESTION_RE.test(m) || HL_NEGATED_RE.test(m)) return 'fenced'
   const inner = parseHlIntentText(rest)
   if (!inner || inner.kind !== 'open') return 'fenced'
+  // The WHOLE sentence or none of it, like a stop, a target and a cancel: what
+  // is left once the order's own words are out must be filler. "long $25 of
+  // eth at 1400 on hl tomorrow" is not a plain limit.
+  const coinWord = inner.coin.toLowerCase()
+  const left = rest
+    .replace(new RegExp(String.raw`\b${VENUE}`, 'g'), ' ')
+    .split(/[\s,.!?]+/)
+    .filter((w) => w && w !== coinWord && !HL_LIMIT_FILLER.has(w) && !HL_REST_FILLER.has(w) && !/^\$?[\d.,]+x?$/.test(w))
+  if (left.length) return 'fenced'
   return {
     kind: 'limit',
     coin: inner.coin,
@@ -566,7 +672,7 @@ function parseHlResting(m: string, venueWorded: boolean): HlRestingIntent | 'fen
 /** A sentence this layer does NOT build as written, with the nearest
  *  sentences it does build. */
 export interface HlRestingNearMiss {
-  reason: 'bracket' | 'two-orders' | 'order-type' | 'range' | 'no-venue' | 'price-unread'
+  reason: 'bracket' | 'partial-trigger' | 'two-orders' | 'order-type' | 'range' | 'no-venue' | 'price-unread' | 'amount-unread' | 'condition-unread' | 'negated'
   /** Plain words: what is not built, and that nothing was. */
   reply: string
   question: string
@@ -626,8 +732,27 @@ export function hlRestingNearMiss(message: string): HlRestingNearMiss | null {
         const put = i === keep ? ` ${hit[0].replace(/^\s*(?:with|and|plus)\s+/, '')} ` : ' '
         return t.slice(0, at) + put + t.slice(at + hit[0].length)
       }, m)
-    const base = read(without(null))
-    if (base && base.kind === 'open') {
+    const baseText = without(null)
+    const base = read(baseText)
+    // A sentence about a position already held ("... on my eth long for 0.5
+    // eth") asks for a stop on PART of it. That is never answered with a new
+    // position (review L8): the bracket reading needs the open's own side word
+    // sitting on its own size, and no "my eth long" in the sentence.
+    const held = m.match(/\b(?:my|the)\s+([a-z0-9]{1,10})\s+(long|short|position)\b/)
+    const ownSize = /\b(?:long|short|buy|sell)\s+(?:\$\s?\d|\d)/.test(baseText)
+    if (held && triggers.length === 1) {
+      const coin = hlRestCoin(held[1])
+      const triggerPx = hlPriceOf(triggers[0][2])
+      const sized = /\$\s?\d|(?<![a-z\d])\d[\d.,]*\s*(?:%|[a-z])|\b(?:half|part|some|quarter|third)\b/.test(baseText)
+      if (!coin || !Number.isFinite(triggerPx) || !sized) return null
+      add({ kind: triggers[0][1] as 'stop' | 'target', coin, triggerPx, ...(held[2] === 'position' ? {} : { side: held[2] as 'long' | 'short' }) })
+      return done(
+        'partial-trigger',
+        '🚫 A stop order or a target order for part of a position is not built yet, so nothing was built. The one Pantessa builds covers the whole position.',
+        'Place it on the whole position?',
+      )
+    }
+    if (base && base.kind === 'open' && ownSize && !held) {
       add(base)
       for (const hit of triggers) {
         const triggerPx = hlPriceOf(hit[2])
@@ -646,8 +771,46 @@ export function hlRestingNearMiss(message: string): HlRestingNearMiss | null {
     return null
   }
 
-  // 2. A priced long or short that is not a plain limit.
-  if (!/\b(?:long|short|buy|sell)\b/.test(m) || ![...m.matchAll(HL_AT_PRICE_RE), ...m.matchAll(HL_LIMIT_PRICE_RE)].length) return null
+  if (!/\b(?:long|short|buy|sell)\b/.test(m)) return null
+  // 2. An order with something in it this grammar did not read (review M1,
+  // M3, N6): a number that is not the size, the leverage or a price after
+  // "at"; a condition word; an amount written with a comma decimal or a k / m
+  // suffix; a "don't". The reading from before the review (`loose`) says it IS
+  // an order on this venue, so it is answered here, by name, with no chip: a
+  // chip would be the same order with the unread part dropped.
+  const pricedSpans = [...m.matchAll(HL_AT_PRICE_RE), ...m.matchAll(HL_LIMIT_PRICE_RE)]
+  const perpish = venueWorded || leverageIn(m) !== undefined
+  const say = (reason: HlRestingNearMiss['reason'], reply: string): HlRestingNearMiss => ({ reason, reply, question: '', options: [] })
+  // (An order, not talk about one: the side word sits right on its size, the
+  // sentence is short, and it asks nothing.)
+  const sizedOrder = m.length <= 140 && /\b(?:long|short|buy|sell)\s+(?:\$\s?\d|\d)/.test(m) && !/\?/.test(m) && !SLOT_QUESTION_RE.test(m)
+  if (perpish && HL_NEGATED_RE.test(m) && m.length <= 140) return say('negated', '🚫 That reads as telling me not to trade, so nothing was built.')
+  if (perpish && sizedOrder) {
+    const badAmount = hlDollarsIn(m).bad ?? pricedSpans.map((hit) => hit[1]).find((raw) => !Number.isFinite(hlPriceOf(raw))) ?? null
+    if (badAmount !== null) {
+      return say('amount-unread', `🚫 I could not read the figure ${badAmount}, so nothing was built. Write the full number with a point for cents and no letter after it: 12.50, or 1250, or 25000.`)
+    }
+  }
+  if (!pricedSpans.length) {
+    if (SLOT_QUESTION_RE.test(m)) return null
+    // "long $25 of eth when it hits 1300 on hl": never an order here, and an
+    // auto trade only when it says so (lib/hl-auto owns the word).
+    const ifWord = m.match(/\b(?:if|when)\b/)?.[0]
+    if (perpish && sizedOrder && ifWord && !/\bauto/.test(m)) {
+      return say('condition-unread', `🚫 That order carries a condition I did not read (the word ${ifWord}), so nothing was built. Pantessa builds a market order, or a limit at one price right after the word at.`)
+    }
+    const loose = m.length <= 140 ? parseHlIntentText(m, true) : null
+    if (!loose || (loose.kind !== 'open' && loose.kind !== 'open-unsized')) return null
+    const stray = hlStrayNumber(m, loose)
+    if (stray !== null) {
+      return say('price-unread', `🚫 I did not read the price in that. The ${stray} is not a size, a leverage or a price right after the word at, so nothing was built. For a limit order, put one price right after the word at. For a market order, leave the number out.`)
+    }
+    const word = hlConditionWord(m)
+    if (word !== null) {
+      return say('condition-unread', `🚫 That order carries a condition I did not read (${word === '~' ? 'the ~ sign' : `the word ${word}`}), so nothing was built. Pantessa builds a market order, or a limit at one price right after the word at.`)
+    }
+    return null
+  }
   const here = venueWorded ? '' : ' on hyperliquid'
   if (new RegExp(HL_LIMIT_TYPE).test(m)) {
     // "good for a day", "expires in 2 hours": the lifetime's own words go too.

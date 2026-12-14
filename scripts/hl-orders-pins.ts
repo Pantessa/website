@@ -199,9 +199,8 @@ export function hlOrdersPins(check: Check): void {
       same(parseHlIntent('3x long $25 of eth at 1400 on hl'), { ...eth25, leverage: 3 }),
   )
   check(
-    'grammar (limit): a clock time is not a price ("at 10:30", "at 10am", "at 10 pm" stay the market order they were, never a limit at 1 or at 10), a percent is not a price, and a range ("at 1400-1500", "at 1400 or 1450") is not ONE price, so it is nothing',
-    ['long $25 of sp500 at 10:30 on hyperliquid', 'long $25 of eth at 10am on hyperliquid', 'long $25 of eth at 10 pm on hyperliquid', 'long $25 of eth at 9:05 on hl'].every((a) => same(parseHlIntent(a), parseHlIntent(a.replace(/ at \S+( pm)?/, '')))) &&
-      same(parseHlIntent('long $25 of eth at 10:30 on hyperliquid'), { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25 }) &&
+    'grammar (limit): a clock time is not a price ("at 10:30", "at 10am", "at 10 pm" are never a limit at 1 or at 10) and, since the 2026-12-14 review, not a market order either: a time is a number the order would drop, so the sentence is not read and is answered by name; a percent is not a price, and a range ("at 1400-1500", "at 1400 or 1450") is not ONE price, so it is nothing',
+    ['long $25 of sp500 at 10:30 on hyperliquid', 'long $25 of eth at 10am on hyperliquid', 'long $25 of eth at 10 pm on hyperliquid', 'long $25 of eth at 9:05 on hl', 'long $25 of eth at 10:30 on hyperliquid'].every((a) => parseHlIntent(a) === null && hlRestingNearMiss(a)?.reason === 'price-unread' && hlRestingNearMiss(a)?.options.length === 0) &&
       ['long $25 of eth at 1400-1500 on hyperliquid', 'long $25 of eth at 1400 or 1450 on hyperliquid', 'long $25 of eth at 1400 to 1500 on hl', 'long $25 of eth at 1400 and 1450 on hl'].every((a) => parseHlIntent(a) === null) &&
       same(parseHlIntent('long $25 of eth at 1400. on hyperliquid'), eth25) && same(parseHlIntent('long $25 of eth at 1,400.50 on hyperliquid'), { ...eth25, limitPx: 1400.5 }) && same(parseHlIntent('short $25 of hype at .5 on hyperliquid'), { kind: 'limit', coin: 'HYPE', isBuy: false, limitPx: 0.5, notionalUsd: 25 }),
   )
@@ -265,8 +264,8 @@ export function hlOrdersPins(check: Check): void {
       ['place a stop order at 1300 and a target order at 1600 on my eth long on hyperliquid', 'long $25 of eth at 1400 post only on hyperliquid', 'long $25 of eth at 1400-1500 on hyperliquid', 'long $25 of eth at 1400'].every((a) => resumes(a).every((r) => parseHlIntent(r)?.kind !== 'open') && ASCII.test(near(a)!.reply.replace(/^\S+ /, ''))),
   )
   check(
-    'not built as written: it answers only a Hyperliquid order sentence with a buildable sentence beside it. A sentence that parses, a spot ask with a price ("buy $25 of eth at 1400" is a spot limit, another layer\'s), a question, the Guardian\'s words, a clock time and an unrelated ask all return nothing',
-    ['Long $25 of ETH at 1400 on Hyperliquid', 'buy $25 of eth at 1400', 'sell $50 of ETH at 2000', 'what happens if I long eth at 1400 on hyperliquid?', 'is hyperliquid safe', 'long $25 of eth at 10:30 on hyperliquid',
+    'not built as written: it answers only a Hyperliquid order sentence with a buildable sentence beside it. A sentence that parses, a spot ask with a price ("buy $25 of eth at 1400" is a spot limit, another layer\'s), a question, the Guardian\'s words and an unrelated ask all return nothing',
+    ['Long $25 of ETH at 1400 on Hyperliquid', 'buy $25 of eth at 1400', 'sell $50 of ETH at 2000', 'what happens if I long eth at 1400 on hyperliquid?', 'is hyperliquid safe',
       'long $25 of eth at 1400 on hyperliquid with a stop loss at 1300', 'protect my eth long with a stop at 1300 on hyperliquid', 'cancel my dca on hyperliquid', 'swap 1 usdc for eth', 'place a stop order at 1300 on my eth long on hyperliquid if btc falls'].every((a) => near(a) === null),
   )
   check(
@@ -907,6 +906,77 @@ export async function hlOrdersServedPins(check: Check, base: string): Promise<vo
   )
 }
 
+// ── Round 2: the security review's findings, each pinned ───────────────────
+export function hlOrdersReviewPins(check: Check): void {
+  const near = hlRestingNearMiss
+  const unread = (a: string, reason: string): boolean => parseHlIntent(a) === null && near(a)?.reason === reason && near(a)?.options.length === 0 && /nothing was built/.test(near(a)?.reply ?? '') && !/["\u201c]/.test(near(a)?.reply ?? '')
+  const M1 = [
+    'long $25 of eth below 1300 on hl', 'long $25 of eth under 1300 on hyperliquid', 'long $25 of eth at around 1300 on hl', 'long $25 of eth at ~1300 on hl', 'long $25 of eth @ ~1300 on hl',
+    'long $25 of eth once it reaches 1300 on hyperliquid', 'long $25 of eth 1300 on hl', 'long $25 of eth for 1300 on hl', 'long $25 of eth price 1300 on hl', 'long $500 of eth below 1300 on hyperliquid',
+    'long $25 of eth near 1300 on hl', 'long $25 of eth about 1300 on hl', 'long $25 of eth above 1300 on hl', 'long $25 of eth over 1300 on hl', 'long $25 of eth until 1300 on hl', 'long eth 1300 on hl', '3x long $25 of eth 1300',
+  ]
+  check(
+    'M1: a number the grammar did not read is never dropped. Every sentence the review listed ("below 1300", "under 1300", "at around 1300", "at ~1300", "@ ~1300", "once it reaches 1300", a bare "1300", "for 1300", "price 1300") is NOT read, and is answered "I did not read the price in that" with no chip at all',
+    M1.every((a) => unread(a, 'price-unread') && /I did not read the price in that/.test(near(a)!.reply)),
+    M1.filter((a) => !unread(a, 'price-unread')).join(' | '),
+  )
+  check(
+    'M1: a condition with no number in it ("near the low", "once it dips", "if it drops", "when it hits 1300") is not read either and is named; an auto trade sentence is left to its own layer',
+    ['long $25 of eth near the low on hl', 'long $25 of eth once it dips on hyperliquid', 'long $25 of eth when it hits 1300 on hl', 'long $25 of eth if it drops to 1300 on hyperliquid'].every((a) => unread(a, 'condition-unread')) &&
+      parseHlIntent('auto long $25 of eth when it hits 1300 on hl') === null && near('auto long $25 of eth when it hits 1300 on hl') === null,
+  )
+  check(
+    'M1: the limit reads the WHOLE sentence or none of it. A second condition after the price ("... at 1400 on hyperliquid once it reaches 1500", "... at 1400 on hl below 1300"), or a word it does not know ("tomorrow"), is nothing, never a plain limit at 1400',
+    ['long $25 of eth at 1400 on hyperliquid once it reaches 1500', 'long $25 of eth at 1400 on hl below 1300'].every((a) => unread(a, 'price-unread')) &&
+      parseHlIntent('long $25 of eth at 1400 on hl tomorrow') === null && parseHlIntent('long $25 of eth at 1400 on hl 1300') === null,
+  )
+  const plain: [string, unknown][] = [
+    ['long $25 of eth on hl', { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25 }],
+    ['3x long $25 of eth', { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25, leverage: 3 }],
+    ['long 0.01 eth on hyperliquid', { kind: 'open', coin: 'ETH', isBuy: true, sizeUnits: 0.01 }],
+    ['long $25 of near on hyperliquid', { kind: 'open', coin: 'NEAR', isBuy: true, notionalUsd: 25 }],
+    ['3x long near on hyperliquid', { kind: 'open-unsized', coin: 'NEAR', isBuy: true, leverage: 3 }],
+    ['long about $20 of hype on hl', { kind: 'open', coin: 'HYPE', isBuy: true, notionalUsd: 20 }],
+    ['long $25 of eth at 5x on hyperliquid', { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25, leverage: 5 }],
+    ['long hype x2 with $20', { kind: 'open', coin: 'HYPE', isBuy: true, notionalUsd: 20, leverage: 2 }],
+    ['Buy $20 worth of HYPE and open a 2x long position on Hyperliquid perpetuals', { kind: 'open', coin: 'HYPE', isBuy: true, notionalUsd: 20, leverage: 2 }],
+    ['long $25 of xyz:SP500 on hyperliquid', { kind: 'open', coin: 'xyz:SP500', isBuy: true, notionalUsd: 25 }],
+    ['long eth on hl', { kind: 'open-unsized', coin: 'ETH', isBuy: true }],
+    ['long $1,250 of eth on hl', { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 1250 }],
+    ['long 1,000 doge on hl', { kind: 'open', coin: 'DOGE', isBuy: true, sizeUnits: 1000 }],
+    ['Long $25 of ETH at 1400 on Hyperliquid', { kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1400, notionalUsd: 25 }],
+    ['can you please long $25 of eth at 1400 on hl', { kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1400, notionalUsd: 25 }],
+    ['long $1,250.50 of eth at 1,400 on hl', { kind: 'limit', coin: 'ETH', isBuy: true, limitPx: 1400, notionalUsd: 1250.5 }],
+  ]
+  check(
+    'M1: the plain shapes still read exactly as before: a dollar size, a unit size, leading and trailing leverage, the planner\'s own chip, a builder-dex coin, the unsized open, NEAR as a coin, "about $20" as a size, a thousands comma, and the limit',
+    plain.every(([a, want]) => same(parseHlIntent(a), want)),
+    plain.filter(([a, want]) => !same(parseHlIntent(a), want)).map(([a]) => `${a} -> ${JSON.stringify(parseHlIntent(a))}`).join(' | '),
+  )
+  const M3 = ['long $12,50 of eth on hl', 'long $12,5 of eth on hyperliquid', 'long $12,50 of eth at 1400 on hl', 'short $7,5 of btc at 120000 on hl', 'long $25k of eth on hl', 'long $2.5k of eth on hl', 'long $1m of eth on hl', 'long $25 of eth at 13,00 on hl']
+  check(
+    'M3: a comma is a thousands separator only. "$12,50", "$12,5" and "$7,5" are unreadable (never 1250, 125 or 75), a k or m suffix on a size is never guessed, a price written "13,00" is unreadable; each is refused BY NAME (the figure as typed is in the answer) with no chip. A price with a k suffix ("at 100k") is not read',
+    M3.every((a) => unread(a, 'amount-unread')) &&
+      /\$12,50/.test(near('long $12,50 of eth on hl')!.reply) && /\$25k/.test(near('long $25k of eth on hl')!.reply) && /13,00/.test(near('long $25 of eth at 13,00 on hl')!.reply) &&
+      unread('long $25 of eth at 100k on hl', 'price-unread') && /100k/.test(near('long $25 of eth at 100k on hl')!.reply),
+    M3.filter((a) => !unread(a, 'amount-unread')).map((a) => `${a} -> ${JSON.stringify(parseHlIntent(a))} ${near(a)?.reason}`).join(' | '),
+  )
+  check(
+    'N6: a "don\'t" builds nothing and is answered as one; a question builds nothing and is left to the layers that answer questions',
+    ["don't long $25 of eth at 1300 on hl", "don't long $25 of eth on hl", 'do not short $50 of btc on hyperliquid', 'never long $25 of eth on hl'].every((a) => unread(a, 'negated')) &&
+      ['should i long $25 of eth at 1300 on hl?', 'should i long $25 of eth on hl?', 'what is a 2x long?'].every((a) => parseHlIntent(a) === null && near(a) === null),
+  )
+  const partial = near('place a stop order at 1300 on my eth long on hl for 0.5 eth')
+  const bracket = near('long $25 of eth on hyperliquid with a stop order at 1300 and a target order at 1600')
+  check(
+    'L8: a stop on PART of a position held ("place a stop order at 1300 on my eth long on hl for 0.5 eth") is never answered with a new position: it says a partial stop is not built and offers only the whole-position stop. The bracket answer (open first, then each order) is kept for a sentence that opens one',
+    partial?.reason === 'partial-trigger' && /part of a position is not built yet/.test(partial.reply) && partial.options.length === 1 && same(parseHlIntent(partial.options[0].resume), { kind: 'stop', coin: 'ETH', triggerPx: 1300, side: 'long' }) &&
+      partial.options.every((o) => parseHlIntent(o.resume)?.kind !== 'open') && near('set a target order at 1600 on my eth position on hl for half')?.reason === 'partial-trigger' &&
+      bracket?.reason === 'bracket' && bracket.options.length === 3,
+    JSON.stringify(partial),
+  )
+}
+
 // Runnable alone (a harness may import this file: guard on argv).
 if (process.argv[1]?.endsWith('hl-orders-pins.ts')) {
   let pass = 0
@@ -917,6 +987,7 @@ if (process.argv[1]?.endsWith('hl-orders-pins.ts')) {
     else fail++
   }
   hlOrdersPins(check)
+  hlOrdersReviewPins(check)
   void (async () => {
     await hlOrdersSignPins(check)
     if (process.argv.includes('--live')) {
