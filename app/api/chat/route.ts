@@ -65,7 +65,7 @@ import { INTENT_SLUG_RE, mintSlug } from '@/lib/intent-links'
 import prismaDb from '@/lib/db'
 import { fiatClause, fiatInAsk, mentionsFiat, prettyChainWord } from '@/lib/chain-lexicon'
 import { warmFiatRates } from '@/lib/ecb-fx'
-import { arbitrumUsdcBalance, buildHlExecTurn, fetchHlSnapshot, hlAgentOf, HL_MIN_DEPOSIT_USDC, hlCanonicalAsk, hlMinOpenUsd, hlOpenCollateralShortfall, hlUnsizedChips, nearestHlCoins, parseHlIntent, type HlOpenShortfall, type HlOrderIntent } from '@/lib/hyperliquid-exec'
+import { arbitrumUsdcBalance, buildHlExecTurn, fetchHlSnapshot, hlAgentOf, HL_MIN_DEPOSIT_USDC, hlCanonicalAsk, hlMinOpenUsd, hlOpenCollateralShortfall, hlRestingNearMiss, hlUnsizedChips, nearestHlCoins, parseHlIntent, type HlOpenShortfall, type HlOrderIntent } from '@/lib/hyperliquid-exec'
 import { parseGuardianArm } from '@/lib/hl-guardian'
 import { fenceGuardianCoin } from '@/lib/hl-guardian-fence'
 
@@ -1868,6 +1868,18 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     // swap layer so "buy 10 syrup perp on hyperliquid" isn't mistaken for a
     // spot swap.
     const hlIntent = parseHlIntent(message)
+    // A priced or bracketed order this layer does not build as written (a stop
+    // attached to a new order, post-only, a price range): named here, with the
+    // sentences that ARE built, so no later layer re-reads it without its
+    // price and builds a market order.
+    const hlNearMiss = hlIntent ? null : hlRestingNearMiss(message)
+    if (hlNearMiss) {
+      const hlAgent = hlAgentOf(activeServers)
+      if (hlAgent.agent && hlAgent.usable) {
+        nativeTrace({ type: 'status', label: `native hl layer claimed the turn: not built as written (${hlNearMiss.reason}), offering ${hlNearMiss.options.length} sentence${hlNearMiss.options.length === 1 ? '' : 's'} it does build` })
+        return NextResponse.json({ reply: hlNearMiss.reply, ...(hlNearMiss.options.length ? { clarify: { question: hlNearMiss.question, options: hlNearMiss.options } } : {}), buildPath: 'native-hl-exec' })
+      }
+    }
     if (hlIntent) {
       const hlAgent = hlAgentOf(activeServers)
       if (hlAgent.agent && hlAgent.usable) {
@@ -1876,7 +1888,9 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         // knows what they meant: offer the same ask with the listed coin.
         // A failed universe read falls through — the build refuses by name.
         let hlOnBuilderDex = false
-        if (hlIntent.kind !== 'deposit') {
+        // (A cancel that names no coin has no market to resolve: its build
+        // reads the wallet's live orders and names each one.)
+        if (hlIntent.kind !== 'deposit' && hlIntent.coin !== undefined) {
           // The coin resolves on the MAIN book first, then on the builder
           // dexes the order layer places orders on (lib/hl-dex — `SP500` is
           // `xyz:SP500`). "Isn't a Hyperliquid perp" is said only when every
@@ -1899,7 +1913,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
             if (near.length) {
               return NextResponse.json({
                 reply: `📈 **${hlIntent.coin}** isn't a Hyperliquid perp. Did you mean ${near.map((n) => `**${n}**`).join(' or ')}? Pick one and I'll build it.`,
-                clarify: { question: `Which market?`, options: near.map((n) => ({ label: hlCanonicalAsk(hlIntent, n).replace(/ on hyperliquid$/, '').replace(/^./, (c) => c.toUpperCase()), resume: hlCanonicalAsk(hlIntent, n) })) },
+                clarify: { question: `Which market?`, options: near.map((n) => ({ label: hlCanonicalAsk(hlIntent, n).replace(/ on hyperliquid$/i, '').replace(/^./, (c) => c.toUpperCase()), resume: hlCanonicalAsk(hlIntent, n) })) },
                 buildPath: 'native-hl-exec',
               })
             }
@@ -1975,7 +1989,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
             if (autoTurn) return autoTurn
           }
         }
-        const what = hlIntent.kind === 'deposit' ? `deposit ${hlIntent.amountUsdc} USDC` : `${hlIntent.kind} ${hlIntent.coin}`
+        const what = hlIntent.kind === 'deposit' ? `deposit ${hlIntent.amountUsdc} USDC` : `${hlIntent.kind} ${hlIntent.coin ?? 'orders (every market)'}`
         nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${what} on Hyperliquid — planner bypassed` })
         try {
           const turn = await buildHlExecTurn(hlIntent, walletAddress, nativeTrace, message)

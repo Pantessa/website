@@ -33,7 +33,7 @@ import { crossChainFloorBlock, floorProblemLine } from '@/lib/venue-floor'
 import { PRIVATE_LANE_CLOSED_NOTE, privateLaneOpen } from '@/lib/private-lane'
 import { LIFI_DESTINATIONS, type LifiDestination } from '@/lib/lifi-destinations'
 import { chainAlt, canonicalChainWord, normalizeArrows, normalizeChainWords, normalizeWorth } from '@/lib/chain-lexicon'
-import { hlUnsizedChips, parseHlIntent, type HlIntent, type HlOrderIntent } from '@/lib/hyperliquid-exec'
+import { hlCanonicalAsk, hlUnsizedChips, isHlRestingIntent, parseHlIntent, type HlIntent, type HlOrderIntent } from '@/lib/hyperliquid-exec'
 import { parseGuardianArm, type GuardianArmAsk } from '@/lib/hl-guardian'
 import { fenceGuardianCoin } from '@/lib/hl-guardian-fence'
 
@@ -815,6 +815,14 @@ export const JOB_SEGMENT_PARSERS: JobSegmentParser[] = [
           ],
           title,
         }
+      }
+      // An order that rests on the venue (a limit, a stop or target order) or
+      // a cancel is not a job step yet: a job waits for each step to SETTLE,
+      // and a resting order may never fill. Refused by name, never dropped and
+      // never built as a market order.
+      if (isHlRestingIntent(hl)) {
+        const what = hl.kind === 'limit' ? 'a limit order that rests on Hyperliquid' : hl.kind === 'cancel' ? 'a cancel of resting Hyperliquid orders' : `a ${hl.kind} order that rests on Hyperliquid`
+        return { problem: `names ${what}, which cannot be a step in a multi-step job yet. Send it on its own: "${hlCanonicalAsk(hl)}".` }
       }
       const o = hl as HlOrderIntent
       const title =

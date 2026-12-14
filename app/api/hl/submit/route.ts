@@ -10,18 +10,26 @@ import {
   guardHlLeverageBuild,
   HL_NONCE_MAX_AGE_MS,
   canonicalizeHlAction,
+  hlActionShape,
   hlActionTypedData,
   hlApproveBuilderFeeTypedData,
+  hlShapeForKind,
+  HL_ALL_COINS,
   hlCoinLabel,
   hlConsentMessage,
   hlSendAssetTypedData,
   HL_EXEC_POLICY_HOST,
   type HlWireAction,
   type HlWireApproveBuilderFeeAction,
+  type HlWireCancelAction,
   type HlWireLeverageAction,
+  type HlWireLimitOrderAction,
   type HlWireOrderAction,
   type HlWireSendAssetAction,
+  type HlWireTriggerOrderAction,
 } from '@/lib/hyperliquid-exec'
+import { guardHlCancelBuild, guardHlLimitBuild, guardHlTriggerBuild, readHlOpenOrders } from '@/lib/hl-orders'
+import type { GuardrailReport } from '@/lib/tx-guardrails'
 import { policyCheck } from '@/lib/tx-guardrails'
 import { getActiveGrant, recordLedger, spentTodayUsd, toPolicy } from '@/lib/grant-store'
 
@@ -50,6 +58,17 @@ export const dynamic = 'force-dynamic'
 //               No delegation → 409 { code: 'delegation-required' } and the
 //               client offers the one-time "enable trading" approval.
 // Both converge on the same guard + policy + venue relay below.
+//
+// SIX kinds of L1 action reach the venue from here, and no other shape does
+// (hlActionShape is exact: an unknown key, a second order, a grouping or a
+// time-in-force this layer does not build is refused before the re-guard):
+//   open / close    one IOC order at the mark (guardHlExecBuild)
+//   limit           one good-until-cancelled order that opens (guardHlLimitBuild)
+//   stop / target   one reduce-only market trigger on the live position
+//                   (guardHlTriggerBuild)
+//   cancel          (asset, order id) pairs, each one the signer's own LIVE
+//                   open order (guardHlCancelBuild over frontendOpenOrders)
+//   leverage        updateLeverage (guardHlLeverageBuild)
 //
 // Two USER-SIGNED actions ride the same relay (typed data on the wallet's OWN
 // chain, so every wallet signs them; never delegated): the one-time
@@ -105,8 +124,8 @@ export async function POST(req: NextRequest) {
       if (typeof expected?.leverage !== 'number') {
         return NextResponse.json({ error: 'expected.leverage is required for a leverage update.' }, { status: 400 })
       }
-    } else if (expected?.kind !== 'open' && expected?.kind !== 'close') {
-      return NextResponse.json({ error: 'expected.kind must be open|close.' }, { status: 400 })
+    } else if (hlShapeForKind(expected?.kind) === null) {
+      return NextResponse.json({ error: 'expected.kind must be open|close|limit|stop|target|cancel.' }, { status: 400 })
     }
   }
   const isTestnet = body.isTestnet === true
@@ -299,32 +318,55 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'This build is stale (nonce >2 min old) — ask again for a fresh quote.' }, { status: 400 })
   }
 
-  // 2 — re-guard against the live market. Leverage updates get their own
-  //     guard (asset/mode/multiple pinned vs live meta); orders the full
-  //     market re-check.
+  // 2 — re-guard against the live venue. First the SHAPE: the action must be
+  //     exactly one of the shapes this layer builds, and the one its caller
+  //     says it is. A resting order sent as an "open", a trigger with a key
+  //     we never write, an action type we do not know: refused here.
+  const kind = isLeverage ? 'leverage' : (expected.kind as string)
+  const shape = hlActionShape(action)
+  const wantShape = isLeverage ? 'leverage' : hlShapeForKind(expected.kind)
+  if (shape === null || shape !== wantShape) {
+    return NextResponse.json(
+      { error: `Refused at submit: ${shape === null ? 'this is not an action Pantessa builds' : `the action is not the ${kind} it was sent as`}. Nothing reached Hyperliquid.` },
+      { status: 403 },
+    )
+  }
   // The coin as the ask named it (`SP500`, `xyz:SP500`, `HYPE`): the snapshot
   // resolves it to the venue's market the same way the build did — the main
   // book first, then the builder dexes we place orders on — and the guard
-  // then holds the action's asset id to THAT market's live id.
-  const coin = hlCoinLabel(expected.coin)
-  let snap
-  try {
-    snap = await fetchHlSnapshot(coin, from, isTestnet, expected.kind === 'open' ? expected.isBuy : undefined)
-  } catch (e) {
-    return NextResponse.json({ error: `Hyperliquid read failed: ${(e as Error).message}` }, { status: 502 })
+  // then holds the action's asset id to THAT market's live id. (A cancel has
+  // no market to price: it is held to the wallet's live open orders instead.)
+  const coin = expected.coin === HL_ALL_COINS ? HL_ALL_COINS : hlCoinLabel(expected.coin)
+  let snap: Awaited<ReturnType<typeof fetchHlSnapshot>> | null = null
+  let guard: GuardrailReport
+  if (kind === 'cancel') {
+    let open
+    try {
+      open = (await readHlOpenOrders(from, isTestnet)).rows
+    } catch (e) {
+      return NextResponse.json({ error: `Hyperliquid read failed: ${(e as Error).message}` }, { status: 502 })
+    }
+    guard = guardHlCancelBuild(action as HlWireCancelAction, { open, coin })
+  } else {
+    try {
+      snap = await fetchHlSnapshot(coin, from, isTestnet, kind === 'open' || kind === 'limit' ? expected.isBuy : undefined)
+    } catch (e) {
+      return NextResponse.json({ error: `Hyperliquid read failed: ${(e as Error).message}` }, { status: 502 })
+    }
+    const market = { dex: snap.dex ?? null, dexIndex: snap.dexIndex ?? null, localIndex: snap.localIndex, isTestnet }
+    const live = { markPx: snap.markPx, assetIndex: snap.assetIndex, withdrawableUsd: snap.withdrawableUsd, positionSzi: snap.positionSzi, szDecimals: snap.szDecimals, ...market }
+    guard = isLeverage
+      ? guardHlLeverageBuild(
+          { kind: 'open', coin, leverage: expected.leverage },
+          action as HlWireLeverageAction,
+          { assetIndex: snap.assetIndex, maxLeverage: snap.maxLeverage, marginMode: snap.marginMode, ...market },
+        )
+      : kind === 'limit'
+        ? guardHlLimitBuild({ coin, isBuy: expected.isBuy }, action as HlWireLimitOrderAction, live)
+        : kind === 'stop' || kind === 'target'
+          ? guardHlTriggerBuild({ coin, kind }, action as HlWireTriggerOrderAction, live)
+          : guardHlExecBuild({ kind: kind as 'open' | 'close', coin, isBuy: expected.isBuy }, action as HlWireOrderAction, live)
   }
-  const market = { dex: snap.dex ?? null, dexIndex: snap.dexIndex ?? null, localIndex: snap.localIndex, isTestnet }
-  const guard = isLeverage
-    ? guardHlLeverageBuild(
-        { kind: 'open', coin, leverage: expected.leverage },
-        action as HlWireLeverageAction,
-        { assetIndex: snap.assetIndex, maxLeverage: snap.maxLeverage, marginMode: snap.marginMode, ...market },
-      )
-    : guardHlExecBuild(
-        { kind: expected.kind as 'open' | 'close', coin, isBuy: expected.isBuy },
-        action as HlWireOrderAction,
-        { markPx: snap.markPx, assetIndex: snap.assetIndex, withdrawableUsd: snap.withdrawableUsd, positionSzi: snap.positionSzi, szDecimals: snap.szDecimals, ...market },
-      )
   if (!guard.ok) {
     const bad = guard.checks.filter((c) => !c.ok && c.level === 'block').map((c) => c.note)
     return NextResponse.json({ error: `Refused at submit: ${bad.join(' ')}` }, { status: 403 })
@@ -416,7 +458,61 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: 'leverage-set', leverage: expected.leverage })
   }
 
-  const status = (venue.response as { data?: { statuses?: unknown[] } })?.data?.statuses?.[0]
+  const statuses = (venue.response as { data?: { statuses?: unknown[] } })?.data?.statuses ?? []
+  const errorOf = (st: unknown): string | null => (st && typeof st === 'object' && 'error' in st ? String((st as { error: unknown }).error) : null)
+  const ledger = async (note: string) => {
+    if (!grant) return
+    // Nothing has traded when an order rests or is cancelled: amount 0.
+    await recordLedger({ grantId: grant.id, host: HL_EXEC_POLICY_HOST, serviceName: 'Hyperliquid', amountUsd: 0, ok: true, note: `${note}${delegation ? ' (delegated agent)' : ''}`, orgId: grant.orgId ?? undefined }).catch(() => {})
+  }
+  const tradeUrl = (c: string) => `https://app.hyperliquid${isTestnet ? '-testnet' : ''}.xyz/trade/${c}`
+
+  // Cancel: one status per (asset, order id), in order. "success" or an error
+  // (the order filled or was cancelled between our read and the venue's).
+  if (kind === 'cancel') {
+    const cancels = (action as HlWireCancelAction).cancels
+    const failed = cancels.map((c, i) => ({ oid: c.o, error: errorOf(statuses[i]) })).filter((f): f is { oid: number; error: string } => f.error !== null)
+    const cancelled = cancels.length - failed.length
+    if (cancelled === 0) return NextResponse.json({ error: failed[0]?.error ?? 'Hyperliquid cancelled nothing.' }, { status: 502 })
+    await ledger(`hl cancel: ${cancelled} order${cancelled === 1 ? '' : 's'} on ${coin === HL_ALL_COINS ? 'every market' : coin}`)
+    return NextResponse.json({
+      status: 'cancelled',
+      cancelled,
+      failed,
+      note: `Cancelled ${cancelled} order${cancelled === 1 ? '' : 's'}${failed.length ? `. ${failed.length} could not be cancelled: ${failed[0].error}` : ''}`,
+      valueUsd: null,
+      explorerUrl: coin === HL_ALL_COINS ? `https://app.hyperliquid${isTestnet ? '-testnet' : ''}.xyz/trade` : tradeUrl(coin),
+    })
+  }
+  const status = statuses[0]
+  // A limit that rests, a stop or target order: the venue answers with the
+  // order id it now holds (`resting`), or says it is waiting for its trigger.
+  if (kind === 'limit' || kind === 'stop' || kind === 'target') {
+    const err = errorOf(status)
+    if (err) return NextResponse.json({ error: err }, { status: 502 })
+    const market = snap?.coin ?? coin
+    const restingOid = status && typeof status === 'object' && 'resting' in status ? Number((status as { resting: { oid: number } }).resting?.oid) : null
+    const filledNow = status && typeof status === 'object' && 'filled' in status ? (status as { filled: { totalSz: string; avgPx: string; oid: number } }).filled : null
+    if (kind === 'limit') {
+      await ledger(`hl limit ${filledNow ? 'filled' : 'resting'}: ${coin}`)
+      return NextResponse.json({
+        status: filledNow ? 'filled' : 'resting',
+        filled: filledNow,
+        oid: filledNow?.oid ?? restingOid,
+        note: filledNow ? null : `Limit order resting on Hyperliquid${restingOid ? ` (order ${restingOid})` : ''}`,
+        valueUsd: guard.valueUsd,
+        explorerUrl: tradeUrl(market),
+      })
+    }
+    await ledger(`hl ${kind} order placed: ${coin}`)
+    return NextResponse.json({
+      status: 'waiting-for-trigger',
+      oid: restingOid,
+      note: `${kind === 'stop' ? 'Stop' : 'Target'} order resting on Hyperliquid${restingOid ? ` (order ${restingOid})` : ''}`,
+      valueUsd: null,
+      explorerUrl: tradeUrl(market),
+    })
+  }
   if (status && typeof status === 'object' && 'error' in status) {
     return NextResponse.json({ error: String((status as { error: unknown }).error) }, { status: 502 })
   }
@@ -441,6 +537,6 @@ export async function POST(req: NextRequest) {
     filled,
     valueUsd: guard.valueUsd,
     // The venue's own market name — a builder-dex market is `xyz:SP500` there.
-    explorerUrl: `https://app.hyperliquid${isTestnet ? '-testnet' : ''}.xyz/trade/${snap.coin ?? coin}`,
+    explorerUrl: tradeUrl(snap?.coin ?? coin),
   })
 }
