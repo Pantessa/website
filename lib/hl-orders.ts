@@ -638,8 +638,24 @@ export async function buildHlRestingTurn(
 ): Promise<HlExecTurn> {
   const isTestnet = opts?.isTestnet === true
   if (intent.kind === 'cancel') return cancelTurn(intent, walletAddress, trace, isTestnet)
-  if (intent.kind === 'limit') return limitTurn(intent, walletAddress, trace, isTestnet)
-  return triggerTurn(intent, walletAddress, trace, isTestnet)
+  try {
+    if (intent.kind === 'limit') return await limitTurn(intent, walletAddress, trace, isTestnet)
+    return await triggerTurn(intent, walletAddress, trace, isTestnet)
+  } catch (err) {
+    // The venue refused or dropped a read (it meters reads: "429 Too Many
+    // Requests"). Say so in plain words. Anything else keeps its own message.
+    if (hlVenueUnreadable(err)) {
+      trace({ type: 'status', label: `native hl layer: the venue did not answer a read (${err instanceof Error ? err.message.slice(0, 80) : 'unknown'}), nothing built` })
+      return { reply: '🚫 Hyperliquid did not answer just now, so nothing was built. Try again in a moment.', buildPath: 'native-hl-exec' }
+    }
+    throw err
+  }
+}
+
+/** A read the venue refused or dropped, as against a refusal with a reason. */
+export function hlVenueUnreadable(err: unknown): boolean {
+  const text = err instanceof Error ? `${err.name} ${err.message}` : String(err)
+  return /\b(?:429|50[0234])\b|too many requests|fetch failed|timed? ?out|network|ECONNRESET|ENOTFOUND|socket hang up/i.test(text)
 }
 
 async function cancelTurn(intent: HlCancelIntent, wallet: string, trace: (event: unknown) => void, isTestnet: boolean): Promise<HlExecTurn> {

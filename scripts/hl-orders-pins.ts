@@ -60,6 +60,7 @@ import {
   hlCancelScope,
   hlOpenOrderLine,
   hlOpenOrderRows,
+  hlVenueUnreadable,
   selectHlCancels,
 } from '../lib/hl-orders'
 import { HL_BUILDER_FEE_TENTH_BPS, TREASURY_ADDRESS } from '../lib/fees'
@@ -165,6 +166,13 @@ export function hlOrdersPins(check: Check): void {
     same(parseHlIntent('long $25 of eth at 5x on hyperliquid'), { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25, leverage: 5 }) &&
       same(parseHlIntent('short $50 of btc on hl at 5x'), { kind: 'open', coin: 'BTC', isBuy: false, notionalUsd: 50, leverage: 5 }) &&
       same(parseHlIntent('3x long $25 of eth at 1400 on hl'), { ...eth25, leverage: 3 }),
+  )
+  check(
+    'grammar (limit): a clock time is not a price ("at 10:30", "at 10am", "at 10 pm" stay the market order they were, never a limit at 1 or at 10), a percent is not a price, and a range ("at 1400-1500", "at 1400 or 1450") is not ONE price, so it is nothing',
+    ['long $25 of sp500 at 10:30 on hyperliquid', 'long $25 of eth at 10am on hyperliquid', 'long $25 of eth at 10 pm on hyperliquid', 'long $25 of eth at 9:05 on hl'].every((a) => same(parseHlIntent(a), parseHlIntent(a.replace(/ at \S+( pm)?/, '')))) &&
+      same(parseHlIntent('long $25 of eth at 10:30 on hyperliquid'), { kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25 }) &&
+      ['long $25 of eth at 1400-1500 on hyperliquid', 'long $25 of eth at 1400 or 1450 on hyperliquid', 'long $25 of eth at 1400 to 1500 on hl', 'long $25 of eth at 1400 and 1450 on hl'].every((a) => parseHlIntent(a) === null) &&
+      same(parseHlIntent('long $25 of eth at 1400. on hyperliquid'), eth25) && same(parseHlIntent('long $25 of eth at 1,400.50 on hyperliquid'), { ...eth25, limitPx: 1400.5 }) && same(parseHlIntent('short $25 of hype at .5 on hyperliquid'), { kind: 'limit', coin: 'HYPE', isBuy: false, limitPx: 0.5, notionalUsd: 25 }),
   )
   check(
     'grammar (limit): a sentence that names a price is NEVER built as a market order. Before this layer "Long $25 of ETH at 1400 on Hyperliquid" parsed as a market open and the price was dropped; now a priced sentence is a limit or nothing (two prices, an order type we do not build, no venue and no leverage)',
@@ -517,6 +525,11 @@ export function hlOrdersPins(check: Check): void {
     'consent: the text changes when ANY term changes: the nonce, the price, the size, the side, the asset, the trigger, the worst price, stop to target, one order fewer, one order swapped, the coin named. No two of them read the same',
     new Set([...texts, ...changed]).size === texts.length + changed.length,
   )
+  check(
+    'venue: a read the venue refused or dropped (it meters reads: "429 Too Many Requests") is told apart from a refusal with a reason, so the chat says "did not answer, nothing was built" for the first and keeps the reason for the second',
+    [new Error('429 Too Many Requests - null'), new Error('fetch failed'), new Error('502 Bad Gateway'), new Error('The operation timed out'), 'socket hang up'].every((e) => hlVenueUnreadable(e)) &&
+      [new Error("FOO isn't a Hyperliquid perp"), new Error('Order size rounds down to zero'), new Error('ETH has no mark price')].every((e) => !hlVenueUnreadable(e)),
+  )
   // An open guard must not wave a resting order through.
   const openGuard = guardHlExecBuild({ kind: 'open', coin: 'ETH', isBuy: true }, limit as unknown as HlWireOrderAction, { markPx: 1500, assetIndex: 1, withdrawableUsd: 200, positionSzi: 0 })
   check(
@@ -572,10 +585,20 @@ export async function hlOrdersSignPins(check: Check): Promise<void> {
   )
 }
 
+/** One read of the venue's public info API. The venue meters reads per
+ *  address (HTTP 429 with an empty body): a refused read is an error that says
+ *  so, never a null that reads like an empty account. */
+async function venueInfo(body: unknown): Promise<unknown> {
+  const res = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const json = res.ok ? await res.json().catch(() => null) : null
+  if (json === null) throw new Error(`the venue's info API did not answer ${(body as { type?: string }).type} (HTTP ${res.status}${res.status === 429 ? ', rate limited: wait a minute and run again' : ''})`)
+  return json
+}
+
 /** READ-ONLY against the venue's public info API. Stops at the guard report:
  *  the built action is never signed and never sent. */
 export async function hlOrdersLivePins(check: Check): Promise<void> {
-  const post = (body: unknown) => fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json())
+  const post = venueInfo
   const mids = (await post({ type: 'allMids' })) as Record<string, string>
   const mark = Number(mids.ETH)
   // An address nobody holds: no collateral, no position, no orders.
@@ -617,7 +640,7 @@ export async function hlOrdersLivePins(check: Check): Promise<void> {
   // written down here): a build for it can be read and can never be signed.
   const ethAsset = ((await post({ type: 'meta' })) as { universe: { name: string }[] }).universe.findIndex((u) => u.name === 'ETH')
   const tape = (await post({ type: 'recentTrades', coin: 'ETH' })) as { users: string[] }[]
-  const users = [...new Set(tape.flatMap((t) => t.users))].slice(0, 30)
+  const users = [...new Set(tape.flatMap((t) => t.users))].slice(0, 8)
   let stopBuilt = false
   let cancelBuilt = false
   for (const user of users) {
@@ -713,7 +736,7 @@ export async function hlOrdersServedPins(check: Check, base: string): Promise<vo
     const res = await fetch(`${base}/api/hl/submit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     return { status: res.status, body: (await res.json().catch(() => ({}))) as { error?: string; code?: string } }
   }
-  const mids = (await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'allMids' }) }).then((r) => r.json())) as Record<string, string>
+  const mids = (await venueInfo({ type: 'allMids' })) as Record<string, string>
   const mark = Number(mids.ETH)
   const snap: HlMarketSnapshot = { ...ETH, markPx: mark }
   const limit = buildHlLimitAction({ kind: 'limit', coin: 'ETH', isBuy: true, limitPx: Math.round(mark * 0.97), notionalUsd: 25 }, snap)
@@ -775,8 +798,19 @@ if (process.argv[1]?.endsWith('hl-orders-pins.ts')) {
   void (async () => {
     await hlOrdersSignPins(check)
     if (process.argv.includes('--live')) {
-      await hlOrdersLivePins(check)
-      if (process.env.BASE) await hlOrdersServedPins(check, process.env.BASE)
+      // A live read that fails is a red that says why, never a crash and never a pass.
+      try {
+        await hlOrdersLivePins(check)
+      } catch (err) {
+        check('live (read-only): the venue answered every read these checks make', false, err instanceof Error ? err.message.split('\n')[0] : String(err))
+      }
+      if (process.env.BASE) {
+        try {
+          await hlOrdersServedPins(check, process.env.BASE)
+        } catch (err) {
+          check('served: the server and the venue answered every request these checks make', false, err instanceof Error ? err.message.split('\n')[0] : String(err))
+        }
+      }
     }
     console.log(`\n${pass} passed, ${fail} failed`)
     process.exit(fail ? 1 : 0)

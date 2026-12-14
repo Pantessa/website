@@ -419,7 +419,7 @@ function parseHlIntentText(m: string): HlIntent | null {
 
 /** A price as a person types it after "at" / "@": "1400", "$1,400.5", ".12".
  *  Never a leverage ("at 5x"), a percent or a clock time. */
-const HL_PRICE = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?|\.\d+)(?![\d,.]*\s*(?:x\b|%|times\b|am\b|pm\b)|:\d)`
+const HL_PRICE = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?|\.\d+)(?![\d,.]*\d)(?!\s*(?:x\b|%|times\b|am\b|pm\b)|:\d)`
 const HL_AT_PRICE_RE = new RegExp(String.raw`(?:\bat|@)\s*${HL_PRICE}`, 'g')
 /** "limit 1400", "limit price of 1400", "limit at 1400" (the "at" form is
  *  also an at-price; the caller counts a span once). */
@@ -524,6 +524,8 @@ function parseHlLimit(m: string): HlLimitIntent | 'fenced' | null {
   if (spans.length > 1) return 'fenced'
   const limitPx = hlPriceOf(spans[0].raw)
   if (!Number.isFinite(limitPx)) return 'fenced'
+  // "at 1400-1500", "at 1400 or 1450": a range is not one price.
+  if (/^\s*(?:-|to\b|or\b|and\b)\s*\$?\d/.test(m.slice(spans[0].end))) return 'fenced'
   const rest = (m.slice(0, spans[0].start) + ' ' + m.slice(spans[0].end))
     .replace(/\b(?:(?:place|set|put|make|open|create)\s+)?(?:an?\s+)?(?:gtc\s+)?limit(?:\s+(?:order|price))?(?:\s+(?:to|for))?\b/g, ' ')
     .replace(/\bgtc\b|\bgood\s+(?:un)?til+\s+cancel+ed\b/g, ' ')
