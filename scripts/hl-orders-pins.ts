@@ -20,6 +20,7 @@ import { canonicalize, createL1ActionHash, signL1Action } from '@nktkas/hyperliq
 import { hlCancelAllAsk, hlCancelOrderAsk, hlLimitAsk, hlStopOrderAsk, hlTargetOrderAsk } from '../lib/hl-asks'
 import { parseGuardianArm } from '../lib/hl-guardian'
 import { rescueIntent } from '../lib/intent-rescue'
+import { hlAutoAsk, parseHlAutoAsk } from '../lib/hl-auto'
 import { compileJobAsk } from '../lib/jobs'
 import {
   HL_ALL_COINS,
@@ -180,8 +181,20 @@ export function hlOrdersPins(check: Check): void {
         'long $500 of eth below 1300 on hyperliquid',
         'long $10k of eth',
         '2x long hype $12, 5% stop, tp at 40',
-      ].every((a) => rescueIntent(a, () => true) === null),
+      ].every((a) => (rescueIntent(a, () => true)?.chips ?? []).every((c) => /^Auto /.test(c.resume) && parseHlIntent(c.resume) === null)) &&
+      rescueIntent('close my eth long at 1600 on hyperliquid', () => true) === null && rescueIntent('long $10k of eth', () => true) === null,
     JSON.stringify(bothLevels),
+  )
+  const waits = (a: string) => rescueIntent(a, reads)?.chips.map((c) => c.resume) ?? null
+  check(
+    'intent net: an open that waits for a price is offered as an auto trade rule in that grammar\'s own sentence (it arms nothing), with both directions when the words do not say which, and never from a percent, a size over the limit or an unsized ask',
+    same(waits('long $25 of eth when it drops to 1300'), [hlAutoAsk({ kind: 'price', coin: 'ETH', side: 'long', usd: 25, leverage: null, direction: 'falls', triggerPx: 1300, period: null, times: 1, stopPct: null })]) &&
+      same(waits('3x short $50 of btc once it breaks above 120000'), ['Auto 3x short $50 of BTC on Hyperliquid when it rises to 120000']) &&
+      same(waits('long $25 of eth when it hits 1300 on hl'), ['Auto long $25 of ETH on Hyperliquid when it falls to 1300', 'Auto long $25 of ETH on Hyperliquid when it rises to 1300']) &&
+      (waits('long $25 of eth when it hits 1300 on hl') ?? []).every((a) => parseHlAutoAsk(a)?.ok === true && parseHlIntent(a) === null) &&
+      waits('long $25 of eth when it drops 5%') === null && waits('long $5000 of eth below 1300 on hyperliquid') === null && waits('long eth when it drops to 1300') === null &&
+      waits('long $25 of eth if it drops to 1300 with a stop loss at 1200') === null,
+    JSON.stringify([waits('long $25 of eth when it drops to 1300'), waits('long $25 of eth when it hits 1300 on hl'), waits('long $25 of eth when it drops 5%')]),
   )
   const cancelAsks: [string, HlCancelIntent][] = [
     [hlCancelOrderAsk({ coin: 'ETH', oid: 123456 }), { kind: 'cancel', coin: 'ETH', oid: 123456 }],

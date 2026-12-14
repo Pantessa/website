@@ -31,6 +31,7 @@ import { chartSymbolByName } from '@/lib/charts'
 import { englishAsk } from '@/lib/ask-lingua'
 import { CARD_CLAUSE } from '@/lib/swap-intent'
 import { hlStopOrderAsk, hlTargetOrderAsk } from '@/lib/hl-asks'
+import { hlAutoAsk, parseHlAutoAsk } from '@/lib/hl-auto'
 
 export interface RescueChip {
   label: string
@@ -43,6 +44,9 @@ export interface RescueChip {
   drops?: string
   /** The sentence that adds the dropped part once the position exists. */
   then?: string
+  /** The chip's sentence was checked against its own grammar here (an auto
+   *  trade rule), so the ladder's `verify` is not asked. */
+  selfVerified?: boolean
 }
 
 export interface RescueResult {
@@ -74,6 +78,12 @@ interface Slots {
   numbers?: number[]
   /** "$10k", "2m": a suffix the grammar does not read. Never guessed. */
   suffixed?: boolean
+  /** "when it drops to 1300" / "if it breaks above 1500" / "once it hits
+   *  1400": the open waits for a price. That is an auto trade rule, which the
+   *  wallet reviews and signs once; it is never a market order now. */
+  waitsFor?: { direction: 'falls' | 'rises' | null }
+  /** A percent anywhere ("drops 5%"): a move, not a price. No rule is guessed from it. */
+  percent?: boolean
   /** "at 1400" / "@ 1400" / "limit 1400": the price of a resting order. */
   limitPx?: number
   /** "post only", "reduce only", "trailing", "twap"... an order type no
@@ -192,6 +202,10 @@ function readSlots(raw: string): Slots {
   s.closing = /\b(?:clos(?:e|ing)|exit|flatten|reduce|trim|unwind|cancel)\b/.test(m)
   s.numbers = [...m.matchAll(/(?<![a-z\d.])\d[\d,]*(?:\.\d+)?(?![a-z]{2,}|\d)/g)].map((d) => Number(d[0].replace(/,/g, '')))
   s.suffixed = /\d\s?[km]\b/.test(m)
+  s.percent = /%|\bpercent\b/.test(m)
+  const falls = /\b(?:drops?|falls?|dips?|sinks?|slides?|goes\s+down|comes?\s+down|down\s+to|below|under|at\s+or\s+below)\b/.test(m)
+  const rises = /\b(?:rises?|climbs?|breaks?(?:\s+out)?|pumps?|goes\s+up|up\s+to|above|over|at\s+or\s+above)\b/.test(m)
+  if (/\b(?:when|if|once|as\s+soon\s+as)\b/.test(m) || falls || rises) s.waitsFor = { direction: falls === rises ? null : falls ? 'falls' : 'rises' }
 
   const ok = (w?: string): w is string => !!w && /^[a-z][a-z0-9.]{1,11}$/.test(w) && !STOP.has(w)
   const from = m.match(/\bfrom\s+(?:my\s+)?([a-z]+)\b/)
@@ -253,6 +267,23 @@ function compose(s: Slots): RescueChip[] {
   // suffix ("$10k") or a sentence about closing is never read as a plain open.
   const carried = [s.usd, s.units, s.leverage, s.protect?.pct, s.limitPx, ...(s.levels ?? []).map((l) => l.px)]
   const perpUnread = !!s.closing || !!s.suffixed || (s.numbers ?? []).some((n) => !carried.includes(n))
+
+  // "long $25 of eth when it drops to 1300": an open that waits for a price
+  // is an auto trade rule. The reading is that rule's own sentence, which
+  // arms nothing: the turn answers with what it would do and where to review
+  // and sign it. Offered only when exactly one number is left over (the
+  // price), and with both directions as chips when the words do not say which.
+  if (s.verbs.has('perp') && s.side && tok && !stable && s.waitsFor && s.usd !== undefined && !s.closing && !s.suffixed && !s.percent && !s.protect && !s.levels?.length && !s.orderType && s.units === undefined) {
+    const left = (s.numbers ?? []).filter((n) => ![s.usd, s.leverage].includes(n))
+    const price = left.length === 1 ? left[0] : s.limitPx
+    if (price !== undefined && price > 0 && left.every((n) => n === price)) {
+      for (const direction of s.waitsFor.direction ? [s.waitsFor.direction] : (['falls', 'rises'] as const)) {
+        const resume = hlAutoAsk({ kind: 'price', coin: up(tok), side: s.side, usd: s.usd, leverage: s.leverage ?? null, direction, triggerPx: price, period: null, times: 1, stopPct: null })
+        if (parseHlAutoAsk(resume)?.ok) out.push({ venue: 'hyperliquid', resume, label: resume, selfVerified: true })
+      }
+      if (out.length) return out
+    }
+  }
 
   // Perps — side + coin, sized or not (the HL layer asks the size with chips).
   if (s.verbs.has('perp') && s.side && tok && !stable && !perpUnread) {
@@ -449,7 +480,7 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
     const key = c.resume.toLowerCase()
     if (seen.has(key) || key === text.toLowerCase()) continue
     seen.add(key)
-    if (verify(c.resume)) chips.push(c)
+    if (c.selfVerified || verify(c.resume)) chips.push(c)
     if (chips.length >= max) break
   }
   if (!chips.length) return null
