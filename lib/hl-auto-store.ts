@@ -195,9 +195,16 @@ export async function readHlAutoMarkets(): Promise<Map<string, HlAutoMarket>> {
 let marketsCache: { at: number; markets: Map<string, HlAutoMarket> } | null = null
 export async function readHlAutoMarketsCached(): Promise<Map<string, HlAutoMarket>> {
   if (marketsCache && Date.now() - marketsCache.at < 20_000) return marketsCache.markets
-  const markets = await readHlAutoMarkets()
-  marketsCache = { at: Date.now(), markets }
-  return markets
+  try {
+    const markets = await readHlAutoMarkets()
+    marketsCache = { at: Date.now(), markets }
+    return markets
+  } catch (e) {
+    // The venue rate-limits by address. A preview may lean on a read up to
+    // two minutes old; arming and the sweep never come through here.
+    if (marketsCache && Date.now() - marketsCache.at < 120_000) return marketsCache.markets
+    throw e
+  }
 }
 
 /** What the fire needs to know about the account, for one market. Collateral
@@ -267,7 +274,8 @@ export async function checkHlAutoTerms(
   try {
     all = markets ?? (await readHlAutoMarkets())
   } catch (e) {
-    return { ok: false, status: 502, error: `Hyperliquid did not answer with its markets (${(e as Error).message}). Nothing was armed. Try again.` }
+    console.warn('[hl-auto] market read failed:', (e as Error).message)
+    return { ok: false, status: 502, error: 'Hyperliquid did not answer with its prices just now. Nothing was armed. Try again in a minute.' }
   }
   const market = all.get(terms.coin.toUpperCase())
   if (!market || market.delisted) return { ok: false, status: 400, error: `${terms.coin.toUpperCase()} is not a live market on the main Hyperliquid book. Auto trades run there only.` }

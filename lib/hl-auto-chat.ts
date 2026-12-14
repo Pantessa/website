@@ -74,7 +74,8 @@ export function hlAutoChatSummary(terms: HlAutoTerms, opts: { mode: HlAutoMode; 
 async function defaultDeps(): Promise<HlAutoChatDeps> {
   const [store, guardian] = await Promise.all([import('@/lib/hl-auto-store'), import('@/lib/hl-guardian-store')])
   return {
-    check: (terms) => store.checkHlAutoTerms(terms),
+    // A preview: the short-lived shared read. Arming reads fresh.
+    check: async (terms) => store.checkHlAutoTerms(terms, await store.readHlAutoMarketsCached().catch(() => undefined)),
     delegationActive: async (wallet) => !!(await guardian.getActiveDelegation(wallet, guardian.guardianIsTestnet())),
     mode: store.hlAutoMode,
     now: Date.now,
@@ -111,7 +112,14 @@ export async function hlAutoChatTurn(input: HlAutoChatInput, injected?: Partial<
   const checked = await deps.check(parsed.terms)
   if (!checked.ok) {
     trace({ type: 'note', level: 'warn', label: `auto trades layer: ${hlAutoAsk(parsed.terms)} refused at the live check, nothing armed (${checked.error.slice(0, 120)})` })
-    return { reply: checked.error, clarify: { question: 'Try one of these', options: exampleChips() }, buildPath: HL_AUTO_BUILD_PATH }
+    // The venue not answering is not a fault in the sentence: offer the same
+    // sentence again, not three others.
+    const retry = checked.status >= 500
+    return {
+      reply: checked.error,
+      clarify: retry ? { question: 'When you are ready', options: [{ label: 'Try again', resume: hlAutoAsk(parsed.terms) }] } : { question: 'Try one of these', options: exampleChips() },
+      buildPath: HL_AUTO_BUILD_PATH,
+    }
   }
 
   const terms = checked.terms

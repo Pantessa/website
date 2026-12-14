@@ -243,25 +243,45 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   }, [showForm])
 
   // A chat reply's "Review and sign" link: /chat?tab=mcps&mcps=hyperliquid-free#auto=<sentence>.
+  // Two ways in. Arriving by the link (a phone, where the conversation is its
+  // own screen): the fragment is read on mount. Pressing it while this panel
+  // is already on screen (a desktop, the chat docked beside the page): the
+  // press is caught here, so the thread stays where it is and the form opens
+  // beside it. Either way the sentence goes through the strict grammar and
+  // nothing is sent anywhere.
   useEffect(() => {
     if (!mounted || !full) return
-    const read = () => {
-      const m = /^#auto=(.+)$/.exec(window.location.hash)
-      if (!m) return
+    const open = (fragment: string): boolean => {
+      const m = /^#auto=(.+)$/.exec(fragment)
+      if (!m) return false
       let sentence = ''
       try {
         sentence = decodeURIComponent(m[1])
       } catch {
-        return
+        return false
       }
       const parsed = parseHlAutoAsk(sentence)
-      if (!parsed?.ok) return
+      if (!parsed?.ok) return false
       fill(parsed.terms)
-      history.replaceState(null, '', window.location.pathname + window.location.search)
+      return true
+    }
+    const read = () => {
+      if (open(window.location.hash)) history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+    const press = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element | null)?.closest?.('a[href*="#auto="]')
+      const href = a?.getAttribute('href') ?? ''
+      if (!a || !href.startsWith('/chat?')) return
+      if (open(href.slice(href.indexOf('#')))) e.preventDefault()
     }
     read()
     window.addEventListener('hashchange', read)
-    return () => window.removeEventListener('hashchange', read)
+    document.addEventListener('click', press)
+    return () => {
+      window.removeEventListener('hashchange', read)
+      document.removeEventListener('click', press)
+    }
   }, [mounted, full, fill])
 
   const terms = useMemo(() => termsOf(form), [form])
@@ -589,7 +609,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
             <label className="hla-field">
               <span className="sk-label">Leverage</span>
               <select className="hla-input" value={form.leverage} onChange={(e) => set('leverage', e.target.value)}>
-                <option value="">Your account setting</option>
+                <option value="">Account setting</option>
                 {Array.from({ length: HL_AUTO_MAX_LEVERAGE }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
                     {n}x

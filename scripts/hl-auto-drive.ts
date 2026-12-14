@@ -77,6 +77,11 @@ async function main() {
       bell: (await prisma.alertNotification.deleteMany({ where: { owner: w } })).count,
       delegations: (await prisma.hlGuardianDelegation.deleteMany({ where: { wallet: w } })).count,
       arrivals: (await prisma.walletArrival.deleteMany({ where: { address: w } })).count,
+      chats: (await prisma.chat.deleteMany({ where: { ownerAddress: w } })).count, // messages cascade
+      // What the app itself logs for any wallet a page is opened as.
+      workingSets: (await prisma.walletWorkingSet.deleteMany({ where: { ownerAddress: w } })).count,
+      askFailures: (await prisma.askFailure.deleteMany({ where: { wallet: w } })).count,
+      visitorEvents: (await prisma.visitorEvent.deleteMany({ where: { wallet: w } })).count,
     }
     console.log(`removed for ${w.slice(0, 8)}...: ${JSON.stringify(out)}`)
     await prisma.$disconnect()

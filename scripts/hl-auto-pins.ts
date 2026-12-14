@@ -416,6 +416,9 @@ async function main() {
   check('chat: an over-limit ask is refused by the limit, never checked or linked', /at most \$1000/.test(String(overLimit?.reply)) && !/#auto=/.test(String(overLimit?.reply)))
   const liveRefusal = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300', {}, { check: async () => ({ ok: false as const, status: 400, error: 'ETH is at 1200 now, so this rule would fire at once.' }) })
   check('chat: a live-check refusal is the reply, with no link', /fire at once/.test(String(liveRefusal?.reply)) && !/#auto=/.test(String(liveRefusal?.reply)))
+  const venueDown = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300', {}, { check: async () => ({ ok: false as const, status: 502, error: 'Hyperliquid did not answer with its prices just now. Nothing was armed. Try again in a minute.' }) })
+  const retryChips = (venueDown?.clarify as { options?: { label: string; resume: string }[] } | undefined)?.options ?? []
+  check('chat: when the venue does not answer the one chip is the same sentence again', retryChips.length === 1 && retryChips[0].resume === 'Auto long $50 of ETH on Hyperliquid when it falls to 1300' && !/#auto=/.test(String(venueDown?.reply)))
   const firstTime = await turn('Auto long $20 of HYPE on Hyperliquid every day, 7 times', {}, { delegationActive: async () => false })
   check('chat: a wallet with no approved agent is told about the one-time approval', /First time only/.test(String(firstTime?.reply)))
 
