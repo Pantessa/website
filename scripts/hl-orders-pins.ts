@@ -13,6 +13,7 @@
 // are generated in the test and thrown away. The relay checks send only
 // actions the relay must REFUSE before the venue (a wallet made a moment ago
 // holds no collateral, no position and no order), and assert that it did.
+import { readFileSync } from 'node:fs'
 import { recoverMessageAddress, recoverTypedDataAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { CancelRequest, OrderRequest } from '@nktkas/hyperliquid/api/exchange'
@@ -34,7 +35,9 @@ import {
   hlActionTypedData,
   hlCanonicalAsk,
   hlConsentMessage,
+  hlExpectedCoinOk,
   hlRestingNearMiss,
+  hlVenueMarkOf,
   hlShapeForKind,
   isHlRestingAction,
   parseHlIntent,
@@ -53,6 +56,7 @@ import {
 } from '../lib/hyperliquid-exec'
 import {
   HL_CANCEL_MAX,
+  HL_TRIGGER_MIN_AWAY,
   buildHlCancelAction,
   buildHlLimitAction,
   buildHlTriggerAction,
@@ -974,6 +978,73 @@ export function hlOrdersReviewPins(check: Check): void {
       partial.options.every((o) => parseHlIntent(o.resume)?.kind !== 'open') && near('set a target order at 1600 on my eth position on hl for half')?.reason === 'partial-trigger' &&
       bracket?.reason === 'bracket' && bracket.options.length === 3,
     JSON.stringify(partial),
+  )
+
+  // ── The relay's gate ──
+  const relaySrc = readFileSync(new URL('../app/api/hl/submit/route.ts', import.meta.url), 'utf8')
+  const at = (needle: string): number => relaySrc.indexOf(needle)
+  const protoTypes = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']
+  const noThrow = (fn: () => unknown): boolean => {
+    try {
+      fn()
+      return true
+    } catch {
+      return false
+    }
+  }
+  check(
+    'L5: an action type named like an object method (constructor, __proto__, toString, hasOwnProperty, valueOf) is an unknown shape and never an exception in canonicalizeHlAction; a transfer, a withdrawal and a modify are unknown shapes; and the relay asks hlActionShape BEFORE it derives typed data or consent text, so an unknown action is a clean refusal, never a 500',
+    protoTypes.every((t) => noThrow(() => canonicalizeHlAction({ type: t } as unknown as HlWireAction)) && hlActionShape(JSON.parse(`{"type":"${t}"}`)) === null) &&
+      noThrow(() => canonicalizeHlAction('order' as unknown as HlWireAction)) && noThrow(() => canonicalizeHlAction([1] as unknown as HlWireAction)) &&
+      ['usdSend', 'withdraw3', 'modify', 'batchModify', 'twapOrder'].every((t) => hlActionShape({ type: t, orders: [] }) === null) &&
+      at('const shape = hlActionShape(action)') > 0 && at('const shape = hlActionShape(action)') < at('const typedData = hlActionTypedData(action as HlWireAction') && at('const shape = hlActionShape(action)') < at('const consent = hlConsentMessage({'),
+  )
+  check(
+    'L2: expected.coin is a ticker, an optional builder-dex prefix, or the all-coins mark. A coin padded with newlines (the review\'s case), a space, a tab, U+FEFF, U+2028 or a zero-width space is refused by the relay before any text is built from it; every real name passes',
+    ['ETH\n\n\n\n\n\n\n\n\n\n\n\n', 'ETH ', ' ETH', 'ET H', 'ETH\t', 'ETH\ufeff', 'ETH\u2028', 'E\u200bTH', 'ETH\r', '', 'xyz: TSLA', 'xyz:TSLA:1', 'ETH, reduce-only', 'A'.repeat(13), 42, null, undefined].every((c) => !hlExpectedCoinOk(c)) &&
+      ['ETH', 'kPEPE', 'S', 'W', 'ME', 'xyz:SP500', 'xyz:TSLA', 'eth', HL_ALL_COINS].every((c) => hlExpectedCoinOk(c)) &&
+      at('if (!hlExpectedCoinOk(expected.coin))') > 0 && at('if (!hlExpectedCoinOk(expected.coin))') < at('const consent = hlConsentMessage({'),
+  )
+  const wire = (p: string, sz: string) => ({ type: 'order', orders: [{ a: 1, b: true, p, s: sz, r: false, t: { limit: { tif: 'Gtc' } } }], grouping: 'na' })
+  check(
+    'L6: a price or a size on the wire is in the one spelling the SDK emits. "1400.0", "01400", "0.010", "1400.", ".5", "1e3" and "0" are not a shape this layer builds; "1400", "0.01", "1400.5" and "0.000012" are',
+    [['1400.0', '0.01'], ['01400', '0.01'], ['1400', '0.010'], ['1400.', '0.01'], ['1400', '.5'], ['1e3', '0.01'], ['1400', '0'], ['0.0', '0.01'], ['1400', '00.5']].every(([px, sz]) => hlActionShape(wire(px, sz)) === null) &&
+      [['1400', '0.01'], ['1400.5', '10'], ['0.000012', '1000'], ['100000', '0.00001']].every(([px, sz]) => hlActionShape(wire(px, sz)) === 'gtc'),
+  )
+
+  // ── Triggers: the venue's mark, a minimum gap, the worst price ──
+  const held: HlMarketSnapshot = { ...ETH, positionSzi: 0.5 }
+  const tctx = (over: Record<string, unknown> = {}) => ({ markPx: 1450, assetIndex: 1, positionSzi: 0.5, szDecimals: 4, ...over })
+  const stopAt = (px: number) => buildHlTriggerAction({ kind: 'stop', coin: 'ETH', triggerPx: px }, held)
+  const hair = guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1449.9), tctx())
+  check(
+    `L1: a stop or a target must sit at least ${HL_TRIGGER_MIN_AWAY * 100}% from the mark, and the refusal says the figure. The review's case (a stop at 1449.9 with the mark at 1450, 0.007% away) is refused; 0.14% away passes; the same for a target above the mark`,
+    HL_TRIGGER_MIN_AWAY === 0.001 && !hair.ok && same(failedIds(hair), ['trigger-gap']) && /0\.1% of the mark 1450/.test(hair.checks.find((c) => c.id === 'trigger-gap')!.note) &&
+      guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1448), tctx()).ok &&
+      same(failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'target' }, buildHlTriggerAction({ kind: 'target', coin: 'ETH', triggerPx: 1450.5 }, held), tctx())), ['trigger-gap']) &&
+      guardHlTriggerBuild({ coin: 'ETH', kind: 'target' }, buildHlTriggerAction({ kind: 'target', coin: 'ETH', triggerPx: 1460 }, held), tctx()).ok,
+    JSON.stringify(failedIds(hair)),
+  )
+  const answer = [{ universe: [{ name: 'BTC' }, { name: 'ETH' }] }, [{ markPx: '98000.5', midPx: '98001' }, { markPx: '1290.4', midPx: '1500.2' }]]
+  check(
+    'L1: the trigger check reads the venue\'s MARK price, not the book\'s mid. With the mid at 1500 and the mark at 1290.4, a stop at 1300 on a long is refused (it would fire at once) though it sits under the mid; a mark that was not read refuses; the mark is taken by the market\'s own name from metaAndAssetCtxs; build and relay both ask the snapshot for it',
+    hlVenueMarkOf(answer, 'ETH') === 1290.4 && hlVenueMarkOf(answer, 'BTC') === 98000.5 && Number.isNaN(hlVenueMarkOf(answer, 'SOL')) && Number.isNaN(hlVenueMarkOf(null, 'ETH')) && Number.isNaN(hlVenueMarkOf([{ universe: [{ name: 'ETH' }] }, [{}]], 'ETH')) &&
+      failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1300), tctx({ markPx: hlVenueMarkOf(answer, 'ETH') }))).includes('trigger-side') &&
+      guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1300), tctx({ markPx: 1500 })).ok &&
+      failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1300), tctx({ markPx: NaN }))).includes('mark-read') &&
+      /venueMark: kind === 'stop' \|\| kind === 'target'/.test(relaySrc) && /markPx: snap\.venueMarkPx \?\? NaN/.test(relaySrc) &&
+      /fetchHlSnapshot\(intent\.coin, wallet, isTestnet, undefined, \{ venueMark: true \}\)/.test(readFileSync(new URL('../lib/hl-orders.ts', import.meta.url), 'utf8')),
+  )
+  const tiny: HlMarketSnapshot = { ...ETH, szDecimals: 0, positionSzi: 100000 }
+  const tinyCtx = { markPx: 0.0000135, assetIndex: 1, positionSzi: 100000, szDecimals: 0 }
+  const tinyStop = buildHlTriggerAction({ kind: 'stop', coin: 'ETH', triggerPx: 0.000012 }, tiny)
+  const nudged = JSON.parse(JSON.stringify(stopAt(1300))) as HlWireTriggerOrderAction
+  nudged.orders[0].p = '1171'
+  check(
+    'L9: the worst price is pinned to the venue\'s own spelling of "the trigger shaded 10%", exactly. A stop at 0.000012 on a market with whole-unit sizes (worst price 0.000011) passes its own guard; a worst price one unit off on ETH (1171 for 1170), or "anything", is still refused',
+    tinyStop.orders[0].p === '0.000011' && guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, tinyStop, tinyCtx).ok &&
+      stopAt(1300).orders[0].p === '1170' && guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, stopAt(1300), tctx()).ok && same(failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, nudged, tctx())), ['worst-price']),
+    JSON.stringify([tinyStop.orders[0], failedIds(guardHlTriggerBuild({ coin: 'ETH', kind: 'stop' }, tinyStop, tinyCtx))]),
   )
 }
 

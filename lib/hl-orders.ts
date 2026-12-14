@@ -90,6 +90,10 @@ export const HL_LIMIT_MAX_AWAY = 0.5
  *  its trigger price. The venue's own figure (measured above; its docs: "TP/SL
  *  market orders have a slippage tolerance of 10%"). */
 export const HL_TRIGGER_SLIPPAGE = 0.1
+/** The least distance a stop or a target may sit from the venue's mark price,
+ *  as a fraction of it (0.1%). Closer than this and an ordinary tick fires the
+ *  order the moment it lands, as a market order (review L1). */
+export const HL_TRIGGER_MIN_AWAY = 0.001
 /** A stop further than this from the mark protects nothing (the position is
  *  liquidated first at almost any leverage) and is usually a dropped digit. */
 export const HL_STOP_MAX_AWAY = 0.5
@@ -262,6 +266,8 @@ export interface HlTriggerGuardAsk {
 }
 
 export interface HlTriggerGuardContext extends HlGuardMarket {
+  /** The venue's MARK price (HlMarketSnapshot.venueMarkPx), which is what it
+   *  fires a trigger on. Never the book's mid. */
   markPx: number
   assetIndex: number
   positionSzi: number
@@ -302,6 +308,7 @@ export function guardHlTriggerBuild(ask: HlTriggerGuardAsk, action: HlWireTrigge
     block('size-bounded', sz > 0 && sz <= Math.abs(held) + 1e-9, `Size ${order.s} is the position, no more.`, `Size ${order.s} is larger than the position ${Math.abs(held)}.`)
     const px = Number(trig.triggerPx)
     const mark = ctx.markPx
+    block('mark-read', Number.isFinite(mark) && mark > 0, "Read against Hyperliquid's own mark price.", 'Hyperliquid did not answer with a mark price, so the trigger could not be checked. Refusing.')
     // A stop sits on the LOSING side of the mark, a target on the winning
     // side. On the wrong side the venue would fire it at once.
     const below = px < mark
@@ -312,6 +319,13 @@ export function guardHlTriggerBuild(ask: HlTriggerGuardAsk, action: HlWireTrigge
       wantBelow ? below : above,
       `${trig.triggerPx} is ${pctAway(px, mark)} ${wantBelow ? 'below' : 'above'} the mark ${mark}.`,
       `A ${word} at ${trig.triggerPx} is ${wantBelow ? 'at or above' : 'at or below'} the mark ${mark} for a ${heldSide}: it would fire at once. A ${word} for a ${heldSide} sits ${wantBelow ? 'below' : 'above'} the mark.`,
+    )
+    const minPct = HL_TRIGGER_MIN_AWAY * 100
+    block(
+      'trigger-gap',
+      Math.abs(px - mark) / mark >= HL_TRIGGER_MIN_AWAY,
+      `At least ${minPct}% from the mark.`,
+      `${trig.triggerPx} is within ${minPct}% of the mark ${mark}. A ${word} order that close fires on the next tick, as a market order. Pantessa places one at least ${minPct}% from the mark.`,
     )
     const inBand = ask.kind === 'stop' ? Math.abs(px - mark) / mark <= HL_STOP_MAX_AWAY : px / mark <= HL_TARGET_MAX_RATIO && mark / px <= HL_TARGET_MAX_RATIO
     block(
@@ -329,11 +343,20 @@ export function guardHlTriggerBuild(ask: HlTriggerGuardAsk, action: HlWireTrigge
     // The worst fill once triggered: the venue's 10% from the trigger, on the
     // order's own side. Anything looser would let the market order fill at
     // any price; pinned to a hair of rounding.
+    // Pinned to the venue's own spelling of that price (review L9: a relative
+    // tolerance refused a stop on a market priced under 0.0002, where one
+    // price step is wider than the tolerance).
     const worst = Number(order.p)
     const want = px * (order.b ? 1 + HL_TRIGGER_SLIPPAGE : 1 - HL_TRIGGER_SLIPPAGE)
+    let wantP: string | null = null
+    try {
+      wantP = ctx.szDecimals !== undefined ? formatPx(want, ctx.szDecimals) : null
+    } catch {
+      wantP = null
+    }
     block(
       'worst-price',
-      worst > 0 && Math.abs(worst - want) / px <= 0.002,
+      worst > 0 && wantP !== null && order.p === wantP,
       `Once triggered it fills as a market order, no worse than ${order.p} (${HL_TRIGGER_SLIPPAGE * 100}% from the trigger, the venue's own bound).`,
       `The order's worst price ${order.p} is not ${HL_TRIGGER_SLIPPAGE * 100}% from its trigger ${trig.triggerPx}. Refusing.`,
     )
@@ -712,11 +735,13 @@ async function cancelTurn(intent: HlCancelIntent, wallet: string, trace: (event:
 }
 
 async function triggerTurn(intent: HlTriggerIntent, wallet: string, trace: (event: unknown) => void, isTestnet: boolean): Promise<HlExecTurn> {
-  const snap = await fetchHlSnapshot(intent.coin, wallet, isTestnet)
+  const snap = await fetchHlSnapshot(intent.coin, wallet, isTestnet, undefined, { venueMark: true })
   const ticker = hlTickerOf(snap.coin ?? intent.coin)
   const word = intent.kind === 'stop' ? 'stop' : 'target'
   const market: HlGuardMarket = { dex: snap.dex ?? null, dexIndex: snap.dexIndex ?? null, localIndex: snap.localIndex, isTestnet }
-  const ctx = { markPx: snap.markPx, assetIndex: snap.assetIndex, positionSzi: snap.positionSzi, szDecimals: snap.szDecimals, ...market }
+  // The venue fires a trigger on its MARK price, not on the book's mid.
+  const venueMark = snap.venueMarkPx ?? NaN
+  const ctx = { markPx: venueMark, assetIndex: snap.assetIndex, positionSzi: snap.positionSzi, szDecimals: snap.szDecimals, ...market }
   if (snap.positionSzi === 0) {
     trace({ type: 'note', level: 'warn', label: `native hl layer: ${word} order refused: no open ${ticker} position` })
     return {
@@ -753,7 +778,7 @@ async function triggerTurn(intent: HlTriggerIntent, wallet: string, trace: (even
   const falls = o.b ? intent.kind === 'target' : intent.kind === 'stop'
   const summary =
     `${word === 'stop' ? 'Stop' : 'Target'} order on your ${ticker} ${held}${hlDexPhrase(snap.dex ?? null)}: ${o.b ? 'buy' : 'sell'} ${o.s} ${ticker} at the market if the mark ${falls ? 'falls' : 'rises'} to ${o.t.trigger.triggerPx}` +
-    ` (now ${snap.markPx}, ${pctAway(Number(o.t.trigger.triggerPx), snap.markPx)} away).`
+    ` (now ${venueMark}, ${pctAway(Number(o.t.trigger.triggerPx), venueMark)} away).`
   trace({ type: 'status', label: `native hl layer: built ${summary}${snap.dex ? ` [asset ${snap.assetIndex} = ${snap.coin}]` : ''}` })
   return {
     reply:

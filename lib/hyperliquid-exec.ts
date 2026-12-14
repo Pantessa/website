@@ -952,7 +952,13 @@ export interface HlMarketSnapshot {
    *  leverage update is refused there); absent = cross, the main-book default. */
   marginMode?: HlMarginMode
   szDecimals: number
+  /** The book's MID (allMids). What a market order and a limit's "does it
+   *  rest" check are held to. NOT what the venue fires a trigger on. */
   markPx: number
+  /** The venue's own MARK price (metaAndAssetCtxs, this market's dex): what a
+   *  stop or a target order fires on. Read only when asked for
+   *  (fetchHlSnapshot `venueMark`); absent otherwise. */
+  venueMarkPx?: number
   /** Live signed position size for the coin (0 = flat) — close needs it. */
   positionSzi: number
   /** Venue cap for the asset — the leverage guard's upper bound. */
@@ -1029,14 +1035,19 @@ const hasExactKeys = (v: Record<string, unknown>, required: readonly string[], o
   const keys = Object.keys(v).filter((k) => v[k] !== undefined)
   return required.every((k) => keys.includes(k)) && keys.every((k) => required.includes(k) || optional.includes(k))
 }
-const isWireNumber = (v: unknown): v is string => typeof v === 'string' && /^\d+(?:\.\d+)?$/.test(v) && Number(v) > 0
+// A price or a size on the wire, in the ONE spelling the SDK emits and the
+// venue hashes (review L6): no leading zero, no trailing zero, no bare point.
+// "1400.0", "01400" and "0.010" hash differently from "1400" and "0.01", so
+// an action carrying one is not an action this layer builds.
+const isWireNumber = (v: unknown): v is string => typeof v === 'string' && /^(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/.test(v) && Number(v) > 0
 
 /**
  * Which of the shapes this layer builds is this action, EXACTLY? null = none
  * of them: a key we never write (a client order id, a fast-cancel flag, a
  * grouping other than `na`, two orders in one action, a limit trigger, a
- * time-in-force we do not build) makes the action unknown, and an unknown
- * action is refused before it is hashed for the venue. PURE.
+ * time-in-force we do not build) makes the action unknown. The relay asks
+ * this FIRST, before it derives typed data or consent text from the action,
+ * so an unknown action is refused without being hashed (review L5). PURE.
  */
 export function hlActionShape(action: unknown): HlActionShape | null {
   if (!isPlainObject(action)) return null
@@ -1324,7 +1335,11 @@ function reorder<T extends Record<string, unknown>>(obj: T, keys: readonly strin
 }
 
 export function canonicalizeHlAction<T extends HlWireAction>(action: T): T {
-  const order = HL_ACTION_KEY_ORDER[(action as { type?: string }).type ?? '']
+  // An own key of the table only: `constructor`, `__proto__` or `toString` as
+  // an action type must find nothing here, not a function off the prototype
+  // (review L5: that threw "keys is not iterable" and made a refusal a 500).
+  const type = isPlainObject(action) ? (action as { type?: unknown }).type : undefined
+  const order = typeof type === 'string' && Object.hasOwn(HL_ACTION_KEY_ORDER, type) ? HL_ACTION_KEY_ORDER[type] : null
   if (!order) return action
   const top = reorder(action as unknown as Record<string, unknown>, order)
   if (Array.isArray(top.orders)) {
@@ -1427,6 +1442,17 @@ export function hlActionSummary(action: HlWireAction, expected: HlConsentInput['
 
 /** `expected.coin` for a cancel that spans every market on the account. */
 export const HL_ALL_COINS = '*'
+
+/** What `expected.coin` may be when it reaches the relay: the all-coins mark,
+ *  or a ticker with an optional builder-dex prefix. It is printed into the
+ *  text a wallet signs, so no whitespace, line break, control or zero-width
+ *  character may ride in on it (review L2: a coin padded with newlines pushed
+ *  the order's terms below the fold of the wallet's dialog). Every market the
+ *  venue lists passes (checked against `meta` and the xyz dex, 2026-12-14). */
+export const HL_EXPECTED_COIN_RE = /^(?:[a-z0-9]{1,10}:)?[A-Za-z0-9]{1,12}$/
+export function hlExpectedCoinOk(coin: unknown): coin is string {
+  return typeof coin === 'string' && (coin === HL_ALL_COINS || HL_EXPECTED_COIN_RE.test(coin))
+}
 
 /** A limit that rests, a stop or target order, or a cancel: the shapes added
  *  2026-12-14, whose consent text is pure ASCII end to end. */
@@ -2156,14 +2182,22 @@ export function hlPerDexBalances(abstraction: string | null | undefined): boolea
  *  clearinghouse in two round-trips; a builder-dex market costs a third).
  *  `coin` is what the ask named — `HYPE`, `sp500`, `xyz:SP500` — and the
  *  snapshot carries the venue's own name and asset id. Throws on unknown coin. */
-export async function fetchHlSnapshot(coin: string, wallet: string | undefined, isTestnet = false, isBuy?: boolean): Promise<HlMarketSnapshot & HlAccountFunding> {
+export async function fetchHlSnapshot(
+  coin: string,
+  wallet: string | undefined,
+  isTestnet = false,
+  isBuy?: boolean,
+  /** `venueMark`: also read the venue's mark price for this market (one more
+   *  read, for stop and target orders). A mark that cannot be read THROWS. */
+  opts?: { venueMark?: boolean },
+): Promise<HlMarketSnapshot & HlAccountFunding> {
   const { InfoClient, HttpTransport } = await import('@nktkas/hyperliquid')
   const info = new InfoClient({ transport: new HttpTransport({ isTestnet }) })
   const market = await readHlMarket(info, coin, isTestnet)
   const venueCoin = market.coin
   const dex = market.dex
   const user = wallet as `0x${string}` | undefined
-  const [mids, state, active, approvedFee, mainState, abstractionRaw, spot] = await Promise.all([
+  const [mids, state, active, approvedFee, mainState, abstractionRaw, spot, ctxs] = await Promise.all([
     dex ? info.allMids({ dex }) : info.allMids(),
     // The position and the balance live in the market's OWN dex.
     user ? (dex ? info.clearinghouseState({ user, dex }) : info.clearinghouseState({ user })) : Promise.resolve(null),
@@ -2183,9 +2217,17 @@ export async function fetchHlSnapshot(coin: string, wallet: string | undefined, 
     user && dex ? info.clearinghouseState({ user }).catch(() => null) : Promise.resolve(null),
     user && dex ? info.userAbstraction({ user }).catch(() => null) : Promise.resolve(null),
     user && dex ? info.spotClearinghouseState({ user }).catch(() => null) : Promise.resolve(null),
+    // The venue's mark price, per dex. NOT fail-soft: a trigger order is held
+    // to this figure, so a failed read fails the build.
+    opts?.venueMark ? (dex ? info.metaAndAssetCtxs({ dex }) : info.metaAndAssetCtxs()) : Promise.resolve(null),
   ])
   const markPx = mids[venueCoin] != null ? Number(mids[venueCoin]) : NaN
   if (!Number.isFinite(markPx)) throw new Error(`no live mark for ${hlTickerOf(venueCoin)}`)
+  let venueMarkPx: number | undefined
+  if (opts?.venueMark) {
+    venueMarkPx = hlVenueMarkOf(ctxs, venueCoin)
+    if (!(venueMarkPx > 0)) throw new Error(`Hyperliquid did not answer with a mark price for ${hlTickerOf(venueCoin)}, try again`)
+  }
   const pos = state?.assetPositions.find((ap) => ap.position.coin === venueCoin)
   const abstraction = typeof abstractionRaw === 'string' ? abstractionRaw : null
   const usdc = spot?.balances.find((b) => b.coin === 'USDC')
@@ -2198,6 +2240,7 @@ export async function fetchHlSnapshot(coin: string, wallet: string | undefined, 
     marginMode: hlMarginModeOf(market.row),
     szDecimals: market.row.szDecimals,
     markPx,
+    ...(venueMarkPx !== undefined ? { venueMarkPx } : {}),
     positionSzi: pos ? Number(pos.position.szi) : 0,
     maxLeverage: market.row.maxLeverage,
     accountLeverage: active?.leverage ? { type: active.leverage.type, value: Number(active.leverage.value) } : null,
@@ -2217,6 +2260,19 @@ export async function fetchHlSnapshot(coin: string, wallet: string | undefined, 
     transferableUsd: dex && mainState && hlPerDexBalances(abstraction) ? Math.max(0, Number(mainState.withdrawable) || 0) : 0,
     abstraction,
   }
+}
+
+/** The venue's mark price for `venueCoin` out of a `metaAndAssetCtxs` answer
+ *  ([meta, ctxs]: the two lists run in step). NaN when the answer does not
+ *  carry that market by its own name. PURE. */
+export function hlVenueMarkOf(answer: unknown, venueCoin: string): number {
+  if (!Array.isArray(answer) || answer.length < 2) return NaN
+  const universe = (answer[0] as { universe?: { name?: unknown }[] } | null)?.universe
+  const ctxs = answer[1] as { markPx?: unknown }[] | null
+  if (!Array.isArray(universe) || !Array.isArray(ctxs)) return NaN
+  const i = universe.findIndex((u) => u?.name === venueCoin)
+  const n = i >= 0 ? Number(ctxs[i]?.markPx) : NaN
+  return Number.isFinite(n) && n > 0 ? n : NaN
 }
 
 /** Collateral an OPEN order should have behind it: notional over the
