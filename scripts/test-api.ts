@@ -389,6 +389,8 @@ import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
 import { hlHip3LivePins, hlHip3Pins, hlHip3ServedPins, hlHip3SignPins } from './hl-hip3-pins'
+import { hlAccountPins } from './hl-account-pins'
+import { hlOrdersPins, hlOrdersSignPins } from './hl-orders-pins'
 import { chartCallsPins } from './chart-calls-pins'
 import { battlefieldPins } from './battlefield-pins'
 import { tapePins } from './tape-pins'
@@ -20525,6 +20527,10 @@ async function main() {
     const ALLOW: Record<string, string> = {
       'components/SignHlActionButton.tsx': 'HL phantom-agent domain is 1337 (unswitchable) — owns the delegated door; builder-fee domain = wallet chain',
       'components/GuardianPanel.tsx': 'approveAgent domain = the wallet\'s own chain by construction',
+      // RE-PINNED 2026-12-14 (squad hyper, qa): the auto trades panel's "Enable trading" is the SAME
+      // approveAgent door as the Guardian's (/api/hl/delegation builds the domain on the
+      // signatureChainId the panel sends from useChainId()). Its rule signature is personal_sign.
+      'components/apps/hl/AutoTrades.tsx': 'approveAgent through /api/hl/delegation: domain = the wallet\'s own chain by construction (as GuardianPanel)',
       'components/SignVoteButton.tsx': 'Snapshot domain carries no chainId',
       'components/VoteChoiceButtons.tsx': 'Snapshot domain carries no chainId',
     }
@@ -20546,6 +20552,10 @@ async function main() {
     // payment sigs, votes). Wire and delete the entry; never add one silently.
     const REFUSAL_ALLOW: Record<string, string> = {
       'components/GuardianPanel.tsx': 'dashboard arm surface, not a stranger sign path (queued)',
+      // Added 2026-12-14 (squad hyper, qa), NOT silently: the auto trades panel signs the agent
+      // approval and a rule's consent text; neither moves money at signing. Queued for lane auto:
+      // wire reportWalletRefusal into its fail() and delete this entry.
+      'components/apps/hl/AutoTrades.tsx': 'Hyperliquid agent approval + auto-trade consent (no money moves at signing) — queued for wiring',
       'components/ArmDcaButton.tsx': 'spend-permission arm (autopilot DCA) — queued',
       'components/ArmSpotGuardButton.tsx': 'spend-permission arm (spot guardian) — queued',
       'components/SignNftListingButton.tsx': 'Seaport listing (opensea-listing artifact exists) — queued',
@@ -36641,6 +36651,15 @@ async function main() {
     })()
     await hlHip3ServedPins(check, BASE, pk ? privateKeyToAccount((pk.startsWith('0x') ? pk : `0x${pk}`) as `0x${string}`).address : undefined)
   }
+  // Squad hyper (2026-12-14): the Hyperliquid account page's view model and section source, and the order
+  // layer (limit, venue-side stop and target, cancel): grammar, refusals, guards failing closed on tampered
+  // actions, the relay's shape fence, and the offline signature round trip against the SDK (throwaway key,
+  // no network). The orders' live and served checks read the venue's metered info API: they run alone
+  // (`BASE=… npx tsx scripts/hl-orders-pins.ts --live`), not here. `scripts/hl-auto-pins.ts` runs its own
+  // main on import, so it is a separate gate (`npx tsx scripts/hl-auto-pins.ts [--db]`).
+  hlAccountPins(check)
+  hlOrdersPins(check)
+  await hlOrdersSignPins(check)
   // Drawing gestures, the share picture's words, a stamped call (pure).
   chartCallsPins(check)
   battlefieldPins(check)
