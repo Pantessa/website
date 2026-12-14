@@ -384,6 +384,7 @@ async function main() {
   }
 
 
+  check('grammar: a question about auto-deleveraging on Hyperliquid is not claimed', parseHlAutoAsk('Auto-deleveraging on Hyperliquid: how does it work?') === null && parseHlAutoAsk('autopilot on hyperliquid') === null)
   // ── The chat turn (no venue, no database: the reads are injected) ────────
   const { hlAutoChatTurn, hlAutoPanelHref } = await import('../lib/hl-auto-chat')
   const hlServer = [{ slug: 'hyperliquid-free', name: 'Hyperliquid', endpoint: 'https://example.invalid/mcp' }] as never

@@ -157,7 +157,8 @@ export function hlAutoExamples(): HlAutoTerms[] {
  *  refused by name. It never falls through to become a one-shot order. */
 export function isHlAutoAsk(message: string): boolean {
   const m = message.replace(/\s+/g, ' ').trim().toLowerCase()
-  if (!/^auto\b/.test(m)) return false
+  // "auto " as a word of its own: a question about auto-deleveraging is not a rule.
+  if (!/^auto\s/.test(m)) return false
   return /\b(?:hyperliquid|hl)\b/.test(m) || /^auto\s+(?:\d+(?:\.\d+)?\s*x\s+)?(?:long|short)\b/.test(m)
 }
 
