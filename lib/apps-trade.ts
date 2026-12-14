@@ -183,16 +183,22 @@ export interface HlView {
   /** True when the scan found no Hyperliquid account at all. */
   noAccount: boolean
   error: string | null
+  /** How many positions the venue reported. The tile draws five at most, so
+   *  this can be larger than `positions.length`. */
+  openCount: number
 }
 
 export function hlView(tiles: SplashTile[]): HlView {
   const t = tiles.find((x) => x.render === 'rows') as RowsTile | undefined
   const err = tiles.find((x) => x.render === 'error')
-  if (!t) return { accountUsd: null, positions: [], rows: [], noAccount: !err, error: err && err.render === 'error' ? err.message : null }
+  if (!t) return { accountUsd: null, positions: [], rows: [], noAccount: !err, error: err && err.render === 'error' ? err.message : null, openCount: 0 }
   const viz = t.viz?.kind === 'positions' ? t.viz : null
   const fromHead = t.headline ? Number(t.headline.value.replace(/[^0-9.]/g, '')) : NaN
   const accountUsd = viz?.accountUsd ?? (Number.isFinite(fromHead) && fromHead > 0 ? fromHead : null)
-  return { accountUsd, positions: viz?.items ?? [], rows: t.rows, noAccount: false, error: null }
+  const positions = viz?.items ?? []
+  // The tile's own subtitle carries the venue's count ("12 open positions").
+  const said = Number(t.subtitle?.match(/^(\d+) open position/)?.[1] ?? NaN)
+  return { accountUsd, positions, rows: t.rows, noAccount: false, error: null, openCount: Number.isFinite(said) && said > positions.length ? said : positions.length }
 }
 
 export function hlTotalPnl(positions: HlPositionItem[]): number | null {
@@ -212,13 +218,16 @@ export function hlClosestLiq(positions: HlPositionItem[]): { coin: string; pct: 
  *  market is one sentence away." */
 export function hlHeadline(v: HlView): string {
   if (v.error && v.positions.length === 0) return 'Hyperliquid did not answer just now.'
-  const n = v.positions.length
+  const n = Math.max(v.positions.length, v.openCount ?? 0)
   if (n === 0) {
     if (v.accountUsd != null && v.accountUsd > 0) return `${fmtUsdPlain(v.accountUsd)} in the account, nothing open.`
     return 'Nothing open. Any market is one sentence away.'
   }
-  const pnl = hlTotalPnl(v.positions) ?? 0
   const lead = `${countWord(n)} ${n === 1 ? 'position' : 'positions'} open`
+  // The tile carries five positions at most: a total over five of twelve
+  // would be a wrong number, so the headline keeps to the count.
+  if (n > v.positions.length) return `${lead}.`
+  const pnl = hlTotalPnl(v.positions) ?? 0
   if (Math.abs(pnl) < 0.005) return `${lead}, flat so far.`
   return `${lead}, ${pnl > 0 ? 'up' : 'down'} ${fmtUsdPlain(Math.abs(pnl))} so far.`
 }
@@ -256,6 +265,8 @@ export interface HlMarketCtx {
   prevDayPx: number
   funding: number
   dayNtlVlm: number
+  /** Open interest in coins (× markPx for dollars), where the read has it. */
+  openInterest?: number
 }
 
 export interface HlMarketRow {
@@ -282,6 +293,42 @@ export function topHlMarkets(ctx: ReadonlyMap<string, HlMarketCtx>, n = 8): HlMa
     })
   }
   return out.sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, n)
+}
+
+export type HlMarketSort = 'volume' | 'gainers' | 'losers' | 'funding'
+export const HL_MARKET_SORTS: { id: HlMarketSort; label: string; note: string }[] = [
+  { id: 'volume', label: 'Busiest', note: 'by volume today' },
+  { id: 'gainers', label: 'Gainers', note: 'up the most today' },
+  { id: 'losers', label: 'Losers', note: 'down the most today' },
+  { id: 'funding', label: 'Funding', note: 'where longs pay the most' },
+]
+/** A market needs this much traded today to make the movers and funding
+ *  lists: a 40% move on $20,000 of volume is not a market worth a row. */
+export const HL_MOVER_MIN_VOLUME_USD = 1_000_000
+
+/** The main book's markets in the order the control asks for. `volume` is
+ *  `topHlMarkets`. The other three keep to markets with real volume. */
+export function sortHlMarkets(ctx: ReadonlyMap<string, HlMarketCtx>, sort: HlMarketSort, n = 8): HlMarketRow[] {
+  if (sort === 'volume') return topHlMarkets(ctx, n)
+  const rows = topHlMarkets(ctx, Number.MAX_SAFE_INTEGER).filter((m) => m.volumeUsd >= HL_MOVER_MIN_VOLUME_USD)
+  if (sort === 'funding') return rows.sort((a, b) => b.fundingPerHour - a.fundingPerHour).slice(0, n)
+  const moved = rows.filter((m) => m.changePct != null)
+  if (sort === 'gainers') return moved.filter((m) => (m.changePct as number) > 0).sort((a, b) => (b.changePct as number) - (a.changePct as number)).slice(0, n)
+  return moved.filter((m) => (m.changePct as number) < 0).sort((a, b) => (a.changePct as number) - (b.changePct as number)).slice(0, n)
+}
+
+/** The venue's main book today, in three numbers anyone can be shown. */
+export function hlVenueToday(ctx: ReadonlyMap<string, HlMarketCtx>): { volumeUsd: number; openInterestUsd: number; markets: number } {
+  let volumeUsd = 0
+  let openInterestUsd = 0
+  let markets = 0
+  for (const [coin, c] of ctx) {
+    if (coin.includes(':') || !(c.markPx > 0) || !(c.dayNtlVlm > 0)) continue
+    markets += 1
+    volumeUsd += c.dayNtlVlm
+    if (c.openInterest != null && Number.isFinite(c.openInterest)) openInterestUsd += c.openInterest * c.markPx
+  }
+  return { volumeUsd, openInterestUsd, markets }
 }
 
 // ── CoW Protocol ────────────────────────────────────────────────────────────

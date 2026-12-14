@@ -1,0 +1,215 @@
+/* THE HYPERLIQUID ACCOUNT on the apps page (squad hyper, lane `account`,
+   2026-12-14). Prefix `hlx-` (checked against every stylesheet in the repo).
+   Built on apps.css (`apg-`), trade.css (`apgt-`, whose `.apgt` is the size
+   container these rules query) and the sleek kit (`sk-`).
+
+   The look: black ground, hairlines, hard edges, flat fills. No gradient,
+   glow, shadow or blur. Green and red only on signed money and on a side
+   (long, short); the margin bar and every other bit of chrome is neutral. */
+
+/* ── Blocks ──────────────────────────────────────────────────────────────── */
+.hlx-block__head { align-items: center; min-height: 32px; }
+.hlx-block__right { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
+.hlx-quiet { color: var(--muted-2); }
+.hlx-tag {
+  margin-left: 6px; padding: 1px 4px; border: 1px solid var(--line);
+  font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted-2); vertical-align: 1px;
+}
+.hlx-blank { display: inline-block; width: 112px; height: 0.72em; background: color-mix(in oklch, var(--fg) 8%, transparent); }
+
+/* ── The account band ────────────────────────────────────────────────────── */
+.hlx-band {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  padding: 1px; /* the sk-card hairline is the box itself */
+}
+.hlx-band--pulse { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hlx-cell { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 18px 20px 18px; border-left: 1px solid var(--line); }
+.hlx-cell:first-child { border-left: 0; }
+.hlx-cell__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin: -4px 0 -2px; }
+.hlx-big { display: block; font-size: 30px; line-height: 1.15; font-weight: 500; letter-spacing: -0.03em; color: var(--fg); white-space: nowrap; }
+.hlx-big--sm { font-size: 25px; }
+.hlx-big--xs { font-size: 21px; }
+.hlx-big.apgt-pos { color: var(--up); }
+.hlx-big.apgt-neg { color: var(--sell, #f0776b); }
+.hlx-sub { font-size: var(--fs-md); line-height: 1.4; color: var(--muted); }
+.hlx-sub b { font-weight: 500; color: var(--fg); }
+.hlx-sub b.apgt-pos { color: var(--up); }
+.hlx-sub b.apgt-neg { color: var(--sell, #f0776b); }
+.hlx-sub--quiet { color: var(--muted-2); }
+.hlx-cell--pnl .hlx-sub--quiet { margin-top: auto; }
+
+.hlx-seg > * { min-height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
+@media (pointer: coarse) {
+  .hlx-seg > * { min-height: 44px; padding: 0 12px; }
+}
+
+.hlx-spark { display: block; width: 100%; height: 56px; overflow: visible; }
+.hlx-spark--flat { border-bottom: 1px dashed var(--line-2); height: 28px; margin-bottom: 28px; }
+.hlx-spark__line { fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.hlx-spark__line--up { stroke: var(--up); }
+.hlx-spark__line--down { stroke: var(--sell, #f0776b); }
+.hlx-spark__zero { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+
+.hlx-meter { position: relative; display: block; height: 6px; margin: 6px 0 2px; background: var(--surf-2); }
+.hlx-meter__fill { position: absolute; left: 0; top: 0; bottom: 0; min-width: 2px; background: var(--fg); }
+
+/* The venue's four busiest marks, for a wallet with no account to show. */
+.hlx-pulse__name { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-md); font-weight: 600; color: var(--fg); }
+.hlx-pulse__px { font-size: 22px; line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
+.hlx-venue { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hlx-venue b { font-weight: 500; color: var(--fg); }
+
+/* ── Tables ──────────────────────────────────────────────────────────────── */
+.hlx-tbl { display: flex; flex-direction: column; min-width: 0; }
+.hlx-tbl > :last-child { border-bottom: 1px solid var(--line); }
+.hlx-tbl .apgt-num { font-size: var(--fs-md); white-space: nowrap; }
+.hlx-tbl .apgt-mkt__name { white-space: nowrap; }
+
+/* Positions: one line of numbers, then the row's own asks. */
+.hlx-pos {
+  display: grid; align-items: start; column-gap: 16px; row-gap: 12px;
+  grid-template-columns: minmax(132px, 1.5fr) repeat(5, minmax(84px, 1fr));
+  grid-template-areas: 'mkt size entry pnl liq fund' 'acts acts acts acts acts acts';
+  padding: 14px 0 14px; border-top: 1px solid var(--line);
+}
+.hlx-pos--head { grid-template-areas: 'mkt size entry pnl liq fund'; padding: 0 0 10px; border-top: 0; }
+.hlx-pos--head > * { justify-self: end; white-space: nowrap; }
+.hlx-pos--head > .hlx-c--mkt { justify-self: start; }
+.hlx-c { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 0; text-align: right; }
+.hlx-c--mkt { grid-area: mkt; flex-direction: row; align-items: center; text-align: left; }
+.hlx-c--size { grid-area: size; }
+.hlx-c--entry { grid-area: entry; }
+.hlx-c--pnl { grid-area: pnl; }
+.hlx-c--liq { grid-area: liq; }
+.hlx-c--fund { grid-area: fund; }
+.hlx-c--acts { grid-area: acts; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; text-align: left; }
+.hlx-c__k { display: none; font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-2); }
+.hlx-tbl .hlx-c__sub { font-size: var(--fs-sm); color: var(--muted); }
+.hlx-tbl .hlx-c__sub.apgt-pos { color: var(--up); }
+.hlx-tbl .hlx-c__sub.apgt-neg { color: var(--sell, #f0776b); }
+.hlx-tbl .hlx-c__sub.apgt-warn { color: var(--gold, #e5ae4a); }
+.hlx-resting { font-size: var(--fs-sm); color: var(--muted-2); min-width: 0; }
+.hlx-acts { justify-content: flex-end; margin-left: auto; }
+
+/* Orders, fills, funding: one grid row each. */
+.hlx-row {
+  display: grid; grid-template-columns: var(--hlx-cols); align-items: center; gap: 16px;
+  min-height: 54px; padding: 8px 0; border-top: 1px solid var(--line);
+}
+.hlx-row > * { min-width: 0; }
+.hlx-row--head { min-height: 0; padding: 0 0 10px; border-top: 0; }
+.hlx-row--head > * { white-space: nowrap; }
+.hlx-row--tight { min-height: 40px; padding: 6px 0; }
+.hlx-row--tight .apgt-mkt { gap: 10px; }
+.hlx-tbl--ord { --hlx-cols: minmax(130px, 1.6fr) minmax(96px, 1fr) minmax(84px, 1fr) minmax(76px, 0.8fr) 88px; }
+.hlx-tbl--fill { --hlx-cols: minmax(150px, 1.8fr) minmax(76px, 1fr) minmax(64px, 0.8fr) minmax(88px, 1fr) minmax(60px, 0.7fr); }
+.hlx-tbl--fund { --hlx-cols: minmax(84px, 1.2fr) minmax(64px, 1fr) minmax(64px, 1fr) minmax(72px, 1fr); }
+.hlx-tbl--fund .hlx-row { gap: 12px; }
+
+.hlx-fundline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 14px; font-size: var(--fs-md); line-height: 1.45; color: var(--muted); }
+.hlx-fundline b { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--fg); }
+.hlx-fundline b.apgt-pos { color: var(--up); }
+.hlx-fundline b.apgt-neg { color: var(--sell, #f0776b); }
+
+.hlx-more {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+  font-size: var(--fs-md); color: var(--muted); text-align: left;
+}
+.hlx-more:hover { color: var(--fg); }
+.hlx-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hlx-more__n { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted-2); }
+
+/* Fills beside funding when the section is wide; one alone takes the row. */
+.hlx-pair > :only-child { grid-column: 1 / -1; }
+.hlx-pair:empty { display: none; }
+
+/* ── Markets: the control over the table ─────────────────────────────────── */
+.hlx-mkthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-bottom: 12px; }
+.hlx-mkthead__left { display: inline-flex; align-items: baseline; gap: 12px; min-width: 0; }
+
+/* ── What one sentence can do here ───────────────────────────────────────── */
+.hlx-can { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.hlx-can__cell { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border-left: 1px solid var(--line); }
+.hlx-can__cell:first-child { padding-left: 0; border-left: 0; }
+.hlx-can__cell:last-child { padding-right: 0; }
+.hlx-can__line { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hlx-chip {
+  align-self: flex-start; margin-top: auto; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--line-2); background: none; cursor: pointer;
+  font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.45; color: var(--fg);
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.hlx-chip:hover { border-color: var(--fg); }
+.hlx-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The side column's one line of P&L and orders. */
+.hlx-sideline { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hlx-sideline .sk-num { color: var(--fg); }
+.hlx-sideline .sk-num.apgt-pos { color: var(--up); }
+.hlx-sideline .sk-num.apgt-neg { color: var(--sell, #f0776b); }
+
+/* ── Narrower: the band stacks, tables drop columns before they scroll ───── */
+@container apgt (max-width: 820px) {
+  .hlx-band { grid-template-columns: minmax(0, 1fr); }
+  .hlx-band--pulse { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hlx-band > .hlx-cell { border-left: 0; border-top: 1px solid var(--line); }
+  .hlx-band > .hlx-cell:first-child { border-top: 0; }
+  .hlx-band--pulse > .hlx-cell:nth-child(2) { border-top: 0; }
+  .hlx-band--pulse > .hlx-cell:nth-child(even) { border-left: 1px solid var(--line); }
+  .hlx-can { grid-template-columns: minmax(0, 1fr); }
+  .hlx-can__cell { padding: 16px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .hlx-can__cell:first-child { border-top: 0; }
+}
+
+@container apgt (max-width: 640px) {
+  .hlx-cell { padding: 16px 16px; }
+  .hlx-big { font-size: 28px; }
+  .hlx-big--sm { font-size: 25px; }
+  .hlx-big--xs { font-size: 21px; }
+  .hlx-pulse__px { font-size: 19px; }
+
+  /* A position is a card on a phone: who and how much on top, four labelled
+     figures in one line, then the asks in one row of full-height presses. */
+  .hlx-pos {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 8px; row-gap: 12px;
+    grid-template-areas: 'mkt mkt pnl pnl' 'size entry liq fund' 'acts acts acts acts';
+    padding: 16px 0;
+  }
+  .hlx-pos--head { display: none; }
+  .hlx-pos--head + .hlx-pos { border-top: 1px solid var(--line); }
+  .hlx-c__k { display: block; white-space: nowrap; margin-bottom: 2px; }
+  .hlx-c--pnl .hlx-c__k { display: none; }
+  .hlx-c--size, .hlx-c--entry, .hlx-c--liq { align-items: flex-start; text-align: left; }
+  .hlx-c--size > *, .hlx-c--entry > *, .hlx-c--liq > *, .hlx-c--fund > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .hlx-tbl--pos .hlx-c .apgt-num { font-size: var(--fs-sm); }
+  .hlx-tbl--pos .hlx-c--pnl .apgt-num:first-of-type { font-size: var(--fs-base); }
+  .hlx-c--acts { flex-direction: column; align-items: stretch; gap: 10px; }
+  .hlx-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-left: 0; }
+  .hlx-acts .apg-btn.apgt-btn-sm { height: 44px; padding: 0 6px; }
+  .hlx-at { display: none; }
+  .hlx-row .apg-btn.apgt-btn-sm, .hlx-block__head .apg-btn.apgt-btn-sm { height: 44px; }
+
+  /* The markets table on a phone: price over today's move, so Long and
+     Short both stay on screen. */
+  .apgt-tbl--mkt.hlx-mkt { --apgt-cols: minmax(0, 1fr) auto auto; }
+  .hlx-mkt .apgt-tbl__row { grid-template-areas: 'mkt px acts' 'mkt chg acts'; column-gap: 12px; row-gap: 2px; }
+  .hlx-mkt .apgt-tbl__head { grid-template-areas: 'mkt px acts'; }
+  .hlx-mkt .apgt-tbl__head .hlx-mkt__chg { display: none; }
+  .hlx-mkt__mkt { grid-area: mkt; }
+  .hlx-mkt__px { grid-area: px; align-self: end; }
+  .hlx-mkt__chg { grid-area: chg; align-self: start; }
+  .hlx-mkt__acts { grid-area: acts; }
+  .hlx-mkt .apgt-acts--row { gap: 6px; }
+
+  .hlx-row { gap: 10px; }
+  .hlx-hide-n { display: none; }
+  .hlx-tbl--ord { --hlx-cols: minmax(96px, 1.4fr) minmax(70px, 1fr) minmax(48px, 0.7fr) 78px; }
+  .hlx-tbl--fill { --hlx-cols: minmax(150px, 2.2fr) minmax(64px, 1fr) minmax(64px, 1fr); }
+  .hlx-tbl--fill .apgt-mkt__text .apgt-small { white-space: normal; }
+  .hlx-tbl--fund { --hlx-cols: minmax(100px, 1.4fr) minmax(80px, 1fr); }
+  .hlx-seg > * { min-height: 44px; }
+}
+.hlx-nowrap { white-space: nowrap; }
+.hlx-resting:empty { display: none; }

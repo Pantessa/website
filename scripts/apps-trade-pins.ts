@@ -19,11 +19,13 @@ import {
   fundingYearlyPct,
   hlClosestLiq,
   hlHeadline,
+  hlVenueToday,
   hlView,
   placeRows,
   snapshotHeadline,
   snapshotLine,
   snapshotView,
+  sortHlMarkets,
   timeLeftShort,
   topHlMarkets,
   voteAsk,
@@ -123,6 +125,26 @@ export function appsTradePins(check: Check) {
   const top = topHlMarkets(ctx, 8)
   check('trade: top markets: main book, by volume, no dead', top.map((m) => m.coin).join(',') === 'BTC,ETH', top.map((m) => m.coin).join(','))
   check('trade: top markets change', fmtSignedPct(top[1].changePct) === '-1.1%' && fmtSignedPct(top[0].changePct) === '+1.6%', `${fmtSignedPct(top[1].changePct)} ${fmtSignedPct(top[0].changePct)}`)
+  // The markets control (squad hyper, 2026-12-14): gainers, losers and
+  // funding keep to markets with real volume; the tile's own count leads the
+  // headline when it carries fewer positions than the venue reported.
+  const wide = new Map([
+    ['BTC', { markPx: 65000, prevDayPx: 64000, funding: 0.0000125, dayNtlVlm: 3e9, openInterest: 1000 }],
+    ['ETH', { markPx: 1800, prevDayPx: 1820, funding: 0.00001, dayNtlVlm: 7e8, openInterest: 10000 }],
+    ['HYPE', { markPx: 60, prevDayPx: 50, funding: -0.00002, dayNtlVlm: 2e8 }],
+    ['THIN', { markPx: 3, prevDayPx: 1, funding: 0.001, dayNtlVlm: 20_000 }],
+    ['xyz:NVDA', { markPx: 180, prevDayPx: 100, funding: 0.01, dayNtlVlm: 9e9 }],
+  ])
+  const names = (sort: Parameters<typeof sortHlMarkets>[1]) => sortHlMarkets(wide, sort, 8).map((m) => m.coin).join(',')
+  check('trade: markets by volume is the old list', names('volume') === 'BTC,ETH,HYPE,THIN' && names('volume') === topHlMarkets(wide, 8).map((m) => m.coin).join(','), names('volume'))
+  check('trade: gainers, biggest first, no thin market, no builder dex', names('gainers') === 'HYPE,BTC', names('gainers'))
+  check('trade: losers are only markets that are down', names('losers') === 'ETH', names('losers'))
+  check('trade: funding, where longs pay the most first', names('funding') === 'BTC,ETH,HYPE', names('funding'))
+  const venue = hlVenueToday(wide)
+  check('trade: the venue today is the main book only', venue.markets === 4 && venue.volumeUsd === 3e9 + 7e8 + 2e8 + 20_000 && venue.openInterestUsd === 65000 * 1000 + 1800 * 10000, JSON.stringify(venue))
+  const capped = hlView([{ ...rows([{ coin: 'ETH', side: 'long', valueUsd: 100, pnlUsd: 30.5, leverage: 3, liqDistancePct: 22.1 }], 300), subtitle: '12 open positions' } as SplashTile])
+  check('trade: hl headline keeps to the count when the tile carries fewer positions', capped.openCount === 12 && hlHeadline(capped) === 'Twelve positions open.', hlHeadline(capped))
+  check('trade: hl open count is the tile\'s own when the subtitle agrees', two.openCount === 2 && hlView([]).openCount === 0)
   check('trade: price words', fmtPrice(65182.4) === '$65,182' && fmtPrice(1847.6) === '$1,847.60' && fmtPrice(5.198) === '$5.198' && fmtPrice(0) === '')
 
   // ── CoW ──
