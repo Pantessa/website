@@ -2796,6 +2796,16 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
           return await prefixRescuedReply(inner, chip.label, { from: message, as: chip.resume, venue: chip.venue })
         }
         nativeTrace({ type: 'status', label: `intent net claimed the turn: no grammar read the ask (${rescue.read}) — offering ${rescue.chips.length} buildable reading${rescue.chips.length === 1 ? '' : 's'}: ${rescue.chips.map((c) => `“${c.resume}”`).join(' · ').slice(0, 300)}` })
+        // Every reading is an auto trade rule (the open waits for a price):
+        // the words did not say which way the price must move. Tapping one
+        // arms nothing; the next turn shows the rule to review and sign.
+        if (rescue.chips.every((c) => c.selfVerified)) {
+          return NextResponse.json({
+            reply: `🧭 That reads as an auto trade: it waits for the price, then opens once. Which way must the price move? Nothing is armed until you review and sign it.`,
+            clarify: { question: 'Which way?', options: rescue.chips.map((c) => ({ label: c.label, resume: c.resume })) },
+            buildPath: 'native-intent-net',
+          })
+        }
         return NextResponse.json({
           reply: one
             ? `🧭 I read that as **${rescue.chips[0].label}**. Tap it and I'll build it — if the wallet is short on that chain, I'll plan the move from what you hold.`
