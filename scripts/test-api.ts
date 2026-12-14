@@ -28718,14 +28718,16 @@ async function main() {
       useAskDoor.getState().setHandoff((text, opts) => doorCalls.push([text, opts]))
       useAskDoor.getState().openDoor('Fix gas on Arbitrum', { send: true, mcps: ['near-intents'] })
       const sentOpen = useAskDoor.getState().open
+      // RE-PINNED 2026-12-10 (one panel): a bare open is the search panel, never the sheet.
       useAskDoor.getState().openDoor()
-      const composerOpen = useAskDoor.getState().open
+      const composerOpen = useAskDoor.getState().open === false && useSymbolSearchStore.getState().open === true
+      useSymbolSearchStore.getState().closeSearch()
       useAskDoor.getState().closeDoor()
       useAskDoor.getState().setHandoff(null)
-      useAskDoor.getState().openDoor()
+      useAskDoor.getState().openDoor('Buy $5 of ETH', { send: true })
       const sheetOpen = useAskDoor.getState().open
       useAskDoor.getState().closeDoor()
-      check('ask chat door: while a page hands its asks to the app, a send handed to the door goes to the page with its apps and the sheet stays shut; a bare open is the sheet as a composer; with no handoff the sheet opens as before', doorCalls.length === 1 && JSON.stringify(doorCalls[0]) === JSON.stringify(['Fix gas on Arbitrum', { mcps: ['near-intents'] }]) && sentOpen === false && composerOpen === true && sheetOpen === true)
+      check('ask chat door: while a page hands its asks to the app, a send handed to the door goes to the page with its apps and the sheet stays shut; a bare open is the search panel (one panel, 2026-12-10); with no handoff a send opens the sheet as before', doorCalls.length === 1 && JSON.stringify(doorCalls[0]) === JSON.stringify(['Fix gas on Arbitrum', { mcps: ['near-intents'] }]) && sentOpen === false && composerOpen === true && sheetOpen === true)
 
       // The wiring, at the source.
       const ciSrc = await readFile('components/ChatInterface.tsx', 'utf8')
@@ -29679,7 +29681,7 @@ async function main() {
       // RE-PINNED 2026-10-13 (cockpit): the Trade tab composes no Sell any more (its ticket moved to the right column: RailTicket).
       'components/markets/trade/ExecStrip.tsx', 'components/markets/trade/RouteTable.tsx', 'components/markets/trade/RailTicket.tsx',
       'components/markets/chart/MarketChart.tsx', 'components/markets/technicals/TechnicalsTab.tsx', 'components/markets/ai/AiBrief.tsx',
-      'components/markets/ai/MorningTape.tsx', 'components/AskDoor.tsx', 'components/markets/watchlist/WatchlistRail.tsx',
+      'components/markets/ai/MorningTape.tsx', 'components/markets/search/SymbolSearch.tsx', 'components/markets/watchlist/WatchlistRail.tsx',
       'components/markets/community/CommunityTab.tsx', 'components/ChartOverlay.tsx', 'components/markets/shell/SymbolPage.tsx',
     ]
     const sgUngated: string[] = []
@@ -29841,7 +29843,7 @@ async function main() {
       const vgSurfaces = [
         'components/markets/trade/QuickAct.tsx', 'components/markets/trade/ExecStrip.tsx', 'components/markets/trade/RouteTable.tsx',
         'components/markets/trade/RailTicket.tsx', 'components/markets/chart/MarketChart.tsx', 'components/markets/technicals/TechnicalsTab.tsx',
-        'components/markets/ai/AiBrief.tsx', 'components/markets/ai/MorningTape.tsx', 'components/AskDoor.tsx',
+        'components/markets/ai/AiBrief.tsx', 'components/markets/ai/MorningTape.tsx', 'components/markets/search/SymbolSearch.tsx',
         'components/markets/watchlist/WatchlistRail.tsx', 'components/markets/community/CommunityTab.tsx', 'components/ChartOverlay.tsx',
         'components/markets/shell/SymbolPage.tsx',
       ]
