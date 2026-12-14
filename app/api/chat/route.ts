@@ -1877,7 +1877,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
       const hlAgent = hlAgentOf(activeServers)
       if (hlAgent.agent && hlAgent.usable) {
         nativeTrace({ type: 'status', label: `native hl layer claimed the turn: not built as written (${hlNearMiss.reason}), offering ${hlNearMiss.options.length} sentence${hlNearMiss.options.length === 1 ? '' : 's'} it does build` })
-        return NextResponse.json({ reply: hlNearMiss.reply, clarify: { question: hlNearMiss.question, options: hlNearMiss.options }, buildPath: 'native-hl-exec' })
+        return NextResponse.json({ reply: hlNearMiss.reply, ...(hlNearMiss.options.length ? { clarify: { question: hlNearMiss.question, options: hlNearMiss.options } } : {}), buildPath: 'native-hl-exec' })
       }
     }
     if (hlIntent) {

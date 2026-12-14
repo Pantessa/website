@@ -678,7 +678,22 @@ export function hlRestingNearMiss(message: string): HlRestingNearMiss | null {
   // offer the market order only under its own name.
   const bare = read(m.replace(HL_AT_PRICE_RE, ' ').replace(HL_LIMIT_PRICE_RE, ' ').replace(/\blimit(?:\s+(?:order|price))?\b/g, ' '))
   if (bare?.kind === 'open') add(bare)
-  return done('price-unread', '🚫 That names a price, and I could not read it as one limit order, so nothing was built. A market order ignores the price you named.', 'Build it at the market instead?')
+  // A sized order on this venue with a price in it is ours to answer even with
+  // nothing to offer: silence here is how the price gets dropped downstream.
+  // (An order, not talk about one: the side word sits right on its size, the
+  // sentence is short, and it asks nothing.)
+  const orderShaped = m.length <= 140 && /\b(?:long|short|buy|sell)\s+(?:\$\s?\d|\d)/.test(m) && !/\?|\b(?:why|what|how|should|explain|tell me|did)\b/.test(m)
+  if (!options.length && !(venueWorded && orderShaped)) return null
+  return {
+    reason: 'price-unread',
+    reply: options.length
+      ? '🚫 That names a price, and I could not read it as one limit order, so nothing was built. A market order ignores the price you named.'
+      : // (No example sentence in quotes here: the chat turns a quoted ask into a chip,
+        // and a chip for some other market is not what this person asked for.)
+        '🚫 That names a price, and I could not read it as one limit order, so nothing was built. Say one order at one price, in a sentence of its own.',
+    question: 'Build it at the market instead?',
+    options: options.slice(0, 4),
+  }
 }
 
 /** The size chips for an unsized open — the exact strings the HL layer

@@ -239,6 +239,14 @@ export function hlOrdersPins(check: Check): void {
     ['Long $25 of ETH at 1400 on Hyperliquid', 'buy $25 of eth at 1400', 'sell $50 of ETH at 2000', 'what happens if I long eth at 1400 on hyperliquid?', 'is hyperliquid safe', 'long $25 of eth at 10:30 on hyperliquid',
       'long $25 of eth at 1400 on hyperliquid with a stop loss at 1300', 'protect my eth long with a stop at 1300 on hyperliquid', 'cancel my dca on hyperliquid', 'swap 1 usdc for eth', 'place a stop order at 1300 on my eth long on hyperliquid if btc falls'].every((a) => near(a) === null),
   )
+  check(
+    'not built as written (a price that cannot be read as one limit): a sized Hyperliquid order with a price and a condition, or two priced orders in one line, is answered "nothing was built" with no market order offered in its place when none reads cleanly; where the sentence without its price IS a market order, that order is offered only under its own name ("at the market")',
+    near('short $40 of sol at 80 if it gets there on hl')?.reason === 'price-unread' && near('short $40 of sol at 80 if it gets there on hl')?.options.length === 0 && /nothing was built/.test(near('short $40 of sol at 80 if it gets there on hl')!.reply) && !/["“]/.test(near('short $40 of sol at 80 if it gets there on hl')!.reply) &&
+      near('long $25 of eth at 1400 and short $25 of btc at 90000 on hl')?.reason === 'price-unread' && near('long $25 of eth at 1400 and short $25 of btc at 90000 on hl')?.options.every((o) => / at the market$/.test(o.label)) === true &&
+      near('what is a good price to long eth at on hyperliquid') === null && near('long eth at 1400 on hyperliquid') === null &&
+      near('why did my long $500 of eth at 2000 get liquidated on hl') === null && near('i went long on hl, deposit, long, stop at $2k, i had $22') === null,
+    JSON.stringify([near('short $40 of sol at 80 if it gets there on hl'), near('long $25 of eth at 1400 and short $25 of btc at 90000 on hl'), near('long eth at 1400 on hyperliquid')]),
+  )
   const oldGrammar = {
     long: parseHlIntent('long 0.01 eth on hyperliquid') as HlOrderIntent | null,
     short: parseHlIntent('short $50 of btc on hl') as HlOrderIntent | null,
