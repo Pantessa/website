@@ -71,7 +71,7 @@ import { fenceGuardianCoin } from '@/lib/hl-guardian-fence'
 
 import { hlOrderListings, hlPerpUniverse } from '@/lib/hl-universe'
 import { HL_BUILDER_DEXES, HL_BUILDER_DEX_NAMES, hlDexOf, hlTickerOf, isOrderableHlDex, orderableHlTickers, resolveHlCoin } from '@/lib/hl-dex'
-import { rescueIntent } from '@/lib/intent-rescue'
+import { hlWaitingOrderRules, rescueIntent } from '@/lib/intent-rescue'
 import { starterDoor } from '@/lib/starter-door'
 import { lookOnlyDoor } from '@/lib/look-only-door'
 import { HOUSE_UNAVAILABLE_REPLY } from '@/lib/fetch-words'
@@ -1880,7 +1880,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
       // The intent net composes that rule's own sentence; offered as a chip,
       // it arms nothing: the next turn shows the rule to review and sign.
       if (hlAgent.agent && hlAgent.usable && (hlNearMiss.reason === 'condition-unread' || hlNearMiss.reason === 'price-unread')) {
-        const rules = (rescueIntent(message, buildsNatively)?.chips ?? []).filter((c) => c.selfVerified)
+        const rules = hlWaitingOrderRules(message, buildsNatively)
         if (rules.length) {
           nativeTrace({ type: 'status', label: `native hl layer: the order waits for a price, offered as ${rules.length} auto trade rule${rules.length === 1 ? '' : 's'}, nothing built` })
           return NextResponse.json({

@@ -498,3 +498,11 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
   const partial = chips.length === 1 && chips[0].drops && chips[0].then ? { what: chips[0].drops, then: chips[0].then } : undefined
   return { chips, read: bits.join(' · '), ...(partial ? { dropped: partial } : {}) }
 }
+
+/** The auto trade rules an order that waits for a price reads as ("long $25 of
+ *  eth when it drops to 1300"): each chip is a sentence `parseHlAutoAsk` reads
+ *  back. Empty when the sentence is not one. For the Hyperliquid layer, which
+ *  answers such a sentence before the net is reached; it arms nothing. */
+export function hlWaitingOrderRules(message: string, builds: Parameters<typeof rescueIntent>[1]): RescueChip[] {
+  return (rescueIntent(message, builds)?.chips ?? []).filter((c) => c.selfVerified)
+}
