@@ -598,6 +598,15 @@ export function hlOrdersPins(check: Check): void {
 /** Signs with a key made here and thrown away, and asks the SDK to sign the
  *  same action: no network, nothing leaves the process. */
 export async function hlOrdersSignPins(check: Check): Promise<void> {
+  // With no wallet the build never starts: the door carries the sentence back.
+  const doors = await Promise.all(
+    ['Long $25 of ETH at 1400 on Hyperliquid', 'Place a stop order at 1300 on my ETH long on Hyperliquid', 'Place a target order at 1600 on my ETH long on Hyperliquid', 'Cancel all my orders on Hyperliquid'].map(async (a) => ({ a, t: await buildHlExecTurn(parseHlIntent(a)!, undefined, () => {}, a) })),
+  )
+  check(
+    'door: with no wallet, each new sentence answers the connect door with that exact sentence to re-run, reads no venue, offers nothing to sign, and its words carry no dash (cancel says "Connect wallet to find your orders")',
+    doors.every(({ a, t }) => t.connectWallet === true && t.connectAsk === a && !t.orderRequest && t.buildPath === 'native-hl-exec' && ASCII.test(t.reply.replace(/^\S+ /, ''))) && doors[3].t.connectLabel === 'Connect wallet to find your orders' && doors[0].t.connectLabel === 'Connect wallet to build the order',
+    JSON.stringify(doors.map((d) => d.t.reply)),
+  )
   const account = privateKeyToAccount(generatePrivateKey())
   const nonce = Date.now()
   const longSnap: HlMarketSnapshot = { ...ETH, positionSzi: 0.5 }

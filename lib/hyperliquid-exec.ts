@@ -2147,7 +2147,10 @@ export async function buildHlExecTurn(
     // The door, not a wall (standing rule 6): the runtime opens the unified
     // connect door and re-sends the ask when an address lands.
     return {
-      reply: '📈 Connect your wallet first — Hyperliquid orders are signed by YOUR wallet (it is your HL account).',
+      // (The older kinds keep their line as it was; the orders that rest carry no dash.)
+      reply: isHlRestingIntent(intent)
+        ? '📈 Connect your wallet first. Hyperliquid orders are signed by your own wallet: it is your Hyperliquid account.'
+        : '📈 Connect your wallet first — Hyperliquid orders are signed by YOUR wallet (it is your HL account).',
       connectWallet: true,
       connectAsk: originalMessage?.trim() || hlConnectAsk(intent),
       connectLabel: intent.kind === 'deposit' ? 'Connect wallet to build the deposit' : intent.kind === 'cancel' ? 'Connect wallet to find your orders' : 'Connect wallet to build the order',
