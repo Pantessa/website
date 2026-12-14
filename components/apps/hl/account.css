@@ -206,7 +206,8 @@
   .hlx-row { gap: 10px; }
   .hlx-hide-n { display: none; }
   .hlx-tbl--ord { --hlx-cols: minmax(96px, 1.4fr) minmax(70px, 1fr) minmax(48px, 0.7fr) 78px; }
-  .hlx-tbl--fill { --hlx-cols: minmax(128px, 1.7fr) minmax(70px, 1fr) minmax(80px, 1fr); }
+  .hlx-tbl--fill { --hlx-cols: minmax(150px, 2.2fr) minmax(64px, 1fr) minmax(64px, 1fr); }
+  .hlx-tbl--fill .apgt-mkt__text .apgt-small { white-space: normal; }
   .hlx-tbl--fund { --hlx-cols: minmax(100px, 1.4fr) minmax(80px, 1fr); }
   .hlx-seg > * { min-height: 44px; }
 }

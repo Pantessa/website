@@ -10,12 +10,19 @@
 //   resting orders                                    every 20 s
 //   P&L history                                       every 30 s
 //   fills                                             every 60 s
-//   funding (7 days, paged) and the account mode      every 5 min
-// A hidden tab reads nothing; coming back reads at once.
+//   the account mode, then funding (7 days, paged)    every 5 min
+// A hidden tab reads nothing; coming back reads at once. A read that fails
+// waits twice as long before it tries again (up to a minute), so a venue
+// that is refusing us is not asked harder.
 //
-// A refresh that fails keeps the last good part on screen (and `staleSince`
-// says the account state is old); a part that has NEVER been read stays null
-// and the view names it in `unread`.
+// ONE poller per address per tab, however many sections ask (the desktop
+// page and the phone screen can both be mounted): the first subscriber starts
+// it; a few seconds after the last one leaves it stops and aborts what is in
+// flight.
+//
+// A refresh that fails keeps the last good part on screen (`staleSince` says
+// the account state is old); a part that has NEVER been read stays null and
+// the view names it in `unread`.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -33,20 +40,192 @@ import {
 
 const EVERY = { state: 5_000, orders: 20_000, portfolio: 30_000, fills: 60_000, slow: 300_000 } as const
 type Part = keyof typeof EVERY
+const PARTS = Object.keys(EVERY) as Part[]
 const TICK_MS = 2_500
 const STALE_MS = 45_000
+const BACKOFF_CAP_MS = 60_000
+const IDLE_STOP_MS = 4_000
 
-interface Entry {
-  raw: HlAccountRaw
-  /** When the account state last read cleanly. */
-  at: number | null
+interface Snapshot {
+  /** What has been read. null until the account state has landed once. */
+  raw: HlAccountRaw | null
+  /** The first state read failed and there is nothing to draw. */
+  failed: boolean
+  /** When the account state last read cleanly, once that is over 45 s ago. */
+  staleSince: number | null
 }
 
-/** Per tab, per address: a remount (a density change, a second section)
- *  draws what was last read instead of a skeleton. */
-const cache = new Map<string, Entry>()
+interface Poller {
+  subscribe: (fn: (s: Snapshot) => void) => () => void
+  kick: () => void
+}
 
-const emptyRaw = (): HlAccountRaw => ({ states: {}, orders: {} })
+const EMPTY: Snapshot = { raw: null, failed: false, staleSince: null }
+
+/** Per tab, per address: a remount (a density change, the other layout)
+ *  draws what was last read instead of a skeleton. */
+const lastRead = new Map<string, { raw: HlAccountRaw; at: number | null }>()
+const pollers = new Map<string, Poller>()
+
+function makePoller(key: string): Poller {
+  const kept = lastRead.get(key)
+  let raw: HlAccountRaw = kept?.raw ?? { states: {}, orders: {} }
+  let at: number | null = kept?.at ?? null
+  let snap: Snapshot = { raw: raw.states[''] != null ? raw : null, failed: false, staleSince: null }
+  const subs = new Set<(s: Snapshot) => void>()
+  let ctl: AbortController | null = null
+  let timer: ReturnType<typeof setInterval> | null = null
+  let dexes = ['', 'xyz']
+  const due: Record<Part, number> = { state: 0, orders: 0, portfolio: 0, fills: 0, slow: 0 }
+  const busy: Record<Part, boolean> = { state: false, orders: false, portfolio: false, fills: false, slow: false }
+  const fails: Record<Part, number> = { state: 0, orders: 0, portfolio: 0, fills: 0, slow: 0 }
+
+  const emit = (next: Snapshot) => {
+    snap = next
+    for (const fn of subs) fn(snap)
+  }
+  const commit = (patch: (r: HlAccountRaw) => HlAccountRaw, stateOk?: boolean) => {
+    raw = patch(raw)
+    if (stateOk) at = Date.now()
+    lastRead.set(key, { raw, at })
+    emit({ raw: raw.states[''] != null ? raw : null, failed: stateOk ? false : snap.failed, staleSince: stateOk ? null : snap.staleSince })
+  }
+  /** Keep the last good value when a refresh fails. */
+  const keep = <T,>(next: T | null, prev: T | null | undefined): T | null => (next != null ? next : prev ?? null)
+
+  const run = async (part: Part) => {
+    const signal = ctl?.signal
+    if (busy[part] || !signal) return
+    busy[part] = true
+    let ok = false
+    try {
+      if (part === 'state') {
+        const { states, spot } = await readHlStates(key, dexes, signal)
+        if (signal.aborted) return
+        ok = states[''] != null
+        commit((r) => {
+          const merged: HlAccountRaw['states'] = { ...r.states }
+          for (const d of dexes) merged[d] = keep(states[d] ?? null, r.states[d])
+          return { ...r, states: merged, spot: keep(spot, r.spot) }
+        }, ok)
+        if (!ok && at == null && !snap.failed) emit({ ...snap, failed: true })
+      } else if (part === 'orders') {
+        const orders = await readHlOrders(key, dexes, signal)
+        if (signal.aborted) return
+        ok = orders[''] != null
+        commit((r) => {
+          const merged: HlAccountRaw['orders'] = { ...r.orders }
+          for (const d of dexes) merged[d] = keep(orders[d] ?? null, r.orders[d])
+          return { ...r, orders: merged }
+        })
+      } else if (part === 'portfolio') {
+        const portfolio = await readHlPortfolio(key, signal)
+        if (signal.aborted) return
+        ok = portfolio != null
+        commit((r) => ({ ...r, portfolio: keep(portfolio, r.portfolio) }))
+      } else if (part === 'fills') {
+        const fills = await readHlFills(key, signal)
+        if (signal.aborted) return
+        ok = fills != null
+        commit((r) => ({ ...r, fills: keep(fills, r.fills) }))
+      } else {
+        // The mode first and on its own: "available to trade" waits on it,
+        // and the funding read can take several pages.
+        const abstraction = await readHlAbstraction(key, signal)
+        if (signal.aborted) return
+        commit((r) => ({ ...r, abstraction: keep(abstraction, r.abstraction) }))
+        const funding = await readHlFunding(key, Date.now(), signal)
+        if (signal.aborted) return
+        ok = funding != null && abstraction != null
+        commit((r) => ({ ...r, funding: keep(funding, r.funding) }))
+      }
+      // A builder dex first seen in the fills or the funding joins the next
+      // state and orders reads.
+      if (part === 'fills' || part === 'slow') {
+        const more = hlDexesSeen(raw).filter((d) => !dexes.includes(d))
+        if (more.length > 0) {
+          dexes = [...dexes, ...more]
+          due.state = 0
+          due.orders = 0
+        }
+      }
+    } finally {
+      busy[part] = false
+      if (!signal.aborted) {
+        fails[part] = ok ? 0 : fails[part] + 1
+        const wait = ok ? EVERY[part] : Math.max(EVERY[part], Math.min(BACKOFF_CAP_MS, EVERY[part] * 2 ** fails[part]))
+        // `due` may have been zeroed above (a new dex): keep that.
+        if (due[part] !== 0 || !ok) due[part] = Date.now() + wait
+      }
+    }
+  }
+
+  const tick = () => {
+    if (!ctl || document.hidden) return
+    const t = Date.now()
+    for (const part of PARTS) {
+      if (t >= due[part] && !busy[part]) {
+        // Claimed now, so the next tick does not start it again; `run` sets
+        // the real time when it finishes.
+        due[part] = t + EVERY[part]
+        void run(part)
+      }
+    }
+    const stale = at != null && t - at > STALE_MS ? at : null
+    if (stale !== snap.staleSince) emit({ ...snap, staleSince: stale })
+  }
+  const onVisible = () => {
+    if (!document.hidden) tick()
+  }
+  const start = () => {
+    ctl = new AbortController()
+    for (const part of PARTS) {
+      due[part] = 0
+      busy[part] = false
+    }
+    tick()
+    timer = setInterval(tick, TICK_MS)
+    document.addEventListener('visibilitychange', onVisible)
+  }
+  const stop = () => {
+    ctl?.abort()
+    ctl = null
+    if (timer) clearInterval(timer)
+    timer = null
+    document.removeEventListener('visibilitychange', onVisible)
+    pollers.delete(key)
+  }
+
+  // The section remounts when the scan's tiles land (and twice in React's
+  // dev double-run). Stopping at once would abort the first reads and start
+  // them all over, so the poller idles a few seconds before it lets go.
+  let idle: ReturnType<typeof setTimeout> | null = null
+  return {
+    subscribe(fn) {
+      if (idle) clearTimeout(idle)
+      idle = null
+      subs.add(fn)
+      if (!ctl) start()
+      fn(snap)
+      return () => {
+        subs.delete(fn)
+        if (subs.size === 0 && !idle) {
+          idle = setTimeout(() => {
+            idle = null
+            if (subs.size === 0) stop()
+          }, IDLE_STOP_MS)
+        }
+      }
+    },
+    kick() {
+      for (const part of PARTS) {
+        due[part] = 0
+        fails[part] = 0
+      }
+      tick()
+    },
+  }
+}
 
 export interface HlAccountLive {
   /** null until the account state has been read once. */
@@ -60,113 +239,27 @@ export interface HlAccountLive {
 
 export function useHlAccount(address: string): HlAccountLive {
   const key = /^0x[0-9a-fA-F]{40}$/.test(address) ? address.toLowerCase() : ''
-  const [entry, setEntry] = useState<Entry | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [staleSince, setStaleSince] = useState<number | null>(null)
+  // The first render, on the server and in the browser, is the empty state:
+  // the wallet and its data arrive after mount.
+  const [snap, setSnap] = useState<Snapshot>(EMPTY)
   const kick = useRef<() => void>(() => {})
 
   useEffect(() => {
     if (!key) {
-      setEntry(null)
-      setFailed(false)
-      setStaleSince(null)
+      setSnap(EMPTY)
+      kick.current = () => {}
       return
     }
-    const ctl = new AbortController()
-    let live = true
-    let cur: Entry = cache.get(key) ?? { raw: emptyRaw(), at: null }
-    setEntry(cache.has(key) ? cur : null)
-    setFailed(false)
-    const due: Record<Part, number> = { state: 0, orders: 0, portfolio: 0, fills: 0, slow: 0 }
-    const busy: Record<Part, boolean> = { state: false, orders: false, portfolio: false, fills: false, slow: false }
-    let dexes = ['', 'xyz']
-
-    const commit = (patch: (raw: HlAccountRaw) => HlAccountRaw, stateOk?: boolean) => {
-      if (!live) return
-      cur = { raw: patch(cur.raw), at: stateOk ? Date.now() : cur.at }
-      cache.set(key, cur)
-      setEntry(cur)
-      if (stateOk) setStaleSince(null)
+    let poller = pollers.get(key)
+    if (!poller) {
+      poller = makePoller(key)
+      pollers.set(key, poller)
     }
-    /** Keep the last good value when a refresh fails. */
-    const keep = <T,>(next: T | null, prev: T | null | undefined): T | null => (next != null ? next : prev ?? null)
-
-    const run = async (part: Part) => {
-      if (busy[part]) return
-      busy[part] = true
-      due[part] = Date.now() + EVERY[part]
-      try {
-        if (part === 'state') {
-          const { states, spot } = await readHlStates(key, dexes, ctl.signal)
-          const ok = states[''] != null
-          commit((raw) => {
-            const merged: HlAccountRaw['states'] = { ...raw.states }
-            for (const d of dexes) merged[d] = keep(states[d] ?? null, raw.states[d])
-            return { ...raw, states: merged, spot: keep(spot, raw.spot) }
-          }, ok)
-          if (live && !ok && cur.at == null) setFailed(true)
-          if (live && ok) setFailed(false)
-        } else if (part === 'orders') {
-          const orders = await readHlOrders(key, dexes, ctl.signal)
-          commit((raw) => {
-            const merged: HlAccountRaw['orders'] = { ...raw.orders }
-            for (const d of dexes) merged[d] = keep(orders[d] ?? null, raw.orders[d])
-            return { ...raw, orders: merged }
-          })
-        } else if (part === 'portfolio') {
-          const portfolio = await readHlPortfolio(key, ctl.signal)
-          commit((raw) => ({ ...raw, portfolio: keep(portfolio, raw.portfolio) }))
-        } else if (part === 'fills') {
-          const fills = await readHlFills(key, ctl.signal)
-          commit((raw) => ({ ...raw, fills: keep(fills, raw.fills) }))
-        } else {
-          // The mode first and on its own: "available to trade" waits on it,
-          // and the funding read can take several pages.
-          const abstraction = await readHlAbstraction(key, ctl.signal)
-          commit((raw) => ({ ...raw, abstraction: keep(abstraction, raw.abstraction) }))
-          const funding = await readHlFunding(key, Date.now(), ctl.signal)
-          commit((raw) => ({ ...raw, funding: keep(funding, raw.funding) }))
-        }
-        // A builder dex first seen in the fills or the funding joins the
-        // next state and orders reads.
-        if (part === 'fills' || part === 'slow') {
-          const more = hlDexesSeen(cur.raw)
-          if (more.length > 0) {
-            dexes = [...dexes, ...more.filter((d) => !dexes.includes(d))]
-            due.state = 0
-            due.orders = 0
-          }
-        }
-      } finally {
-        busy[part] = false
-      }
-    }
-
-    const tick = () => {
-      if (!live || document.hidden) return
-      const t = Date.now()
-      for (const part of Object.keys(EVERY) as Part[]) if (t >= due[part]) void run(part)
-      setStaleSince(cur.at != null && t - cur.at > STALE_MS ? cur.at : null)
-    }
-    kick.current = () => {
-      for (const part of Object.keys(EVERY) as Part[]) due[part] = 0
-      tick()
-    }
-    tick()
-    const timer = setInterval(tick, TICK_MS)
-    const onVisible = () => {
-      if (!document.hidden) tick()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      live = false
-      ctl.abort()
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisible)
-    }
+    kick.current = poller.kick
+    return poller.subscribe(setSnap)
   }, [key])
 
-  const account = useMemo(() => (entry && entry.raw.states[''] != null ? hlAccountView(entry.raw) : null), [entry])
+  const account = useMemo(() => (snap.raw ? hlAccountView(snap.raw) : null), [snap.raw])
   const refresh = useCallback(() => kick.current(), [])
-  return { account, failed, staleSince, refresh }
+  return { account, failed: snap.failed, staleSince: snap.staleSince, refresh }
 }
