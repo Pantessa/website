@@ -84,6 +84,8 @@ interface Slots {
   waitsFor?: { direction: 'falls' | 'rises' | null }
   /** A percent anywhere ("drops 5%"): a move, not a price. No rule is guessed from it. */
   percent?: boolean
+  /** A later time said in words ("tomorrow at noon", "next week"): the order is not for now. */
+  later?: boolean
   /** "at 1400" / "@ 1400" / "limit 1400": the price of a resting order. */
   limitPx?: number
   /** "post only", "reduce only", "trailing", "twap"... an order type no
@@ -107,6 +109,7 @@ interface Slots {
 // A question is a READ — the planner (with its data tools) owns those. A
 // polite imperative ("can you buy…", "could you stake…") is still an ask.
 const QUESTION_RE = /^(?:what|whats|what's|how|why|when|which|who|where|should|is|are|does|do|did|will|would it|explain|tell me|show|list|compare)\b/i
+const NEGATED_RE = /\b(?:don['’]?t|do\s+not|never|shouldn['’]?t|should\s+not|won['’]?t|will\s+not|not)\s+(?:\w+\s+){0,3}?(?:long|short|buy|sell|open|place|swap|stake|bridge|borrow|lend|supply|deposit|withdraw)\b/i
 const POLITE_RE = /^(?:can|could|would|will)\s+you\b|^(?:please|pls|hey|hi|yo|ok|okay)\b[\s,]*/i
 
 const CHAIN_WORDS: Record<string, string> = {
@@ -203,6 +206,7 @@ function readSlots(raw: string): Slots {
   s.numbers = [...m.matchAll(/(?<![a-z\d.])\d[\d,]*(?:\.\d+)?(?![a-z]{2,}|\d)/g)].map((d) => Number(d[0].replace(/,/g, '')))
   s.suffixed = /\d\s?[km]\b/.test(m)
   s.percent = /%|\bpercent\b/.test(m)
+  s.later = /\b(?:tomorrow|tonight|later|noon|midnight|next\s+(?:week|month|hour|day)|in\s+(?:an?|\d+)\s+(?:min(?:ute)?s?|hours?|days?|weeks?)|(?:on|by|this)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/.test(m)
   const falls = /\b(?:drops?|falls?|dips?|sinks?|slides?|goes\s+down|comes?\s+down|down\s+to|below|under|at\s+or\s+below)\b/.test(m)
   const rises = /\b(?:rises?|climbs?|breaks?(?:\s+out)?|pumps?|goes\s+up|up\s+to|above|over|at\s+or\s+above)\b/.test(m)
   if (/\b(?:when|if|once|as\s+soon\s+as)\b/.test(m) || falls || rises) s.waitsFor = { direction: falls === rises ? null : falls ? 'falls' : 'rises' }
@@ -266,14 +270,14 @@ function compose(s: Slots): RescueChip[] {
   // offered: a condition ("when it hits 1300", "below 1300"), a duration, a
   // suffix ("$10k") or a sentence about closing is never read as a plain open.
   const carried = [s.usd, s.units, s.leverage, s.protect?.pct, s.limitPx, ...(s.levels ?? []).map((l) => l.px)]
-  const perpUnread = !!s.closing || !!s.suffixed || (s.numbers ?? []).some((n) => !carried.includes(n))
+  const perpUnread = !!s.closing || !!s.suffixed || !!s.later || (s.numbers ?? []).some((n) => !carried.includes(n))
 
   // "long $25 of eth when it drops to 1300": an open that waits for a price
   // is an auto trade rule. The reading is that rule's own sentence, which
   // arms nothing: the turn answers with what it would do and where to review
   // and sign it. Offered only when exactly one number is left over (the
   // price), and with both directions as chips when the words do not say which.
-  if (s.verbs.has('perp') && s.side && tok && !stable && s.waitsFor && s.usd !== undefined && !s.closing && !s.suffixed && !s.percent && !s.protect && !s.levels?.length && !s.orderType && s.units === undefined) {
+  if (s.verbs.has('perp') && s.side && tok && !stable && s.waitsFor && s.usd !== undefined && !s.closing && !s.suffixed && !s.later && !s.percent && !s.protect && !s.levels?.length && !s.orderType && s.units === undefined) {
     const left = (s.numbers ?? []).filter((n) => ![s.usd, s.leverage].includes(n))
     const price = left.length === 1 ? left[0] : s.limitPx
     if (price !== undefined && price > 0 && left.every((n) => n === price)) {
@@ -470,6 +474,8 @@ export function rescueIntent(message: string, verify: (ask: string) => boolean, 
   if (/0x[0-9a-f]{8,}|\.eth\b|https?:\/\//i.test(text)) return null // addresses + links: never re-worded
   const stripped = text.replace(POLITE_RE, '')
   if (QUESTION_RE.test(stripped)) return null
+  // "don't long $25 of eth": telling us not to trade is never read as the trade.
+  if (NEGATED_RE.test(stripped)) return null
   const slots = readSlots(englishAsk(stripped))
   // No verb at all is still an ask when a price names the thing it buys
   // ("$10 of AAPL please"); compose() reads that shape as a buy.

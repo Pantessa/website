@@ -215,9 +215,11 @@ const SLOT_OTHER_ACTION_RE = /\b(?:then|after that|afterwards|close|exit|stop|st
 // 1300", "once it reaches 1300", "until friday": a condition this grammar does
 // not build, so the sentence is not read. `around`, `about` and `near` are a
 // condition unless they sit on the size ("about $20 of hype", "around 0.5
-// eth") or NEAR is the coin ("long $25 of near", "near perp").
+// eth") or NEAR is the coin ("long $25 of near", "near perp"). A later
+// time said in words ("tomorrow at noon", "next week") is a condition too:
+// it carries no number, so the number rule cannot see it.
 const HL_CONDITION_RE =
-  /~|\b(?:once|until|below|under|above|over)\b|\b(?:around|about|near)\b(?!\s+\$\s?\d)(?!\s+[\d.]+\s+[a-z])(?!\s+(?:on|perps?|perpetuals?|long|short|position)\b)(?<!\bof\s+near)(?<!\b(?:long|short|buy|sell|my|the)\s+near)/
+  /~|\b(?:once|until|below|under|above|over|tomorrow|tonight|later|noon|midnight|next\s+(?:week|month|hour|day)|in\s+(?:an?|\d+)\s+(?:min(?:ute)?s?|hours?|days?|weeks?)|(?:on|by|this)\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b|\b(?:around|about|near)\b(?!\s+\$\s?\d)(?!\s+[\d.]+\s+[a-z])(?!\s+(?:on|perps?|perpetuals?|long|short|position)\b)(?<!\bof\s+near)(?<!\b(?:long|short|buy|sell|my|the)\s+near)/
 /** The first condition word in the sentence, or null. */
 function hlConditionWord(m: string): string | null {
   return m.match(HL_CONDITION_RE)?.[0] ?? null

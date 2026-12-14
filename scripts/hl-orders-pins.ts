@@ -190,6 +190,13 @@ export function hlOrdersPins(check: Check): void {
       rescueIntent('close my eth long at 1600 on hyperliquid', () => true) === null && rescueIntent('long $10k of eth', () => true) === null,
     JSON.stringify(bothLevels),
   )
+  check(
+    'intent net and grammar: a negated order and an order for a later time said in words are never read as an order now',
+    ["don't long $25 of eth on hl", 'do not buy $20 of hype', 'never short $50 of btc on hyperliquid'].every((a) => rescueIntent(a, () => true) === null) &&
+      ['long $25 of eth on hl tomorrow at noon', 'long $25 of eth on hyperliquid next week', 'short $50 of btc on hl in 2 hours', 'long $25 of eth on hl on friday'].every((a) => rescueIntent(a, () => true) === null && parseHlIntent(a) === null) &&
+      parseHlIntent('long $25 of eth on hl') !== null && rescueIntent('go 2x long on $12 of HYPE', () => true) !== null,
+    JSON.stringify(['long $25 of eth on hl tomorrow at noon', 'long $25 of eth on hl on friday'].map((a) => [rescueIntent(a, () => true), parseHlIntent(a)])),
+  )
   const waits = (a: string) => rescueIntent(a, reads)?.chips.map((c) => c.resume) ?? null
   check(
     'intent net: an open that waits for a price is offered as an auto trade rule in that grammar\'s own sentence (it arms nothing), with both directions when the words do not say which, and never from a percent, a size over the limit or an unsized ask',
