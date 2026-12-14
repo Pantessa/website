@@ -495,6 +495,8 @@ export interface HlCancelPick {
   refusal?: string
   /** Chips that make the refusal a next step. */
   options?: { label: string; resume: string }[]
+  /** Set when the "refusal" is a question (which of several orders), not a no. */
+  question?: string
   /** Orders that matched but are left alone, and why. */
   left: { row: HlOpenOrderRow; why: string }[]
 }
@@ -555,8 +557,10 @@ export function selectHlCancels(intent: HlCancelIntent, rows: readonly HlOpenOrd
       picked: [],
       left,
       refusal: `You have ${can.length} ${typed}orders resting${where}. Which one?`,
+      question: 'Which order?',
+      // The chat shows four options at most: three orders and "all of them".
       options: [
-        ...can.slice(0, 4).map((r) => ({ label: `Cancel: ${hlOpenOrderLine(r)}`.slice(0, 80), resume: hlCanonicalAsk({ kind: 'cancel', coin: r.coin, oid: r.oid }) })),
+        ...can.slice(0, 3).map((r) => ({ label: `Cancel: ${hlOpenOrderLine(r)}`.slice(0, 80), resume: hlCanonicalAsk({ kind: 'cancel', coin: r.coin, oid: r.oid }) })),
         { label: `Cancel all ${can.length}`, resume: hlCanonicalAsk({ kind: 'cancel', ...(intent.coin ? { coin: intent.coin } : {}), ...(intent.only ? { only: intent.only } : {}) }) },
       ],
     }
@@ -671,8 +675,8 @@ async function cancelTurn(intent: HlCancelIntent, wallet: string, trace: (event:
   if (pick.refusal) {
     trace({ type: 'note', level: 'warn', label: `native hl layer: cancel refused: ${pick.refusal.slice(0, 160)}` })
     return {
-      reply: `🚫 ${pick.refusal}${unreadNote}`,
-      ...(pick.options?.length ? { clarify: { question: 'Which orders?', options: pick.options } } : {}),
+      reply: `${pick.question ? '📈' : '🚫'} ${pick.refusal}${unreadNote}`,
+      ...(pick.options?.length ? { clarify: { question: pick.question ?? 'Cancel one of these instead?', options: pick.options.slice(0, 4) } } : {}),
       buildPath: 'native-hl-exec',
     }
   }
@@ -696,7 +700,7 @@ async function cancelTurn(intent: HlCancelIntent, wallet: string, trace: (event:
   const leftNote = pick.left.length ? ` Left alone: ${pick.left.length} order${pick.left.length === 1 ? '' : 's'} (${pick.left[0].why}).` : ''
   trace({ type: 'status', label: `native hl layer: built a cancel of ${n} resting order${n === 1 ? '' : 's'} (${scope === HL_ALL_COINS ? 'every market' : scope})` })
   return {
-    reply: `🔏 Cancel ${n === 1 ? 'this resting order' : `these ${n} resting orders`} on Hyperliquid:\n${lines.join('\n')}\nOne signature. Your positions do not change, and no fee is charged.${protectNote}${leftNote}${unreadNote}`,
+    reply: `🔏 Cancel ${n === 1 ? 'this resting order' : `these ${n} resting orders`} on Hyperliquid:\n${lines.join('\n')}\n\nOne signature. Your positions do not change, and no fee is charged.${protectNote}${leftNote}${unreadNote}`,
     orderRequest: {
       protocol: 'hyperliquid',
       typedData,

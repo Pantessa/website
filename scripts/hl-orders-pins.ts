@@ -452,7 +452,7 @@ export function hlOrdersPins(check: Check): void {
       !wrongCoin.picked.length && /Order 5001 is an order on ETH, not on BTC/.test(wrongCoin.refusal ?? '') && wrongCoin.options?.[0].resume === 'Cancel my ETH order 5001 on Hyperliquid' &&
       /You have no orders resting on HYPE on Hyperliquid/.test(noneOnCoin.refusal ?? '') && (noneOnCoin.options ?? []).length > 0 && (noneOnCoin.options ?? []).every((o) => parseHlIntent(o.resume)?.kind === 'cancel') &&
       /You have no orders resting on Hyperliquid, so there is nothing to cancel/.test(noneAtAll.refusal ?? '') && !noneAtAll.options &&
-      !which.picked.length && /You have 3 orders resting on ETH\. Which one\?/.test(which.refusal ?? '') && which.options?.length === 4 && same(parseHlIntent(which.options[3].resume), { kind: 'cancel', coin: 'ETH' }) && same(parseHlIntent(which.options[0].resume), { kind: 'cancel', coin: 'ETH', oid: 5001 }) &&
+      !which.picked.length && /You have 3 orders resting on ETH\. Which one\?/.test(which.refusal ?? '') && which.question === 'Which order?' && which.options?.length === 4 && !stranger.question && !noneOnCoin.question && same(parseHlIntent(which.options[3].resume), { kind: 'cancel', coin: 'ETH' }) && same(parseHlIntent(which.options[0].resume), { kind: 'cancel', coin: 'ETH', oid: 5001 }) &&
       !spot.picked.length && /a spot order/.test(spot.refusal ?? ''),
     JSON.stringify({ stranger, wrongCoin, noneOnCoin, noneAtAll, which: which.refusal, spot }).slice(0, 600),
   )
