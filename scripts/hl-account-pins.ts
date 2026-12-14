@@ -26,7 +26,9 @@ import {
   type RawHlState,
 } from '../lib/hl-account'
 import { hlStopOrderAsk, hlTargetOrderAsk } from '../lib/hl-asks'
-import { hlCollateralUsd } from '../lib/hyperliquid-exec'
+import { hlCollateralUsd, parseHlIntent } from '../lib/hyperliquid-exec'
+import { parseGuardianArm } from '../lib/hl-guardian'
+import { hlCloseAsk, hlProtectAsk } from '../lib/apps-trade'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -249,6 +251,12 @@ export function hlAccountPins(check: Check) {
   check('account: no default when liquidation is too close, or the mark is unknown', hlDefaultStops({ side: 'long', markPx: 100, liqDistancePct: 0.2 }) === null && hlDefaultStops({ side: 'long', markPx: null, liqDistancePct: 20 }) === null)
   check('account: prices are four significant figures', hlRoundPx(46584.2) === 46580 && hlRoundPx(0.0031434) === 0.003143 && hlRoundPx(0) === 0)
   check('account: the stop sentence carries the default price', hlStopOrderAsk({ coin: 'ETH', side: 'long', price: ls!.stop }) === 'Place a stop order at 1425 on my ETH long on Hyperliquid' && hlTargetOrderAsk({ coin: 'ETH', side: 'long', price: ls!.target }) === 'Place a target order at 1650 on my ETH long on Hyperliquid')
+
+  // ── The row asks that already build today ──
+  const closeXyz = parseHlIntent(hlCloseAsk({ coin: tsla.ticker, side: tsla.side }))
+  check('account: a builder-dex Close carries the bare ticker and parses as a close', hlCloseAsk({ coin: tsla.ticker, side: tsla.side }) === 'Close my TSLA long on Hyperliquid' && closeXyz?.kind === 'close' && closeXyz.coin === 'TSLA', JSON.stringify(closeXyz))
+  const protect = parseGuardianArm(hlProtectAsk({ coin: eth.ticker, side: eth.side }))
+  check('account: Protect is the Guardian\'s ask, on the position\'s coin', protect?.coin === 'ETH' && protect.kind === 'stop_loss', JSON.stringify(protect))
 
   // ── The line ──
   const sp = hlSparkPath([[0, -5], [50, 0], [100, 15]], 200, 40, 0)
