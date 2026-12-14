@@ -2266,3 +2266,78 @@ model AppCode {
   @@index([ownerAddress])
   @@map("app_codes")
 }
+
+// ── Hyperliquid auto trades (squad hyper, 2026-12-14) ───────────────────────
+// A rule the wallet signed once ("Auto long $50 of ETH on Hyperliquid when it
+// falls to 1300"), carried out by the wallet's approved agent inside the hard
+// limits of lib/hl-auto.ts. The columns from `kind` to `signature` ARE the
+// signed terms: the sweep re-derives the consent text from them and recovers
+// the signer before every fire, so a row edited by hand never trades.
+
+/// One auto trade rule. `status`: armed | paused | firing | done | expired |
+/// error | deleted. A deleted rule keeps its receipts.
+model HlAutoRule {
+  id          String    @id @default(cuid())
+  wallet      String
+  /// Mainnet | Testnet: the network the wallet signed for.
+  network     String
+  /// practice | live. Signed with the terms: a practice rule never sends an order.
+  mode        String    @default("practice")
+  /// Shared-database fence: only the env that armed a rule sweeps it.
+  originEnv   String    @default("dev") @map("origin_env")
+  kind        String
+  coin        String
+  side        String
+  usd         Float
+  leverage    Int?
+  direction   String?
+  triggerPx   Float?    @map("trigger_px")
+  period      String?
+  times       Int       @default(1)
+  stopPct     Float?    @map("stop_pct")
+  issuedAt    DateTime  @map("issued_at") @db.Timestamptz(6)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  nonce       String
+  /// The wallet's personal_sign over lib/hl-auto hlAutoConsentText(this row).
+  signature   String
+  status      String    @default("armed")
+  firesDone   Int       @default(0) @map("fires_done")
+  lastChecked DateTime? @map("last_checked") @db.Timestamptz(6)
+  /// The last refusal's check id (null = nothing holding it back) and words.
+  lastCode    String?   @map("last_code")
+  lastNote    String?   @map("last_note")
+  firingSince DateTime? @map("firing_since") @db.Timestamptz(6)
+  isInternal  Boolean   @default(false) @map("is_internal")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([wallet, nonce])
+  @@index([status, lastChecked])
+  @@index([wallet, createdAt])
+  @@map("hl_auto_rules")
+}
+
+/// Append-only receipts: every consequential decision of the auto trades
+/// sweep, with the exact built action and the verbatim guard report. `mode`
+/// is practice or live. A row with a `periodKey` is THE fire for that period
+/// (`once`, a UTC day or an ISO week): the unique constraint is what makes a
+/// rule fire at most once per period, whatever two sweeps do.
+model HlAutoRun {
+  id          String   @id @default(cuid())
+  ruleId      String   @map("rule_id")
+  wallet      String
+  /// claimed | practice | filled | unfilled | refused | error | expired | stop_armed | stop_failed
+  action      String
+  mode        String
+  periodKey   String?  @map("period_key")
+  reason      String
+  orderJson   Json?    @map("order_json")
+  guardReport Json?    @map("guard_report")
+  hlResponse  Json?    @map("hl_response")
+  valueUsd    Float?   @map("value_usd")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([ruleId, periodKey])
+  @@index([ruleId, createdAt])
+  @@index([wallet, createdAt])
+  @@map("hl_auto_runs")
+}
