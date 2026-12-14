@@ -307,7 +307,7 @@ import { clarifyOf } from '../lib/clarify'
 import { fundingPathOf, NEVER_MIND_RESUME_RE } from '../lib/funding-path'
 import { fundSegment as destinationFundSegment, LIFI_DESTINATIONS, LIFI_DESTINATION_CHAINS } from '../lib/lifi-destinations'
 import { SLOW_TURN_CAPTION, SLOW_TURN_MS } from '../lib/turn-status'
-import { classifyFundingBalances, decideFundingTurn, destGasLegUsd, detectBalanceShortfall, FUNDING_CHAIN_WORD, FUNDING_SCAN_CHAINS, fundingPlanUsd, gasTopupLegUsd, MIN_LEG_USD, planFundingChips, planGasTopup, planStrandedRescue, promisableCapacityUsd, rankFundingSources, shortRefusalCopy, softenClaimedFailureBlock, strandedCoversPlan, type FundingNeed, type FundingSource } from '../lib/funding-plan'
+import { canDeliver, classifyFundingBalances, decideFundingTurn, destGasLegUsd, detectBalanceShortfall, FUNDING_CHAIN_WORD, FUNDING_SCAN_CHAINS, fundingPlanUsd, gasTopupLegUsd, MIN_LEG_USD, planFundingChips, planGasTopup, planStrandedRescue, promisableCapacityUsd, rankFundingSources, shortRefusalCopy, softenClaimedFailureBlock, strandedCoversPlan, type FundingNeed, type FundingSource } from '../lib/funding-plan'
 import { buyDollarsOf, swapBuyFundChip, swapBuyResume, swapShortfallTurn, type SwapShortfallAsk } from '../lib/swap-shortfall'
 import { laneGasFloorPresetUsd, layerCardKind, layerFundChip, layerShortfallTurn, type LayerShortfallAsk } from '../lib/layer-shortfall'
 import { DEST_GAS_FLOOR_ETH, FUNDING_STABLES } from '../lib/funding-plan'
@@ -9763,6 +9763,51 @@ async function main() {
       0,
     )
     check('funding plan: the needed token on the destination chain is never a source (already counted)', destTokenExcluded.kind === 'short')
+
+    // ── A stable the bridge cannot land (live 2026-12-14, chat cmxn79khj…):
+    // "Swap 100 USDT for ETH on Base" from a wallet with $1,107.05 of USDT on
+    // Ethereum was offered "Swap 111 USDT from Ethereum to USDT on Base, then
+    // swap 100 USDT for ETH on Base". 1Click lists no USDT on Base.
+    {
+      const usdtWallet: FundingSource[] = [
+        { chainId: 1, chainWord: 'Ethereum', token: 'USDT', balance: 1107.05, usd: 1107.05, crossChain: true, hopGas: true },
+        { chainId: 42161, chainWord: 'Arbitrum', token: 'USDC', balance: 1.99, usd: 1.99 },
+      ]
+      const usdtScan = { sources: usdtWallet, stranded: [], ethUsd: 1452, readChains: ['Base', 'Arbitrum', 'Optimism', 'Ethereum'], failedChains: [] }
+      const usdtNeed = (buy: string, chainId = 8453): FundingNeed => ({
+        chainId, token: 'USDT', amountHuman: 100, followupResume: `swap 100 USDT for ${buy} on ${FUNDING_CHAIN_WORD[chainId]}`, actionLabel: 'the swap', buyToken: buy, stableSell: { amountHuman: '100' },
+      })
+      const resumesOf = (need: FundingNeed) => {
+        const d = decideFundingTurn({ need, needUsd: fundingPlanUsd(need.amountHuman, 1), gasUsd: 0, scan: usdtScan, destChainName: FUNDING_CHAIN_WORD[need.chainId] })
+        return d.kind === 'offer' ? d.turn.clarify.options.map((o) => o.resume) : []
+      }
+      check('deliverable: the bridge lands ETH and USDC on Base, never USDT or DAI; USDT lands on Optimism and Ethereum', canDeliver(8453, 'eth') && canDeliver(8453, 'USDC') && !canDeliver(8453, 'USDT') && !canDeliver(8453, 'DAI') && !canDeliver(42161, 'USDT') && canDeliver(10, 'USDT') && canDeliver(1, 'USDT'))
+      const across = resumesOf(usdtNeed('ETH'))
+      check(
+        'funding plan: USDT short on Base for a USDT→ETH swap is ONE leg straight across, never a bridge to USDT on Base',
+        across[0] === 'Swap 100 USDT from Ethereum to ETH on Base' && across.includes('Swap 100 USDT for ETH on Ethereum') && !across.some((r) => /to USDT on Base/i.test(r)),
+        JSON.stringify(across),
+      )
+      const viaUsdc = resumesOf(usdtNeed('UNI'))
+      check(
+        'funding plan: a buy the bridge cannot land either (UNI) brings USDC over and the swap spends USDC',
+        viaUsdc.length > 0 && /^Swap [\d.]+ USDT from Ethereum to USDC on Base, then swap 100 USDC for UNI on Base$/.test(viaUsdc[0]) && !viaUsdc.some((r) => /to USDT on Base/i.test(r)),
+        JSON.stringify(viaUsdc),
+      )
+      const bridgeOnly = resumesOf({ chainId: 8453, token: 'USDT', amountHuman: 50, followupResume: '', actionLabel: 'the Foo action' })
+      const bridgeOnlyJob = bridgeOnly[0] ? compileJobAsk(bridgeOnly[0]) : null
+      check(
+        'funding plan: a bare USDT-on-Base need (a custom MCP refusal) lands USDC and converts it there, and the chip compiles as a job',
+        /^Swap [\d.]+ USDT from Ethereum to USDC on Base, then swap 50\.5 USDC for USDT on Base$/.test(bridgeOnly[0] ?? '') && !!bridgeOnlyJob && !('problem' in bridgeOnlyJob) && !('clarify' in bridgeOnlyJob),
+        JSON.stringify(bridgeOnly),
+      )
+      const landsThere = resumesOf(usdtNeed('ETH', 10))
+      check(
+        'funding plan: where the bridge DOES land the stable (USDT on Optimism) the plan is unchanged: bridge it, then swap',
+        /^Swap [\d.]+ USDT from Ethereum to USDT on Optimism, then swap 100 USDT for ETH on Optimism$/.test(landsThere[0] ?? ''),
+        JSON.stringify(landsThere),
+      )
+    }
 
     // ── The short-refusal copy (live 2026-07-23: a wallet holding $20 USDC
     // on Base with zero gas ETH hit the HYPE house link four times and was
