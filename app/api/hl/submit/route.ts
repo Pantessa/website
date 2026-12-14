@@ -17,6 +17,7 @@ import {
   HL_ALL_COINS,
   hlCoinLabel,
   hlConsentMessage,
+  hlExpectedCoinOk,
   hlSendAssetTypedData,
   HL_EXEC_POLICY_HOST,
   type HlWireAction,
@@ -28,7 +29,8 @@ import {
   type HlWireSendAssetAction,
   type HlWireTriggerOrderAction,
 } from '@/lib/hyperliquid-exec'
-import { guardHlCancelBuild, guardHlLimitBuild, guardHlTriggerBuild, readHlOpenOrders } from '@/lib/hl-orders'
+import { guardHlCancelBuild, guardHlLimitBuild, guardHlTriggerBuild, HL_FROZEN_CANCEL_ERROR, readHlOpenOrders } from '@/lib/hl-orders'
+import { bumpAndCheckBrokerCall, clientIpFrom } from '@/lib/turn-limits'
 import type { GuardrailReport } from '@/lib/tx-guardrails'
 import { policyCheck } from '@/lib/tx-guardrails'
 import { getActiveGrant, recordLedger, spentTodayUsd, toPolicy } from '@/lib/grant-store'
@@ -266,6 +268,21 @@ export async function POST(req: NextRequest) {
   if (!expected?.coin) {
     return NextResponse.json({ error: 'expected is required.' }, { status: 400 })
   }
+  // The coin is printed into the text a wallet signs: a ticker, an optional
+  // builder-dex prefix, or the all-coins mark. Nothing else (no whitespace, no
+  // line break, no control or zero-width character) gets that far.
+  if (!hlExpectedCoinOk(expected.coin)) {
+    return NextResponse.json({ error: 'expected.coin is not a market name.' }, { status: 400 })
+  }
+  // The SHAPE, before anything is derived from the action: it must be exactly
+  // one of the shapes this layer builds. An action type we do not know (a
+  // transfer, a withdrawal, a modify, a type named like an object method) is
+  // refused here, cleanly, and is never hashed, never worded for a wallet and
+  // never recovered against.
+  const shape = hlActionShape(action)
+  if (shape === null) {
+    return NextResponse.json({ error: 'Refused at submit: this is not an action Pantessa builds. Nothing reached Hyperliquid.' }, { status: 403 })
+  }
 
   // 1 — recover the signer. Direct: from OUR typed-data derivation of the
   //     action. Delegated: from OUR consent-text derivation of the same
@@ -317,19 +334,21 @@ export async function POST(req: NextRequest) {
   if (Math.abs(Date.now() - nonce) > HL_NONCE_MAX_AGE_MS) {
     return NextResponse.json({ error: 'This build is stale (nonce >2 min old) — ask again for a fresh quote.' }, { status: 400 })
   }
+  // A validly signed, fresh request costs four to seven reads of the venue's
+  // metered info API below, and any throwaway key can sign one. The same
+  // hourly per-IP fence the delegation route and the broker desk wear
+  // (loopback exempt), after recovery so a bad signature never spends it.
+  if (await bumpAndCheckBrokerCall(clientIpFrom(req.headers))) {
+    return NextResponse.json({ error: 'Too many requests from this network. Try again within the hour.' }, { status: 429 })
+  }
 
-  // 2 — re-guard against the live venue. First the SHAPE: the action must be
-  //     exactly one of the shapes this layer builds, and the one its caller
-  //     says it is. A resting order sent as an "open", a trigger with a key
-  //     we never write, an action type we do not know: refused here.
+  // 2 — re-guard against the live venue. First the shape again: it must be
+  //     the one its caller says it is. A resting order sent as an "open", a
+  //     stop sent as a "target": refused here.
   const kind = isLeverage ? 'leverage' : (expected.kind as string)
-  const shape = hlActionShape(action)
   const wantShape = isLeverage ? 'leverage' : hlShapeForKind(expected.kind)
-  if (shape === null || shape !== wantShape) {
-    return NextResponse.json(
-      { error: `Refused at submit: ${shape === null ? 'this is not an action Pantessa builds' : `the action is not the ${kind} it was sent as`}. Nothing reached Hyperliquid.` },
-      { status: 403 },
-    )
+  if (shape !== wantShape) {
+    return NextResponse.json({ error: `Refused at submit: the action is not the ${kind} it was sent as. Nothing reached Hyperliquid.` }, { status: 403 })
   }
   // The coin as the ask named it (`SP500`, `xyz:SP500`, `HYPE`): the snapshot
   // resolves it to the venue's market the same way the build did — the main
@@ -349,7 +368,9 @@ export async function POST(req: NextRequest) {
     guard = guardHlCancelBuild(action as HlWireCancelAction, { open, coin })
   } else {
     try {
-      snap = await fetchHlSnapshot(coin, from, isTestnet, kind === 'open' || kind === 'limit' ? expected.isBuy : undefined)
+      // A stop or a target is held to the venue's MARK price (what it fires
+      // on), read here as well; everything else to the book's mid.
+      snap = await fetchHlSnapshot(coin, from, isTestnet, kind === 'open' || kind === 'limit' ? expected.isBuy : undefined, { venueMark: kind === 'stop' || kind === 'target' })
     } catch (e) {
       return NextResponse.json({ error: `Hyperliquid read failed: ${(e as Error).message}` }, { status: 502 })
     }
@@ -364,7 +385,7 @@ export async function POST(req: NextRequest) {
       : kind === 'limit'
         ? guardHlLimitBuild({ coin, isBuy: expected.isBuy }, action as HlWireLimitOrderAction, live)
         : kind === 'stop' || kind === 'target'
-          ? guardHlTriggerBuild({ coin, kind }, action as HlWireTriggerOrderAction, live)
+          ? guardHlTriggerBuild({ coin, kind }, action as HlWireTriggerOrderAction, { ...live, markPx: snap.venueMarkPx ?? NaN })
           : guardHlExecBuild({ kind: kind as 'open' | 'close', coin, isBuy: expected.isBuy }, action as HlWireOrderAction, live)
   }
   if (!guard.ok) {
@@ -377,7 +398,9 @@ export async function POST(req: NextRequest) {
   const grant = await getActiveGrant(from.toLowerCase())
   if (grant?.paused) {
     await recordLedger({ grantId: grant.id, host: HL_EXEC_POLICY_HOST, amountUsd: 0, ok: false, note: 'blocked: ACCOUNT_FROZEN (hl submit)', orgId: grant.orgId ?? undefined })
-    return NextResponse.json({ error: 'Your account kill switch is ON — unpause it to trade.' }, { status: 403 })
+    // The freeze holds for a cancel too (the owner's call, unchanged). What it
+    // does NOT do is reach orders already resting on the venue: say so.
+    return NextResponse.json({ error: kind === 'cancel' ? HL_FROZEN_CANCEL_ERROR : 'Your account kill switch is ON — unpause it to trade.' }, { status: 403 })
   }
   if (grant) {
     const spent = await spentTodayUsd(grant.id)
