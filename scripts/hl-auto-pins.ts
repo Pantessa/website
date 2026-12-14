@@ -88,7 +88,7 @@ const account = (over: Partial<HlAutoAccount> = {}): HlAutoAccount => ({ collate
 async function signed(terms: HlAutoTerms, over: Partial<HlAutoRecord> = {}): Promise<{ record: HlAutoRecord; key: `0x${string}` }> {
   const key = generatePrivateKey()
   const acct = privateKeyToAccount(key)
-  const base = { wallet: acct.address.toLowerCase(), network: 'Mainnet' as const, terms, issuedAt: NOW, expiresAt: hlAutoDefaultExpiry(terms, NOW), nonce: 'a1b2c3d4e5f60718', ...over }
+  const base = { wallet: acct.address.toLowerCase(), network: 'Mainnet' as const, mode: 'live' as HlAutoRecord['mode'], terms, issuedAt: NOW, expiresAt: hlAutoDefaultExpiry(terms, NOW), nonce: 'a1b2c3d4e5f60718', ...over }
   const signature = await acct.signMessage({ message: hlAutoConsentText(base) })
   return { record: { ...base, signature }, key }
 }
@@ -211,6 +211,7 @@ async function main() {
     ['issuedAt', { issuedAt: record.issuedAt + 1000 }],
     ['nonce', { nonce: 'a1b2c3d4e5f60719' }],
     ['network', { network: 'Testnet' }],
+    ['mode', { mode: 'practice' }],
     ['wallet', { wallet: '0x00000000000000000000000000000000000000aa' }],
   ]
   for (const [name, over] of changes) {
@@ -333,6 +334,16 @@ async function main() {
   const practiceLev = await fireHlAutoRule(lev.record, facts(), false, submit)
   check('practice: a leverage rule never reaches submit either', practiceLev.kind === 'practice' && calls.length === 0)
   const refusedLive = await fireHlAutoRule(live.record, facts({ killSwitchPaused: true }), true, submit)
+  // The mode is signed: a practice rule stays practice when the server goes live.
+  const practiceSigned = await signed(price, { mode: 'practice' })
+  const stays = await fireHlAutoRule(practiceSigned.record, facts(), true, submit)
+  check('practice: a rule signed as practice never reaches submit, even with the server live', stays.kind === 'practice' && calls.length === 0)
+  check('practice: the consent text says so', hlAutoConsentText(practiceSigned.record).includes('Mode: practice. Pantessa records what this rule would have done and sends nothing to Hyperliquid.') && hlAutoConsentText(live.record).includes('Mode: live. These are real orders'))
+  const flipped = { ...practiceSigned.record, mode: 'live' as const }
+  const flippedOut = await fireHlAutoRule(flipped, facts(), true, submit)
+  check('practice: a practice row edited to live fails its signature and never reaches submit', flippedOut.kind === 'refused' && flippedOut.plan.refusal?.code === 'consent' && calls.length === 0)
+  const noMode = await fireHlAutoRule({ ...live.record, mode: 'LIVE' as unknown as 'live' }, facts(), true, submit)
+  check('practice: an unknown mode never reaches submit', noMode.kind === 'refused' && calls.length === 0)
   check('live: a refused fire never reaches submit', refusedLive.kind === 'refused' && calls.length === 0)
   const tamperedLive = await fireHlAutoRule(edited, facts({ account: account({ collateralUsd: 100_000 }) }), true, submit)
   check('live: a tampered row never reaches submit', tamperedLive.kind === 'refused' && calls.length === 0)
@@ -365,6 +376,11 @@ async function main() {
     check('source: the sweep reads only armed rows of its own network and env', /status: 'armed'/.test(store) && /network: envNetwork/.test(store) && /originEnv: hlAutoEnv\(\)/.test(store))
   }
 
+
+  if (process.argv.includes('--db')) {
+    const { runDbPins } = await import('./hl-auto-db-pins')
+    await runDbPins(check)
+  }
 
   console.log(`\nhl-auto pins: ${passed} passed, ${failed} failed`)
   if (failed) process.exit(1)

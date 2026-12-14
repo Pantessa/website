@@ -80,6 +80,7 @@ const DAY_MS = 86_400_000
 
 export type HlAutoSide = 'long' | 'short'
 export type HlAutoNetwork = 'Mainnet' | 'Testnet'
+export type HlAutoMode = 'practice' | 'live'
 
 /** What a rule does. Everything here is named in the consent text. */
 export interface HlAutoTerms {
@@ -109,6 +110,9 @@ export interface HlAutoTerms {
 export interface HlAutoRecord {
   wallet: string
   network: HlAutoNetwork
+  /** Signed with the rest: a rule signed as practice can never send an order,
+   *  whatever the server's switch says later. */
+  mode: HlAutoMode
   terms: HlAutoTerms
   /** ms. When the wallet was shown the text. */
   issuedAt: number
@@ -317,6 +321,13 @@ export function hlAutoSummaryLines(t: HlAutoTerms, expiresAt: number): { what: s
 
 export const HL_AUTO_CONSENT_HEADER = 'Pantessa auto trade on Hyperliquid'
 
+/** The mode is a signed term. Anything that is not exactly `live` reads, and
+ *  runs, as practice. */
+export const HL_AUTO_MODE_LINE = {
+  practice: 'Mode: practice. Pantessa records what this rule would have done and sends nothing to Hyperliquid. A practice rule never becomes a live one.',
+  live: 'Mode: live. These are real orders, placed with real money, while you are away.',
+} as const
+
 /**
  * The personal_sign text. Pure ASCII (an em dash once made Phantom dismiss a
  * signature with no UI), line-keyed, and a function of the record alone: the
@@ -332,6 +343,7 @@ export function hlAutoConsentText(r: Omit<HlAutoRecord, 'signature'>): string {
     : `Leverage: your account's current setting on ${t.coin}. It will not trade if that is above ${HL_AUTO_MAX_LEVERAGE}x.`
   return [
     HL_AUTO_CONSENT_HEADER,
+    r.mode === 'live' ? HL_AUTO_MODE_LINE.live : HL_AUTO_MODE_LINE.practice,
     `Rule: ${hlAutoAsk(t)}`,
     `What it does: ${hlAutoWhat(t)}`,
     `Order: immediate-or-cancel at the mark, at most ${HL_EXEC_SLIPPAGE_BPS / 100}% away. Nothing rests on the book. Main book only.`,
@@ -529,6 +541,7 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
   const windowProblem = hlAutoWindowProblem(r, f.now, { fresh: false })
   block('window', windowProblem === null, `Signed ${new Date(r.issuedAt).toISOString()}, ends ${new Date(r.expiresAt).toISOString()}.`, windowProblem ?? '')
   block('unexpired', f.now < r.expiresAt, 'Not expired.', `The rule expired on ${new Date(r.expiresAt).toISOString()}.`)
+  block('mode', r.mode === 'practice' || r.mode === 'live', `Signed as ${r.mode}.`, 'The rule names no mode.')
   block('network', r.network === f.network, `Signed for ${r.network}.`, `The rule was signed for ${r.network}; this server trades on ${f.network}.`)
   block('single-fire', f.claimWon, 'This sweep owns this fire.', 'Another sweep already claimed this fire.')
   block('kill-switch', !f.killSwitchPaused, 'Kill switch clear.', 'Your kill switch is on, so auto trades stand down.')
@@ -692,14 +705,17 @@ export type HlAutoFireOutcome =
  * guarded, and only then does the path reach its ONE branch: in practice mode
  * it returns what it would have sent and `submit` is never called; live, it
  * hands `submit` exactly the actions the guard approved. `live` is a fact
- * handed in by the caller (lib/hl-auto-store hlAutoLive), not read here.
+ * handed in by the caller (lib/hl-auto-store hlAutoLive), not read here, and
+ * it is not enough on its own: the rule itself must have been signed as live.
  */
 export async function fireHlAutoRule(r: HlAutoRecord, f: HlAutoFireFacts, live: boolean, submit: HlAutoSubmit): Promise<HlAutoFireOutcome> {
   const consent = await verifyHlAutoConsent(r)
   const plan = planHlAutoFire(r, consent, f)
   if (!plan.ok || !plan.order) return { kind: 'refused', plan }
   const valueUsd = plan.report.valueUsd ?? 0
-  if (!live) return { kind: 'practice', mode: 'practice', plan, valueUsd }
+  // THE branch. Live needs both: the server's switch AND a rule the wallet
+  // signed as live. Everything above ran identically either way.
+  if (!(live === true && r.mode === 'live')) return { kind: 'practice', mode: 'practice', plan, valueUsd }
   const result = await submit({ wallet: r.wallet.toLowerCase(), leverageAction: plan.leverageAction, order: plan.order })
   if (result.status === 'filled') {
     const filledUsd = Number((Number(result.totalSz) * Number(result.avgPx)).toFixed(2))
