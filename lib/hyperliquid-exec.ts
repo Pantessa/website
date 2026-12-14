@@ -556,6 +556,119 @@ function parseHlResting(m: string, venueWorded: boolean): HlRestingIntent | 'fen
   return parseHlLimit(m)
 }
 
+/** A sentence this layer does NOT build as written, with the nearest
+ *  sentences it does build. */
+export interface HlRestingNearMiss {
+  reason: 'bracket' | 'two-orders' | 'order-type' | 'range' | 'no-venue'
+  /** Plain words: what is not built, and that nothing was. */
+  reply: string
+  question: string
+  /** Each one reads back through `parseHlIntent` (chip = contract). */
+  options: { label: string; resume: string }[]
+}
+
+const HL_TRIGGER_PHRASE = String.raw`(?:\b(?:with|and|plus)\s+)?(?:an?\s+)?\b(stop|target)\s+orders?\s+(?:at|@)\s*${HL_PRICE}`
+const HL_LIMIT_TYPE_RE = /\b(?:post[\s-]?only|alo|ioc|fok|reduce[\s-]?only)\b/g
+
+/**
+ * The fence, said out loud. `parseHlIntent` returns null for a priced or
+ * bracketed order it does not build as written (a stop attached to a new
+ * order, two orders in one sentence, post-only, a price range, a priced long
+ * with no venue word). Left at null, a later layer of the chat can re-read the
+ * sentence WITHOUT its price and build a market order (seen on the served
+ * route 2026-12-14: "long $25 of eth at 1400 post only on hyperliquid" came
+ * back as "I read that as Long $25 of ETH on Hyperliquid"). This names what is
+ * not built and offers the sentences that are, so the turn ends here.
+ *
+ * Null when the sentence parses, is not a Hyperliquid order sentence, carries
+ * the Guardian's words, or has no buildable sentence near it (it is then not
+ * ours to answer).
+ */
+export function hlRestingNearMiss(message: string): HlRestingNearMiss | null {
+  if (parseHlIntent(message) !== null) return null
+  const m = normalizeWorth(message).toLowerCase().replace(/\s+/g, ' ').trim()
+  if (m.length > 240 || HL_GUARDIAN_WORDS_RE.test(m)) return null
+  const venueWorded = new RegExp(VENUE).test(m)
+  if (!venueWorded && !/\b(?:long|short)\b/.test(m)) return null
+  const tidy = (t: string) =>
+    t
+      .replace(/\s+/g, ' ')
+      .replace(/\b(?:with|and|plus)\s+(?=(?:on\s+)?(?:hyperliquid|hl)\b|$)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/[\s,]+$/, '')
+      .trim()
+  const read = (sentence: string) => parseHlIntent(tidy(sentence))
+  const options: { label: string; resume: string }[] = []
+  const add = (intent: HlIntent | null) => {
+    if (!intent || !(isHlRestingIntent(intent) || intent.kind === 'open')) return
+    const ask = hlCanonicalAsk(intent)
+    const short = ask.replace(/ on hyperliquid$/i, '')
+    const label = `${short[0].toUpperCase()}${short.slice(1)}${intent.kind === 'open' ? ' at the market' : ''}`
+    if (!options.some((o) => o.resume === ask)) options.push({ label, resume: ask })
+  }
+  const done = (reason: HlRestingNearMiss['reason'], reply: string, question: string): HlRestingNearMiss | null =>
+    options.length ? { reason, reply, question, options: options.slice(0, 4) } : null
+
+  // 1. A stop order or a target order beside something else.
+  const triggers = [...m.matchAll(new RegExp(HL_TRIGGER_PHRASE, 'g'))]
+  if (triggers.length) {
+    const without = (keep: number | null) =>
+      triggers.reduceRight((t, hit, i) => {
+        const at = hit.index ?? 0
+        // The one kept loses only its joining word ("and a target order ..." → "a target order ...").
+        const put = i === keep ? ` ${hit[0].replace(/^\s*(?:with|and|plus)\s+/, '')} ` : ' '
+        return t.slice(0, at) + put + t.slice(at + hit[0].length)
+      }, m)
+    const base = read(without(null))
+    if (base && base.kind === 'open') {
+      add(base)
+      for (const hit of triggers) {
+        const triggerPx = hlPriceOf(hit[2])
+        if (Number.isFinite(triggerPx)) add({ kind: hit[1] as 'stop' | 'target', coin: base.coin, triggerPx, side: base.isBuy ? 'long' : 'short' })
+      }
+      return done(
+        'bracket',
+        '🚫 A stop order or a target order attached to a new order is not built yet, so nothing was built. Open the position first, then place each order on it. Each is one sentence and one signature.',
+        'Start with the position?',
+      )
+    }
+    if (triggers.length > 1) {
+      triggers.forEach((_, i) => add(read(without(i))))
+      return done('two-orders', '🚫 That is two orders in one sentence, and each order is its own signature, so nothing was built. Place them one at a time.', 'Which one first?')
+    }
+    return null
+  }
+
+  // 2. A priced long or short that is not a plain limit.
+  if (!/\b(?:long|short|buy|sell)\b/.test(m) || ![...m.matchAll(HL_AT_PRICE_RE), ...m.matchAll(HL_LIMIT_PRICE_RE)].length) return null
+  const here = venueWorded ? '' : ' on hyperliquid'
+  if (HL_LIMIT_TYPE_RE.test(m)) {
+    HL_LIMIT_TYPE_RE.lastIndex = 0
+    const plain = read(m.replace(HL_LIMIT_TYPE_RE, ' ') + here)
+    if (plain?.kind === 'limit') add(plain)
+    return done(
+      'order-type',
+      '🚫 Pantessa builds one kind of limit on Hyperliquid: it rests on the book until it fills or you cancel it. Post-only, immediate-or-cancel and reduce-only limits are not built, so nothing was built.',
+      'Place a plain limit instead?',
+    )
+  }
+  const range = new RegExp(String.raw`((?:\bat|@)\s*)${HL_PRICE}\s*(?:-|to\b|or\b|and\b)\s*\$?\s?(\d[\d,]*(?:\.\d+)?)`).exec(m)
+  if (range) {
+    const at = range.index
+    for (const px of [range[2], range[3]]) {
+      const one = read(`${m.slice(0, at)}${range[1]}${px}${m.slice(at + range[0].length)}${here}`)
+      if (one?.kind === 'limit') add(one)
+    }
+    return done('range', '🚫 A limit needs one price, and that names two, so nothing was built. Pick one.', 'Which price?')
+  }
+  if (!venueWorded) {
+    const one = read(`${m} on hyperliquid`)
+    if (one?.kind === 'limit') add(one)
+    return done('no-venue', '📈 That reads as a limit order on Hyperliquid. Nothing is built yet. Tap it and I build it for your wallet to sign.', 'Is this the order?')
+  }
+  return null
+}
+
 /** The size chips for an unsized open — the exact strings the HL layer
  *  parses back into a full order (chip = contract). Presets sit above the
  *  venue's $10 minimum; the leverage the user named rides every chip. */

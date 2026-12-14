@@ -65,7 +65,7 @@ import { INTENT_SLUG_RE, mintSlug } from '@/lib/intent-links'
 import prismaDb from '@/lib/db'
 import { fiatClause, fiatInAsk, mentionsFiat, prettyChainWord } from '@/lib/chain-lexicon'
 import { warmFiatRates } from '@/lib/ecb-fx'
-import { arbitrumUsdcBalance, buildHlExecTurn, fetchHlSnapshot, hlAgentOf, HL_MIN_DEPOSIT_USDC, hlCanonicalAsk, hlMinOpenUsd, hlOpenCollateralShortfall, hlUnsizedChips, nearestHlCoins, parseHlIntent, type HlOpenShortfall, type HlOrderIntent } from '@/lib/hyperliquid-exec'
+import { arbitrumUsdcBalance, buildHlExecTurn, fetchHlSnapshot, hlAgentOf, HL_MIN_DEPOSIT_USDC, hlCanonicalAsk, hlMinOpenUsd, hlOpenCollateralShortfall, hlRestingNearMiss, hlUnsizedChips, nearestHlCoins, parseHlIntent, type HlOpenShortfall, type HlOrderIntent } from '@/lib/hyperliquid-exec'
 import { parseGuardianArm } from '@/lib/hl-guardian'
 import { fenceGuardianCoin } from '@/lib/hl-guardian-fence'
 
@@ -1868,6 +1868,18 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     // swap layer so "buy 10 syrup perp on hyperliquid" isn't mistaken for a
     // spot swap.
     const hlIntent = parseHlIntent(message)
+    // A priced or bracketed order this layer does not build as written (a stop
+    // attached to a new order, post-only, a price range): named here, with the
+    // sentences that ARE built, so no later layer re-reads it without its
+    // price and builds a market order.
+    const hlNearMiss = hlIntent ? null : hlRestingNearMiss(message)
+    if (hlNearMiss) {
+      const hlAgent = hlAgentOf(activeServers)
+      if (hlAgent.agent && hlAgent.usable) {
+        nativeTrace({ type: 'status', label: `native hl layer claimed the turn: not built as written (${hlNearMiss.reason}), offering ${hlNearMiss.options.length} sentence${hlNearMiss.options.length === 1 ? '' : 's'} it does build` })
+        return NextResponse.json({ reply: hlNearMiss.reply, clarify: { question: hlNearMiss.question, options: hlNearMiss.options }, buildPath: 'native-hl-exec' })
+      }
+    }
     if (hlIntent) {
       const hlAgent = hlAgentOf(activeServers)
       if (hlAgent.agent && hlAgent.usable) {

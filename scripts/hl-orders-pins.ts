@@ -33,6 +33,7 @@ import {
   hlActionTypedData,
   hlCanonicalAsk,
   hlConsentMessage,
+  hlRestingNearMiss,
   hlShapeForKind,
   isHlRestingAction,
   parseHlIntent,
@@ -207,6 +208,33 @@ export function hlOrdersPins(check: Check): void {
     ['place a stop order at 1300 and a target order at 1600 on my eth long on hyperliquid', 'Long $25 of ETH on Hyperliquid with a stop order at 1300 and a target order at 1600', 'long $25 of eth on hyperliquid with a stop order at 1300',
       'cancel my order and long $25 of eth on hyperliquid', 'cancel my dca on hyperliquid', 'cancel my eth position on hyperliquid', 'cancel all my eth orders 123 on hyperliquid', 'place a stop order at 1300 on my eth long on hyperliquid if btc falls',
       'place a stop order on my eth long on hyperliquid', 'place a stop order at 1300 on hyperliquid', 'cancel my eth orders', 'place a stop order at 1300 on my eth long'].every((a) => parseHlIntent(a) === null),
+  )
+  // The fence, said out loud (the chat answers with these before any later layer can
+  // re-read the sentence without its price).
+  const near = (a: string) => hlRestingNearMiss(a)
+  const resumes = (a: string) => (near(a)?.options ?? []).map((o) => o.resume)
+  const bracket = near('Long $25 of ETH on Hyperliquid with a stop order at 1300 and a target order at 1600')
+  check(
+    'not built as written (bracket): "Long $25 of ETH on Hyperliquid with a stop order at 1300 and a target order at 1600" is named as not built, with the three sentences that are: the open (labelled "at the market"), then the stop order and the target order on that long. Every chip reads back',
+    bracket?.reason === 'bracket' && /attached to a new order is not built yet, so nothing was built/.test(bracket.reply) &&
+      same(bracket.options.map((o) => o.label), ['Long $25 of ETH at the market', 'Place a stop order at 1300 on my ETH long', 'Place a target order at 1600 on my ETH long']) &&
+      same(bracket.options.map((o) => parseHlIntent(o.resume)), [{ kind: 'open', coin: 'ETH', isBuy: true, notionalUsd: 25 }, { kind: 'stop', coin: 'ETH', triggerPx: 1300, side: 'long' }, { kind: 'target', coin: 'ETH', triggerPx: 1600, side: 'long' }]) &&
+      same(resumes('3x short $50 of btc on hl with a target order at 40000').map((r) => parseHlIntent(r)), [{ kind: 'open', coin: 'BTC', isBuy: false, notionalUsd: 50, leverage: 3 }, { kind: 'target', coin: 'BTC', triggerPx: 40000, side: 'short' }]),
+    JSON.stringify(bracket),
+  )
+  check(
+    'not built as written: two orders in one sentence offers each on its own; post-only or IOC offers the plain limit; a price range offers a limit at each price; a priced long with no venue word offers the Hyperliquid limit. None is ever offered, or built, as a market order',
+    near('place a stop order at 1300 and a target order at 1600 on my eth long on hyperliquid')?.reason === 'two-orders' &&
+      same(resumes('place a stop order at 1300 and a target order at 1600 on my eth long on hyperliquid'), ['Place a stop order at 1300 on my ETH long on Hyperliquid', 'Place a target order at 1600 on my ETH long on Hyperliquid']) &&
+      near('long $25 of eth at 1400 post only on hyperliquid')?.reason === 'order-type' && same(resumes('long $25 of eth at 1400 post only on hyperliquid'), ['Long $25 of ETH at 1400 on Hyperliquid']) && same(resumes('long $25 of eth at 1400 ioc on hl'), ['Long $25 of ETH at 1400 on Hyperliquid']) &&
+      near('long $25 of eth at 1400-1500 on hyperliquid')?.reason === 'range' && same(resumes('long $25 of eth at 1400-1500 on hyperliquid'), ['Long $25 of ETH at 1400 on Hyperliquid', 'Long $25 of ETH at 1500 on Hyperliquid']) &&
+      near('long $25 of eth at 1400')?.reason === 'no-venue' && same(resumes('long $25 of eth at 1400'), ['Long $25 of ETH at 1400 on Hyperliquid']) &&
+      ['place a stop order at 1300 and a target order at 1600 on my eth long on hyperliquid', 'long $25 of eth at 1400 post only on hyperliquid', 'long $25 of eth at 1400-1500 on hyperliquid', 'long $25 of eth at 1400'].every((a) => resumes(a).every((r) => parseHlIntent(r)?.kind !== 'open') && ASCII.test(near(a)!.reply.replace(/^\S+ /, ''))),
+  )
+  check(
+    'not built as written: it answers only a Hyperliquid order sentence with a buildable sentence beside it. A sentence that parses, a spot ask with a price ("buy $25 of eth at 1400" is a spot limit, another layer\'s), a question, the Guardian\'s words, a clock time and an unrelated ask all return nothing',
+    ['Long $25 of ETH at 1400 on Hyperliquid', 'buy $25 of eth at 1400', 'sell $50 of ETH at 2000', 'what happens if I long eth at 1400 on hyperliquid?', 'is hyperliquid safe', 'long $25 of eth at 10:30 on hyperliquid',
+      'long $25 of eth at 1400 on hyperliquid with a stop loss at 1300', 'protect my eth long with a stop at 1300 on hyperliquid', 'cancel my dca on hyperliquid', 'swap 1 usdc for eth', 'place a stop order at 1300 on my eth long on hyperliquid if btc falls'].every((a) => near(a) === null),
   )
   const oldGrammar = {
     long: parseHlIntent('long 0.01 eth on hyperliquid') as HlOrderIntent | null,
