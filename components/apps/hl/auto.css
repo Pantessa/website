@@ -83,7 +83,7 @@
 .hla-chip--plain { border-color: var(--line); color: var(--muted); }
 
 /* ── The form ─────────────────────────────────────────────────────────── */
-.hla-form { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.hla-form { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; scroll-margin-top: 16px; }
 .hla-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .hla-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .hla-input {

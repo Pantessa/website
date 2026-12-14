@@ -42,11 +42,12 @@ export interface HlAutoChatDeps {
 export const HL_AUTO_BUILD_PATH = 'native-hl-auto'
 export const HL_AUTO_APP_SLUG = 'hyperliquid-free'
 
-/** Where "Review and sign it" goes: the Hyperliquid app page, with the
- *  sentence in the fragment for the panel to read. On that page already, the
- *  browser changes the fragment and nothing reloads. */
+/** Where "Review and sign it" goes: the Hyperliquid app page (`tab=mcps` is
+ *  the apps page on a desktop and the APPS screen on a phone, where a bare
+ *  /chat is the conversation), with the sentence in the fragment for the
+ *  panel to read. */
 export function hlAutoPanelHref(sentence: string): string {
-  return `/chat?mcps=${HL_AUTO_APP_SLUG}#auto=${encodeURIComponent(sentence)}`
+  return `/chat?tab=mcps&mcps=${HL_AUTO_APP_SLUG}#auto=${encodeURIComponent(sentence)}`
 }
 
 const exampleChips = () => hlAutoExamples().map((t) => ({ label: hlAutoAsk(t).replace(' on Hyperliquid', ''), resume: hlAutoAsk(t) }))
@@ -63,6 +64,7 @@ export function hlAutoChatSummary(terms: HlAutoTerms, opts: { mode: HlAutoMode; 
     '',
     `- ${lines.what}${mark}`,
     `- ${lines.most}`,
+    `- ${lines.leverage}`,
     `- ${lines.until}`,
     `- ${lines.stop}`,
     ...(opts.mode === 'practice' ? [`- ${PRACTICE}`] : ['- Live: these are real orders, placed with real money, while you are away.']),

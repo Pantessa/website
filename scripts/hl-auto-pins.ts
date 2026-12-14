@@ -195,7 +195,7 @@ async function main() {
   check('consent: names the oracle fence, the volume floor, the margin, the kill switch and the agent', /differ by more than 2%/.test(text) && /less than \$1000000 today/.test(text) && /collateral does not cover the margin/.test(text) && /kill switch is on/.test(text) && /agent is no longer approved/.test(text))
   check('consent: names the order shape', /immediate-or-cancel at the mark, at most 1% away/.test(text) && /Main book only/.test(text))
   check('consent: names the expiry, the wallet, the network, issuedAt and the nonce', text.includes(`Expires: ${new Date(record.expiresAt).toISOString()}`) && text.includes(`Wallet: ${record.wallet}`) && text.includes('Network: Mainnet') && text.includes(`Issued: ${new Date(NOW).toISOString()}`) && text.includes('Nonce: a1b2c3d4e5f60718'))
-  check('consent: a rule with no leverage says the cap it holds the account to', hlAutoConsentText({ ...record, terms: price }).includes('It will not trade if that is above 5x.'))
+  check('consent: a rule with no leverage says what it does to a higher account setting', hlAutoConsentText({ ...record, terms: price }).includes("Leverage: your account's setting on ETH. If that is above 5x, the rule lowers it to 5x on ETH before the order. Never higher than 5x."))
   check('consent: the stop is named', text.includes('arms a 10% stop'))
   const changes: [string, Partial<HlAutoRecord> | { terms: Partial<HlAutoTerms> }][] = [
     ['coin', { terms: { coin: 'ETH' } }],
@@ -231,6 +231,7 @@ async function main() {
   check("consent: another wallet's signature over the same terms is a no", (await verifyHlAutoConsent({ ...record, signature: other.record.signature })).ok === false)
   const lines = hlAutoSummaryLines(sched, NOW + 8 * DAY)
   check('summary: says the most it can ever open', lines.most === 'The most it can ever open is $140: $20 a time, 7 times.' && isAscii(Object.values(lines).join('\n')), lines.most)
+  check('summary: says what happens to leverage', /lowered to 5x first if it is higher/.test(lines.leverage) && /sets 3x on BTC before the order/.test(hlAutoSummaryLines(full, NOW).leverage))
   check('summary: says when it stops and that the agent cannot withdraw', lines.until.includes('2026-12-22') && /can never withdraw/.test(lines.stop))
 
   // ── The period key ───────────────────────────────────────────────────────
@@ -292,7 +293,13 @@ async function main() {
   await refuses('a coin whose volume could not be read', 'volume', { market: ethMarket({ dayVolumeUsd: null }) })
   await refuses('when the trigger is no longer true', 'condition-live', { market: ethMarket({ markPx: 1300.5, midPx: 1300.6, oraclePx: 1300.4 }) })
   await refuses('when the account could not be read', 'account-read', { account: null })
-  await refuses('an account set to 6x when the rule names no leverage', 'leverage', { account: account({ accountLeverage: { type: 'cross', value: 6 } }) })
+  const high = planHlAutoFire(live.record, await verifyHlAutoConsent(live.record), facts({ account: account({ accountLeverage: { type: 'cross', value: 20 } }) }))
+  check('leverage: an account at 20x with a rule that names none is LOWERED to 5x first, never traded at 20x', high.ok && high.leverage === 5 && high.leverageAction?.type === 'updateLeverage' && high.leverageAction.leverage === 5 && high.leverageAction.isCross === true && high.leverageAction.asset === 1)
+  const highThin = planHlAutoFire(live.record, { ok: true, note: '' }, facts({ account: account({ accountLeverage: { type: 'cross', value: 20 }, collateralUsd: 9.99 }) }))
+  check('leverage: the margin is then judged at 5x, not at 20x', !highThin.ok && highThin.refusal?.code === 'margin')
+  const lowCoin = planHlAutoFire(live.record, { ok: true, note: '' }, facts({ market: ethMarket({ maxLeverage: 3 }), account: account({ accountLeverage: { type: 'cross', value: 3 } }) }))
+  check('leverage: an account already inside the limit is left alone', lowCoin.ok && lowCoin.leverageAction === null && lowCoin.leverage === 3)
+  await refuses('an isolated account above the limit (the rule never changes a margin mode)', 'leverage', { account: account({ accountLeverage: { type: 'isolated', value: 20 } }) })
   await refuses('an unread leverage setting when the rule names none', 'leverage', { account: account({ accountLeverage: null }) })
   check('leverage: an account at exactly 5x passes', planHlAutoFire(live.record, { ok: true, note: '' }, facts({ account: account({ accountLeverage: { type: 'cross', value: 5 } }) })).ok)
   await refuses('$2,451 already fired today plus this $50', 'daily-cap', { spentTodayUsd: 2451 })
@@ -393,7 +400,7 @@ async function main() {
   const okReply = String(okTurn?.reply ?? '')
   check('chat: the reply says what the rule does, the most it can open, when it stops, and that the agent cannot withdraw', /at or below 1300/.test(okReply) && /The most it can ever open is \$50/.test(okReply) && /stops for good on 2027-01-13/.test(okReply) && /can never withdraw/.test(okReply))
   check('chat: the reply says practice mode and that nothing is armed until a signature', /Practice mode/.test(okReply) && /Nothing is armed until you sign/.test(okReply))
-  check('chat: the reply leads to the one signature in the panel, with the sentence in the fragment', okReply.includes(`(${hlAutoPanelHref('Auto long $50 of ETH on Hyperliquid when it falls to 1300')})`) && hlAutoPanelHref('Auto long $50 of ETH on Hyperliquid when it falls to 1300') === '/chat?mcps=hyperliquid-free#auto=Auto%20long%20%2450%20of%20ETH%20on%20Hyperliquid%20when%20it%20falls%20to%201300')
+  check('chat: the reply leads to the one signature in the panel, with the sentence in the fragment', okReply.includes(`(${hlAutoPanelHref('Auto long $50 of ETH on Hyperliquid when it falls to 1300')})`) && hlAutoPanelHref('Auto long $50 of ETH on Hyperliquid when it falls to 1300') === '/chat?tab=mcps&mcps=hyperliquid-free#auto=Auto%20long%20%2450%20of%20ETH%20on%20Hyperliquid%20when%20it%20falls%20to%201300')
   check('chat: the fragment round-trips to the same terms', JSON.stringify(parseHlAutoAsk(decodeURIComponent(hlAutoPanelHref(hlAutoAsk(full)).split('#auto=')[1]))) === JSON.stringify({ ok: true, terms: full }))
   check('chat: no em dash in a reply a visitor reads', !/[\u2014\u2013]/.test(okReply))
   check('chat: a turn carries no signable artifact', !!okTurn && !('orderRequest' in okTurn) && !('txRequest' in okTurn))

@@ -305,13 +305,16 @@ export function hlAutoWhat(t: HlAutoTerms): string {
 }
 
 /** The few lines a careful person reads before signing. ASCII. */
-export function hlAutoSummaryLines(t: HlAutoTerms, expiresAt: number): { what: string; most: string; until: string; stop: string } {
+export function hlAutoSummaryLines(t: HlAutoTerms, expiresAt: number): { what: string; most: string; leverage: string; until: string; stop: string } {
   return {
     what: hlAutoWhat(t),
     most:
       t.times === 1
-        ? `The most it can ever open is ${usdWords(t.usd)}${t.leverage ? `, at ${t.leverage}x` : ''}.`
-        : `The most it can ever open is ${usdWords(hlAutoLifetimeUsd(t))}: ${usdWords(t.usd)} a time, ${t.times} times${t.leverage ? `, at ${t.leverage}x` : ''}.`,
+        ? `The most it can ever open is ${usdWords(t.usd)}.`
+        : `The most it can ever open is ${usdWords(hlAutoLifetimeUsd(t))}: ${usdWords(t.usd)} a time, ${t.times} times.`,
+    leverage: t.leverage
+      ? `It sets ${t.leverage}x on ${t.coin} before the order, never higher.`
+      : `It uses your leverage setting on ${t.coin}, lowered to ${HL_AUTO_MAX_LEVERAGE}x first if it is higher.`,
     until: `It stops for good on ${new Date(expiresAt).toISOString().slice(0, 10)}.`,
     stop: 'Pause or delete it any time. The agent that places the order can trade for you and can never withdraw.',
   }
@@ -340,7 +343,7 @@ export function hlAutoConsentText(r: Omit<HlAutoRecord, 'signature'>): string {
   const t = r.terms
   const lev = t.leverage
     ? `Leverage: ${t.leverage}x on ${t.coin}, set before the order. Never higher.`
-    : `Leverage: your account's current setting on ${t.coin}. It will not trade if that is above ${HL_AUTO_MAX_LEVERAGE}x.`
+    : `Leverage: your account's setting on ${t.coin}. If that is above ${HL_AUTO_MAX_LEVERAGE}x, the rule lowers it to ${HL_AUTO_MAX_LEVERAGE}x on ${t.coin} before the order. Never higher than ${HL_AUTO_MAX_LEVERAGE}x.`
   return [
     HL_AUTO_CONSENT_HEADER,
     r.mode === 'live' ? HL_AUTO_MODE_LINE.live : HL_AUTO_MODE_LINE.practice,
@@ -583,17 +586,35 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
   block('condition-live', verdict.due, verdict.reason, verdict.reason)
 
   block('account-read', !!a && typeof a.collateralUsd === 'number' && Number.isFinite(a.collateralUsd), 'Account read.', 'The Hyperliquid account could not be read.')
-  // The leverage this fire trades at: the rule's, else the account's setting
-  // (which must have been read, and must be inside the cap).
+  // The leverage this fire trades at. A rule that names one sets it. A rule
+  // that names none trades at the account's setting on this market, and when
+  // that is above the cap it LOWERS it to the cap first (the consent text
+  // says so). It never raises anything, never guesses an unread setting, and
+  // never changes the margin mode to get there.
   const cap = Math.min(HL_AUTO_MAX_LEVERAGE, m?.maxLeverage ?? HL_AUTO_MAX_LEVERAGE)
-  const leverage = t.leverage ?? a?.accountLeverage?.value ?? null
+  const acct = a?.accountLeverage ?? null
+  const wantMode = m?.onlyIsolated ? 'isolated' : 'cross'
+  let leverage: number | null = null
+  let setLeverage: number | null = null
+  let leverageBad = ''
+  if (t.leverage !== null) {
+    leverage = t.leverage
+    if (!(acct && acct.value === t.leverage && acct.type === wantMode)) setLeverage = t.leverage
+  } else if (!acct) {
+    leverageBad = `Your leverage setting on ${t.coin} could not be read, and the rule names none.`
+  } else if (acct.value <= cap) {
+    leverage = acct.value
+  } else if (acct.type !== wantMode) {
+    leverageBad = `Your ${t.coin} margin is ${acct.type} at ${acct.value}x. An auto trade goes no higher than ${cap}x and does not change your margin mode: lower it on Hyperliquid, or name a leverage in the rule.`
+  } else {
+    leverage = cap
+    setLeverage = cap
+  }
   block(
     'leverage',
-    leverage !== null && Number.isInteger(leverage) && leverage >= 1 && leverage <= cap,
-    `Trades at ${leverage}x (limit ${cap}x).`,
-    leverage === null
-      ? `Your leverage setting on ${t.coin} could not be read, and the rule names none.`
-      : `Your account is set to ${leverage}x on ${t.coin}; an auto trade goes no higher than ${cap}x. Lower it, or add a leverage to the rule.`,
+    !leverageBad && leverage !== null && Number.isInteger(leverage) && leverage >= 1 && leverage <= cap,
+    setLeverage !== null && t.leverage === null ? `Your account is at ${acct?.value}x on ${t.coin}; the rule lowers it to ${cap}x first.` : `Trades at ${leverage}x (limit ${cap}x).`,
+    leverageBad || `${leverage}x is outside what an auto trade may use on ${t.coin} (1x to ${cap}x).`,
   )
   const dayTotal = Number((f.spentTodayUsd + t.usd).toFixed(2))
   block(
@@ -634,10 +655,7 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
     }
     try {
       order = buildHlOrderAction(intent, snap, { builderFee: f.builderFee })
-      const wantMode = m.onlyIsolated ? 'isolated' : 'cross'
-      if (t.leverage && !(a?.accountLeverage && a.accountLeverage.value === t.leverage && a.accountLeverage.type === wantMode)) {
-        leverageAction = buildHlLeverageAction(intent, snap)
-      }
+      if (setLeverage !== null && !leverageBad) leverageAction = buildHlLeverageAction({ ...intent, leverage: setLeverage }, snap)
       block('build', true, 'Built by the order layer from the rule and the live market.', '')
     } catch (e) {
       order = null
@@ -666,9 +684,9 @@ export function planHlAutoFire(r: HlAutoRecord, consent: { ok: boolean; note: st
       )
     }
     if (leverageAction) {
-      const lev = guardHlLeverageBuild(intent, leverageAction, { assetIndex: m.assetIndex, maxLeverage: m.maxLeverage, dex: null, ...(m.onlyIsolated ? { marginMode: 'isolated' as const } : {}) })
+      const lev = guardHlLeverageBuild({ ...intent, leverage: setLeverage ?? undefined }, leverageAction, { assetIndex: m.assetIndex, maxLeverage: m.maxLeverage, dex: null, ...(m.onlyIsolated ? { marginMode: 'isolated' as const } : {}) })
       for (const c of lev.checks) checks.push(c)
-      block('lev-capped', leverageAction.leverage === t.leverage && leverageAction.leverage <= cap, `Sets ${leverageAction.leverage}x, the rule's own.`, 'The leverage update is not the rule\'s leverage.')
+      block('lev-capped', leverageAction.leverage === (t.leverage ?? cap) && leverageAction.leverage <= cap && leverageAction.leverage === leverage, `Sets ${leverageAction.leverage}x: ${t.leverage ? "the rule's own" : 'the limit, down from the account setting'}.`, 'The leverage update is not what the rule allows.')
     }
   } else {
     block('build', false, '', 'Nothing was built: the market could not be read.')

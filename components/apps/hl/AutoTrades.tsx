@@ -147,7 +147,8 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   const [notice, setNotice] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [now, setNow] = useState(0)
-  const root = useRef<HTMLElement | null>(null)
+  const formRef = useRef<HTMLDivElement | null>(null)
+  const [showForm, setShowForm] = useState(0)
 
   const wallet = address.toLowerCase()
   const owner = mounted && !!session.address && session.address === wallet
@@ -230,9 +231,18 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     setOpen(true)
     setError('')
     setNotice('')
+    setShowForm((n) => n + 1)
   }, [])
 
-  // A chat reply's "Review and sign" link: /chat?mcps=hyperliquid-free#auto=<sentence>.
+  // Bring the form to the top of the screen when it opens: on a phone it
+  // opens below the rules, off screen.
+  useEffect(() => {
+    if (!showForm) return
+    const id = window.setTimeout(() => formRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80)
+    return () => window.clearTimeout(id)
+  }, [showForm])
+
+  // A chat reply's "Review and sign" link: /chat?tab=mcps&mcps=hyperliquid-free#auto=<sentence>.
   useEffect(() => {
     if (!mounted || !full) return
     const read = () => {
@@ -248,7 +258,6 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       if (!parsed?.ok) return
       fill(parsed.terms)
       history.replaceState(null, '', window.location.pathname + window.location.search)
-      window.setTimeout(() => root.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60)
     }
     read()
     window.addEventListener('hashchange', read)
@@ -398,7 +407,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   const doorClass = 'sk-btn hla-door'
 
   return (
-    <section ref={root} className="hla" data-hl-auto={owner ? 'owner' : 'visitor'} aria-label="Auto trades">
+    <section className="hla" data-hl-auto={owner ? 'owner' : 'visitor'} aria-label="Auto trades">
       <header className="hla-head">
         <span className="sk-label hla-head__title">Auto trades</span>
         {mounted && mode && (
@@ -498,6 +507,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
               onClick={() => {
                 setForm(BLANK)
                 setOpen(true)
+                setShowForm((n) => n + 1)
               }}
               data-hl-auto-new=""
             >
@@ -508,7 +518,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
       )}
 
       {open && (
-        <div className="hla-form" data-hl-auto-form="">
+        <div ref={formRef} className="hla-form" data-hl-auto-form="">
           <div className="hla-grid">
             <label className="hla-field">
               <span className="sk-label">Market</span>
@@ -608,6 +618,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
                 <ul className="hla-terms__lines">
                   <li>{preview.what}</li>
                   <li>{preview.most}</li>
+                  <li>{preview.leverage}</li>
                   <li>{preview.until}</li>
                   <li>{preview.stop}</li>
                   {practice && <li>{PRACTICE_LINE}</li>}
