@@ -560,7 +560,7 @@ const mod: SectionModule = {
   headline: ({ tiles }) => (tiles.length === 0 ? null : hlHeadline(hlView(tiles))),
   quiet: ({ tiles }) => {
     const v = hlView(tiles)
-    return !v.error && v.positions.length === 0
+    return !v.error && v.positions.length === 0 && v.openCount === 0
   },
 }
 export default mod
