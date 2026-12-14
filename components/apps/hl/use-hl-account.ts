@@ -6,7 +6,7 @@
 //
 // How often, and why not faster: the venue budgets reads per IP, and the page
 // shares that budget with the markets block and the live tape.
-//   account state (positions, value, margin) + spot   every 10 s
+//   account state (positions, value, margin) + spot   every 5 s (the cheapest read the venue has)
 //   resting orders                                    every 20 s
 //   P&L history                                       every 30 s
 //   fills                                             every 60 s
@@ -31,7 +31,7 @@ import {
   type HlAccountRaw,
 } from '@/lib/hl-account'
 
-const EVERY = { state: 10_000, orders: 20_000, portfolio: 30_000, fills: 60_000, slow: 300_000 } as const
+const EVERY = { state: 5_000, orders: 20_000, portfolio: 30_000, fills: 60_000, slow: 300_000 } as const
 type Part = keyof typeof EVERY
 const TICK_MS = 2_500
 const STALE_MS = 45_000

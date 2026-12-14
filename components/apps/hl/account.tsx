@@ -282,7 +282,9 @@ function PositionRow({ p, onAsk }: { p: HlPos; onAsk: Ask }) {
         <span className={`apgt-num hlx-c__sub ${moneyTone(p.roePct)}`}>{p.roePct != null ? `${p.roePct >= 0 ? '+' : ''}${p.roePct.toFixed(1)}% on margin` : ''}</span>
       </Cell>
       <Cell k="Liquidation" area="liq">
-        <span className="apgt-num">{p.liqPx != null ? fmtPx(p.liqPx) : <span className="apgt-muted">none</span>}</span>
+        {/* "none" is the venue's own null. A row drawn from the scan's tile
+            (no mark yet) does not know the price, so it says nothing. */}
+        <span className="apgt-num">{p.liqPx != null ? fmtPx(p.liqPx) : p.markPx == null || p.liqDistancePct != null ? '' : <span className="apgt-muted">none</span>}</span>
         <span className={`apgt-num hlx-c__sub ${liqTone(p.liqDistancePct)}`}>
           {p.liqDistancePct != null ? (p.liqDistancePct >= 1000 ? 'far away' : `${p.liqDistancePct.toFixed(1)}% away`) : ''}
         </span>

@@ -329,7 +329,7 @@ function Doors({ tiles, onAsk }: { tiles: SplashTile[]; onAsk: AppSectionProps['
 /** The scan's tile as an account view, for the moment before the browser's
  *  own read lands. It carries what the tile carries and nothing more: the
  *  fields a tile does not have stay null and draw blank. */
-function accountFromTiles(v: HlView): HlAccount | null {
+function accountFromTiles(v: HlView, liveFailed: boolean): HlAccount | null {
   if (v.accountUsd == null && v.positions.length === 0) return null
   const whole = v.openCount <= v.positions.length
   return {
@@ -370,7 +370,8 @@ function accountFromTiles(v: HlView): HlAccount | null {
     fillsSkipped: 0,
     funding: null,
     periods: null,
-    unread: [],
+    // The band then says the history could not be read, not that it is coming.
+    unread: liveFailed ? ['P&L history'] : [],
   }
 }
 
@@ -399,14 +400,16 @@ export function HyperliquidSection({ server, tiles, pending, density, address, o
   const live = useHlAccount(density === 'line' ? '' : address)
   if (pending && tiles.length === 0 && !live.account) return <SectionPending server={server} line={density === 'line'} />
   const v = hlView(tiles)
-  const a = live.account ?? accountFromTiles(v)
+  const a = live.account ?? accountFromTiles(v, live.failed)
   const has = !!a && a.hasAccount
   const n = a ? a.positions.length : 0
   const open = n > 0
-  // The venue's own answer, when it has come, outranks a failed scan.
-  const scanFailed = !!v.error && !live.account
-  // Still waiting on the first read with nothing from the scan to draw.
-  const reading = !!address && density !== 'line' && !live.account && !live.failed && !a && !scanFailed
+  // Still waiting on the browser's first read with nothing from the scan to
+  // draw. A failed scan does not count yet: the venue may still answer here.
+  const reading = !!address && density !== 'line' && !live.account && !live.failed && !a
+  // Neither the scan nor the browser could read the account. Not "no
+  // account": nobody knows.
+  const cantRead = !a && !reading && (live.failed || !!v.error)
   const retry = () => {
     live.refresh()
     onRetry()
@@ -470,7 +473,7 @@ export function HyperliquidSection({ server, tiles, pending, density, address, o
               <MarketsBlock n={4} compact onAsk={onAsk} />
             )}
           </>
-        ) : scanFailed ? (
+        ) : cantRead ? (
           <>
             <p className="apgt-lead">Hyperliquid did not answer just now.</p>
             <div className="apgt-acts">
@@ -495,7 +498,7 @@ export function HyperliquidSection({ server, tiles, pending, density, address, o
   }
 
   // full
-  const note = live.staleSince != null ? 'the last read is over a minute old' : live.account ? 'live from Hyperliquid' : 'read from Hyperliquid'
+  const note = cantRead ? undefined : live.staleSince != null ? 'the last read is over a minute old' : live.account ? 'live from Hyperliquid' : 'read from Hyperliquid'
   return (
     <SectionFrame server={server} note={note} className="apgt">
       {reading ? (
@@ -506,7 +509,8 @@ export function HyperliquidSection({ server, tiles, pending, density, address, o
       ) : has && a ? (
         <>
           <AccountBand a={a} />
-          {a.unread.length > 0 && <p className="apgt-small">Not read just now: {a.unread.join(', ')}. Everything shown is as Hyperliquid returned it.</p>}
+          {!live.account && live.failed && <p className="apgt-small">Hyperliquid did not answer the live read. These figures are from the last scan of this wallet.</p>}
+          {live.account && a.unread.length > 0 && <p className="apgt-small">Not read just now: {a.unread.join(', ')}. Everything shown is as Hyperliquid returned it.</p>}
           {open ? (
             <PositionsBlock a={a} onAsk={onAsk} />
           ) : (
@@ -524,9 +528,9 @@ export function HyperliquidSection({ server, tiles, pending, density, address, o
           </div>
           <MarketsBlock n={8} onAsk={onAsk} />
         </>
-      ) : scanFailed ? (
+      ) : cantRead ? (
         <div className="apgt-empty">
-          <p>Hyperliquid did not answer just now. Your positions are unchanged on the venue.</p>
+          <p>Hyperliquid did not answer just now. Your account and anything open on it are unchanged on the venue.</p>
           <div className="apgt-acts">
             <AskButton onClick={retry}>Try again</AskButton>
           </div>

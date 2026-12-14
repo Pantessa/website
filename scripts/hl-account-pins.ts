@@ -283,7 +283,8 @@ export function hlAccountPins(check: Check) {
   const iAuto = body.indexOf('<AutoTrades')
   const iFills = body.indexOf('<FillsBlock')
   check('account: the auto trades seat sits after the open orders and before the fills', iOrders > 0 && iAuto > iOrders && iFills > iAuto && (body.match(/<AutoTrades address=\{address\} density=\{density\} onAsk=\{onAsk\} \/>/g) ?? []).length === 2, `${iOrders} ${iAuto} ${iFills}`)
-  check('account: the section still draws from the tile until the live read lands', /accountFromTiles\(v\)/.test(section) && /live\.account \?\? accountFromTiles/.test(section))
+  check('account: the section still draws from the tile until the live read lands', /live\.account \?\? accountFromTiles\(v, live\.failed\)/.test(section))
+  check('account: a failed read is never drawn as "no account"', /const cantRead = !a && !reading && \(live\.failed \|\| !!v\.error\)/.test(section) && /live\.account\s*\?\s*'This wallet has no Hyperliquid account yet/.test(section))
   const css = readFileSync(join(process.cwd(), 'components/apps/hl/account.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   check('account: the stylesheet is flat (no gradient, shadow, blur or glow)', !/gradient|box-shadow|text-shadow|blur\(|drop-shadow/.test(css))
   // The one rule that starts on a shared class is the markets table's own
