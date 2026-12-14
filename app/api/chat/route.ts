@@ -1876,34 +1876,37 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
         // knows what they meant: offer the same ask with the listed coin.
         // A failed universe read falls through — the build refuses by name.
         let hlOnBuilderDex = false
-        if (hlIntent.kind !== 'deposit') {
+        // (A cancel that names no coin has no market to resolve: its build
+        // reads the wallet's live orders and names each one.)
+        if (hlIntent.kind !== 'deposit' && hlIntent.coin !== undefined) {
+          const hlCoin = hlIntent.coin
           // The coin resolves on the MAIN book first, then on the builder
           // dexes the order layer places orders on (lib/hl-dex — `SP500` is
           // `xyz:SP500`). "Isn't a Hyperliquid perp" is said only when every
           // one of those listings was read and none carries it; a dex that
           // did not answer falls through to the build, which reads it live.
           const listings = await hlOrderListings().catch(() => null)
-          const named = hlDexOf(hlIntent.coin)
+          const named = hlDexOf(hlCoin)
           if (named && !isOrderableHlDex(named)) {
-            nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${hlIntent.coin} names the ${named} builder dex — no order is built there, refusing by name` })
+            nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${hlCoin} names the ${named} builder dex — no order is built there, refusing by name` })
             return NextResponse.json({
-              reply: `📈 **${hlTickerOf(hlIntent.coin)}** is on Hyperliquid's **${named}** builder dex. Pantessa places orders on the main book and the ${HL_BUILDER_DEX_NAMES.map((d) => HL_BUILDER_DEXES[d].label).join(', ')} builder dex only, so there is no order to build there yet.`,
+              reply: `📈 **${hlTickerOf(hlCoin)}** is on Hyperliquid's **${named}** builder dex. Pantessa places orders on the main book and the ${HL_BUILDER_DEX_NAMES.map((d) => HL_BUILDER_DEXES[d].label).join(', ')} builder dex only, so there is no order to build there yet.`,
               buildPath: 'native-hl-exec',
             })
           }
-          const resolved = listings ? resolveHlCoin(hlIntent.coin, listings) : null
+          const resolved = listings ? resolveHlCoin(hlCoin, listings) : null
           hlOnBuilderDex = !!resolved?.dex
           if (listings?.complete && !resolved) {
-            const near = nearestHlCoins(hlTickerOf(hlIntent.coin), orderableHlTickers(listings))
-            nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${hlIntent.coin} isn't a listed perp — ${near.length ? `offering ${near.join(', ')}` : 'no near match, refusing by name'}` })
+            const near = nearestHlCoins(hlTickerOf(hlCoin), orderableHlTickers(listings))
+            nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${hlCoin} isn't a listed perp — ${near.length ? `offering ${near.join(', ')}` : 'no near match, refusing by name'}` })
             if (near.length) {
               return NextResponse.json({
-                reply: `📈 **${hlIntent.coin}** isn't a Hyperliquid perp. Did you mean ${near.map((n) => `**${n}**`).join(' or ')}? Pick one and I'll build it.`,
-                clarify: { question: `Which market?`, options: near.map((n) => ({ label: hlCanonicalAsk(hlIntent, n).replace(/ on hyperliquid$/, '').replace(/^./, (c) => c.toUpperCase()), resume: hlCanonicalAsk(hlIntent, n) })) },
+                reply: `📈 **${hlCoin}** isn't a Hyperliquid perp. Did you mean ${near.map((n) => `**${n}**`).join(' or ')}? Pick one and I'll build it.`,
+                clarify: { question: `Which market?`, options: near.map((n) => ({ label: hlCanonicalAsk(hlIntent, n).replace(/ on hyperliquid$/i, '').replace(/^./, (c) => c.toUpperCase()), resume: hlCanonicalAsk(hlIntent, n) })) },
                 buildPath: 'native-hl-exec',
               })
             }
-            return NextResponse.json({ reply: `📈 **${hlIntent.coin}** isn't a Hyperliquid perp, and nothing listed is close to it. Say the ticker the way Hyperliquid lists it (HYPE, ETH, BTC, SOL…).`, buildPath: 'native-hl-exec' })
+            return NextResponse.json({ reply: `📈 **${hlCoin}** isn't a Hyperliquid perp, and nothing listed is close to it. Say the ticker the way Hyperliquid lists it (HYPE, ETH, BTC, SOL…).`, buildPath: 'native-hl-exec' })
           }
         }
         // Unsized open ("buy some HYPE and 2x long" — the funded miss of
@@ -1975,7 +1978,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
             if (autoTurn) return autoTurn
           }
         }
-        const what = hlIntent.kind === 'deposit' ? `deposit ${hlIntent.amountUsdc} USDC` : `${hlIntent.kind} ${hlIntent.coin}`
+        const what = hlIntent.kind === 'deposit' ? `deposit ${hlIntent.amountUsdc} USDC` : `${hlIntent.kind} ${hlIntent.coin ?? 'orders (every market)'}`
         nativeTrace({ type: 'status', label: `native hl layer claimed the turn: ${what} on Hyperliquid — planner bypassed` })
         try {
           const turn = await buildHlExecTurn(hlIntent, walletAddress, nativeTrace, message)

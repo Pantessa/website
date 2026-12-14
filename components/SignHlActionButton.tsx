@@ -5,6 +5,11 @@
 // live market, re-gates the spend policy, and only then lets the venue see
 // it. IOC orders settle instantly — no fill polling needed.
 //
+// The same button signs the orders that REST on the venue (lib/hl-orders): a
+// limit, a stop or target order, a cancel. One signature each, same two
+// paths; the relay answers with a `note` ("Limit order resting on
+// Hyperliquid (order 123)") instead of a fill, and the card says that.
+//
 // TWO ways the wallet says yes to an L1 action (order / leverage):
 //   direct    — the wallet signs the venue's phantom-agent typed data
 //               (domain chainId 1337) itself. Rabby, raw keys, the harness.
@@ -92,6 +97,9 @@ export default function SignHlActionButton({
   const [status, setStatus] = useState<Status>('idle')
   const [error, setError] = useState('')
   const [fill, setFill] = useState<{ totalSz: string; avgPx: string } | null>(null)
+  // What the relay said happened when nothing filled: an order now resting on
+  // the venue, or orders cancelled.
+  const [doneNote, setDoneNote] = useState('')
   const [explorerUrl, setExplorerUrl] = useState('')
   const [feeDone, setFeeDone] = useState(false)
   const [moveDone, setMoveDone] = useState(false)
@@ -151,6 +159,10 @@ export default function SignHlActionButton({
   const dexName = hl.dexTransfer ? (HL_BUILDER_DEXES[hl.dexTransfer.dex]?.label ?? hl.dexTransfer.dex) : ''
   /** What a person reads for the market: `xyz:SP500` → `SP500`. */
   const coinLabel = hlTickerOf(hl.expected.coin)
+  // open | close fill at once; limit | stop | target rest on the venue; cancel
+  // removes resting orders (lib/hyperliquid-exec HlRestingIntent).
+  const kind = hl.expected.kind as string
+  const finalVerb = kind === 'cancel' ? 'cancel' : kind === 'limit' ? 'place the limit order' : kind === 'stop' || kind === 'target' ? `place the ${kind} order` : 'execute'
   // Step numbering over whichever extras this build carries.
   const totalSteps = 1 + (hl.feeApproval ? 1 : 0) + (hl.dexTransfer ? 1 : 0) + (hl.pre ? 1 : 0)
   const currentStep = feeStep ? 1 : moveStep ? 1 + (hl.feeApproval ? 1 : 0) : pre ? 1 + (hl.feeApproval ? 1 : 0) + (hl.dexTransfer ? 1 : 0) : totalSteps
@@ -454,13 +466,15 @@ export default function SignHlActionButton({
         filled?: { totalSz: string; avgPx: string } | null
         valueUsd?: number | null
         explorerUrl?: string
+        note?: string | null
       }
       setFill(data.filled ?? null)
+      setDoneNote(typeof data.note === 'string' ? data.note : '')
       setExplorerUrl(data.explorerUrl ?? '')
       setStatus('filled')
       onPlaced?.({
         explorerUrl: data.explorerUrl,
-        detail: data.filled ? `${hl.expected.kind} ${coinLabel} filled ${data.filled.totalSz} @ ${data.filled.avgPx}` : `${hl.expected.kind} ${coinLabel}`,
+        detail: data.filled ? `${hl.expected.kind} ${coinLabel} filled ${data.filled.totalSz} @ ${data.filled.avgPx}` : data.note || `${hl.expected.kind} ${coinLabel}`,
         valueUsd: data.valueUsd ?? null,
       })
     } catch (e) {
@@ -485,9 +499,13 @@ export default function SignHlActionButton({
             ? `Moving USDC into the ${dexName} dex…`
             : pre
               ? 'Setting leverage…'
-              : 'Executing…'
+              : kind === 'cancel'
+                ? 'Cancelling…'
+                : finalVerb === 'execute'
+                  ? 'Executing…'
+                  : 'Placing the order…'
     : needsEnable
-      ? `Enable trading — one-time approval, then ${feeStep ? 'approve the fee cap' : moveStep ? `move $${moveStep.amount} into the ${dexName} dex` : pre ? `set ${pre.expected.leverage}x leverage` : 'sign & execute'}`
+      ? `Enable trading — one-time approval, then ${feeStep ? 'approve the fee cap' : moveStep ? `move $${moveStep.amount} into the ${dexName} dex` : pre ? `set ${pre.expected.leverage}x leverage` : `sign & ${finalVerb}`}`
       : feeStep
         ? `${retry}${stepTag} approve the ${feeStep.maxFeeRate} fee cap (one-time)`
         : moveStep
@@ -497,8 +515,8 @@ export default function SignHlActionButton({
           : totalSteps > 1
             ? `${retry}${stepTag} place the order`
             : status === 'error'
-              ? 'Retry — sign & execute'
-              : 'Sign & execute'
+              ? `Retry — sign & ${finalVerb}`
+              : `Sign & ${finalVerb}`
 
   const buttonTitle = needsEnable
     ? 'Hyperliquid needs a one-time approval of a trade-only Pantessa agent on your account (it can never withdraw) — the same "enable trading" step the Hyperliquid app asks for. After that, one signature per action.'
@@ -510,7 +528,11 @@ export default function SignHlActionButton({
         ? `Sign the ${pre.expected.leverage}x leverage update first, then the order`
         : delegation === 'active'
           ? 'Sign the consent for exactly this action; your approved Pantessa agent submits it to Hyperliquid'
-          : 'Sign this Hyperliquid order with your wallet and execute it'
+          : kind === 'cancel'
+            ? 'Sign this cancel with your wallet. It removes only the resting orders listed above.'
+            : finalVerb === 'execute'
+              ? 'Sign this Hyperliquid order with your wallet and execute it'
+              : 'Sign this Hyperliquid order with your wallet. It rests on Hyperliquid until it fills, triggers or you cancel it.'
 
   return (
     <div className="mt-2.5 pt-2 border-t border-[var(--line)] space-y-1.5">
@@ -518,7 +540,7 @@ export default function SignHlActionButton({
         <div className="flex items-center gap-2 text-[length:var(--fs-sm)]">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
           <span className="text-emerald-400 font-medium">
-            {fill ? `Filled ${fill.totalSz} ${coinLabel} @ ${fill.avgPx}` : 'Order accepted (unfilled — IOC expired)'}
+            {fill ? `Filled ${fill.totalSz} ${coinLabel} @ ${fill.avgPx}` : doneNote || 'Order accepted (unfilled — IOC expired)'}
           </span>
           {viaAgent && (
             <span className="inline-flex items-center gap-1 text-[length:var(--fs-xs)] text-[color:var(--muted)]" title="Your consent signature authorized this exact action; your approved Pantessa agent submitted it.">
