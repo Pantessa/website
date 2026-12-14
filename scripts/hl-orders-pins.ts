@@ -169,6 +169,20 @@ export function hlOrdersPins(check: Check): void {
       /then protect my HYPE long with a 5% stop$/.test(rescueIntent('2x long hype $12, 5% stop', () => true)?.chips[0]?.resume ?? ''),
     JSON.stringify([net('long eth at 5x with $20'), net('go 2x long on $12 of HYPE')]),
   )
+  const bothLevels = net('long $25 of eth on hyperliquid, sl 1300 tp 1600')
+  check(
+    'intent net: two levels are both said, and a sentence with a condition, a number nothing carries, a size suffix or a close is never read as a plain open',
+    bothLevels?.dropped?.what === 'a stop at 1300 and a target at 1600' && bothLevels.chips.length === 1 &&
+      [
+        'close my eth long at 1600 on hyperliquid',
+        'long $25 of eth when it hits 1300 on hl',
+        'long $25 of eth if it drops to 1300 on hyperliquid',
+        'long $500 of eth below 1300 on hyperliquid',
+        'long $10k of eth',
+        '2x long hype $12, 5% stop, tp at 40',
+      ].every((a) => rescueIntent(a, () => true) === null),
+    JSON.stringify(bothLevels),
+  )
   const cancelAsks: [string, HlCancelIntent][] = [
     [hlCancelOrderAsk({ coin: 'ETH', oid: 123456 }), { kind: 'cancel', coin: 'ETH', oid: 123456 }],
     [hlCancelOrderAsk({ coin: 'xyz:TSLA', oid: 634596549666 }), { kind: 'cancel', coin: 'xyz:TSLA', oid: 634596549666 }],

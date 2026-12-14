@@ -237,7 +237,9 @@ function Cell({ k, area, children, className }: { k: string; area: string; child
 
 /** The sentence a row's Stop / Target button fills the composer with. */
 function stopAsks(p: HlPos): { stop: { ask: string; px: number } | null; target: { ask: string; px: number } | null } {
-  const d = p.dex === '' ? hlDefaultStops(p) : null
+  // Stop and target orders build on the main book and on `xyz` (the bare
+  // ticker resolves there); other builder dexes are shown, not traded.
+  const d = p.dex === '' || p.dex === 'xyz' ? hlDefaultStops(p) : null
   if (!d) return { stop: null, target: null }
   return {
     stop: { px: d.stop, ask: hlStopOrderAsk({ coin: p.ticker, side: p.side, price: d.stop }) },

@@ -65,7 +65,15 @@ interface Slots {
   protect?: { pct: number; kind: 'stop' | 'take profit' }
   /** "with a stop loss at 1300" / "target 1600": a stop or target named by
    *  PRICE. No canonical open carries it; the reading says so. */
-  level?: { px: number; kind: 'stop' | 'target' }
+  levels?: { px: number; kind: 'stop' | 'target' }[]
+  /** "close my eth long", "exit", "reduce": about a position that exists.
+   *  Never read as a new position. */
+  closing?: boolean
+  /** Every number in the sentence. A perp reading that leaves one of them
+   *  out ("when it hits 1300", "below 1300", "for 2 days") is not offered. */
+  numbers?: number[]
+  /** "$10k", "2m": a suffix the grammar does not read. Never guessed. */
+  suffixed?: boolean
   /** "at 1400" / "@ 1400" / "limit 1400": the price of a resting order. */
   limitPx?: number
   /** "post only", "reduce only", "trailing", "twap"... an order type no
@@ -174,13 +182,16 @@ function readSlots(raw: string): Slots {
   // on hyperliquid with a stop loss at 1300" was read as the bare long and
   // built as a market order with no stop).
   const NUM = String.raw`\$?\s?(\d[\d,]*(?:\.\d+)?)(?![\d,.]*\s?(?:%|x\b|times\b))`
-  const lvl = !prot ? m.match(new RegExp(String.raw`\b(stop(?:[\s-]?loss)?|sl|take[\s-]?profit|tp|target)\s+(?:order\s+)?(?:at|of|@|price)?\s*${NUM}`)) : null
-  if (lvl) s.level = { px: Number(lvl[2].replace(/,/g, '')), kind: /^(?:take|tp|target)/.test(lvl[1]) ? 'target' : 'stop' }
-  const noLvl = lvl ? m.replace(lvl[0], ' ') : m
+  const lvls = [...m.matchAll(new RegExp(String.raw`\b(stop(?:[\s-]?loss)?|sl|take[\s-]?profit|tp|target)\s+(?:order\s+)?(?:at|of|@|price)?\s*${NUM}`, 'g'))]
+  if (lvls.length) s.levels = lvls.map((l) => ({ px: Number(l[2].replace(/,/g, '')), kind: /^(?:take|tp|target)/.test(l[1]) ? ('target' as const) : ('stop' as const) }))
+  const noLvl = lvls.reduce((t, l) => t.replace(l[0], ' '), m)
   const px = noLvl.match(new RegExp(String.raw`(?:\bat|@|\blimit(?:\s+(?:price|at|of))?)\s*${NUM}`))
   if (px) s.limitPx = Number(px[1].replace(/,/g, ''))
   const type = m.match(/\b(post[\s-]?only|reduce[\s-]?only|trailing|twap|bracket|oco|ioc|fok|alo)\b/)
   if (type) s.orderType = type[1]
+  s.closing = /\b(?:clos(?:e|ing)|exit|flatten|reduce|trim|unwind|cancel)\b/.test(m)
+  s.numbers = [...m.matchAll(/(?<![a-z\d.])\d[\d,]*(?:\.\d+)?(?![a-z]{2,}|\d)/g)].map((d) => Number(d[0].replace(/,/g, '')))
+  s.suffixed = /\d\s?[km]\b/.test(m)
 
   const ok = (w?: string): w is string => !!w && /^[a-z][a-z0-9.]{1,11}$/.test(w) && !STOP.has(w)
   const from = m.match(/\bfrom\s+(?:my\s+)?([a-z]+)\b/)
@@ -237,12 +248,20 @@ function compose(s: Slots): RescueChip[] {
   const stable = !!tok && /^usd[ctg]?$|^dai$|^usdc\.e$/.test(tok)
   const ethLike = !!tok && /^(?:w?eth|ether|ethereum)$/.test(tok)
 
+  // A perp reading carries every number the sentence named, or it is not
+  // offered: a condition ("when it hits 1300", "below 1300"), a duration, a
+  // suffix ("$10k") or a sentence about closing is never read as a plain open.
+  const carried = [s.usd, s.units, s.leverage, s.protect?.pct, s.limitPx, ...(s.levels ?? []).map((l) => l.px)]
+  const perpUnread = !!s.closing || !!s.suffixed || (s.numbers ?? []).some((n) => !carried.includes(n))
+
   // Perps — side + coin, sized or not (the HL layer asks the size with chips).
-  if (s.verbs.has('perp') && s.side && tok && !stable) {
+  if (s.verbs.has('perp') && s.side && tok && !stable && !perpUnread) {
     const lev = s.leverage ? `${s.leverage}x ` : ''
     const size = s.usd !== undefined ? `$${s.usd} of ${up(tok)}` : s.units !== undefined ? `${s.units} ${up(tok)}` : up(tok)
     const Side = `${s.side[0].toUpperCase()}${s.side.slice(1)}`
     if (s.protect) {
+      // A percent stop beside a price or a second level: no one sentence carries both.
+      if (s.levels?.length || s.limitPx !== undefined || s.orderType) return out
       // The whole ask or nothing: long + stop is a two-step JOB the compiler
       // builds. The bare long is never offered beside it — it would drop the stop.
       const guard = `protect my ${up(tok)} ${s.side} with a ${s.protect.pct}% ${s.protect.kind}`
@@ -256,19 +275,20 @@ function compose(s: Slots): RescueChip[] {
     // resting order); a reading without it would be a different order.
     const at = s.limitPx !== undefined && s.limitPx > 0 ? ` at ${s.limitPx}` : ''
     add('hyperliquid', `${lev}${s.side} ${size}${at} on hyperliquid`, `${lev}${Side} ${size}${at} on Hyperliquid`)
-    if (s.level) {
+    if (s.levels?.length) {
       // A stop or target by price is its own order on a position that exists.
       // The open is offered with that said, and is never built unasked.
       const chip = out[out.length - 1]
-      chip.drops = `${s.level.kind === 'stop' ? 'a stop' : 'a target'} at ${s.level.px}`
-      chip.then = (s.level.kind === 'stop' ? hlStopOrderAsk : hlTargetOrderAsk)({ coin: up(tok), side: s.side, price: s.level.px })
-      chip.label = `${chip.label} (no ${s.level.kind} yet)`
+      const side = s.side
+      chip.drops = s.levels.map((l) => `${l.kind === 'stop' ? 'a stop' : 'a target'} at ${l.px}`).join(' and ')
+      chip.then = s.levels.map((l) => (l.kind === 'stop' ? hlStopOrderAsk : hlTargetOrderAsk)({ coin: up(tok), side, price: l.px })).join('", then "')
+      chip.label = `${chip.label} (no ${[...new Set(s.levels.map((l) => l.kind))].join(' or ')} yet)`
       return out
     }
   }
   // A perp word with a coin and no side ("perp hype", "leverage eth", "hype
   // futures"): the two sides as chips — the HL layer asks the size next.
-  if (s.verbs.has('perp') && !s.side && tok && !stable && !s.protect && !s.level && !s.orderType && s.limitPx === undefined) {
+  if (s.verbs.has('perp') && !s.side && tok && !stable && !s.protect && !s.levels?.length && !s.orderType && s.limitPx === undefined && !perpUnread) {
     const lev = s.leverage ? `${s.leverage}x ` : ''
     add('hyperliquid', `${lev}long ${up(tok)} on hyperliquid`, `${lev}Long ${up(tok)} on Hyperliquid`)
     add('hyperliquid', `${lev}short ${up(tok)} on hyperliquid`, `${lev}Short ${up(tok)} on Hyperliquid`)
