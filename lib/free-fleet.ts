@@ -93,7 +93,7 @@ export const FREE_FLEET_FALLBACK: McpServer[] = [
     slug: 'hyperliquid-free',
     name: 'Hyperliquid (Free)',
     description:
-      'Hyperliquid, free and non-gated: live perp + spot markets, prices, orderbooks, candles, funding, and the full per-address account surface — positions, PnL, open orders, fills — plus a real-time settlement watch. Read-only by construction. Rate-limited. By Pantessa.',
+      'Hyperliquid, free and non-gated: every perp market (crypto on the main book; stocks, commodities and FX on the builder dexes), spot and outcome markets, prices, orderbooks, candles, funding, a pre-trade check, and the full per-address account surface — positions with liquidation distance, P&L over time, open orders, fills, fees — plus a real-time settlement watch. Read-only by construction. Rate-limited. By Pantessa.',
     category: 'Trading',
     websiteUrl: 'https://github.com/Pantessa/free-mcps',
     color: null,
