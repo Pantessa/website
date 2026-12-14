@@ -377,6 +377,41 @@ async function main() {
   }
 
 
+  // ── The chat turn (no venue, no database: the reads are injected) ────────
+  const { hlAutoChatTurn, hlAutoPanelHref } = await import('../lib/hl-auto-chat')
+  const hlServer = [{ slug: 'hyperliquid-free', name: 'Hyperliquid', endpoint: 'https://example.invalid/mcp' }] as never
+  const chatDeps: import('../lib/hl-auto-chat').HlAutoChatDeps = {
+    check: async (t: HlAutoTerms) => ({ ok: true as const, terms: t, market: { markPx: 1439.1 } }),
+    delegationActive: async () => true,
+    mode: () => 'practice' as const,
+    now: () => NOW,
+  }
+  const turn = (message: string, over: Partial<{ walletAddress: string | null; walletProven: boolean; activeServers: never }> = {}, deps: Partial<import('../lib/hl-auto-chat').HlAutoChatDeps> = {}) =>
+    hlAutoChatTurn({ message, walletAddress: '0x00000000000000000000000000000000000000aa', walletProven: true, activeServers: hlServer, internalRun: true, trace: () => {}, ...over }, { ...chatDeps, ...deps })
+  check('chat: a sentence that is not an auto trade falls through', (await turn('long $50 of ETH on Hyperliquid')) === null && (await turn('buy $10 of AAPL every week')) === null)
+  const okTurn = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300')
+  const okReply = String(okTurn?.reply ?? '')
+  check('chat: the reply says what the rule does, the most it can open, when it stops, and that the agent cannot withdraw', /at or below 1300/.test(okReply) && /The most it can ever open is \$50/.test(okReply) && /stops for good on 2027-01-13/.test(okReply) && /can never withdraw/.test(okReply))
+  check('chat: the reply says practice mode and that nothing is armed until a signature', /Practice mode/.test(okReply) && /Nothing is armed until you sign/.test(okReply))
+  check('chat: the reply leads to the one signature in the panel, with the sentence in the fragment', okReply.includes(`(${hlAutoPanelHref('Auto long $50 of ETH on Hyperliquid when it falls to 1300')})`) && hlAutoPanelHref('Auto long $50 of ETH on Hyperliquid when it falls to 1300') === '/chat?mcps=hyperliquid-free#auto=Auto%20long%20%2450%20of%20ETH%20on%20Hyperliquid%20when%20it%20falls%20to%201300')
+  check('chat: the fragment round-trips to the same terms', JSON.stringify(parseHlAutoAsk(decodeURIComponent(hlAutoPanelHref(hlAutoAsk(full)).split('#auto=')[1]))) === JSON.stringify({ ok: true, terms: full }))
+  check('chat: no em dash in a reply a visitor reads', !/[\u2014\u2013]/.test(okReply))
+  check('chat: a turn carries no signable artifact', !!okTurn && !('orderRequest' in okTurn) && !('txRequest' in okTurn))
+  const gated = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300', { walletProven: false })
+  check('chat: an unproven wallet gets the sign-in door and no link', (gated?.signInGate as { kind?: string; signInLifts?: boolean } | undefined)?.signInLifts === true && /signed in as this wallet/.test(String(gated?.reply)) && !/#auto=/.test(String(gated?.reply)))
+  const walletless = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300', { walletAddress: null, walletProven: false })
+  check('chat: no wallet gets the connect door', walletless?.connectWallet === true && !/#auto=/.test(String(walletless?.reply)))
+  const noApp = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300', { activeServers: [] as never })
+  check('chat: without the Hyperliquid app the turn offers to add it', (noApp?.door as { mcps?: string } | undefined)?.mcps === 'hyperliquid-free')
+  const offGrammar = await turn('Auto long ETH on Hyperliquid')
+  check('chat: an off-grammar Auto ask is refused by name with chips that parse', Array.isArray((offGrammar?.clarify as { options?: { resume: string }[] } | undefined)?.options) && (offGrammar!.clarify as { options: { resume: string }[] }).options.every((o) => parseHlAutoAsk(o.resume)?.ok === true))
+  const overLimit = await turn('Auto long $5000 of ETH on Hyperliquid when it falls to 1300')
+  check('chat: an over-limit ask is refused by the limit, never checked or linked', /at most \$1000/.test(String(overLimit?.reply)) && !/#auto=/.test(String(overLimit?.reply)))
+  const liveRefusal = await turn('Auto long $50 of ETH on Hyperliquid when it falls to 1300', {}, { check: async () => ({ ok: false as const, status: 400, error: 'ETH is at 1200 now, so this rule would fire at once.' }) })
+  check('chat: a live-check refusal is the reply, with no link', /fire at once/.test(String(liveRefusal?.reply)) && !/#auto=/.test(String(liveRefusal?.reply)))
+  const firstTime = await turn('Auto long $20 of HYPE on Hyperliquid every day, 7 times', {}, { delegationActive: async () => false })
+  check('chat: a wallet with no approved agent is told about the one-time approval', /First time only/.test(String(firstTime?.reply)))
+
   if (process.argv.includes('--db')) {
     const { runDbPins } = await import('./hl-auto-db-pins')
     await runDbPins(check)

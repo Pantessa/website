@@ -190,6 +190,16 @@ export async function readHlAutoMarkets(): Promise<Map<string, HlAutoMarket>> {
   return out
 }
 
+/** The same read, kept for 20 seconds: for the form's pre-sign check only,
+ *  which anyone can call. Arming and the sweep always read fresh. */
+let marketsCache: { at: number; markets: Map<string, HlAutoMarket> } | null = null
+export async function readHlAutoMarketsCached(): Promise<Map<string, HlAutoMarket>> {
+  if (marketsCache && Date.now() - marketsCache.at < 20_000) return marketsCache.markets
+  const markets = await readHlAutoMarkets()
+  marketsCache = { at: Date.now(), markets }
+  return markets
+}
+
 /** What the fire needs to know about the account, for one market. Collateral
  *  follows hlCollateralUsd's rule (never the raw `withdrawable`): the better
  *  of the per-market figure and the coin-less read. */
