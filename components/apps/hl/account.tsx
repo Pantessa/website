@@ -77,6 +77,13 @@ function liqTone(pct: number | null): string {
   return pct < 10 ? 'apgt-neg' : pct < 25 ? 'apgt-warn' : ''
 }
 
+/** The band's big figure, a size down when the number is long: an eight-
+ *  figure account must not run out of its cell. */
+function bigClass(text: string, tone = ''): string {
+  const size = text.length > 14 ? ' hlx-big--xs' : text.length > 11 ? ' hlx-big--sm' : ''
+  return `hlx-big sk-num${size}${tone ? ` ${tone}` : ''}`
+}
+
 function Block({ title, note, action, children }: { title: string; note?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="apg-list hlx-block">
@@ -127,7 +134,7 @@ export function AccountBand({ a }: { a: HlAccount }) {
     <div className="hlx-band sk-card" data-hl-band>
       <div className="hlx-cell">
         <span className="sk-label">Account value</span>
-        <span className="hlx-big sk-num" data-hl-value>
+        <span className={bigClass(a.accountUsd != null ? usd2(a.accountUsd) : '')} data-hl-value>
           {a.accountUsd != null ? usd2(a.accountUsd) : <span className="hlx-blank" aria-label="not read yet" />}
         </span>
         <span className="hlx-sub">
@@ -161,7 +168,7 @@ export function AccountBand({ a }: { a: HlAccount }) {
         </div>
         {p ? (
           <>
-            <span className={`hlx-big sk-num ${moneyTone(p.pnlUsd)}`} data-hl-pnl>
+            <span className={bigClass(signedUsd2(p.pnlUsd), moneyTone(p.pnlUsd))} data-hl-pnl>
               {signedUsd2(p.pnlUsd)}
             </span>
             <Spark series={p.pnl} up={p.pnlUsd >= 0} />
@@ -182,9 +189,9 @@ export function AccountBand({ a }: { a: HlAccount }) {
 
       <div className="hlx-cell">
         <span className="sk-label">Available to trade</span>
-        <span className="hlx-big sk-num">{a.availableUsd != null ? usd2(a.availableUsd) : <span className="hlx-blank" aria-label="not read yet" />}</span>
+        <span className={bigClass(a.availableUsd != null ? usd2(a.availableUsd) : '')}>{a.availableUsd != null ? usd2(a.availableUsd) : <span className="hlx-blank" aria-label="not read yet" />}</span>
         <span className="hlx-meter" role="img" aria-label={a.marginSharePct != null ? `${a.marginSharePct.toFixed(1)}% of the perp account is margin in use` : 'Margin in use'}>
-          <span className="hlx-meter__fill" style={{ width: `${Math.max(0, Math.min(100, a.marginSharePct ?? 0))}%` }} />
+          {(a.marginSharePct ?? 0) > 0 && <span className="hlx-meter__fill" style={{ width: `${Math.min(100, a.marginSharePct as number)}%` }} />}
         </span>
         <span className="hlx-sub">
           {a.marginUsedUsd != null ? (
@@ -290,12 +297,16 @@ function PositionRow({ p, onAsk }: { p: HlPos; onAsk: Ask }) {
           <span className="apgt-acts hlx-acts">
             {asks.stop && !p.stop && (
               <AskButton className="apgt-btn-sm" onClick={() => onAsk(asks.stop!.ask, { send: false })} title={`${asks.stop.ask}. A stop order that rests on Hyperliquid. Change the price before you send it.`}>
-                Stop<span className="hlx-at"> at {fmtPx(asks.stop.px)}</span>
+                <span>
+                  Stop<span className="hlx-at"> at {fmtPx(asks.stop.px)}</span>
+                </span>
               </AskButton>
             )}
             {asks.target && !p.target && (
               <AskButton className="apgt-btn-sm" onClick={() => onAsk(asks.target!.ask, { send: false })} title={`${asks.target.ask}. A target order that rests on Hyperliquid. Change the price before you send it.`}>
-                Target<span className="hlx-at"> at {fmtPx(asks.target.px)}</span>
+                <span>
+                  Target<span className="hlx-at"> at {fmtPx(asks.target.px)}</span>
+                </span>
               </AskButton>
             )}
             {p.dex === '' && (

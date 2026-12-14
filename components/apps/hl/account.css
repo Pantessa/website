@@ -28,6 +28,8 @@
 .hlx-cell:first-child { border-left: 0; }
 .hlx-cell__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin: -4px 0 -2px; }
 .hlx-big { display: block; font-size: 30px; line-height: 1.15; font-weight: 500; letter-spacing: -0.03em; color: var(--fg); white-space: nowrap; }
+.hlx-big--sm { font-size: 25px; }
+.hlx-big--xs { font-size: 21px; }
 .hlx-big.apgt-pos { color: var(--up); }
 .hlx-big.apgt-neg { color: var(--sell, #f0776b); }
 .hlx-sub { font-size: var(--fs-md); line-height: 1.4; color: var(--muted); }
@@ -119,6 +121,10 @@
 .hlx-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hlx-more__n { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted-2); }
 
+/* Fills beside funding when the section is wide; one alone takes the row. */
+.hlx-pair > :only-child { grid-column: 1 / -1; }
+.hlx-pair:empty { display: none; }
+
 /* ── Markets: the control over the table ─────────────────────────────────── */
 .hlx-mkthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-bottom: 12px; }
 .hlx-mkthead__left { display: inline-flex; align-items: baseline; gap: 12px; min-width: 0; }
@@ -160,6 +166,8 @@
 @container apgt (max-width: 640px) {
   .hlx-cell { padding: 16px 16px; }
   .hlx-big { font-size: 28px; }
+  .hlx-big--sm { font-size: 25px; }
+  .hlx-big--xs { font-size: 21px; }
   .hlx-pulse__px { font-size: 19px; }
 
   /* A position is a card on a phone: who and how much on top, four labelled

@@ -518,7 +518,7 @@ export function HyperliquidSection({ server, tiles, pending, density, address, o
           <OrdersBlock a={a} onAsk={onAsk} />
           <AutoTrades address={address} density={density} onAsk={onAsk} />
           {!open && a.orders.length === 0 && <CanDo held={null} onAsk={onAsk} />}
-          <div className="apgt-grid">
+          <div className="apgt-grid hlx-pair">
             <FillsBlock a={a} />
             <FundingBlock a={a} />
           </div>
