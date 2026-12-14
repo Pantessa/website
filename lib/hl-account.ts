@@ -43,6 +43,7 @@
 //     "portfolioMargin" (a bare JSON string).
 
 import { hlLimitAsk, hlNum, hlStopOrderAsk } from '@/lib/hl-asks'
+import { hlAutoAsk } from '@/lib/hl-auto'
 
 export const HL_INFO_URL = 'https://api.hyperliquid.xyz/info'
 
@@ -581,7 +582,7 @@ export interface HlCanDo {
 /** The auto-trade example, in the grammar lane `auto` owns ("Auto long $50
  *  of ETH on Hyperliquid when it falls to 1300"). */
 function autoExample(coin: string, price: number): string {
-  return `Auto long $50 of ${coin} on Hyperliquid when it falls to ${hlNum(price)}`
+  return hlAutoAsk({ kind: 'price', coin, side: 'long', usd: 50, leverage: null, direction: 'falls', triggerPx: price, period: null, times: 1, stopPct: null })
 }
 
 /** Three things this app can do, each with an example a trader could send as
