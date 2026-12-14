@@ -138,6 +138,7 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   const [mounted, setMounted] = useState(false)
   const [mode, setMode] = useState<HlAutoMode | null>(null)
   const [rules, setRules] = useState<RuleView[] | null>(null)
+  const [frozen, setFrozen] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [marks, setMarks] = useState<Map<string, { markPx: number; dayNtlVlm: number }>>(new Map())
   const [open, setOpen] = useState(false)
@@ -169,10 +170,11 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/hl/auto', { cache: 'no-store' })
-      const data = (await res.json().catch(() => null)) as { mode?: HlAutoMode; rules?: RuleView[]; wallet?: string } | null
+      const data = (await res.json().catch(() => null)) as { mode?: HlAutoMode; rules?: RuleView[]; wallet?: string; frozen?: boolean } | null
       if (data?.mode) setMode(data.mode)
       if (res.ok && data?.rules && data.wallet === wallet) {
         setRules(data.rules)
+        setFrozen(data.frozen === true)
         setLoadError(false)
       } else if (res.status === 401) setRules(null)
       else if (!res.ok) setLoadError(true)
@@ -430,6 +432,17 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
     await load()
   }
 
+  /** Lift the account's kill switch (every frozen grant row of this wallet). */
+  const thaw = async () => {
+    setError('')
+    setNotice('')
+    const res = await fetch('/api/hl/auto/thaw', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null)
+    const data = (await res?.json().catch(() => ({}))) as { error?: string } | undefined
+    if (!res?.ok) setError(data?.error || 'The kill switch was not lifted. Try again.')
+    else setNotice('The kill switch is off. Rules that are watching can trade again.')
+    await load()
+  }
+
   const act = async (id: string, what: 'pause' | 'resume' | 'delete') => {
     setError('')
     setNotice('')
@@ -494,6 +507,14 @@ export default function AutoTrades({ address, density }: AutoTradesProps) {
           )}
         </span>
       </header>
+      {owner && frozen && (
+        <p className="hla-note hla-note--bad" data-hl-auto-frozen="">
+          Your kill switch is on. No auto trade opens while it is, and paid calls on this account are held too.{' '}
+          <button type="button" className="hla-act" onClick={() => void thaw()} data-hl-auto-thaw="">
+            Lift the kill switch
+          </button>
+        </p>
+      )}
 
       <p className="hla-lead">
         A rule you sign once. It opens one order when its price or its day comes, inside limits you read before you sign.

@@ -279,7 +279,9 @@ export async function runDbPins(check: Check): Promise<void> {
       check('db H2: a newer unfrozen grant does not lift the freeze', (await store.hlAutoWalletFrozen(fw)) && (await store.runHlAutoSweep(depsFor(fw))).practiced === 0)
       const armFrozen = await store.armHlAutoRule(fw, await signArm(acct, { ...two, usd: 21 }), { internal: true, markets })
       check('db H2: arming a new rule while frozen is refused by name', !armFrozen.ok && armFrozen.code === 'frozen' && armFrozen.status === 409)
-      await prisma.spendGrant.update({ where: { id: grant.id }, data: { paused: false } })
+      // The panel's "Lift the kill switch": every frozen row of the wallet, the expired one included.
+      const lifted = await store.liftHlAutoFreeze(fw)
+      check('db H2: lifting the kill switch thaws the expired frozen grant and nobody else\'s', lifted === 1 && !(await store.hlAutoWalletFrozen(fw)) && (await prisma.spendGrant.findUnique({ where: { id: grant.id } }))?.paused === false, String(lifted))
       const thawed = await store.runHlAutoSweep(depsFor(fw))
       check('db H2: once that grant is thawed the rule fires', thawed.practiced === 1, JSON.stringify(thawed))
 

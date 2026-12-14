@@ -253,6 +253,15 @@ export async function hlAutoWalletFrozen(wallet: string): Promise<boolean> {
   }
 }
 
+/** Lift the freeze: thaw every grant row of this wallet that holds one, the
+ *  same rows `hlAutoWalletFrozen` reads, expired ones included. This is the
+ *  account's own kill switch, so paid calls resume with it. Returns how many
+ *  rows it thawed. Only the wallet's signed-in session may call it. */
+export async function liftHlAutoFreeze(wallet: string): Promise<number> {
+  const res = await prisma.spendGrant.updateMany({ where: { ownerAddress: { equals: wallet.toLowerCase(), mode: 'insensitive' }, paused: true }, data: { paused: false } })
+  return res.count
+}
+
 /** Does the owner already have a Guardian policy on this coin (armed, paused
  *  or mid-trigger)? null = unread, which a rule with a stop treats as a no-go. */
 export async function hlAutoGuardianPolicyOnCoin(wallet: string, coin: string): Promise<boolean | null> {

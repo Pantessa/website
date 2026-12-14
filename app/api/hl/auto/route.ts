@@ -12,7 +12,7 @@ import {
   HL_AUTO_MAX_USD,
   HL_AUTO_MIN_USD,
 } from '@/lib/hl-auto'
-import { armHlAutoRule, cleanHlAutoTerms, hlAutoMode, hlAutoNetwork, listHlAutoRules } from '@/lib/hl-auto-store'
+import { armHlAutoRule, cleanHlAutoTerms, hlAutoMode, hlAutoNetwork, hlAutoWalletFrozen, listHlAutoRules } from '@/lib/hl-auto-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic'
 // session that owns the wallet (rule 6: sign in to keep). Arming needs the
 // wallet's signature over the rule's own text as well.
 //
-// GET   → { mode, network, limits, rules }    the session wallet's rules.
+// GET   → { mode, network, limits, rules, frozen }    the session wallet's rules.
 //         Signed out: 401 with the mode and limits (true for anyone), no rules.
 // POST  { terms, mode, issuedAt, expiresAt, nonce, signature } → { rule }
 //         lib/hl-auto-store armHlAutoRule: the text is re-derived from these
@@ -47,8 +47,10 @@ const facts = () => ({
 export async function GET() {
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Not signed in.', ...facts() }, { status: 401, headers: { 'cache-control': 'no-store' } })
-  const rules = await listHlAutoRules(addr)
-  return NextResponse.json({ ...facts(), wallet: addr, rules }, { headers: { 'cache-control': 'no-store' } })
+  // `frozen`: the wallet's kill switch is on (any grant row, expired or not),
+  // so no rule will trade. The panel says so and offers to lift it.
+  const [rules, frozen] = await Promise.all([listHlAutoRules(addr), hlAutoWalletFrozen(addr)])
+  return NextResponse.json({ ...facts(), wallet: addr, rules, frozen }, { headers: { 'cache-control': 'no-store' } })
 }
 
 export async function POST(req: NextRequest) {
