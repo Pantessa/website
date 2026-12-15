@@ -18,7 +18,7 @@ import { usdcGrantKey } from './spec'
 
 export interface PaymentRow {
   id: string
-  kind: 'x402-usdc' | 'x402-fake' | 'tessa-burn'
+  kind: 'x402-usdc' | 'x402-fake'
   product: string
   payer: string
   network: string
@@ -66,7 +66,7 @@ export async function markFailed(id: string, note: string): Promise<void> {
 
 /** The ledger reason of a crypto grant, by product. */
 export function grantReason(product: string): string {
-  return product === 'pack' ? 'answer-pack-usdc' : product === 'burn' ? 'tessa-burn' : 'scan-usdc'
+  return product === 'pack' ? 'answer-pack-usdc' : 'scan-usdc'
 }
 
 /**

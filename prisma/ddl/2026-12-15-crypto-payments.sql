@@ -1,6 +1,6 @@
 -- Paying for answers with crypto (lib/crypto-pay, 2026-12-15). Additive only.
 --
--- crypto_payments  one row per payment: USDC through x402, or TESSA burned on-chain. Written before the money
+-- crypto_payments  one row per payment: USDC through x402. Written before the money
 --                  moves, so a payment that settled and could not be granted is found and granted later.
 --                  pay_key is the payment's own one-time key; unique, so one payment is never processed twice.
 

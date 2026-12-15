@@ -94,9 +94,7 @@ async function main() {
   check('Base Sepolia is closed on every Vercel deployment, with or without Coinbase keys: faucet money never buys real answers', facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia', VERCEL: '1' }).kind === 'none' && facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia', VERCEL_ENV: 'production', CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'none' && facilitatorChoice({ ...PAYTO, VERCEL: '1', CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp')
   check('the double is chosen only by its own switch', facilitatorChoice({ CREDITS_X402_FAKE: '1' }).kind === 'fake' && facilitatorChoice({ CREDITS_X402_FAKE: '1', VERCEL: '1' }).kind === 'none')
   check('the double never shares a server with a real pay-to address', !spec.fakePayOn({ CREDITS_X402_FAKE: '1', ...PAYTO }) && facilitatorChoice({ CREDITS_X402_FAKE: '1', ...PAYTO, CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp' && facilitatorChoice({ CREDITS_X402_FAKE: '1', ...PAYTO }).kind === 'none')
-  check('one TESSA is one answer; a fraction is nothing', spec.answersForBurn(spec.TESSA_UNIT * BigInt(250)) === 250 && spec.answersForBurn(spec.TESSA_UNIT - BigInt(1)) === 0 && spec.answersForBurn(BigInt(0)) === 0)
-  check('the burn door is closed until a contract address is set', spec.tessaConfig({}) === null && spec.tessaConfig({ TESSA_TOKEN_ADDRESS: '0x9Cc0B7A0DdB091E17647d689206e730131E9892A', TESSA_CHAIN_ID: '1' }) === null && spec.tessaConfig({ TESSA_TOKEN_ADDRESS: '0x9Cc0B7A0DdB091E17647d689206e730131E9892A' })?.chainId === 8453)
-  check('grant keys are lower-cased and distinct per payment', spec.usdcGrantKey('0xAB:0xCD') === 'usdc-pay:0xab:0xcd' && spec.burnGrantKey(8453, '0xAB', 3) === 'tessa-burn:8453:0xab:3')
+  check('grant keys are lower-cased and distinct per payment', spec.usdcGrantKey('0xAB:0xCD') === 'usdc-pay:0xab:0xcd' && spec.usdcGrantKey('0xAB:0xCE') !== spec.usdcGrantKey('0xAB:0xCD'))
 
   // ── The paid-only lane of a scan (lib/called-it/budget allowanceFor) ──
   const wallet = `0x${'ab'.repeat(20)}`

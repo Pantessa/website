@@ -1,11 +1,12 @@
 // lib/crypto-pay/spec.ts — paying for answers with crypto: the constants and the pure arithmetic (2026-12-15).
 //
 // THE MODEL. Pantessa's credit is the answer (lib/billing, table credit_ledger). Stripe fills that ledger; this folder
-// is the second way to fill it. Two doors, one ledger:
-//   · USDC through x402 (accept.ts): a wallet signs one EIP-3009 authorization, a facilitator settles it on Base, and
-//     the answers are granted to THE WALLET THAT PAID. A person presses "Pay with USDC" on /pricing; an agent calls
-//     POST /api/x402/answers or POST /api/x402/scan, or the same two as MCP tools at /api/x402/mcp.
-//   · TESSA burned on-chain (tessa.ts): 1 TESSA is 1 answer. A burn's log is read and granted once.
+// is the second way to fill it: USDC through x402 (accept.ts). A wallet signs one EIP-3009 authorization, a
+// facilitator settles it on Base, and the answers are granted to THE WALLET THAT PAID. A person presses
+// "Pay with USDC" on /pricing; an agent calls POST /api/x402/answers or POST /api/x402/scan, or the same two as MCP
+// tools at /api/x402/mcp.
+// There is no Pantessa token. The credit stays a row in the ledger: it is not minted, not transferable and not
+// redeemable, so it is a prepaid balance and nothing else (decided 2026-12-15).
 // Nothing here holds anyone's money. The pay-to address is the treasury's, and it is never defaulted: with
 // CREDITS_PAY_TO unset the door is closed and says so.
 //
@@ -20,10 +21,6 @@ export const CRYPTO_PAY_ENV = {
   network: 'CREDITS_X402_NETWORK',
   /** '1' swaps the facilitator for a local double that checks the signature and moves no money. Never on a Vercel deployment. */
   fake: 'CREDITS_X402_FAKE',
-  /** The deployed TESSA contract. Unset: the burn door is closed. */
-  tessaToken: 'TESSA_TOKEN_ADDRESS',
-  /** The chain TESSA lives on: 8453 (default) or 84532. */
-  tessaChain: 'TESSA_CHAIN_ID',
 } as const
 
 type Env = Record<string, string | undefined>
@@ -139,31 +136,4 @@ export function payKeyOf(payload: unknown): string | null {
  */
 export function usdcGrantKey(payKey: string): string {
   return `usdc-pay:${payKey.toLowerCase()}`
-}
-
-/** The ledger's grant key for one burn log. */
-export function burnGrantKey(chainId: number, txHash: string, logIndex: number): string {
-  return `tessa-burn:${chainId}:${txHash.toLowerCase()}:${logIndex}`
-}
-
-// ── TESSA ────────────────────────────────────────────────────────────────
-
-/** 1 TESSA (18 decimals) is 1 answer. A burn of a fraction grants nothing for the fraction; the contract refuses one. */
-export const TESSA_DECIMALS = 18
-export const TESSA_UNIT = BigInt(10) ** BigInt(TESSA_DECIMALS)
-
-/** Whole answers a burned amount is worth. Pure. */
-export function answersForBurn(amount: bigint): number {
-  if (amount <= BigInt(0)) return 0
-  const whole = amount / TESSA_UNIT
-  // An answer count is a Postgres integer; a burn past it is refused by the caller, never truncated silently.
-  return whole > BigInt(2_000_000_000) ? 0 : Number(whole)
-}
-
-/** The deployed TESSA contract and its chain, or null when the burn door is closed. */
-export function tessaConfig(env: Env = process.env): { token: `0x${string}`; chainId: number } | null {
-  const token = (env[CRYPTO_PAY_ENV.tessaToken] ?? '').trim()
-  if (!ADDR_RE.test(token)) return null
-  const chain = Number((env[CRYPTO_PAY_ENV.tessaChain] ?? '8453').trim())
-  return chain === 8453 || chain === 84532 ? { token: token.toLowerCase() as `0x${string}`, chainId: chain } : null
 }

@@ -752,9 +752,9 @@ model CreditLedgerEntry {
   /// NULL = a pre-v2 row (read as 'plan' usage for its own month).
   pool         String?
   /// Idempotency key for a GRANT: 'earned:<embedTurnId>', 'pack:<stripe
-  /// session id>', 'pack-usdc:<tx hash>' (USDC through x402, lib/crypto-pay),
-  /// 'tessa-burn:<chain id>:<tx hash>:<log index>'. Unique, so a replayed
-  /// webhook or a re-sent beacon can never grant twice.
+  /// session id>', 'usdc-pay:<payer>:<nonce>' (USDC through x402,
+  /// lib/crypto-pay). Unique, so a replayed webhook or a re-sent beacon can
+  /// never grant twice.
   grantKey     String?  @unique @map("grant_key")
   createdAt    DateTime @default(now()) @map("created_at")
 
@@ -762,16 +762,16 @@ model CreditLedgerEntry {
   @@map("credit_ledger")
 }
 
-/// One crypto payment for answers (2026-12-15): USDC through x402, or TESSA
-/// burned on-chain. The audit record and the idempotency for both. The row is
-/// written BEFORE the money moves (status 'verified'), so a payment that
+/// One crypto payment for answers (2026-12-15): USDC through x402. The audit
+/// record and the idempotency. The row is written BEFORE the money moves
+/// (status 'verified'), so a payment that
 /// settled and could not be granted is found and granted later, never lost.
 /// `isInternal` keeps the harness and our own drills out of every total.
 model CryptoPayment {
   id           String    @id
-  /// 'x402-usdc' | 'x402-fake' (the local double: no money moved) | 'tessa-burn'
+  /// 'x402-usdc' | 'x402-fake' (the local double: no money moved)
   kind         String
-  /// 'pack' | 'scan' | 'burn'
+  /// 'pack' | 'scan'
   product      String
   /// The wallet that paid, lower-cased: the ledger owner the answers go to.
   payer        String
@@ -782,9 +782,8 @@ model CryptoPayment {
   answers      Int
   /// verified | settled | granted | failed | proof (an authorization that only proved its wallet: never settled)
   status       String
-  /// The payment's own one-time key: '<payer>:<EIP-3009 nonce>' for x402, or
-  /// '<chain id>:<tx hash>:<log index>' for a burn. Unique, so one payment is
-  /// never processed twice, even by two requests at once.
+  /// The payment's own one-time key: '<payer>:<EIP-3009 nonce>'. Unique, so
+  /// one payment is never processed twice, even by two requests at once.
   payKey       String    @unique @map("pay_key")
   txHash       String?   @map("tx_hash")
   isInternal   Boolean   @default(false) @map("is_internal")
