@@ -121,7 +121,7 @@ export function symbolAskPins(check: Check) {
     /const handoff = useAskDoor\.getState\(\)\.handoff\s+if \(handoff\) \{\s+closeDoor\(\)\s+handoff\(text\)\s+return\s+\}\s+setCurrentChatId\(null\)/.test(ad) && ad.indexOf('const href = askDoorNav(text)') < ad.indexOf('const handoff = useAskDoor.getState().handoff'))
   const ci = code('components/ChatInterface.tsx')
   check('symbol ask (wired, receiver): /chat fires an arrival with the apps its page named, and an ask it has to PARK (no wallet here, or "Don\'t run it") keeps those apps for the unedited send',
-    ci.includes('setComposerSend({ text: arrival.text, mcps: arrival.mcps })') && (ci.match(/parkAsk\(arrival\.text, arrival\.mcps\)/g) ?? []).length === 2 && ci.includes('parkedAppsRef.current = [...apps]') && ci.includes('sendChip(text, parkedAppsRef.current)'))
+    ci.includes('setComposerSend({ text: arrival.text, mcps: arrival.mcps })') && (ci.match(/parkAsk\(arrival\.text, arrival\.mcps\)/g) ?? []).length === 1 && ci.includes('void showArrivalConnect(arrival.text, arrival.mcps ?? [])') && ci.includes('parkedAppsRef.current = [...apps]') && ci.includes('sendChip(text, parkedAppsRef.current)'))
 
   // ── no card for an app the ask turned on (Nate, 2026-11-17) ─────────────
   // A TSLA buy handed from /t/TSLA compiled its job, and under it sat a
@@ -132,8 +132,8 @@ export function symbolAskPins(check: Check) {
     !earnsChatCard(rh, [], new Set(['rh'])) && !earnsChatCard(rh, ['robinhood-free'], new Set(['rh'])) &&
       earnsChatCard(rh, [], new Set()) && earnsChatCard(rh, ['robinhood-free'], new Set(['x'])) &&
       !earnsChatCard(other, [], new Set()) && earnsChatCard(other, ['some-mcp'], new Set()) && !earnsChatCard(other, ['some-mcp'], new Set(['x'])))
-  check('symbol ask (no card, wired): both places an ask turns apps on (the pre-send effect, the route\'s echoed apps) note the ids, the card list and the splash gate both read the one rule, and an app that goes off again is forgotten so a later hand pick earns its card',
-    (ci.match(/noteAskApps\(missing\)/g) ?? []).length === 1 && (ci.match(/noteAskApps\(fresh\.map\(\(r\) => r\.id\)\)/g) ?? []).length === 1 &&
+  check('symbol ask (no card, wired): every place an ask turns apps on (the pre-send effect, a walletless arrival, the route\'s echoed apps) notes the ids, the card list and the splash gate both read the one rule, and an app that goes off again is forgotten so a later hand pick earns its card',
+    (ci.match(/noteAskApps\(missing\)/g) ?? []).length === 2 && (ci.match(/noteAskApps\(fresh\.map\(\(r\) => r\.id\)\)/g) ?? []).length === 1 &&
       (ci.match(/earnsChatCard\(s, manualSlugs, askAppsRef\.current\)/g) ?? []).length === 2 && !/splashCapable/.test(ci) &&
       ci.includes('if (!activeServerIds.includes(id)) askAppsRef.current.delete(id)'))
 

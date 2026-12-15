@@ -11,6 +11,7 @@ import { askAppSlugs } from '../lib/ask-apps'
 import { moneyShaped } from '../lib/ask-failure-shape'
 import { chartHref } from '../lib/called-it/spec'
 import { HOME_CALLED } from '../app/x/_lib/home-shelf'
+import { ARRIVAL_CONNECT_LABEL, arrivalConnectMessages } from '../lib/arrival-connect'
 import { EMPTY_HERO_CALLED, heroCalledFrom, heroCalledLine, HERO_BUY, HERO_CALLED, HERO_COLS, HERO_CYCLE, HERO_MOVER_FALLBACK, HERO_ROWS, HERO_TILES, heroAppAsk, heroAppFallbackHref, heroMoverSymbols, heroSay, heroTileSpan, type HeroAppTile } from '../lib/hero-mosaic'
 import { isSignedInAppHref } from '../lib/home-doors'
 import { marketSections } from '../lib/markets'
@@ -114,10 +115,16 @@ export function heroMosaicPins(check: Check): void {
   // ── The component ──
   const comp = code('components/home/HeroMosaic.tsx')
   check(
-    'hero mosaic (component): an ask goes to the APP out of band (writeArrivalIntent + ARRIVAL_APP_HREF, the prefill URL only as the fallback) through the connect-to-act door; a dapp tile draws the mark only (its name is the accessible label); links are LandingLinks; nothing reads the posture, storage or the session',
+    'hero mosaic (component): an ask goes to the APP out of band (writeArrivalIntent + ARRIVAL_APP_HREF, the prefill URL only as the fallback) with NO door over the landing (2026-12-15: a visitor with no wallet lands in the app with the dapp on and the chat shows "Connect wallet to get started", lib/arrival-connect); a dapp tile draws the mark only (its name is the accessible label); links are LandingLinks; nothing reads the posture, storage or the session',
     /writeArrivalIntent\(\{ text: ask, from: pathname \?\? ''/.test(comp) &&
       /router\.push\(handed \? ARRIVAL_APP_HREF : promptHref\(ask\)\)/.test(comp) &&
-      /useConnectToAct\(\{ run: handOff, redirectFor: promptHref \}\)/.test(comp) &&
+      !/useConnectToAct|CreateAccount/.test(comp) &&
+      ARRIVAL_CONNECT_LABEL === 'Connect wallet to get started' &&
+      arrivalConnectMessages(' Supply $20 of USDC on Aave ')[0].content === 'Supply $20 of USDC on Aave' &&
+      arrivalConnectMessages('Supply $20 of USDC on Aave')[1].meta.connectWallet === true &&
+      arrivalConnectMessages('Supply $20 of USDC on Aave')[1].meta.connectAsk === 'Supply $20 of USDC on Aave' &&
+      arrivalConnectMessages('x')[1].meta.connectLabel === ARRIVAL_CONNECT_LABEL &&
+      /void showArrivalConnect\(arrival\.text, arrival\.mcps \?\? \[\]\)/.test(code('components/ChatInterface.tsx')) &&
       /aria-label=\{`\$\{tile\.name\}: \$\{ask\}`\}/.test(comp) &&
       !/\{tile\.name\}<\/|>\{tile\.name\}</.test(comp.replace(/tile\.name\.slice\(0, 1\)/g, '')) &&
       !/<Link\b|<SpineLink\b|openConnectModal|localStorage|sessionStorage|useSession|dataset\.home|data-home/.test(comp) &&

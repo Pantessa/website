@@ -33,6 +33,7 @@ import { splitSimpleReply, splitFundingOfferReply } from '@/lib/simple-reply'
 import SimpleFundingReply from '@/components/chat/SimpleFundingReply'
 import ArrivalBanner, { type ArrivalPhase } from '@/components/arrival/ArrivalBanner'
 import { takeArrivalIntent, type ArrivalIntent } from '@/lib/arrival-intent'
+import { arrivalConnectMessages } from '@/lib/arrival-connect'
 import { orderRequestOf, txRequestOf, txChainOf } from '@/lib/transaction-layer'
 import { portfolioOf } from '@/lib/portfolio-display'
 import { nftGalleryOf, nftMarketOf } from '@/lib/nft-display'
@@ -48,7 +49,7 @@ import { voteRequestOf, voteCandidatesOf, voteProposalOf } from '@/lib/snapshot-
 import { clarifyRequestOf } from '@/lib/clarify'
 import { useYeetfulStore, type McpServer, type RouterTraceEvent } from '@/lib/store'
 import { askAppSlugs, missingAppIds, typedAskAppSlugs } from '@/lib/ask-apps'
-import { FREE_FLEET_FALLBACK } from '@/lib/free-fleet'
+import { DEFAULT_CHAT_FLEET_SLUGS, FREE_FLEET_FALLBACK } from '@/lib/free-fleet'
 import { CATALOG } from '@/lib/mcp-data'
 import { useSession } from '@/lib/session'
 import { latestWorkingContext, type WorkingContext } from '@/lib/working-context'
@@ -993,16 +994,46 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     // is a record that outlived its wallet (or one no page of ours wrote) —
     // and a guest turn fired here would race AppSpine's signed-out bounce.
     // The ask parks in the composer instead; nothing runs unasked.
+    if (servers.length === 0) return
+    // Settled with NOBODY here: a stranger pressed a tile on the landing's
+    // hero (components/home/HeroMosaic sends without a door since
+    // 2026-12-15). Nothing runs: the ask's apps turn on, and the chat shows
+    // the sentence with "Connect wallet to get started" under it
+    // (lib/arrival-connect). The connect gate below re-runs it when a wallet
+    // lands. No turn is sent as a guest, so nothing races AppSpine.
     if (walletStatus === 'disconnected' || !effectiveAddress) {
-      parkAsk(arrival.text, arrival.mcps)
+      void showArrivalConnect(arrival.text, arrival.mcps ?? [])
       setArrival(null)
       return
     }
-    if (servers.length === 0) return
     setArrivalPhase('sent')
     setComposerSend({ text: arrival.text, mcps: arrival.mcps })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arrival, arrivalPhase, servers.length, walletStatus, effectiveAddress, setComposerSend])
+
+  // The walletless arrival: apps on, the sentence and the connect gate in a
+  // local thread. Reads the store at call time (the directory may have
+  // landed after this render's closure was made).
+  const showArrivalConnect = async (text: string, slugs: readonly string[]) => {
+    const live = useYeetfulStore.getState()
+    const missing = missingAppIds([...new Set([...slugs, ...askAppSlugs(text)])], live.servers, live.activeServerIds)
+    if (missing.length > 0) {
+      // An empty set here is a first visit whose default fleet has not been
+      // seeded yet (ChatWorkspace seeds it in a later effect of this commit,
+      // and stands down once a set exists): the ask's apps join the fleet.
+      const base = live.activeServerIds.length > 0 ? live.activeServerIds : DEFAULT_CHAT_FLEET_SLUGS.flatMap((slug) => live.servers.find((s) => s.slug === slug)?.id ?? [])
+      const next = [...new Set([...base, ...missing])]
+      if (live.linkSetActive) setLinkServerIds(next)
+      else setActiveServerIds(next)
+      noteAskApps(missing)
+      noteChipApps(missing)
+    }
+    if (isNarrow && useYeetfulStore.getState().phoneScreen !== 'chat') setPhoneScreen('chat')
+    const [mine, gate] = arrivalConnectMessages(text)
+    const chatId = await createChat(mine.content.slice(0, 40) + (mine.content.length > 40 ? '...' : ''))
+    addMessage(chatId, mine)
+    addMessage(chatId, gate)
+  }
 
   // "Don't run it", pressed while the row still holds: the pending fire is
   // dropped (the effect above bails once the intent is gone) and the ask

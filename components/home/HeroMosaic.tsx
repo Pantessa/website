@@ -6,7 +6,10 @@
 //
 //   • a MARKET tile is a link to its chart (looking needs no wallet);
 //   • a DAPP tile wears the mark only and SENDS its sentence to the app
-//     ("Stake $20 worth of ETH on Lido"), through the connect-to-act door;
+//     ("Stake $20 worth of ETH on Lido"). No door opens over the landing
+//     (Nate, 2026-12-15): a visitor with no wallet lands in the app with
+//     that dapp on, and the chat shows the sentence with "Connect wallet to
+//     get started" under it (lib/arrival-connect);
 //   • the BUY tile sends "Buy $25 of AAPL" the same way;
 //   • the CALLED tile is a link to an account's chart calls (/x/<handle>);
 //   • the middle sentence cycles by itself, follows the tile under the
@@ -30,6 +33,7 @@ import { getProtocolMark } from '@/components/protocol-marks'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { ARRIVAL_MAX_MCPS } from '@/lib/arrival-fence'
 import { askAppSlugs } from '@/lib/ask-apps'
+import { noteGuideEvent } from '@/lib/guide'
 import {
   EMPTY_HERO_CALLED,
   HERO_BUY,
@@ -48,7 +52,6 @@ import {
 } from '@/lib/hero-mosaic'
 import { fmtPct, fmtQuotePrice, useQuotes } from '@/lib/markets-quotes'
 import { EMPTY_READ, fmtReadChange, fmtReadValue, readInstrument, readPageHref, readSpark, readTone, type ReadId, type ReadSnapshot } from '@/lib/read'
-import { useConnectToAct } from '@/lib/use-connect-to-act'
 import './mosaic.css'
 
 const ReadSeed = createContext<ReadSnapshot>(EMPTY_READ)
@@ -120,13 +123,15 @@ export default function HeroMosaic({ children }: { children: ReactNode }) {
   const promptHref = useCallback((ask: string) => `/chat?prompt=${encodeURIComponent(ask)}`, [])
   const handOff = useCallback(
     (ask: string) => {
+      // THE GUIDE's `chip` signal (lib/use-connect-to-act sent it while the door stood here).
+      noteGuideEvent('chip')
       const mcps = askAppSlugs(ask).slice(0, ARRIVAL_MAX_MCPS)
       const handed = writeArrivalIntent({ text: ask, from: pathname ?? '', ...(mcps.length ? { mcps } : {}) })
       router.push(handed ? ARRIVAL_APP_HREF : promptHref(ask))
     },
     [pathname, router, promptHref],
   )
-  const { act, door } = useConnectToAct({ run: handOff, redirectFor: promptHref })
+  const act = handOff
   const stage = useMemo(() => ({ say, act }), [say, act])
 
   const hold = (s: HeroSay | null) => () => setHeld(s)
@@ -227,7 +232,6 @@ export default function HeroMosaic({ children }: { children: ReactNode }) {
           })}
         </div>
       </div>
-      {door}
     </StageCtx.Provider>
   )
 }

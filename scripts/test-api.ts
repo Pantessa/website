@@ -29080,8 +29080,8 @@ async function main() {
     )
 
     check(
-      'arrival/core: a record that outlived its wallet NEVER fires a guest turn racing AppSpine\'s signed-out bounce — settled disconnected, or no address, parks the ask in the composer and drops the record',
-      /if \(walletStatus === 'disconnected' \|\| !effectiveAddress\) \{\s*\n\s*parkAsk\(arrival\.text, arrival\.mcps\)\s*\n\s*setArrival\(null\)\s*\n\s*return\s*\n\s*\}/.test(chatSrcA) &&
+      'arrival/core: a record that outlived its wallet NEVER fires a guest turn racing AppSpine\'s signed-out bounce — settled disconnected, or no address, shows the ask with the connect gate under it (lib/arrival-connect, 2026-12-15: no turn is sent) and drops the record',
+      /if \(walletStatus === 'disconnected' \|\| !effectiveAddress\) \{\s*\n\s*void showArrivalConnect\(arrival\.text, arrival\.mcps \?\? \[\]\)\s*\n\s*setArrival\(null\)\s*\n\s*return\s*\n\s*\}/.test(chatSrcA) &&
         // the guard sits BEFORE the send, and the send is the only setComposerSend the arrival path makes
         chatSrcA.indexOf("walletStatus === 'disconnected' || !effectiveAddress") < chatSrcA.indexOf('setComposerSend({ text: arrival.text'),
     )
