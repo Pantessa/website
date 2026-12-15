@@ -53,6 +53,8 @@ const SYMBOL = /^[A-Za-z0-9._-]{1,24}$/
 /** A post id, as lib/called-it/gtm parseCallParam reads it. */
 const POST_ID = /^\d{5,20}$/
 const SIDES = new Set(['bull', 'bear'])
+/** A sharer's id, as components/ViaTracker reads it. Anything else is dropped. */
+const VIA = /^[a-z0-9]{4,16}$/
 
 /** Link-preview fetchers that do not name themselves bots (iMessage borrows facebookexternalhit/Twitterbot, both caught by isBotUa). */
 const PREVIEW_UA = /whatsapp|skypeuripreview|bitlybot|iframely|outbrain|vkshare|w3c_validator|redditbot|mastodon|bluesky|cardyb/i
@@ -145,15 +147,20 @@ export function campaignLanding(req: CampaignRequest): string | null {
   if (isPreviewFetcher(req.userAgent)) return null
   if (fromOwnSite(req.referer, req.host)) return null
   if (req.search.get(FROM_PLOT_PARAM) === FROM_PLOT_VALUE) return null
+  // The sharer's id rides along (2026-12-15): the redirect happens before any page loads, so a `via` it dropped was
+  // never read (components/ViaTracker reads it on the page), and the address a desktop visitor copied had lost it.
+  const viaRaw = req.search.get('via')
+  const via = viaRaw && VIA.test(viaRaw) ? viaRaw : null
   if (isPhone(req.userAgent, req.chMobile)) {
     // One call keeps its call: the record page leads with it (see ONE CALL ON A PHONE above).
-    if (c.call) return c.via === 'record' ? null : `/x/${encodeURIComponent(c.handle)}/${encodeURIComponent(c.symbol.toUpperCase())}?call=${c.call}`
-    return `/x/${encodeURIComponent(c.handle)}`
+    if (c.call) return c.via === 'record' ? null : `/x/${encodeURIComponent(c.handle)}/${encodeURIComponent(c.symbol.toUpperCase())}?call=${c.call}${via ? `&via=${via}` : ''}`
+    return `/x/${encodeURIComponent(c.handle)}${via ? `?via=${via}` : ''}`
   }
   if (c.via === 'chart') return null
   const q = new URLSearchParams({ x: c.handle })
   if (c.side) q.set('side', c.side)
   if (c.call) q.set('call', c.call)
+  if (via) q.set('via', via)
   return `/t/${encodeURIComponent(c.symbol.toUpperCase())}?${q.toString()}`
 }
 
