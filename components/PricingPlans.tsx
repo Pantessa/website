@@ -17,8 +17,9 @@ import { AI_KEY_HREF, EARN_PER_100_USD } from '@/lib/answer-gate-copy'
 import { MARKETS_HREF } from '@/lib/markets'
 import { SCAN_NUMBERS } from '@/app/pricing/copy'
 import { useCheckout } from '@/app/pricing/checkout'
+import PayWithUsdc from '@/components/PayWithUsdc'
 
-export default function PricingPlans({ currentPlan, back = null }: { currentPlan?: PlanId; back?: string | null }) {
+export default function PricingPlans({ currentPlan, back = null, usdcOpen = false, backHref = null }: { currentPlan?: PlanId; back?: string | null; usdcOpen?: boolean; backHref?: string | null }) {
   const router = useRouter()
   const { isConnected } = useAccount()
   const { connectAndSignIn } = useSession()
@@ -106,6 +107,7 @@ export default function PricingPlans({ currentPlan, back = null }: { currentPlan
             No subscription. They sit in your account until you use them, however long that takes. Enough for {SCAN_NUMBERS.packScans} Called it scans.
           </p>
           {buyButton({ kind: 'pack' }, `Buy for $${ANSWER_PACK.priceUsd}`, false)}
+          <PayWithUsdc open={usdcOpen} backHref={backHref} />
         </article>
       </div>
       {note && <p className="pricing__note mono">{note}</p>}
