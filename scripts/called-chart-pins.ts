@@ -184,6 +184,14 @@ export function calledChartPins(check: Check): void {
     t.lines.length === 3 && t.head === `${VERDICT_GLYPH.wrong} ${VERDICT_WORDS.wrong} ${DOT} 10 Jan 2026` && !t.text.includes('pantessa_test') && t.words.join(' ') === 'Top is in. I sold everything today.' && t.result === '-29.1% in 30 days' && t.text === t.lines.join('\n') && tOpen.result === '+4.0% so far' && tOpen.head.startsWith(`${VERDICT_GLYPH.open} ${VERDICT_WORDS.open} ${DOT} `) && pinDate(Date.UTC(2025, 11, 6, 23, 59)) === '6 Dec 2025',
     JSON.stringify(t.lines),
   )
+  // The price the call was made at (2026-12-15): a post that names another price ("I said buy around $1.30", posted at $2.55) read as if it were made there.
+  const tAt = pinText({ text: 'I mentioned this last week to buy around $1.30, I think we see double digits soon.', quote: 'I think we see double digits soon.', postedAt: Date.UTC(2026, 4, 26, 15), verdict: 'wrong', judgedPct: -0.282, now: -0.105, priceAt: 2.549 }, 'pantessa_test', { textWidth: plan.textWidth, measure, wordLines: 2 })
+  const tLevel = pinText({ text: 'Top is in.', quote: 'Top is in', postedAt: Date.UTC(2026, 0, 10, 15), verdict: 'wrong', judgedPct: -0.291, priceAt: 5321.4 }, 'pantessa_test', { textWidth: plan.textWidth, measure, wordLines: 2, unit: 'level' })
+  check(
+    'called chart price (2026-12-15): a card says the price the call was made at, that day\'s close, on a line of its own between the post\'s words and the move (`$2.55 that day`), in the chart\'s own unit (an index prints no dollar sign); the post\'s words keep their lines, and a call with no price has no such line',
+    tAt.at === '$2.55 that day' && tAt.lines[tAt.words.length + 1] === '$2.55 that day' && tAt.lines.indexOf(tAt.at) === tAt.lines.length - 2 && tAt.lines[tAt.lines.length - 1] === '-28.2% in 30 days, -10.5% since' && tAt.words.length === 2 && tLevel.at === '5,321 that day' && t.at === null && !t.text.includes('that day'),
+    JSON.stringify([tAt.lines, tLevel.lines]),
+  )
 
   const long = 'Morning all. Markets look tired and I have been thinking about this for weeks now, so here it is: the top is in and I sold everything I own today. Good luck to everyone still holding.'
   const head = clampPost(long, 'Markets look tired')
@@ -255,8 +263,8 @@ export function calledChartPins(check: Check): void {
   const pastedShape = calloutShape(pasted, pastedText, { time: pasted.barTime, price: pasted.priceAt }, INKS)
   const scannedShape = calloutShape(scannedCall, scannedText, { time: scannedCall.barTime, price: scannedCall.priceAt }, INKS)
   check(
-    `called chart added: a post a viewer pasted looks different from one the scan found: its card says "${ADDED_MARK}" on a line of its own (the contract's mark) and is set in italics; a scanned call's card has neither, and both are the same height at most`,
-    !!pasted && !!scannedCall && pastedText.added && pastedText.lines[1] === ADDED_MARK && pastedShape.options.overrides?.italic === true && !scannedText.added && !scannedText.lines.includes(ADDED_MARK) && scannedShape.options.overrides?.italic === false && pastedText.lines.length <= 4 && scannedText.lines.length <= 4 && pastedText.words.length === 1,
+    `called chart added: a post a viewer pasted looks different from one the scan found: its card says "${ADDED_MARK}" on a line of its own (the contract's mark) and is set in italics; a scanned call's card has neither, and both are the same height at most (five lines since 2026-12-15: the price that day has its own)`,
+    !!pasted && !!scannedCall && pastedText.added && pastedText.lines[1] === ADDED_MARK && pastedShape.options.overrides?.italic === true && !scannedText.added && !scannedText.lines.includes(ADDED_MARK) && scannedShape.options.overrides?.italic === false && pastedText.lines.length <= 5 && scannedText.lines.length <= 5 && pastedText.words.length === 1,
     JSON.stringify(pastedText.lines),
   )
   const pastedHit = { ...pasted, verdict: 'right' as const }

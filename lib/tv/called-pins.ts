@@ -40,6 +40,7 @@
 // lib/tv/types (the library itself is licensed and never in this repository).
 
 import { ADDED_MARK, PIN_URL_MAX, VERDICT_WORDS, cmpPostId, fmtDay, judgedLine, moveLine, recordHref, sinceLine, type CallVerdict, type CalledCall, type CalledRecord } from '@/lib/called-it/spec'
+import { fmtCallPrice } from '@/lib/called-it/card-layout'
 import { cardFont, cardSize, createMarksLayer, pageFonts, pageMeasure, type CardBox, type CardFonts, type CardInks, type CardSpec } from './called-overlay'
 import type { ShapeSnapshot } from './shapes'
 import { TV_FONT_FAMILY } from './theme'
@@ -203,6 +204,8 @@ export interface PinText {
   words: string[]
   /** `-29.1% in 30 days, +14.2% since` */
   result: string
+  /** `$2.55 that day`: the close the call is judged from, on a line of its own above the move. Null when the call carries no price. */
+  at: string | null
   /** A viewer pasted this post (it says so on its own line). */
   added: boolean
   lines: string[]
@@ -218,8 +221,12 @@ export interface PinText {
  * a viewer pasted says so on a line of its own (the spec's mark) and gives up
  * one line of its words for it, so every card is the same height at most. No
  * line is ever wider than the card: a long head or a long result takes two.
+ * The price the call was made at (that day's close, the number every move on
+ * the card is measured from) has a line of its own above the move (2026-12-15):
+ * the hairline to the bar does not say it, and a post that names another price
+ * ("I said buy around $1.30") reads as if it were made there.
  */
-export function pinText(call: Pick<CalledCall, 'text' | 'quote' | 'postedAt' | 'verdict' | 'judgedPct'> & Partial<Pick<CalledCall, 'now' | 'target'>> & { origin?: CalledCall['origin'] }, _handle: string, opts: { textWidth: number; measure: Measure; wordLines: number }): PinText {
+export function pinText(call: Pick<CalledCall, 'text' | 'quote' | 'postedAt' | 'verdict' | 'judgedPct'> & Partial<Pick<CalledCall, 'now' | 'target' | 'priceAt'>> & { origin?: CalledCall['origin'] }, _handle: string, opts: { textWidth: number; measure: Measure; wordLines: number; unit?: 'usd' | 'level' | 'yield' }): PinText {
   const fit = (whole: string, parts: string[]) => (opts.measure(whole) <= opts.textWidth ? [whole] : parts)
   const added = call.origin === 'added'
   const verdict = `${VERDICT_GLYPH[call.verdict]} ${VERDICT_WORDS[call.verdict]}`
@@ -233,8 +240,9 @@ export function pinText(call: Pick<CalledCall, 'text' | 'quote' | 'postedAt' | '
   if (since && headLines.length + 1 + resultLines.length > opts.wordLines + 2) resultLines = [judgedLine(call)]
   const spare = Math.max(1, opts.wordLines - (headLines.length - 1) - (resultLines.length - 1))
   const words = wrapWords(clampPost(call.text, call.quote), opts.textWidth, opts.measure, spare)
-  const lines = [...headLines, ...words, ...resultLines]
-  return { head, words, result, added, lines, text: lines.join('\n') }
+  const at = typeof call.priceAt === 'number' && call.priceAt > 0 ? `${fmtCallPrice(call.priceAt, opts.unit)} that day` : null
+  const lines = [...headLines, ...words, ...(at ? [at] : []), ...resultLines]
+  return { head, words, result, at, added, lines, text: lines.join('\n') }
 }
 
 // ── Color, glyph and word ───────────────────────────────────────────────
@@ -809,6 +817,8 @@ export interface CalledPinsInput {
 export interface CalledPinsHooks {
   symbol: string
   inks(): CalledInks
+  /** How this chart's prices print on a card (dollars unless said: an index is a level, a rate a yield). */
+  unit?: 'usd' | 'level' | 'yield'
   /** A card or a mark was clicked. */
   onPick(postId: string): void
   /** Which side of the pane the call card should dock on for the focused call (the side its bar is not on). */
@@ -1005,7 +1015,7 @@ export function createCalledPins(hooks: CalledPinsHooks): CalledPinsController {
   }
   const recordKey = (r: CalledRecord, p: CalloutPlan) => {
     const ink = hooks.inks()
-    return [layerOn ? 'layer' : 'native', r.handle, r.symbol, r.side, r.verified ? 'v' : 'n', r.words.headline, r.words.coverage ?? '', r.words.added ?? '', p.perRail, p.textWidth, p.wordLines, ink.bg, ink.fg, ink.up, r.calls.map((c) => `${c.postId}${c.picked ? '*' : ''}${c.origin === 'added' ? '+' : ''}${c.verdict[0]}${Math.round(c.judgedPct * 1000)}`).join(',')].join('|')
+    return [layerOn ? 'layer' : 'native', r.handle, r.symbol, r.side, r.verified ? 'v' : 'n', r.words.headline, r.words.coverage ?? '', r.words.added ?? '', p.perRail, p.textWidth, p.wordLines, ink.bg, ink.fg, ink.up, r.calls.map((c) => `${c.postId}${c.picked ? '*' : ''}${c.origin === 'added' ? '+' : ''}${c.verdict[0]}${Math.round(c.judgedPct * 1000)}@${c.priceAt}`).join(',')].join('|')
   }
 
   /** The verdict inks of the marks layer: the market's green and red, gold for "too early to say", grey for no real move. */
@@ -1033,7 +1043,7 @@ export function createCalledPins(hooks: CalledPinsHooks): CalledPinsController {
   /** One call as a card of the layer: the verdict's word and the day, the post's own words (cut and wrapped by `pinText`, never reworded), the move. */
   const cardSpecOf = (call: CalledCall, handle: string, textWidth: number, wordLines: number, pageText: (font: string, text: string) => number, fonts: CardFonts, dateNote?: string): CardSpec => {
     const wide: Measure = (t) => Math.max(pageText(cardFont.words(fonts), t), pageText(cardFont.result(fonts), t))
-    const text = pinText(call, handle, { textWidth, measure: wide, wordLines })
+    const text = pinText(call, handle, { textWidth, measure: wide, wordLines, unit: hooks.unit })
     const spec = { id: call.postId, barTime: call.barTime, priceAt: call.priceAt, verdict: call.verdict, added: text.added ? ADDED_MARK : null, word: VERDICT_WORDS[call.verdict], date: dateNote ? `${pinDate(call.postedAt)} \u00b7 ${dateNote}` : pinDate(call.postedAt), words: text.words, result: text.lines.slice(text.lines.lastIndexOf(text.words[text.words.length - 1]) + 1) }
     return { ...spec, ...cardSize(spec, fonts, pageText) }
   }
@@ -1440,7 +1450,7 @@ export function createCalledPins(hooks: CalledPinsHooks): CalledPinsController {
         sizes[id] = { w: spec.w, h: spec.h }
         continue
       }
-      const text = pinText(call, record.handle, { textWidth: plan.textWidth, measure, wordLines: plan.wordLines })
+      const text = pinText(call, record.handle, { textWidth: plan.textWidth, measure, wordLines: plan.wordLines, unit: hooks.unit })
       texts.set(id, text)
       sizes[id] = boxSize(text.lines, measure)
     }
