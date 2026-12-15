@@ -110,9 +110,12 @@ export async function cryptoPayServedPins(check: Check, BASE: string): Promise<v
   check('crypto pay (served): a PAYMENT-SIGNATURE that is not a payment is a 400 in words', junk.status === 400 && /Nothing was charged/.test(((await junk.json().catch(() => ({}))) as { reason?: string }).reason ?? ''), String(junk.status))
   const badHandle = await fetch(`${BASE}/api/x402/scan`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'not a handle!!', sym: 'BTC' }) })
   const noBody = await fetch(`${BASE}/api/x402/scan`, { method: 'POST' })
-  check('crypto pay (served): the scan door refuses a bad handle and a missing body before any challenge', badHandle.status === 400 && noBody.status === 400, `${badHandle.status} ${noBody.status}`)
+  // A call with no payment and no input is a price question (a catalog probes a route that way): the challenge where
+  // the door is open, "not switched on" where it is closed. A bad handle is still refused before any challenge.
+  check('crypto pay (served): the scan door refuses a bad handle before any challenge, and answers an empty call with its price', badHandle.status === 400 && noBody.status === (open ? 402 : 503), `${badHandle.status} ${noBody.status}`)
   const batch = await fetch(`${BASE}/api/x402/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }]) })
   check('crypto pay (served): the MCP door refuses a JSON-RPC batch', batch.status === 400, String(batch.status))
   const page = await (await fetch(`${BASE}/pricing`)).text()
-  check('crypto pay (served): /pricing still sells the pack by card, and draws no USDC button for a visitor with no wallet', /Buy for \$10/.test(page) && !/data-pay-usdc/.test(page))
+  check('crypto pay (served): /pricing sells the pack by card, and shows the USDC button to a visitor with no wallet exactly where the door is open', /Buy for \$10/.test(page) && /data-pay-usdc/.test(page) === open && (!open || /data-pay-wallet="none"/.test(page)))
+  check('crypto pay (served): the subscription button says how it is paid', />Pay by Card</.test(page))
 }
