@@ -30,6 +30,7 @@ export type FuseId =
   | 'markets-ask'
   | 'markets-explain'
   | 'mcp-lint'
+  | 'voice' // the mic's transcriptions (lib/voice-transcribe), all callers combined
 
 /** Calls per UTC day. At ~$0.03 a chat answer and ~$0.005 a markets call the
  *  defaults bound a day at roughly $30 (taste) + $60 (paid, all of it
@@ -43,6 +44,7 @@ export const FUSE_CAPS: Record<FuseId, number> = {
   'markets-ask': clampInt(process.env.MARKETS_ASK_DAILY_CAP, 1000, 50, 1_000_000),
   'markets-explain': clampInt(process.env.MARKETS_EXPLAIN_DAILY_CAP, 1000, 50, 1_000_000),
   'mcp-lint': clampInt(process.env.MCP_LINT_DAILY_CAP, 60, 5, 100_000),
+  voice: clampInt(process.env.VOICE_DAILY_CAP, 3000, 20, 1_000_000),
 }
 
 export function dayStartUTC(now = new Date()): Date {

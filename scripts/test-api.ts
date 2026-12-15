@@ -413,6 +413,7 @@ import { flyoverPins } from './flyover-pins'
 import { orderTicketPins } from './order-ticket-pins'
 import { symbolAskPins } from './symbol-ask-pins'
 import { voiceAskPins } from './voice-ask-pins'
+import { voiceTranscribePins } from './voice-transcribe-pins'
 import { jobsOffersPins } from './jobs-offers-pins'
 import { jobsPreflightPins } from './jobs-preflight-pins'
 import { jobsAuditPins } from './jobs-audit-pins'
@@ -36810,6 +36811,7 @@ async function main() {
   orderTicketPins(check)
   symbolAskPins(check)
   voiceAskPins(check)
+  voiceTranscribePins(check)
   jobsOffersPins(check)
   await jobsPreflightPins(check)
   jobsAuditPins(check)

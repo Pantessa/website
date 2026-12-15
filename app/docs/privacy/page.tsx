@@ -5,7 +5,7 @@ import { SITE_CARD } from '@/lib/og-defaults'
 import { PrivacyChoiceControl } from '@/components/PrivacyAsk'
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'privacy')!
-const UPDATED = 'December 10, 2026'
+const UPDATED = 'December 15, 2026'
 
 // See the note in app/docs/terms/page.tsx — these are the counsel-owned values.
 const LEGAL_ENTITY = 'Yeetful, Inc.'
@@ -170,6 +170,16 @@ export default function PrivacyPage() {
           and independently re-checked before it is shown to you. Please do not paste private keys,
           seed phrases, or other secrets into the chat.
         </p>
+        <p>
+          <strong>Spoken requests.</strong>{' '}If you press the microphone, your browser records what
+          you say until you pause, press the microphone again, or 20 seconds pass. We send that
+          recording to OpenAI, which turns it into text and processes it under its own terms. We do
+          not keep the recording. The text is then handled like a request you typed. Pressing Esc
+          while you speak discards the recording and nothing is sent. To limit use, we count spoken
+          requests against a hash of your IP address for a short period. Where this is switched off,
+          the microphone uses your browser&rsquo;s own speech recognition instead, which may send the
+          audio to the maker of your browser.
+        </p>
 
         <h2>4. How we use information</h2>
         <ul>
@@ -194,7 +204,8 @@ export default function PrivacyPage() {
             <strong>Service providers and processors</strong> — including Privy
             (authentication and embedded wallets), Coinbase CDP (embedded wallets created before
             December 10, 2026, and server-side spending permissions), Stripe (subscription billing, and
-            fiat on-ramp where used), Anthropic (AI processing of your requests), blockchain node
+            fiat on-ramp where used), Anthropic (AI processing of your requests), OpenAI (turning a
+            spoken request into text), blockchain node
             and data providers, our database and hosting providers, email delivery, and analytics.
             They process data on our behalf or under their own terms as described here.
           </li>

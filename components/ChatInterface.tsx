@@ -3166,7 +3166,7 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
             // it sat between the composer and the spine bar as noise. The voice
             // states are the opposite — a phone is where the mic matters most.
             voiceState === 'idle' && '[@media(hover:none)]:hidden',
-            voiceState === 'listening' && 'text-[color:var(--accent)]',
+            (voiceState === 'listening' || voiceState === 'transcribing') && 'text-[color:var(--accent)]',
           )}
           aria-live="polite"
         >
@@ -3174,6 +3174,8 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
             ? `Connecting your wallet… “${heldSend.text.slice(0, 48)}${heldSend.text.length > 48 ? '…' : ''}” sends the moment it lands`
             : voiceState === 'listening'
             ? 'Listening… tap the mic to send · Esc to cancel'
+            : voiceState === 'transcribing'
+            ? 'Writing down what you said…'
             : voiceState === 'denied'
               ? embedded
                 ? 'Microphone blocked — the page hosting this chat has to allow it'
