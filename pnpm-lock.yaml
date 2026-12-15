@@ -8,6 +8,9 @@ dependencies:
   '@coinbase/cdp-sdk':
     specifier: ^1.48.0
     version: 1.51.0(typescript@5.6.3)
+  '@coinbase/x402':
+    specifier: 2.1.0
+    version: 2.1.0(typescript@5.6.3)
   '@flaunch/sdk':
     specifier: 0.9.20
     version: 0.9.20(hardhat@2.28.6)(typescript@5.6.3)(zod@3.25.76)
@@ -32,6 +35,15 @@ dependencies:
   '@vercel/blob':
     specifier: ^2.4.0
     version: 2.4.0
+  '@x402/core':
+    specifier: 2.34.0
+    version: 2.34.0
+  '@x402/evm':
+    specifier: 2.34.0
+    version: 2.34.0(typescript@5.6.3)
+  '@x402/extensions':
+    specifier: 2.34.0
+    version: 2.34.0(typescript@5.6.3)
   clsx:
     specifier: ^2.1.1
     version: 2.1.1
@@ -463,6 +475,23 @@ packages:
       - use-sync-external-store
       - utf-8-validate
       - zod
+    dev: false
+
+  /@coinbase/x402@2.1.0(typescript@5.6.3):
+    resolution: {integrity: sha512-aKeM+cz//+FjzPVu/zgz7830x0KLtKarwCyxoeC71QgCn+Xcf0NhFpn3Qyw0H496y5YOuR/IQ67gP8DZ/hXFqQ==}
+    requiresBuild: true
+    dependencies:
+      '@coinbase/cdp-sdk': 1.51.0(typescript@5.6.3)
+      '@x402/core': 2.34.0
+      viem: 2.57.17(typescript@5.6.3)(zod@3.25.76)
+      zod: 3.25.76
+    transitivePeerDependencies:
+      - bufferutil
+      - debug
+      - fastestsmallesttextencoderdecoder
+      - mppx
+      - typescript
+      - utf-8-validate
     dev: false
 
   /@delvtech/drift-viem@0.11.1(@delvtech/drift@0.11.1)(viem@2.48.1):
@@ -2371,8 +2400,8 @@ packages:
       '@wallet-standard/app': 1.1.1
       '@walletconnect/ethereum-provider': 2.26.0(@types/react@19.2.14)(@vercel/blob@2.4.0)(react@19.2.5)(typescript@5.6.3)(zod@3.25.76)
       '@walletconnect/universal-provider': 2.26.0(@vercel/blob@2.4.0)(typescript@5.6.3)(zod@3.25.76)
-      '@x402/core': 2.33.0
-      '@x402/evm': 2.33.0(typescript@5.6.3)
+      '@x402/core': 2.34.0
+      '@x402/evm': 2.34.0(typescript@5.6.3)
       eventemitter3: 5.0.4
       fast-password-entropy: 1.1.1
       jose: 4.15.9
@@ -3353,6 +3382,28 @@ packages:
     dependencies:
       '@sentry/types': 5.30.0
       tslib: 1.14.1
+    dev: false
+
+  /@signinwithethereum/siwe-parser@4.2.1:
+    resolution: {integrity: sha512-GAdwNiBaRpUMTiFfPrbQ3e/RBhPbEhRRN1sZmDMLgLEZuKqKwO7V0ksVzCerE9l8HFKTNw5R/q3kPDCWJRz4zA==}
+    dependencies:
+      '@noble/hashes': 1.8.0
+      apg-js: 4.4.0
+    dev: false
+
+  /@signinwithethereum/siwe@4.2.1(viem@2.57.17):
+    resolution: {integrity: sha512-CQEQhCIgN9blil1YpaGR+wvGPdsBVK6zed5DBu03s1IdbSO3kA/n7Zp+SAkZGiHy3HY6OJm1Su0/Bd33vKK6nQ==}
+    peerDependencies:
+      ethers: ^5.7.0 || ^6.13.0
+      viem: ^2.7.0
+    peerDependenciesMeta:
+      ethers:
+        optional: true
+      viem:
+        optional: true
+    dependencies:
+      '@signinwithethereum/siwe-parser': 4.2.1
+      viem: 2.57.17(typescript@5.6.3)(zod@4.6.7)
     dev: false
 
   /@simplewebauthn/browser@13.3.0:
@@ -5935,20 +5986,40 @@ packages:
       '@web3icons/common': 0.11.48
     dev: true
 
-  /@x402/core@2.33.0:
-    resolution: {integrity: sha512-F25PMAxQjcxvqg9ZqpQlyevOhvY2nRRkXBaRIP02wnG2fmVKjEMjChW3t22QBom8HmLolUJf3JfKNW+BmjPqHA==}
+  /@x402/core@2.34.0:
+    resolution: {integrity: sha512-4cOv3NfmNOpiLVMY5H8EYPFOI6OXKds0DMZNlJX5jKkkO+352EoZjyUhsxMqTE0zXa5AQsFhby/a37o5gFJbtg==}
     dependencies:
       zod: 4.6.7
     dev: false
 
-  /@x402/evm@2.33.0(typescript@5.6.3):
-    resolution: {integrity: sha512-za5gmNht9+ku4rbH1ikWzsPVSyzptJuUFULsDd3rpIpYFl+tD1nmEgRV5jxJYbTxd32aSPXm6yeV+Kzp6h9AiA==}
+  /@x402/evm@2.34.0(typescript@5.6.3):
+    resolution: {integrity: sha512-yzwV+88/pi1TLRkB9uzqaj3RFBwgbGbAxg3Eqe1tv13UBC9/c7qBcDQ5vX8XmyL22qhmtqrvgLiuzXgb4hEJ7w==}
     dependencies:
-      '@x402/core': 2.33.0
+      '@x402/core': 2.34.0
       viem: 2.57.17(typescript@5.6.3)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
+      - mppx
+      - typescript
+      - utf-8-validate
+    dev: false
+
+  /@x402/extensions@2.34.0(typescript@5.6.3):
+    resolution: {integrity: sha512-pNRYp9BYZtYblXpFKPRdk3K4zV3joNT/4wI2XVSvJsa+eVv9TXtMw7+WwK6Pk1IeqYx10QqxHn41B3xfu72Czg==}
+    dependencies:
+      '@noble/curves': 1.9.7
+      '@scure/base': 1.2.6
+      '@signinwithethereum/siwe': 4.2.1(viem@2.57.17)
+      '@x402/core': 2.34.0
+      ajv: 8.20.0
+      jose: 5.10.0
+      tweetnacl: 1.0.3
+      viem: 2.57.17(typescript@5.6.3)(zod@4.6.7)
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - bufferutil
+      - ethers
       - mppx
       - typescript
       - utf-8-validate
@@ -6160,6 +6231,10 @@ packages:
     dependencies:
       normalize-path: 3.0.0
       picomatch: 2.3.2
+
+  /apg-js@4.4.0:
+    resolution: {integrity: sha512-fefmXFknJmtgtNEXfPwZKYkMFX4Fyeyz+fNF6JWp87biGOPslJbCBVU158zvKRZfHBKnJDy8CMM40oLFGkXT8Q==}
+    dev: false
 
   /arg@5.0.2:
     resolution: {integrity: sha512-PYjyFOLKQ9y57JvQ6QLo8dAgNqswh8M1RMJYdQduT6xbWSgK36P/Z/v+p888pM69jMMfS8Xd8F6I1kQ/I9HUGg==}
@@ -8886,6 +8961,10 @@ packages:
 
   /jose@4.15.9:
     resolution: {integrity: sha512-1vUQX+IdDMVPj4k8kOxgUqlcK518yluMuGZwqlr44FS1ppZB/5GWh4rZG89erpOBOJjU/OBsnCVFfapsRz6nEA==}
+    dev: false
+
+  /jose@5.10.0:
+    resolution: {integrity: sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg==}
     dev: false
 
   /jose@6.2.3:
@@ -11986,6 +12065,10 @@ packages:
     optionalDependencies:
       fsevents: 2.3.3
     dev: true
+
+  /tweetnacl@1.0.3:
+    resolution: {integrity: sha512-6rt+RN7aOi1nGMyC4Xa5DdYiukl2UWCbcJft7YhxReBGQD7OAM8Pbxw6YMo4r2diNEA8FEmu32YOn9rhaiE5yw==}
+    dev: false
 
   /type-check@0.4.0:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}

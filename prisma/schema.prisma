@@ -752,13 +752,50 @@ model CreditLedgerEntry {
   /// NULL = a pre-v2 row (read as 'plan' usage for its own month).
   pool         String?
   /// Idempotency key for a GRANT: 'earned:<embedTurnId>', 'pack:<stripe
-  /// session id>', 'pack-usdc:<tx hash>'. Unique, so a replayed webhook or a
-  /// re-sent beacon can never grant twice.
+  /// session id>', 'pack-usdc:<tx hash>' (USDC through x402, lib/crypto-pay),
+  /// 'tessa-burn:<chain id>:<tx hash>:<log index>'. Unique, so a replayed
+  /// webhook or a re-sent beacon can never grant twice.
   grantKey     String?  @unique @map("grant_key")
   createdAt    DateTime @default(now()) @map("created_at")
 
   @@index([ownerAddress, createdAt])
   @@map("credit_ledger")
+}
+
+/// One crypto payment for answers (2026-12-15): USDC through x402, or TESSA
+/// burned on-chain. The audit record and the idempotency for both. The row is
+/// written BEFORE the money moves (status 'verified'), so a payment that
+/// settled and could not be granted is found and granted later, never lost.
+/// `isInternal` keeps the harness and our own drills out of every total.
+model CryptoPayment {
+  id           String    @id
+  /// 'x402-usdc' | 'tessa-burn'
+  kind         String
+  /// 'pack' | 'scan' | 'burn'
+  product      String
+  /// The wallet that paid, lower-cased: the ledger owner the answers go to.
+  payer        String
+  /// CAIP-2 network of the payment ('eip155:8453').
+  network      String
+  asset        String
+  amountAtomic String    @map("amount_atomic")
+  answers      Int
+  /// verified | settled | granted | failed
+  status       String
+  /// The payment's own one-time key: '<payer>:<EIP-3009 nonce>' for x402, or
+  /// '<chain id>:<tx hash>:<log index>' for a burn. Unique, so one payment is
+  /// never processed twice, even by two requests at once.
+  payKey       String    @unique @map("pay_key")
+  txHash       String?   @map("tx_hash")
+  isInternal   Boolean   @default(false) @map("is_internal")
+  note         String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  settledAt    DateTime? @map("settled_at") @db.Timestamptz(6)
+  grantedAt    DateTime? @map("granted_at") @db.Timestamptz(6)
+
+  @@index([payer, createdAt])
+  @@index([status, createdAt])
+  @@map("crypto_payments")
 }
 
 /// One model API call we made (pricing v2): the measured cost of inference,

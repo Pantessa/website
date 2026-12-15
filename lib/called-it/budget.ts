@@ -166,6 +166,12 @@ export interface AllowanceInput {
   freeScansPerIp?: number
   /** Everybody's pasted posts today. At the site's ceiling no door offers a paste. Absent: not known, the paste door stays. */
   addsTodayAll?: number
+  /**
+   * The ask came through a door that only sells scans (lib/crypto-pay/scan-door: an agent that paid, or proved its
+   * wallet, with x402). The free scan is never spent there: it belongs to a person on the site, and an agent that
+   * paid for a scan must be charged for one, not handed the free one with its answers left over.
+   */
+  paidOnly?: boolean
 }
 
 /**
@@ -235,8 +241,8 @@ export function allowanceFor(i: AllowanceInput): Allowance {
   // connection that has had its share today, is decided as if the requester's own free scan were used: the paid lane,
   // with its price and its doors, or a refusal that says what is really over. The look and the press both ask here.
   const perIp = i.freeScansPerIp ?? freeScansPerConnection()
-  const connectionOver = i.scansToday < perDay && poolOk && i.ipScansToday != null && i.ipScansToday >= perIp
-  const freeLeft = i.scansToday < perDay && !connectionOver
+  const connectionOver = !i.paidOnly && i.scansToday < perDay && poolOk && i.ipScansToday != null && i.ipScansToday >= perIp
+  const freeLeft = !i.paidOnly && i.scansToday < perDay && !connectionOver
   if (freeLeft && poolOk) return { ok: true, scansLeft: perDay - i.scansToday, postCap: i.postCap, usdLeft, charge: 0 }
 
   // THE PAID LANE: a wallet session with enough answers, under the paid fuse.
@@ -244,7 +250,9 @@ export function allowanceFor(i: AllowanceInput): Allowance {
   const have = Math.max(0, Math.floor(i.answers ?? 0))
   const paidLeft = i.paidCapUsd === undefined ? 0 : Math.max(0, Math.round((i.paidCapUsd - (i.paidSpentTodayUsd ?? 0)) * 1e6) / 1e6)
   const paidOpen = paidLeft >= worst
-  const why = connectionOver
+  const why = i.paidOnly
+    ? 'This door runs paid scans only.'
+    : connectionOver
     ? `This connection has started today's ${perIp} free scan${perIp === 1 ? '' : 's'}.`
     : !freeLeft
     ? perDay === 0
@@ -277,6 +285,17 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     : i.owner
       ? ` A scan can also be paid for: ${price} answers each, and you have ${have.toLocaleString('en-US')}.`
       : ` A scan can also be paid for with ${price} answers, from a wallet sign-in.`
+  if (i.paidOnly) {
+    // The paid door's own refusals: the paid fuse is over for the day, or the wallet's answers do not cover the scan.
+    return {
+      ok: false,
+      over: paidOpen ? 'pay' : 'house',
+      reason: paidOpen
+        ? `This scan costs ${price} answers, and this wallet has ${have.toLocaleString('en-US')}.`
+        : `Paid scans are resting for today: the site has run as many as it pays X for in a day. They come back ${back}. Records already scanned still open.`,
+      next: nextFor(i),
+    }
+  }
   if (connectionOver) {
     // A sign-in does not bring the connection's free scans back, so no sign-in door: pricing, where paying opens it.
     return { ok: false, over: 'requester', reason: `${why} Free scans come back ${back}.${paidWords}`, next: doors }
@@ -319,8 +338,16 @@ export async function payerOf(): Promise<string | null> {
  * record's "can it scan") is told the price, and only the scan route spends. The arithmetic is allowanceFor's, the same
  * the scan's locked decision runs, so the look never offers a scan the press refuses.
  */
-export async function scanAllowance(requester: Requester, nowMs: number = Date.now(), ctx: { handle?: string; symbol?: string; ipHash?: string | null } = {}, payer: () => Promise<string | null> = payerOf): Promise<Allowance> {
-  const owner = await payer()
+export async function scanAllowance(
+  requester: Requester,
+  nowMs: number = Date.now(),
+  // `owner` and `paidOnly` come only from the paid door (lib/crypto-pay/scan-door), where the wallet is proven by its
+  // payment and not by a session. `plusAnswers`: answers a verified payment is about to add, so the look can say
+  // whether the scan would run BEFORE the payment is taken.
+  ctx: { handle?: string; symbol?: string; ipHash?: string | null; owner?: string | null; paidOnly?: boolean; plusAnswers?: number } = {},
+  payer: () => Promise<string | null> = payerOf,
+): Promise<Allowance> {
+  const owner = ctx.owner !== undefined ? ctx.owner : await payer()
   const ipHash = ctx.ipHash ?? null
   const [count, spent, lookups, paidSpent, paidCount, answers, ipCount, adds] = await Promise.all([
     scansToday(requester, nowMs),
@@ -333,7 +360,7 @@ export async function scanAllowance(requester: Requester, nowMs: number = Date.n
     // A count that does not answer leaves the paste door as it was (the paste's own press says it if it is resting).
     addsCount(requester, nowMs).then((c) => c.todayAll).catch(() => undefined),
   ])
-  return allowanceFor({ requester, scansToday: count, spentTodayUsd: spent, lookupsToday: lookups, capUsd: dailyUsdCap(), postCap: scanPostCap(), owner, answers, paidSpentTodayUsd: paidSpent, paidCapUsd: paidDailyUsdCap(), paidScansToday: paidCount, ipScansToday: ipCount, addsTodayAll: adds, nowMs, ...ctx })
+  return allowanceFor({ requester, scansToday: count, spentTodayUsd: spent, lookupsToday: lookups, capUsd: dailyUsdCap(), postCap: scanPostCap(), owner, answers: answers + Math.max(0, Math.floor(ctx.plusAnswers ?? 0)), paidSpentTodayUsd: paidSpent, paidCapUsd: paidDailyUsdCap(), paidScansToday: paidCount, ipScansToday: ipCount, addsTodayAll: adds, nowMs, handle: ctx.handle, symbol: ctx.symbol, paidOnly: ctx.paidOnly === true })
 }
 
 // ── Pasted posts (review R2b): each one is a house-paid model call ──────────

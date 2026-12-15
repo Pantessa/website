@@ -171,6 +171,7 @@
   },
   "dependencies": {
     "@coinbase/cdp-sdk": "^1.48.0",
+    "@coinbase/x402": "2.1.0",
     "@flaunch/sdk": "0.9.20",
     "@nktkas/hyperliquid": "^0.33.1",
     "@prisma/client": "^5.22.0",
@@ -179,6 +180,9 @@
     "@tanstack/react-query": "^5.59.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/blob": "^2.4.0",
+    "@x402/core": "2.34.0",
+    "@x402/evm": "2.34.0",
+    "@x402/extensions": "2.34.0",
     "clsx": "^2.1.1",
     "fake-indexeddb": "^6.2.5",
     "framer-motion": "^11.13.1",

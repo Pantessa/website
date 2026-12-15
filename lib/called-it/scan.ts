@@ -86,7 +86,7 @@ export type StoreApi = Pick<
   refundScan?: (id: string) => Promise<number>
 }
 
-export type AllowanceFn = (requester: Requester, nowMs: number, ctx: { handle?: string; symbol?: string; ipHash?: string | null }) => Promise<Allowance>
+export type AllowanceFn = (requester: Requester, nowMs: number, ctx: { handle?: string; symbol?: string; ipHash?: string | null; owner?: string | null; paidOnly?: boolean }) => Promise<Allowance>
 
 export interface ScanDeps {
   store: StoreApi
@@ -129,6 +129,11 @@ export interface ScanInput {
   deep?: DeepScan
   /** A salted hash of the connection that asked (lib/turn-limits hashIp). Absent or null (localhost, the harness): not counted per connection. */
   ipHash?: string | null
+  /**
+   * THE PAID DOOR (lib/crypto-pay/scan-door): `owner` is a wallet proven by its x402 payment, not by a session, and the
+   * scan is always charged its answers, never the free one. Only that door builds an input with it.
+   */
+  paidOnly?: boolean
 }
 
 export { cleanDeep, DEEP_SCAN, type DeepScan } from './spec'
@@ -391,7 +396,8 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
   // that throws decides nothing.
   let early: Allowance | null = null
   try {
-    early = await deps.allowance(requester, nowMs, { handle, symbol, ipHash: input.ipHash ?? null })
+    // The paid door names its wallet (proven by its payment, not by a session) and never spends the free scan.
+    early = await deps.allowance(requester, nowMs, { handle, symbol, ipHash: input.ipHash ?? null, ...(input.paidOnly ? { owner: input.owner ? input.owner.toLowerCase() : null, paidOnly: true } : {}) })
   } catch {
     early = null
   }
@@ -439,7 +445,7 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     ipHash: input.ipHash ?? null,
     // THE FREE SCAN IS ALSO COUNTED PER CONNECTION: lib/called-it/budget allowanceFor decides it (the look asks the same
     // function), from the connection's count read under the lock. A request that named no connection is not counted.
-    decide: (c) => allowanceFor({ requester, ...c, ipScansToday: input.ipHash ? c.ipScansToday : null, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap(), nowMs }),
+    decide: (c) => allowanceFor({ requester, ...c, ipScansToday: input.ipHash ? c.ipScansToday : null, capUsd, postCap, handle, symbol, owner, pay: input.pay === true, paidCapUsd: paidDailyUsdCap(), nowMs, paidOnly: input.paidOnly === true }),
   })
   if (opened.kind === 'joined') return { kind: 'joined', scan: opened.scan }
   if (opened.kind === 'fresh') return { kind: 'done', scanId: opened.scan.id, unlabeled: 0 }

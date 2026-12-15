@@ -157,6 +157,30 @@ export async function bumpAndCheckBrokerCall(ip: string | null): Promise<boolean
   }
 }
 
+/** The crypto pay doors (/api/x402/*, lib/crypto-pay) answer anyone: the payment is the proof. An unpaid ask costs a
+ *  database read and, with a payment header, a facilitator check, so one connection is fenced by the hour. Its own
+ *  bucket (`cp:<hash>`). Loopback is exempt and a store hiccup fails open, like the rest of this module. */
+export const CRYPTO_PAY_IP_HOURLY_CAP = 240
+
+export async function bumpAndCheckCryptoPay(ip: string | null): Promise<boolean> {
+  if (!ip) return false
+  const key = `cp:${hashIp(ip)}`
+  try {
+    const { default: prisma } = await import('@/lib/db')
+    const windowStart = hourStartUTC()
+    const rows = await prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO unsigned_turn_windows (key, window_start, count)
+      VALUES (${key}, ${windowStart}, 1)
+      ON CONFLICT (key, window_start)
+      DO UPDATE SET count = unsigned_turn_windows.count + 1
+      RETURNING count
+    `
+    return Number(rows[0]?.count ?? 0) > CRYPTO_PAY_IP_HOURLY_CAP
+  } catch {
+    return false
+  }
+}
+
 /** Minting an on-ramp session is wallet-proof authenticated (#671: the empty
  *  wallet personal_signs a consent naming itself), so this fence is no longer
  *  the only thing standing there — it is defence in depth against a caller
