@@ -96,11 +96,18 @@ async function main() {
   check('an unscanned pair asks for the scan\'s price', scanAsk.status === 402 && scanRequired.accepts?.[0]?.amount === '1000000', `${scanAsk.status} ${JSON.stringify(scanRequired).slice(0, 160)}`)
 
   // A wallet that already holds answers (the pack buyer): its answers are spent, its payment is not taken.
-  const covered = await post('/api/x402/scan', { handle: h1, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': headerOf(await payloadFor(packWallet, scanRequired)) })
+  const proofHeader = headerOf(await payloadFor(packWallet, scanRequired))
+  const covered = await post('/api/x402/scan', { handle: h1, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': proofHeader })
   const coveredBody = (await covered.json()) as Paid & { status?: string }
-  check('a wallet holding answers scans without paying USDC', covered.status === 200 && coveredBody.payment?.charged_usd === 0 && coveredBody.payment.transaction === null && /not used/.test(coveredBody.payment.note ?? ''), `${covered.status} ${JSON.stringify(coveredBody).slice(0, 400)}`)
+  check('a wallet holding answers scans without paying USDC', covered.status === 200 && coveredBody.payment?.charged_usd === 0 && coveredBody.payment.transaction === null && /was not submitted/.test(coveredBody.payment.note ?? ''), `${covered.status} ${JSON.stringify(coveredBody).slice(0, 400)}`)
   check('and no settlement header rides on it', !covered.headers.get('payment-response'))
   check('its balance fell by the scan, or the scan read nothing and gave them back', [900, 1000].includes(coveredBody.payment?.answers_left ?? -1), String(coveredBody.payment?.answers_left))
+
+  // The proof is good once: whoever saw it cannot spend this wallet's answers on a scan of their choosing.
+  const stolen = await post('/api/x402/scan', { handle: handleFor(), sym: 'BTC' }, { 'PAYMENT-SIGNATURE': proofHeader })
+  const stolenBody = (await stolen.json()) as Paid
+  const afterStolen = (await (await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packPayment })).json()) as Paid
+  check('a proof of wallet sent a second time is refused and spends nothing', stolen.status === 409 && stolenBody.status === 'refused' && afterStolen.payment?.answers_left === coveredBody.payment?.answers_left, `${stolen.status} ${JSON.stringify(stolenBody).slice(0, 200)} ${afterStolen.payment?.answers_left}`)
 
   // The same pair again, from anyone, with no payment at all: free for a day.
   const again = await post('/api/x402/scan', { handle: h1, sym: 'BTC' })
@@ -109,10 +116,15 @@ async function main() {
 
   // A wallet with nothing: the payment settles, buys the scan's answers, and the scan spends them.
   const h2 = handleFor()
-  const fresh = await post('/api/x402/scan', { handle: h2, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': headerOf(await payloadFor(scanWallet, scanRequired)) })
+  const scanHeader = headerOf(await payloadFor(scanWallet, scanRequired))
+  const fresh = await post('/api/x402/scan', { handle: h2, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': scanHeader })
   const freshBody = (await fresh.json()) as Paid
   check('a wallet with no answers pays $1 and the scan runs', fresh.status === 200 && freshBody.payment?.charged_usd === 1 && freshBody.payment.answers_bought === 100 && !!freshBody.payment.transaction && !!fresh.headers.get('payment-response'), `${fresh.status} ${JSON.stringify(freshBody).slice(0, 400)}`)
   check('what it bought was spent on the scan, or returned if the scan read nothing', [0, 100].includes(freshBody.payment?.answers_left ?? -1), String(freshBody.payment?.answers_left))
+
+  const reused = await post('/api/x402/scan', { handle: handleFor(), sym: 'BTC' }, { 'PAYMENT-SIGNATURE': scanHeader })
+  const reusedBody = (await reused.json()) as Paid
+  check('a payment already taken does not pay for a second scan', reused.status === 409 && reusedBody.status === 'refused' && /sign a new authorization/.test(reusedBody.reason ?? ''), `${reused.status} ${JSON.stringify(reusedBody).slice(0, 200)}`)
 
   // An account that does not exist: whatever was bought stays on the wallet, and the answer says so.
   const gone = await post('/api/x402/scan', { handle: 'pantessa_nobody', sym: 'BTC' }, { 'PAYMENT-SIGNATURE': headerOf(await payloadFor(scanWallet, scanRequired)) })
@@ -141,6 +153,8 @@ async function main() {
   const boughtBody = textOf(bought) as Paid
   check('buy_answers adds the pack to the paying wallet', !bought.isError && boughtBody.status === 'paid' && boughtBody.answers === 1000 && boughtBody.payment?.wallet === mcpWallet.address.toLowerCase(), JSON.stringify(boughtBody).slice(0, 300))
   await client.close()
+  const batch = await fetch(`${BASE}/api/x402/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...INTERNAL }, body: JSON.stringify([1, 2, 3].map((id) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'pantessa_prices', arguments: {} } }))) })
+  check('a JSON-RPC batch is refused: one message, one count on the fence', batch.status === 400, String(batch.status))
 
   // ── Clean up this run's own rows (the scans are marked internal and stay, like every harness scan) ──
   if (existsSync('.env.local')) {
@@ -151,7 +165,7 @@ async function main() {
     const { default: prisma } = await import('../lib/db')
     for (const w of [packWallet, scanWallet, mcpWallet].map((a) => a.address.toLowerCase())) {
       const rows = await prisma.cryptoPayment.findMany({ where: { payer: w } })
-      check(`every payment row of ${w.slice(0, 8)} is internal and granted`, rows.length > 0 && rows.every((r) => r.isInternal && r.status === 'granted'), JSON.stringify(rows.map((r) => [r.status, r.isInternal])))
+      check(`every row of ${w.slice(0, 8)} is internal, the double's kind, and granted or a proof`, rows.length > 0 && rows.every((r) => r.isInternal && r.kind === 'x402-fake' && (r.status === 'granted' || (r.status === 'proof' && r.answers === 0 && r.txHash === null))), JSON.stringify(rows.map((r) => [r.status, r.isInternal])))
       await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: w } })
       await prisma.cryptoPayment.deleteMany({ where: { payer: w } })
     }

@@ -5,6 +5,7 @@
 // Answers any origin on purpose: the payment signature is the proof, and no cookie or session is read.
 import { clientIpFrom, bumpAndCheckCryptoPay } from '@/lib/turn-limits'
 import { isInternalRun } from '@/lib/internal-run'
+import { connectionKey } from '@/lib/called-it/connection'
 import { ANSWERS_DESCRIPTION, answersHttpDiscovery } from '@/lib/crypto-pay/discovery'
 import { buyAnswers, priceList } from '@/lib/crypto-pay/doors'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
@@ -23,10 +24,15 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  if (await bumpAndCheckCryptoPay(clientIpFrom(req.headers))) return json({ status: 'refused', reason: 'Too many calls from this connection in the last hour. Nothing was charged. Try again within the hour.', next: [] }, 429)
+  if (await bumpAndCheckCryptoPay(connectionKey(clientIpFrom(req.headers)))) return json({ status: 'refused', reason: 'Too many calls from this connection in the last hour. Nothing was charged. Try again within the hour.', next: [] }, 429)
   const payment = paymentOf(req)
   if (payment === 'bad') return json({ status: 'refused', reason: 'The PAYMENT-SIGNATURE header is not an x402 payment. Nothing was charged.', next: [] }, 400)
-  const answer = await buyAnswers({ payment, resource: resourceFor(PATH, ANSWERS_DESCRIPTION), internal: isInternalRun(req.headers), extensions: answersHttpDiscovery(), transport: transportFor(req, PATH) })
-  if (answer.required) return challenge(answer.required)
-  return json(answer.body, answer.http, receipt(answer.settle))
+  try {
+    const answer = await buyAnswers({ payment, resource: resourceFor(PATH, ANSWERS_DESCRIPTION), internal: isInternalRun(req.headers), extensions: answersHttpDiscovery(), transport: transportFor(req, PATH) })
+    if (answer.required) return challenge(answer.required)
+    return json(answer.body, answer.http, receipt(answer.settle))
+  } catch {
+    // Every money step answers for itself inside the door; this is a throw nobody expected, said without a guess.
+    return json({ status: 'refused', reason: 'Something went wrong on our side. If USDC left your wallet and no answers were added, send the same payment again (nothing more is charged) or write to hello@pantessa.com.', next: [] }, 500)
+  }
 }

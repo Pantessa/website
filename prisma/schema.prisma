@@ -769,7 +769,7 @@ model CreditLedgerEntry {
 /// `isInternal` keeps the harness and our own drills out of every total.
 model CryptoPayment {
   id           String    @id
-  /// 'x402-usdc' | 'tessa-burn'
+  /// 'x402-usdc' | 'x402-fake' (the local double: no money moved) | 'tessa-burn'
   kind         String
   /// 'pack' | 'scan' | 'burn'
   product      String
@@ -780,7 +780,7 @@ model CryptoPayment {
   asset        String
   amountAtomic String    @map("amount_atomic")
   answers      Int
-  /// verified | settled | granted | failed
+  /// verified | settled | granted | failed | proof (an authorization that only proved its wallet: never settled)
   status       String
   /// The payment's own one-time key: '<payer>:<EIP-3009 nonce>' for x402, or
   /// '<chain id>:<tx hash>:<log index>' for a burn. Unique, so one payment is

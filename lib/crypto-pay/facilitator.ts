@@ -13,7 +13,7 @@ import type { PaymentPayload, PaymentRequirements, SettleResponse, VerifyRespons
 import { ExactEvmScheme } from '@x402/evm/exact/server'
 import { createFacilitatorConfig } from '@coinbase/x402'
 import { bazaarResourceServerExtension } from '@x402/extensions/bazaar'
-import { chainIdOf, fakePayOn, networkOf, payToOf, type CryptoNetwork } from './spec'
+import { chainIdOf, fakePayOn, networkOf, payToOf, testnetAllowed, type CryptoNetwork } from './spec'
 
 const TRANSFER_WITH_AUTHORIZATION = {
   TransferWithAuthorization: [
@@ -29,7 +29,7 @@ const TRANSFER_WITH_AUTHORIZATION = {
 type Auth = { from: `0x${string}`; to: `0x${string}`; value: string; validAfter: string; validBefore: string; nonce: `0x${string}` }
 
 /** The double's whole check: the signature is the payer's, over exactly what was asked, inside its window. Pure but for the clock. */
-export async function checkAuthorization(payload: PaymentPayload, req: PaymentRequirements, nowSec: number = Math.floor(Date.now() / 1000)): Promise<VerifyResponse> {
+export async function checkAuthorization(payload: PaymentPayload, req: PaymentRequirements, nowSec: number = Math.floor(Date.now() / 1000), opts: { anyTime?: boolean } = {}): Promise<VerifyResponse> {
   const inner = payload.payload as { signature?: unknown; authorization?: Partial<Auth> }
   const a = inner?.authorization
   const sig = inner?.signature
@@ -40,8 +40,9 @@ export async function checkAuthorization(payload: PaymentPayload, req: PaymentRe
   if (!/^\d+$/.test(value) || !/^\d+$/.test(validAfter) || !/^\d+$/.test(validBefore)) return bad('invalid_payload')
   if (to.toLowerCase() !== req.payTo.toLowerCase()) return bad('invalid_exact_evm_payload_recipient_mismatch')
   if (BigInt(value) !== BigInt(req.amount)) return bad('invalid_exact_evm_payload_authorization_value')
-  if (BigInt(validBefore) <= BigInt(nowSec)) return bad('invalid_exact_evm_payload_authorization_valid_before')
-  if (BigInt(validAfter) > BigInt(nowSec)) return bad('invalid_exact_evm_payload_authorization_valid_after')
+  // anyTime: "did this wallet sign this", for a payment already on file (accept.ts): its window may have closed since.
+  if (!opts.anyTime && BigInt(validBefore) <= BigInt(nowSec)) return bad('invalid_exact_evm_payload_authorization_valid_before')
+  if (!opts.anyTime && BigInt(validAfter) > BigInt(nowSec)) return bad('invalid_exact_evm_payload_authorization_valid_after')
   const extra = req.extra as { name?: unknown; version?: unknown }
   let ok = false
   try {
@@ -86,10 +87,19 @@ type Env = Record<string, string | undefined>
 export function facilitatorChoice(env: Env = process.env): { kind: 'fake' | 'cdp' | 'public' } | { kind: 'none'; reason: string } {
   if (fakePayOn(env)) return { kind: 'fake' }
   if (!payToOf(env)) return { kind: 'none', reason: 'Paying with USDC is not switched on on this server. Answers can be bought by card on /pricing.' }
+  if (networkOf(env) === 'eip155:84532' && !testnetAllowed(env)) return { kind: 'none', reason: 'Paying with USDC is not switched on on this server. Answers can be bought by card on /pricing.' }
   if (env.CDP_API_KEY_ID && env.CDP_API_KEY_SECRET) return { kind: 'cdp' }
   if (networkOf(env) === 'eip155:84532') return { kind: 'public' }
   return { kind: 'none', reason: 'Paying with USDC is not switched on on this server (no payment facilitator is set). Answers can be bought by card on /pricing.' }
 }
+
+/**
+ * How long one facilitator call may take. Well inside the routes' 60 seconds, so a settle that hangs is CAUGHT (and
+ * its row noted "outcome unknown") instead of the platform killing the function mid-wait with nothing written.
+ */
+export const FACILITATOR_TIMEOUT_MS = 20_000
+
+const NO_ANSWER: PayDoor = { open: false, reason: 'The payment service did not answer just now. Nothing was charged. Try again in a moment.' }
 
 let cached: { key: string; door: Promise<PayDoor> } | null = null
 
@@ -104,25 +114,22 @@ export function payDoor(env: Env = process.env): Promise<PayDoor> {
   const payTo = payToOf(env)!
   const key = `${choice.kind}:${network}:${payTo}`
   if (cached?.key === key) return cached.door
+  // The cached promise never rejects: a caller that arrives while a failing start-up is still in flight gets the
+  // closed door in words, like the one that began it, and the failure is not remembered.
   const door = (async (): Promise<PayDoor> => {
     const client: FacilitatorClient =
       choice.kind === 'fake'
         ? fakeFacilitator(network)
-        : new HTTPFacilitatorClient(choice.kind === 'cdp' ? createFacilitatorConfig(env.CDP_API_KEY_ID, env.CDP_API_KEY_SECRET) : { url: 'https://x402.org/facilitator' })
+        : new HTTPFacilitatorClient({ ...(choice.kind === 'cdp' ? createFacilitatorConfig(env.CDP_API_KEY_ID, env.CDP_API_KEY_SECRET) : { url: 'https://x402.org/facilitator' }), timeoutMs: FACILITATOR_TIMEOUT_MS })
     // The Bazaar extension normalizes the discovery block a challenge carries (lib/crypto-pay/discovery): it is how
     // agents find these calls once one real payment has settled through Coinbase's facilitator.
     const server = new x402ResourceServer(client).register(network, new ExactEvmScheme()).registerExtension(bazaarResourceServerExtension)
     await server.initialize()
     return { open: true, server, payTo, network, fake: choice.kind === 'fake' }
-  })()
+  })().catch((): PayDoor => NO_ANSWER)
   cached = { key, door }
-  door.then(
-    (d) => {
-      if (!d.open && cached?.key === key) cached = null
-    },
-    () => {
-      if (cached?.key === key) cached = null
-    },
-  )
-  return door.catch(() => ({ open: false as const, reason: 'The payment service did not answer just now. Nothing was charged. Try again in a moment.' }))
+  void door.then((d) => {
+    if (!d.open && cached?.key === key) cached = null
+  })
+  return door
 }

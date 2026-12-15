@@ -18,7 +18,7 @@ import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
 
-export default function PayWithUsdc({ open, backHref = null, backLabel = 'Go back' }: { open: boolean; backHref?: string | null; backLabel?: string }) {
+export default function PayWithUsdc({ open, chainName = 'Base', backHref = null, backLabel = 'Go back' }: { open: boolean; chainName?: string; backHref?: string | null; backLabel?: string }) {
   const { address, isConnected, chainId: walletChainId, connector } = useAccount()
   const { address: sessionAddress } = useSession()
   const { signTypedDataAsync } = useSignTypedData()
@@ -90,7 +90,7 @@ export default function PayWithUsdc({ open, backHref = null, backLabel = 'Go bac
           {busy ?? `Pay $${pack.usd} in USDC`}
         </button>
       )}
-      {!done && !note && <p className="pricing__usdcfine">From {short(address)}, on Base. One signature, no gas. The answers go to the wallet that pays.</p>}
+      {!done && !note && <p className="pricing__usdcfine">From {short(address)}, on {chainName}. One signature, no gas. The answers go to the wallet that pays.</p>}
       {note && (
         <p className={`pricing__usdcnote mono${done ? ' pricing__usdcnote--done' : ''}`} role="status">
           {note}

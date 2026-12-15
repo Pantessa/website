@@ -12,7 +12,7 @@ import { scanOfferCopy } from './copy'
 import { useCheckout } from './checkout'
 import PayWithUsdc from '@/components/PayWithUsdc'
 
-export default function ScanOffer({ back, backHref, handle, symbol, usdcOpen = false }: { back: string; backHref: string; handle: string; symbol: string; usdcOpen?: boolean }) {
+export default function ScanOffer({ back, backHref, handle, symbol, usdcOpen = false, usdcChain = 'Base' }: { back: string; backHref: string; handle: string; symbol: string; usdcOpen?: boolean; usdcChain?: string }) {
   const c = scanOfferCopy({ handle, symbol }, { emailAndGoogle: embeddedEnabled })
   // The plan cards below own the resume after sign-in: one island resumes, so a purchase can never start twice.
   const { note, buyButton } = useCheckout(back)
@@ -30,7 +30,7 @@ export default function ScanOffer({ back, backHref, handle, symbol, usdcOpen = f
           <h3 className="pricing__wayname">{c.packName}</h3>
           <p className="pricing__waybody">{c.packBody}</p>
           {buyButton({ kind: 'pack' }, c.packButton, true)}
-          <PayWithUsdc open={usdcOpen} backHref={backHref} backLabel={`Go back to @${handle} on ${symbol}`} />
+          <PayWithUsdc open={usdcOpen} chainName={usdcChain} backHref={backHref} backLabel={`Go back to @${handle} on ${symbol}`} />
         </article>
         <article className="pricing__offerway">
           <span className="pricing__waytag mono">{c.plusTag}</span>

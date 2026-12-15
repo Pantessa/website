@@ -23,6 +23,7 @@ import { buyAnswers, paidScan, priceList, type DoorAnswer } from '@/lib/crypto-p
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
 import { networkOf } from '@/lib/crypto-pay/spec'
 import { isInternalRun } from '@/lib/internal-run'
+import { connectionKey } from '@/lib/called-it/connection'
 import { bumpAndCheckCryptoPay, clientIpFrom } from '@/lib/turn-limits'
 
 export const runtime = 'nodejs'
@@ -106,7 +107,7 @@ const handler = createMcpHandler(
       SCAN_TOOL,
       {
         title: 'Scan a handle on a market',
-        description: `${SCAN_DESCRIPTION} The first call answers with the x402 payment challenge; call again with the signed payment in _meta["x402/payment"]. A scan that cannot run is refused before any payment is taken.`,
+        description: `${SCAN_DESCRIPTION} The first call answers with the x402 payment challenge; call again with the signed payment in _meta["x402/payment"]. A scan that can be known not to run is refused before any payment is taken; one that fails after it leaves its answers on the paying wallet. Each signed payment is good for one call.`,
         inputSchema: { handle: HANDLE, sym: SYM },
       },
       async ({ handle, sym }, extra) =>
@@ -130,12 +131,21 @@ const handler = createMcpHandler(
   { basePath: '/api/x402' },
 )
 
-// Tool calls (POST) ride the crypto pay doors' hourly fence per connection. GET and DELETE (the stream and its
-// cancel) pass through. Loopback is exempt and a limiter hiccup fails open, like the HTTP doors.
+// Tool calls (POST) ride the crypto pay doors' hourly fence per connection (the /64 for IPv6, like the scan route).
+// GET and DELETE (the stream and its cancel) pass through. Loopback is exempt and a limiter hiccup fails open, like
+// the HTTP doors. ONE message per POST: a JSON-RPC batch would carry many tool calls (each a facilitator check)
+// through the fence as one, so a batch is refused (review 2026-12-15).
 async function limitedPost(req: NextRequest): Promise<Response> {
-  if (await bumpAndCheckCryptoPay(clientIpFrom(req.headers))) {
+  if (await bumpAndCheckCryptoPay(connectionKey(clientIpFrom(req.headers)))) {
     return NextResponse.json({ error: 'Too many calls from this connection in the last hour. Nothing was charged. Try again within the hour.' }, { status: 429 })
   }
+  let first = ''
+  try {
+    first = (await req.clone().text()).trimStart().slice(0, 1)
+  } catch {
+    first = ''
+  }
+  if (first === '[') return NextResponse.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Send one JSON-RPC message per request: batches are not taken here.' } }, { status: 400 })
   return handler(req)
 }
 

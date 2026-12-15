@@ -40,13 +40,29 @@ export function chainIdOf(network: string): number {
   return Number(network.split(':')[1])
 }
 
+/** A Vercel deployment, production or preview. A preview can share production's database, so both count. */
+const onVercel = (env: Env): boolean => !!env.VERCEL || env.VERCEL_ENV === 'production'
+
 /**
  * THE one fence for the payment double. Off on every Vercel deployment, production and preview alike, whatever the
- * env says (the same rule as lib/called-it/spec fakeModeOn): a preview can share production's database.
+ * env says (the same rule as lib/called-it/spec fakeModeOn). And off wherever a real pay-to address is set (review
+ * 2026-12-15): the double and a real door never share a server, so a stray switch cannot hand out answers for nothing
+ * beside real payments.
  */
 export function fakePayOn(env: Env = process.env): boolean {
-  return env[CRYPTO_PAY_ENV.fake] === '1' && !env.VERCEL && env.VERCEL_ENV !== 'production'
+  return env[CRYPTO_PAY_ENV.fake] === '1' && !onVercel(env) && !(env[CRYPTO_PAY_ENV.payTo] ?? '').trim()
 }
+
+/**
+ * Testnet USDC is free from a faucet and the answers it buys are real, so Base Sepolia is a LOCAL drill only: never
+ * on a Vercel deployment (review 2026-12-15).
+ */
+export function testnetAllowed(env: Env = process.env): boolean {
+  return !onVercel(env)
+}
+
+/** The longest a payment authorization may stay valid, from now. A signature good for a day is a signature left lying around. */
+export const MAX_VALID_FOR_SECONDS = 900
 
 const ADDR_RE = /^0x[0-9a-fA-F]{40}$/
 /** Where the double "pays". Nothing is ever sent: the double moves no money. */
@@ -116,9 +132,13 @@ export function payKeyOf(payload: unknown): string | null {
   return payer && typeof nonce === 'string' && /^0x[0-9a-fA-F]{64}$/.test(nonce) ? `${payer}:${nonce.toLowerCase()}` : null
 }
 
-/** The ledger's grant key for a settled USDC payment (prisma CreditLedgerEntry.grantKey). */
-export function usdcGrantKey(txHash: string): string {
-  return `pack-usdc:${txHash.toLowerCase()}`
+/**
+ * The ledger's grant key for a settled USDC payment (prisma CreditLedgerEntry.grantKey). Keyed by the payment's own
+ * one-time key ('<payer>:<nonce>'), never by the transaction: a facilitator that settled two authorizations in one
+ * transaction would otherwise have the second read as a replay of the first.
+ */
+export function usdcGrantKey(payKey: string): string {
+  return `usdc-pay:${payKey.toLowerCase()}`
 }
 
 /** The ledger's grant key for one burn log. */

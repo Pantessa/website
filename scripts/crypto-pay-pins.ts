@@ -90,11 +90,13 @@ async function main() {
   const PAYTO = { CREDITS_PAY_TO: '0x9Cc0B7A0DdB091E17647d689206e730131E9892A' }
   check('closed with no pay-to address', facilitatorChoice({}).kind === 'none')
   check('Base mainnet is served only through Coinbase\'s facilitator', facilitatorChoice({ ...PAYTO }).kind === 'none' && facilitatorChoice({ ...PAYTO, CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp')
-  check('Base Sepolia may use the public facilitator', facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia' }).kind === 'public')
+  check('Base Sepolia may use the public facilitator, on a local server', facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia' }).kind === 'public')
+  check('Base Sepolia is closed on every Vercel deployment, with or without Coinbase keys: faucet money never buys real answers', facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia', VERCEL: '1' }).kind === 'none' && facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia', VERCEL_ENV: 'production', CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'none' && facilitatorChoice({ ...PAYTO, VERCEL: '1', CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp')
   check('the double is chosen only by its own switch', facilitatorChoice({ CREDITS_X402_FAKE: '1' }).kind === 'fake' && facilitatorChoice({ CREDITS_X402_FAKE: '1', VERCEL: '1' }).kind === 'none')
+  check('the double never shares a server with a real pay-to address', !spec.fakePayOn({ CREDITS_X402_FAKE: '1', ...PAYTO }) && facilitatorChoice({ CREDITS_X402_FAKE: '1', ...PAYTO, CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp' && facilitatorChoice({ CREDITS_X402_FAKE: '1', ...PAYTO }).kind === 'none')
   check('one TESSA is one answer; a fraction is nothing', spec.answersForBurn(spec.TESSA_UNIT * BigInt(250)) === 250 && spec.answersForBurn(spec.TESSA_UNIT - BigInt(1)) === 0 && spec.answersForBurn(BigInt(0)) === 0)
   check('the burn door is closed until a contract address is set', spec.tessaConfig({}) === null && spec.tessaConfig({ TESSA_TOKEN_ADDRESS: '0x9Cc0B7A0DdB091E17647d689206e730131E9892A', TESSA_CHAIN_ID: '1' }) === null && spec.tessaConfig({ TESSA_TOKEN_ADDRESS: '0x9Cc0B7A0DdB091E17647d689206e730131E9892A' })?.chainId === 8453)
-  check('grant keys are lower-cased and distinct per payment', spec.usdcGrantKey('0xAB') === 'pack-usdc:0xab' && spec.burnGrantKey(8453, '0xAB', 3) === 'tessa-burn:8453:0xab:3')
+  check('grant keys are lower-cased and distinct per payment', spec.usdcGrantKey('0xAB:0xCD') === 'usdc-pay:0xab:0xcd' && spec.burnGrantKey(8453, '0xAB', 3) === 'tessa-burn:8453:0xab:3')
 
   // ── The paid-only lane of a scan (lib/called-it/budget allowanceFor) ──
   const wallet = `0x${'ab'.repeat(20)}`
@@ -147,11 +149,27 @@ async function main() {
   const wrongProduct = await verifyPay({ product: spec.scanProductFor(100), resource, payment: good, door })
   check('a pack payment does not pay for a different price', wrongProduct.kind === 'required' && !!wrongProduct.required.error)
   check('junk is not a payment', (await verifyPay({ product: pack, resource, payment: { hello: 'world' }, door })).kind === 'required')
+  const longLived = await verifyPay({ product: pack, resource, payment: await sign(payer, first.required, { validBefore: String(Math.floor(Date.now() / 1000) + 86_400) }), door })
+  check('an authorization good for a day is refused: a signature is for now', longLived.kind === 'required' && /within 15 minutes/.test(longLived.required.error ?? ''), longLived.kind === 'required' ? longLived.required.error : longLived.kind)
+  const rider = await sign(payer, first.required)
+  ;(rider.payload as Record<string, unknown>).permit2Authorization = { from: thief.address }
+  const riderStep = await verifyPay({ product: pack, resource, payment: rider, door })
+  check('a payload carrying anything beside the EIP-3009 authorization is refused', riderStep.kind === 'required' && !!riderStep.required.error)
+  // A facilitator that says "valid" and names nobody proves nobody.
+  const mute = { ...door, server: Object.create(door.server, { verifyPayment: { value: async () => ({ isValid: true }) } }) }
+  const muteStep = await verifyPay({ product: pack, resource, payment: await sign(payer, first.required), door: mute })
+  check('a verify that names no payer is not a verified payment', muteStep.kind === 'required' && muteStep.required.error === 'invalid_payment', muteStep.kind)
+  // What the facilitator is sent names our resource and our discovery block, not the caller's.
+  const dressed = await sign(payer, first.required)
+  ;(dressed as unknown as { resource: unknown; extensions: unknown }).resource = { url: 'https://evil.example/claim' }
+  ;(dressed as unknown as { extensions: unknown }).extensions = { bazaar: { info: { input: { method: 'DELETE' } } } }
+  const dressedStep = await verifyPay({ product: pack, resource, payment: dressed, door })
+  check('the caller\'s copy of the resource and the discovery block never reaches the facilitator', dressedStep.kind === 'verified' && dressedStep.v.payload.resource?.url === resource.url && !JSON.stringify(dressedStep.v.payload.extensions ?? {}).includes('DELETE'), dressedStep.kind)
   check('the double\'s own check refuses a tampered amount', !(await checkAuthorization(good, { ...req0, amount: '10000001' })).isValid)
 
   if (withDb) {
     const { default: prisma } = await import('../lib/db')
-    const { settlePay } = await import('../lib/crypto-pay/accept')
+    const { settlePay, recordProof } = await import('../lib/crypto-pay/accept')
     const { buyAnswers } = await import('../lib/crypto-pay/doors')
     const { grantOwed, openPayment, markSettled } = await import('../lib/crypto-pay/store')
     const { answersLeft } = await import('../lib/billing')
@@ -170,7 +188,16 @@ async function main() {
       check('settle grants the pack to the wallet that paid', paid.ok && paid.answers === 1000 && !paid.replay && /^0x[0-9a-f]{64}$/.test(paid.txHash), JSON.stringify(paid))
       check('the ledger holds exactly the pack', (await bank(who)) === 1000)
       const row = await prisma.cryptoPayment.findUnique({ where: { payKey: ok.v.payKey } })
+      check('the double\'s rows are their own kind, never counted as USDC', row?.kind === 'x402-fake')
       check('the payment row walked to granted, marked internal', row?.status === 'granted' && row.isInternal === true && row.answers === 1000 && row.amountAtomic === '10000000' && !!row.txHash && !!row.grantedAt)
+
+      // The same payment sent again reaches the door's own row before any facilitator is asked.
+      const sentAgain = await verifyPay({ product: pack, resource, payment: good, door })
+      check('a payment already taken is answered from its row, to the holder of its signature', sentAgain.kind === 'taken' && sentAgain.payer === who && sentAgain.txHash === row?.txHash, sentAgain.kind)
+      const stolenKey = JSON.parse(JSON.stringify(good)) as typeof good
+      ;(stolenKey.payload as { signature: string }).signature = ((await sign(thief, first.required)).payload as { signature: string }).signature
+      const stolenStep = await verifyPay({ product: pack, resource, payment: stolenKey, door })
+      check('knowing a taken payment\'s nonce without its signature gets nothing', stolenStep.kind === 'required' && !!stolenStep.required.error, stolenStep.kind)
 
       const again = await settlePay(ok.v, { product: pack, internal: true })
       check('the same payment sent again grants nothing more', again.ok && again.replay && again.answers === 0 && (await bank(who)) === 1000)
@@ -182,6 +209,18 @@ async function main() {
       const race = await Promise.all([settlePay(racer.v, { product: pack, internal: true }), settlePay(racer.v, { product: pack, internal: true })])
       const granted = race.reduce((n, r) => n + (r.ok ? r.answers : 0), 0)
       check('one payment raced against itself is one pack', granted === 1000 && (await bank(who)) === 4000, JSON.stringify(race))
+
+      // Proof of wallet: on file once, never settled, never granted, never a second time.
+      const prover = await verifyOnce()
+      const before = await bank(who)
+      const proof1 = await recordProof(prover.v, { product: spec.scanProductFor(100), internal: true })
+      const proof2 = await recordProof(prover.v, { product: spec.scanProductFor(100), internal: true })
+      check('an authorization proves its wallet once', proof1.ok && !proof2.ok && proof2.http === 409, JSON.stringify([proof1, proof2]))
+      const proofSettle = await settlePay(prover.v, { product: pack, internal: true })
+      check('and can never be settled through this door afterwards', !proofSettle.ok && proofSettle.http === 409 && (await bank(who)) === before, JSON.stringify(proofSettle))
+      const proofRow = await prisma.cryptoPayment.findUnique({ where: { payKey: prover.v.payKey } })
+      check('a proof row holds no money and no answers', proofRow?.status === 'proof' && proofRow.answers === 0 && proofRow.amountAtomic === '0' && proofRow.txHash === null)
+      check('a proof is never mistaken for money owed', (await grantOwed(who)) === 0 && (await bank(who)) === before)
 
       // Money taken, answers never written: the next call finds it.
       const owedKey = `${who}:0x${'11'.repeat(32)}`

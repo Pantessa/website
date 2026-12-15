@@ -10,6 +10,8 @@ import { PRICING_BACK_PARAM, backHref, backPlace, safeBackPath } from '@/lib/pri
 import { ALWAYS_FREE, BACK_LINK_PLAIN, DESCRIPTION, FACTS, FAQ, TITLE, backLineCopy } from './copy'
 import ScanOffer from './offer'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
+import { USDC_DOMAIN } from '@/lib/crypto-pay/browser'
+import { chainIdOf, networkOf } from '@/lib/crypto-pay/spec'
 import './pricing-sleek.css'
 
 /** /pricing (pricing v2): the take rate is the business; a plan prices AI
@@ -57,13 +59,14 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
   const called = place?.kind === 'called' ? place : null
   // Whether this deployment takes USDC (lib/crypto-pay): the button is drawn only where the door is open.
   const usdcOpen = facilitatorChoice().kind !== 'none'
+  const usdcChain = USDC_DOMAIN[chainIdOf(networkOf())]?.chainName ?? 'Base'
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON_LD }} />
       <main className="x-main">
         <section className="pricing">
-          {back && backLink && called ? <ScanOffer back={back} backHref={backLink} handle={called.handle} symbol={called.symbol} usdcOpen={usdcOpen} /> : null}
+          {back && backLink && called ? <ScanOffer back={back} backHref={backLink} handle={called.handle} symbol={called.symbol} usdcOpen={usdcOpen} usdcChain={usdcChain} /> : null}
 
           <div className="pricing__head">
             <span className="pricing__eyebrow mono">PRICING</span>
@@ -98,7 +101,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
             ))}
           </div>
 
-          <PricingPlans back={back} usdcOpen={usdcOpen} backHref={backLink ?? null} />
+          <PricingPlans back={back} usdcOpen={usdcOpen} usdcChain={usdcChain} backHref={backLink ?? null} />
 
           <div className="pricing__split">
             <div className="pricing__panel">

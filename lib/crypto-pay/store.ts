@@ -4,6 +4,13 @@
 // pay_key is what makes one payment one row, whoever sends it and however many times. A row left at `settled` is money
 // taken and answers owed: grantOwed finds those and grants them (the ledger's own unique grant key makes that safe to
 // repeat).
+//
+// `proof` is a row of its own kind: an authorization that only PROVED its wallet (the scan door, when the wallet
+// already held the answers). It is never settled and never granted. It is on file so the same signature cannot prove
+// the wallet twice, and cannot be settled later through this door.
+//
+// kind 'x402-fake' is the local double (lib/crypto-pay/facilitator): no money moved. A count of real payments reads
+// kind 'x402-usdc' on Base mainnet only.
 import prisma from '@/lib/db'
 import { grantAnswers } from '@/lib/billing'
 import { mintSlug } from '@/lib/intent-links'
@@ -11,14 +18,14 @@ import { usdcGrantKey } from './spec'
 
 export interface PaymentRow {
   id: string
-  kind: 'x402-usdc' | 'tessa-burn'
+  kind: 'x402-usdc' | 'x402-fake' | 'tessa-burn'
   product: string
   payer: string
   network: string
   asset: string
   amountAtomic: string
   answers: number
-  status: 'verified' | 'settled' | 'granted' | 'failed'
+  status: 'verified' | 'settled' | 'granted' | 'failed' | 'proof'
   payKey: string
   txHash: string | null
 }
@@ -37,6 +44,11 @@ export async function openPayment(row: OpenPayment): Promise<{ kind: 'opened'; i
   const existing = await prisma.cryptoPayment.findUnique({ where: { payKey: row.payKey } })
   if (!existing) throw new Error('payment row neither written nor found')
   return { kind: 'duplicate', row: existing as unknown as PaymentRow }
+}
+
+/** The row of a payment, by its one-time key. Null when this door never saw it. */
+export async function findPayment(payKey: string): Promise<PaymentRow | null> {
+  return (await prisma.cryptoPayment.findUnique({ where: { payKey } })) as unknown as PaymentRow | null
 }
 
 export async function markSettled(id: string, txHash: string): Promise<void> {
@@ -65,10 +77,10 @@ export function grantReason(product: string): string {
 export async function grantOwed(payer: string): Promise<number> {
   let granted = 0
   try {
-    const owed = await prisma.cryptoPayment.findMany({ where: { payer: payer.toLowerCase(), kind: 'x402-usdc', status: 'settled', txHash: { not: null } }, take: 20 })
+    const owed = await prisma.cryptoPayment.findMany({ where: { payer: payer.toLowerCase(), kind: { in: ['x402-usdc', 'x402-fake'] }, status: 'settled', txHash: { not: null } }, take: 20 })
     for (const row of owed) {
       try {
-        granted += await grantAnswers(row.payer, row.answers, grantReason(row.product), usdcGrantKey(row.txHash!), { strict: true })
+        granted += await grantAnswers(row.payer, row.answers, grantReason(row.product), usdcGrantKey(row.payKey), { strict: true })
         await markGranted(row.id)
       } catch {
         // Still owed. The next request tries again.

@@ -12,15 +12,15 @@
 // WHAT CAN GO WRONG, AND WHAT THE PAYER IS TOLD.
 //   · The payment does not settle (no funds, expired, screened out): nothing moved; the reason is the facilitator's.
 //   · It settled and the ledger could not be written: the row stays `settled`, the answer says so with the
-//     transaction, and the next call by that wallet grants it (store grantOwed).
+//     transaction, and the same payment sent again, or the wallet's next paid call, grants it (store grantOwed).
 //   · The facilitator did not answer the settle: the outcome is UNKNOWN. The row stays `verified` with a note, the
 //     payer is told plainly, and nothing is granted by guesswork (an EIP-3009 nonce can be used up by a cancel, so
 //     "the nonce is spent" is not proof of payment).
-import type { PaymentPayload, PaymentRequired, PaymentRequirements, SettleResponse } from '@x402/core/types'
+import { SettleError, VerifyError, type PaymentPayload, type PaymentRequired, type PaymentRequirements, type SettleResponse } from '@x402/core/types'
 import { grantAnswers } from '@/lib/billing'
-import { payDoor, type PayDoor } from './facilitator'
-import { claimedPayer, payKeyOf, priceString, usdcGrantKey, type CryptoProduct } from './spec'
-import { grantOwed, grantReason, markFailed, markGranted, markSettled, openPayment } from './store'
+import { checkAuthorization, payDoor, type PayDoor } from './facilitator'
+import { MAX_VALID_FOR_SECONDS, claimedPayer, payKeyOf, priceString, usdcGrantKey, type CryptoProduct } from './spec'
+import { findPayment, grantOwed, grantReason, markFailed, markGranted, markSettled, openPayment } from './store'
 
 export interface Resource {
   url: string
@@ -42,6 +42,12 @@ export type VerifyStep =
   | { kind: 'closed'; reason: string }
   /** No payment yet, or one that did not verify (`required.error` says why). The body IS the x402 challenge. */
   | { kind: 'required'; required: PaymentRequired }
+  /**
+   * This exact payment was already taken by this door, and the caller holds its signature. Nothing is verified or
+   * settled again: the caller makes sure its answers are there (store grantOwed) and says so. It is how a payer whose
+   * answer was lost on the way (a timeout, a failed ledger write) gets it by sending the same payment again.
+   */
+  | { kind: 'taken'; payer: string; txHash: string }
   | { kind: 'verified'; v: Verified }
 
 /** How long a payer has to answer the challenge. Long enough for a person to read a wallet prompt. */
@@ -49,6 +55,7 @@ export const PAY_TIMEOUT_SECONDS = 300
 
 const WRONG_PRICE = 'This payment does not match what the call costs now. Ask again for the price and sign that.'
 const NOT_EIP3009 = 'This door takes USDC by EIP-3009 authorization (transferWithAuthorization) only.'
+const TOO_LONG = `This authorization stays valid for too long. Sign one that expires within ${MAX_VALID_FOR_SECONDS / 60} minutes.`
 
 export async function verifyPay(i: { product: CryptoProduct; resource: Resource; payment: unknown | null; extensions?: Record<string, unknown>; transport?: unknown; door?: PayDoor }): Promise<VerifyStep> {
   const door = i.door ?? (await payDoor())
@@ -59,37 +66,89 @@ export async function verifyPay(i: { product: CryptoProduct; resource: Resource;
   } catch {
     return { kind: 'closed', reason: 'The payment service did not answer just now. Nothing was charged. Try again in a moment.' }
   }
-  const need = async (error?: string): Promise<VerifyStep> => {
-    let required: PaymentRequired
+  const challengeFor = async (error?: string): Promise<PaymentRequired> => {
     try {
       // The server's extensions finish a declared block for this transport (Bazaar stamps the HTTP method on it).
       const extensions = i.extensions && i.transport ? door.server.enrichExtensions(i.extensions, i.transport) : i.extensions
-      required = await door.server.createPaymentRequiredResponse(requirements, i.resource, error, extensions, i.transport)
+      return await door.server.createPaymentRequiredResponse(requirements, i.resource, error, extensions, i.transport)
     } catch {
       // A discovery block that does not validate must never take the door down: the challenge goes out without it.
-      required = await door.server.createPaymentRequiredResponse(requirements, i.resource, error)
+      return await door.server.createPaymentRequiredResponse(requirements, i.resource, error)
     }
-    return { kind: 'required', required }
+  }
+  const need = async (error?: string): Promise<VerifyStep> => {
+    try {
+      return { kind: 'required', required: await challengeFor(error) }
+    } catch {
+      return { kind: 'closed', reason: 'The payment service did not answer just now. Nothing was charged. Try again in a moment.' }
+    }
   }
   if (i.payment == null) return need()
-  const payload = i.payment as PaymentPayload
-  if (typeof payload !== 'object' || payload.x402Version !== 2 || !payload.accepted || typeof payload.payload !== 'object' || !payload.payload) return need('invalid_payload')
-  const match = door.server.findMatchingRequirements(requirements, payload)
+  const given = i.payment as PaymentPayload
+  if (typeof given !== 'object' || given.x402Version !== 2 || !given.accepted || typeof given.payload !== 'object' || !given.payload) return need('invalid_payload')
+  // Exactly an EIP-3009 payload, and nothing beside it (review 2026-12-15): a second authorization of another kind
+  // riding along (Permit2) could have a facilitator verify ONE signer while the payer is read from the OTHER.
+  if (Object.keys(given.payload).some((k) => k !== 'signature' && k !== 'authorization')) return need(NOT_EIP3009)
+  const match = door.server.findMatchingRequirements(requirements, given)
   if (!match) return need(WRONG_PRICE)
-  const payKey = payKeyOf(payload)
-  const claimed = claimedPayer(payload)
+  const payKey = payKeyOf(given)
+  const claimed = claimedPayer(given)
   if (!payKey || !claimed) return need(NOT_EIP3009)
+  const validBefore = Number((given.payload as { authorization?: { validBefore?: unknown } }).authorization?.validBefore)
+  if (!Number.isFinite(validBefore) || validBefore > Math.floor(Date.now() / 1000) + MAX_VALID_FOR_SECONDS) return need(TOO_LONG)
+
+  // A payment this door already took: answered from its own row, to a caller who holds the payer's signature over it
+  // (checked here, since a facilitator calls a spent nonce invalid). A read that fails decides nothing.
+  try {
+    const prior = await findPayment(payKey)
+    if (prior && prior.payer === claimed && (prior.status === 'settled' || prior.status === 'granted') && prior.txHash) {
+      const signed = await checkAuthorization(given, match, undefined, { anyTime: true })
+      if (signed.isValid) return { kind: 'taken', payer: claimed, txHash: prior.txHash }
+    }
+  } catch {
+    // Falls through to the facilitator, which has the last word.
+  }
+
+  // What goes to the facilitator names OUR resource and carries OUR discovery block, never the caller's copy of them
+  // (review 2026-12-15): Coinbase's index lists calls from what a settled payment says, under our pay-to address.
+  let payload: PaymentPayload
+  try {
+    const own = await challengeFor()
+    payload = { ...given, resource: own.resource, extensions: own.extensions ?? {} } as PaymentPayload
+  } catch {
+    return { kind: 'closed', reason: 'The payment service did not answer just now. Nothing was charged. Try again in a moment.' }
+  }
   let res
   try {
     res = await door.server.verifyPayment(payload, match)
-  } catch {
+  } catch (err) {
+    // A facilitator that answers "invalid" with an error status throws it: that is a refusal with a reason, not an outage.
+    if (err instanceof VerifyError && err.invalidReason) return need(err.invalidReason)
     return { kind: 'closed', reason: 'The payment service could not check this payment just now. Nothing was charged. Try again in a moment.' }
   }
   if (!res.isValid) return need(res.invalidReason ?? 'invalid_payment')
-  // The facilitator names the payer it verified. It must be the one the payload claims: the ledger is keyed by it.
-  const payer = typeof res.payer === 'string' ? res.payer.toLowerCase() : claimed
-  if (payer !== claimed) return need('invalid_payment')
-  return { kind: 'verified', v: { payer, payload, requirements: match, payKey, door } }
+  // The facilitator must NAME the payer it verified, and it must be the one the payload claims: the ledger is keyed
+  // by it. A verify that names nobody proves nobody.
+  if (typeof res.payer !== 'string' || res.payer.toLowerCase() !== claimed) return need('invalid_payment')
+  return { kind: 'verified', v: { payer: claimed, payload, requirements: match, payKey, door } }
+}
+
+/** Whether a row this payment leaves counts as internal: a harness run, the local double, or a testnet. */
+const internalRow = (v: Verified, internal: boolean): boolean => internal || v.door.fake || v.requirements.network !== 'eip155:8453'
+
+/**
+ * The scan door's "proof only" use of a payment: the wallet already holds the answers, so the authorization proves
+ * who is calling and is NOT submitted. It is put on file so it proves the wallet ONCE: the same signature sent again
+ * (by anyone who saw it) is refused here, and can never be settled through this door afterwards.
+ */
+export async function recordProof(v: Verified, o: { product: CryptoProduct; internal: boolean }): Promise<{ ok: true } | { ok: false; http: number; reason: string }> {
+  try {
+    const opened = await openPayment({ kind: v.door.fake ? 'x402-fake' : 'x402-usdc', product: o.product.id, payer: v.payer, network: v.requirements.network, asset: v.requirements.asset, amountAtomic: '0', answers: 0, payKey: v.payKey, isInternal: internalRow(v, o.internal), status: 'proof' })
+    if (opened.kind === 'opened') return { ok: true }
+    return { ok: false, http: 409, reason: 'This payment authorization was already used once. Nothing was charged. Ask again for the price and sign a new one.' }
+  } catch {
+    return { ok: false, http: 503, reason: 'The call could not be recorded, so it did not run. Nothing was charged. Try again in a moment.' }
+  }
 }
 
 export type Settled =
@@ -102,7 +161,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export async function settlePay(v: Verified, o: { product: CryptoProduct; internal: boolean }): Promise<Settled> {
   let opened
   try {
-    opened = await openPayment({ kind: 'x402-usdc', product: o.product.id, payer: v.payer, network: v.requirements.network, asset: v.requirements.asset, amountAtomic: v.requirements.amount, answers: o.product.answers, payKey: v.payKey, isInternal: o.internal })
+    opened = await openPayment({ kind: v.door.fake ? 'x402-fake' : 'x402-usdc', product: o.product.id, payer: v.payer, network: v.requirements.network, asset: v.requirements.asset, amountAtomic: v.requirements.amount, answers: o.product.answers, payKey: v.payKey, isInternal: internalRow(v, o.internal) })
   } catch {
     return { ok: false, http: 503, reason: 'The payment could not be recorded, so it was not taken. Nothing was charged. Try again in a moment.' }
   }
@@ -113,6 +172,7 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
       await grantOwed(v.payer)
       return { ok: true, txHash: row.txHash, answers: 0, replay: true }
     }
+    if (row.status === 'proof') return { ok: false, http: 409, reason: 'This payment authorization was already used once, as proof of the wallet, and was not charged. Ask again for the price and sign a new one.' }
     if (row.status === 'failed') return { ok: false, http: 409, reason: 'This payment authorization already failed once. Nothing was charged. Ask again for the price and sign a new one.' }
     return { ok: false, http: 409, reason: 'This payment is already being processed. Nothing more was charged. Ask again in a moment, with a new authorization if it still has not gone through.' }
   }
@@ -121,6 +181,12 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
   try {
     settle = await v.door.server.settlePayment(v.payload, v.requirements)
   } catch (err) {
+    // A facilitator that answers "not settled" with an error status throws it. With no transaction named, nothing was
+    // submitted: that is a plain failure. Anything else thrown (a timeout, a dropped connection) is UNKNOWN.
+    if (err instanceof SettleError && !err.transaction) {
+      await markFailed(id, err.errorReason ?? err.errorMessage ?? 'settle refused')
+      return { ok: false, http: 402, reason: `The payment did not go through (${err.errorReason ?? 'not settled'}). Nothing was charged.` }
+    }
     const words = err instanceof Error ? err.message : 'no answer'
     console.error(`[crypto-pay] settle outcome unknown: payment ${id} payer ${v.payer} (${words.slice(0, 200)})`)
     await markUnknown(id, words)
@@ -143,7 +209,7 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const answers = await grantAnswers(v.payer, o.product.answers, grantReason(o.product.id), usdcGrantKey(txHash), { strict: true })
+      const answers = await grantAnswers(v.payer, o.product.answers, grantReason(o.product.id), usdcGrantKey(v.payKey), { strict: true })
       await markGranted(id).catch(() => undefined)
       return { ok: true, txHash, answers, replay: answers === 0, settle }
     } catch {
@@ -151,7 +217,7 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
     }
   }
   console.error(`[crypto-pay] settled but not granted: payment ${id} payer ${v.payer} tx ${txHash}`)
-  return { ok: false, http: 500, reason: `Your payment went through (transaction ${txHash}) but the answers could not be added just now. They will be added the next time this wallet calls, or write to hello@pantessa.com with payment id ${id}.`, settle }
+  return { ok: false, http: 500, reason: `Your payment went through (transaction ${txHash}) but the answers could not be added just now. Send the same payment again and they will be added (nothing more is charged), or write to hello@pantessa.com with payment id ${id}.`, settle }
 }
 
 /** A settle nobody confirmed: the row stays `verified` (never `failed`: the money may have moved) and carries why. */
