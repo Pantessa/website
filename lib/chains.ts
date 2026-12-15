@@ -132,10 +132,14 @@ export const APP_CHAINS: AppChain[] = [
       '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': 6, // USDC
       '0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca': 6, // USDbC
       '0x50c5725949a6f0c72e6c4a641f24049a917db0cb': 18, // DAI
+      // Tether's own Base deployment (symbol() and decimals() read on chain
+      // 2026-12-15; the same address the Uniswap list carries).
+      '0xfde4c96c8593536e31f229ea8f37b2ada2699bb2': 6, // USDT
     },
     tokens: {
       USDC: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 },
       USDBC: { address: '0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA', decimals: 6 },
+      USDT: { address: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2', decimals: 6 },
       DAI: { address: '0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb', decimals: 18 },
       WETH: { address: '0x4200000000000000000000000000000000000006', decimals: 18 },
       ETH: { address: '0x4200000000000000000000000000000000000006', decimals: 18 },

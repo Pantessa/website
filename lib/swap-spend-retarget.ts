@@ -71,6 +71,10 @@ export interface SpendRetargetCandidate {
   reason: string
 }
 
+/** How many candidates the route builds before it hands the buy to the
+ *  funding layer: each try is a live venue quote. */
+export const SPEND_RETARGET_TRIES = 3
+
 const dollarsWord = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2))
 /** Dollars as the funding copy prints them ("1,073.64", "6.95", "5"). */
 const usdWord = (n: number): string => n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })

@@ -16,7 +16,7 @@ import { erc20Abi } from 'viem'
 import { APP_CHAINS, chainById, publicClientFor } from '@/lib/chains'
 import { resolveToken, tokenDecimals } from '@/lib/cow'
 import { dynamicTokenCount, ensureTokenList } from '@/lib/token-list'
-import { inferSpotChain, spotHomeChainId, type SpotChainVerdict, type SpotDepthFact } from '@/lib/token-home'
+import { inferSpotChain, spotChainsFor, spotHomeChainId, spotMarketChains, type SpotChainVerdict, type SpotDepthFact } from '@/lib/token-home'
 import { spotDepthProbe } from '@/lib/usd-probe'
 
 /** Robinhood Chain is the stock chain (its own inference runs first in the
@@ -97,6 +97,25 @@ async function heldOn(symbol: string, wallet: string, chainIds: readonly number[
     }),
   )
   return { held, unread }
+}
+
+/**
+ * Which of `chainIds` a buy of `symbol` may be re-aimed at when the wallet's
+ * money sits there (lib/token-home spotMarketChains). The token lists must be
+ * warm. Measures depth only for a symbol the spot table doesn't carry, on the
+ * chains that are neither the target nor a registry pin; the probe is the
+ * hour-cached one the home-chain inference runs. Never throws: a probe that
+ * fails leaves its chain out, and the funding layer answers instead.
+ */
+export async function spotMarketChainsLive(symbol: string, chainIds: readonly number[], targetChainId: number): Promise<number[]> {
+  const sym = symbol.toUpperCase()
+  const pinnedOn = chainIds.filter((id) => !!chainById(id)?.tokens[sym])
+  let depth: SpotDepthFact[] | null = null
+  if (!spotChainsFor(sym)) {
+    const unknown = chainIds.filter((id) => id !== targetChainId && !pinnedOn.includes(id) && resolveToken(sym, id) !== null)
+    if (unknown.length > 0) depth = await depthOn(sym, unknown).catch(() => null)
+  }
+  return spotMarketChains({ symbol: sym, targetChainId, candidates: chainIds, pinnedOn, depth })
 }
 
 export interface SpotChainLiveInput {
