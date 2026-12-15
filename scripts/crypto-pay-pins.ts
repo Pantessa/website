@@ -173,6 +173,7 @@ async function main() {
     const header = receipt(settled)['PAYMENT-RESPONSE'] ?? ''
     check('listing: the facilitator\'s verdict on the listing never reaches the payer', !('extensionResponses' in forPayer(settled)) && !!header && !Buffer.from(header, 'base64').toString('utf8').includes('rejected'))
     const doors = readFileSync(new URL('../lib/crypto-pay/doors.ts', import.meta.url), 'utf8')
+    check('listing: an empty scan call with no payment meets the challenge, before the handle is read', doors.indexOf('if (i.payment == null && blank(i.handle) && blank(i.sym))') > 0 && doors.indexOf('if (i.payment == null && blank(i.handle) && blank(i.sym))') < doors.indexOf("return refusal(400, 'That is not an X handle."))
     check('listing: a scan call with no payment is never answered from the free shortcut', /if \(free && i\.payment != null\) return free\(\)/.test(doors) && /step\.kind === 'closed'\) return free \? free\(\) : refusal\(503/.test(doors))
   }
 
