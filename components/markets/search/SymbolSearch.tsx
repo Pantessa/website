@@ -450,7 +450,7 @@ function SearchPanel() {
                 send(t)
               }}
               onCancel={() => setVoiceLive(false)}
-              onStateChange={(st) => setVoiceLive(st === 'listening')}
+              onStateChange={(st) => setVoiceLive(st === 'listening' || st === 'transcribing')}
             />
             <kbd className="ssx__esc mono" aria-hidden>
               esc

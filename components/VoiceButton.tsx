@@ -1,24 +1,42 @@
 'use client'
 
-// The voice door: a mic in the composer pill. Press → the browser's own
-// speech recognizer listens (Web Speech API — keyless, on-device or the
-// browser vendor's service, no audio ever touches our servers); words land in
-// the composer as they're heard; the final transcript is normalized
-// (lib/voice-ask.ts) and SENT as an ordinary ask. "Show me the ETH chart"
-// pops the overlay, "buy ten dollars of ETH" builds the swap — and the
-// wallet signature stays the only real gate, exactly as with a typed ask or
-// a chip tap (the chip-send contract: the gesture is the send).
+// The voice door: a mic in the composer pill. Press → the ask is recorded
+// (lib/voice-recorder) until the speaker pauses, presses again or reaches 20
+// seconds; the recording goes to POST /api/voice/transcribe, which hands it
+// to a transcription model with the tickers to listen for and answers with
+// the words (lib/voice-transcribe; nothing is stored). The transcript is
+// normalized (lib/voice-ask.ts) and SENT as an ordinary ask. "Show me the
+// ETH chart" pops the overlay, "buy ten dollars of ETH" builds the swap — and
+// the wallet signature stays the only real gate, exactly as with a typed ask
+// or a chip tap (the chip-send contract: the gesture is the send).
 //
-// Renders NOTHING where the API is missing (Firefox) — a dead mic is worse
-// than no mic. A blocked microphone (permission denied, or an embed host
-// that didn't delegate `microphone`) reports through onStateChange so the
-// composer can say so in words instead of failing silently.
+// Until 2026-12-15 the ears were the browser's own recognizer (Web Speech
+// API). It heard "open the HYPE chart" as "pipe chart", knew no tickers and
+// did not exist in Firefox. It is still the fallback where the route is
+// switched off (no key, or VOICE_TRANSCRIBE=off): there, words land in the
+// composer as they are heard, and no audio touches our servers.
+//
+// Renders NOTHING where neither engine exists — a dead mic is worse than no
+// mic. A blocked microphone (permission denied, or an embed host that
+// didn't delegate `microphone`) reports through onStateChange so the
+// composer can say so in words instead of failing silently, and so does an
+// ask that could not be heard.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mic, MicOff } from 'lucide-react'
+import { Loader2, Mic, MicOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { canRecordVoice, markVoiceServerOff, sendVoice, startVoiceCapture, voiceServerOn, type VoiceCapture, type VoiceCaptureEnd } from '@/lib/voice-recorder'
 
-export type VoiceState = 'idle' | 'listening' | 'denied' | 'unsupported'
+/** 'transcribing' = the recording is with the model (server engine only). */
+export type VoiceState = 'idle' | 'listening' | 'transcribing' | 'denied' | 'unsupported'
+
+/** Which ears this page has: the transcription route, or the browser's own recognizer. */
+type VoiceEngine = 'server' | 'browser'
+
+/** What the mic says when an ask did not come through. */
+export const VOICE_NOTE_UNHEARD = 'Nothing came through. Press the mic and say it again, or type the ask.'
+export const VOICE_NOTE_FAILED = 'The mic could not write that down. Try again, or type the ask.'
+export const VOICE_NOTE_DENIED = 'The microphone is blocked. Allow it for this site in your browser, or type the ask.'
 
 interface SpeechResultLike {
   isFinal: boolean
@@ -53,7 +71,8 @@ export default function VoiceButton({
   disabled = false,
   className,
 }: {
-  /** Words as they're recognized — the composer mirrors them live. */
+  /** Words as they're recognized — the composer mirrors them live (the
+   *  browser engine only; the server engine answers once, with onFinal). */
   onInterim: (text: string) => void
   /** The finished transcript — the caller normalizes + sends. */
   onFinal: (text: string) => void
@@ -78,12 +97,44 @@ export default function VoiceButton({
     cbRef.current.onStateChange?.(s)
   }, [])
 
+  // The server engine's recording, the transcription in flight, and a
+  // guard for the moment between the press and the permission answer.
+  const engineRef = useRef<VoiceEngine | null>(null)
+  const capRef = useRef<VoiceCapture | null>(null)
+  const openingRef = useRef(false)
+  const sendAbortRef = useRef<AbortController | null>(null)
+  const mountedRef = useRef(true)
+  const [note, setNote] = useState<string | null>(null)
+
   // Feature-detect after mount (SSR renders nothing; hydration stays clean).
+  // The route is asked once per page whether it is on; where it is off or
+  // this browser cannot record, the browser's recognizer is the engine.
   useEffect(() => {
-    setStateRaw(speechRecognitionCtor() ? 'idle' : 'unsupported')
+    mountedRef.current = true
+    let live = true
+    const browser = () => (speechRecognitionCtor() ? 'browser' : null)
+    const settle = (engine: VoiceEngine | null) => {
+      if (!live) return
+      engineRef.current = engine
+      setStateRaw(engine ? 'idle' : 'unsupported')
+    }
+    if (canRecordVoice()) void voiceServerOn().then((on) => settle(on ? 'server' : browser()))
+    else settle(browser())
+    return () => {
+      live = false
+      mountedRef.current = false
+    }
   }, [])
 
   const stop = useCallback((cancel: boolean) => {
+    if (capRef.current) {
+      capRef.current.stop(!cancel)
+      return
+    }
+    if (cancel && sendAbortRef.current) {
+      sendAbortRef.current.abort()
+      return
+    }
     const rec = recRef.current
     if (!rec) return
     cancelRef.current = cancel
@@ -95,7 +146,69 @@ export default function VoiceButton({
     }
   }, [])
 
-  const start = useCallback(() => {
+  // ── Server engine: record → transcribe → onFinal ──────────────────────
+  const onCaptureEnd = useCallback(
+    async (end: VoiceCaptureEnd) => {
+      capRef.current = null
+      if (!mountedRef.current) return
+      if (end.kind === 'cancel') {
+        cbRef.current.onCancel?.()
+        if (end.why !== 'user') setNote(end.why === 'silence' ? VOICE_NOTE_UNHEARD : VOICE_NOTE_FAILED)
+        setState('idle')
+        return
+      }
+      setState('transcribing')
+      const abort = new AbortController()
+      sendAbortRef.current = abort
+      const res = await sendVoice(end.blob, abort.signal)
+      sendAbortRef.current = null
+      if (!mountedRef.current) return
+      if ('text' in res && res.text) {
+        cbRef.current.onFinal(res.text)
+      } else {
+        cbRef.current.onCancel?.()
+        if ('error' in res && res.error === 'off') {
+          // Switched off since this page loaded: the browser's recognizer
+          // takes over for the next press.
+          markVoiceServerOff()
+          engineRef.current = speechRecognitionCtor() ? 'browser' : null
+          setNote(VOICE_NOTE_FAILED)
+          setState(engineRef.current ? 'idle' : 'unsupported')
+          return
+        }
+        if (!('error' in res) || res.error !== 'aborted') setNote('error' in res ? (res.message ?? VOICE_NOTE_FAILED) : VOICE_NOTE_UNHEARD)
+      }
+      setState('idle')
+    },
+    [setState],
+  )
+
+  const startServer = useCallback(async () => {
+    if (capRef.current || openingRef.current || sendAbortRef.current) return
+    openingRef.current = true
+    setNote(null)
+    try {
+      const cap = await startVoiceCapture((end) => void onCaptureEnd(end))
+      // Unmounted while the permission prompt was up: let the mic go.
+      if (!mountedRef.current) return cap.stop(false)
+      capRef.current = cap
+      setState('listening')
+    } catch (e) {
+      if (!mountedRef.current) return
+      const name = e instanceof DOMException ? e.name : ''
+      if (name === 'NotAllowedError' || name === 'SecurityError') setState('denied')
+      else {
+        // No microphone on this machine, or it is in use elsewhere.
+        setNote(VOICE_NOTE_FAILED)
+        setState('idle')
+      }
+    } finally {
+      openingRef.current = false
+    }
+  }, [onCaptureEnd, setState])
+
+  // ── Browser engine: the Web Speech recognizer, as before ───────────────
+  const startBrowser = useCallback(() => {
     const Ctor = speechRecognitionCtor()
     if (!Ctor || recRef.current) return
     const rec = new Ctor()
@@ -146,9 +259,15 @@ export default function VoiceButton({
     }
   }, [setState])
 
-  // Esc cancels while listening; unmount aborts.
+  const start = useCallback(() => {
+    if (engineRef.current === 'server') void startServer()
+    else startBrowser()
+  }, [startServer, startBrowser])
+
+  // Esc cancels while listening or while the words are being written;
+  // unmount aborts.
   useEffect(() => {
-    if (state !== 'listening') return
+    if (state !== 'listening' && state !== 'transcribing') return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') stop(true)
     }
@@ -159,24 +278,28 @@ export default function VoiceButton({
   // The refusal in WORDS, for a few seconds after it lands (pre-gtm POLISH r2,
   // DEADENDS F9): the MicOff glyph + a title was all a refused mic got, so the
   // press read as dead.
-  const [deniedNote, setDeniedNote] = useState(false)
+  // The same goes for an ask that was not heard or could not be written down.
   useEffect(() => {
-    if (state !== 'denied') return
-    setDeniedNote(true)
-    const t = setTimeout(() => setDeniedNote(false), 5000)
-    return () => clearTimeout(t)
+    if (state === 'denied') setNote(VOICE_NOTE_DENIED)
   }, [state])
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(null), 5000)
+    return () => clearTimeout(t)
+  }, [note])
 
   if (state === null || state === 'unsupported') return null
 
   const listening = state === 'listening'
+  const transcribing = state === 'transcribing'
   const denied = state === 'denied'
-  const label = listening ? 'Stop listening and send' : denied ? 'Microphone is blocked' : 'Speak your ask'
+  const label = listening ? 'Stop listening and send' : transcribing ? 'Writing down what you said' : denied ? 'Microphone is blocked' : 'Speak your ask'
   return (
     <button
       type="button"
       onClick={() => (listening ? stop(false) : start())}
-      disabled={disabled && !listening}
+      disabled={(disabled && !listening) || transcribing}
+      aria-busy={transcribing || undefined}
       aria-label={label}
       aria-pressed={listening}
       title={label}
@@ -187,19 +310,22 @@ export default function VoiceButton({
           ? 'voice-live bg-[color:var(--accent)] text-[color:var(--bg)] shadow-[0_0_18px_rgba(52,227,160,0.35)]'
           : denied
             ? 'text-[color:var(--muted-2)]'
-            : 'text-[color:var(--muted)] hover:text-[color:var(--fg)] hover:bg-[var(--surf-2)]',
-        disabled && !listening && 'opacity-40 cursor-not-allowed',
+            : transcribing
+              ? 'text-[color:var(--accent)]'
+              : 'text-[color:var(--muted)] hover:text-[color:var(--fg)] hover:bg-[var(--surf-2)]',
+        disabled && !listening && !transcribing && 'opacity-40 cursor-not-allowed',
         className,
       )}
     >
-      {denied ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-      {denied && deniedNote && (
+      {denied ? <MicOff className="w-4 h-4" /> : transcribing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mic className="w-4 h-4" />}
+      {note && !listening && !transcribing && (
         <span
           role="status"
           className="pointer-events-none absolute bottom-full right-0 mb-2 w-max max-w-[240px] rounded-lg border border-solid border-[var(--line)] bg-[var(--surf-1)] px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-[color:var(--fg)] shadow-lg"
-          data-voice-denied
+          data-voice-note
+          {...(denied ? { 'data-voice-denied': '' } : {})}
         >
-          The microphone is blocked. Allow it for this site in your browser, or type the ask.
+          {note}
         </span>
       )}
     </button>
