@@ -673,7 +673,7 @@ export default function CallsPanel({ symbol, parked = false }: { symbol: string;
             </p>
             <p className="xcc__allow">
               {response.reason ? `${response.reason} ` : ''}
-              {FREE_SCANS_PER_DAY} new scan a day is free once you verify with X or sign in; more cost {SCAN_ANSWER_PRICE} answers each. A handle somebody already plotted costs none.
+              {FREE_SCANS_PER_DAY} new scan a day is free once a wallet is connected and signed in; more cost {SCAN_ANSWER_PRICE} answers each. A handle somebody already plotted costs none.
             </p>
           </details>
         ) : (

@@ -389,7 +389,7 @@ export default async function RecordPage(props: Props) {
   const refresh = sinceScan > RESCAN_AFTER_MS && (
     <div className="xcc-refresh" data-refresh>
       <p className="xcc-refresh__line">
-        Last scanned {scannedAgoWords(sinceScan)}. A new scan reads what @{record.handle} has posted about {record.symbol} since then and adds it to this record. It counts as a new scan: it needs a sign-in, it is free if today&rsquo;s free scan is left, and it costs {SCAN_ANSWER_PRICE} answers if not. Nothing is spent until you say so.
+        Last scanned {scannedAgoWords(sinceScan)}. A new scan reads what @{record.handle} has posted about {record.symbol} since then and adds it to this record. It counts as a new scan: it needs a connected wallet, it is free if today&rsquo;s free scan is left, and it costs {SCAN_ANSWER_PRICE} answers if not. Nothing is spent until you say so.
       </p>
       <ScanNow handle={record.handle} symbol={record.symbol} label="Check for new posts" variant="refresh" />
     </div>

@@ -161,7 +161,7 @@ export function calledSourcePins(check: Check): void {
     const g2 = allowanceFor({ ...base, requester: 'ip:aa', scansToday: guestScansPerDay(), handle: 'jack', symbol: 'BTC' })
     const p1 = allowanceFor({ ...base, requester: 'x:1', scansToday: free - 1 })
     const p2 = allowanceFor({ ...base, requester: 'w:0x1', scansToday: free })
-    return g1.ok && g1.scansLeft === 1 && !g2.ok && g2.over === 'requester' && /Verify with X/.test(g2.reason) && g2.next.some((n) => n.href === '/x') && g2.next.some((n) => n.href === '/t/BTC?x=jack') && p1.ok && p1.charge === 0 && !p2.ok && /00:00 UTC/.test(p2.reason) && p2.next.length >= 1
+    return g1.ok && g1.scansLeft === 1 && !g2.ok && g2.over === 'requester' && /Connect a wallet/.test(g2.reason) && g2.next.some((n) => n.href === '/x') && g2.next.some((n) => n.href === '/t/BTC?x=jack') && p1.ok && p1.charge === 0 && !p2.ok && /00:00 UTC/.test(p2.reason) && p2.next.length >= 1
   })())
   check('called-source budget: the house rests FREE scans once what is left of the free pool could not pay for one whole scan at its cap (the cap is never crossed)', (() => {
     const fits = allowanceFor({ ...base, requester: 'x:1', spentTodayUsd: 10 - 2.01 })
@@ -180,9 +180,10 @@ export function calledSourcePins(check: Check): void {
   })())
   check('called-source paid: too few answers, no wallet session, or pay with nothing behind it never opens a paid scan; the refusal points at /pricing', (() => {
     const short = allowanceFor({ ...paid, answers: 99, pay: true })
-    const noWallet = allowanceFor({ ...paid, requester: 'x:1', owner: null, answers: 9999, pay: true })
+    // RE-PINNED 2026-12-15 (a new scan needs a wallet): an X sign-in with no wallet session has a guest's scans, so it is past them at guestScansPerDay().
+    const noWallet = allowanceFor({ ...paid, requester: 'x:1', scansToday: guestScansPerDay(), owner: null, answers: 9999, pay: true })
     const guest = allowanceFor({ ...paid, requester: 'ip:aa', scansToday: 0, owner: null, answers: 9999, pay: true })
-    return !short.ok && short.over === 'requester' && !short.pay && short.next.some((n) => n.href === '/pricing') && /you have 99/.test(short.reason) && !noWallet.ok && !noWallet.pay && /wallet sign-in/.test(noWallet.reason) && (guestScansPerDay() > 0 || (!guest.ok && !guest.pay))
+    return !short.ok && short.over === 'requester' && !short.pay && short.next.some((n) => n.href === '/pricing') && /you have 99/.test(short.reason) && !noWallet.ok && !noWallet.pay && /wallet/i.test(noWallet.reason) && (guestScansPerDay() > 0 || (!guest.ok && !guest.pay))
   })())
   check('called-source paid: a free scan is never charged even when pay is said; a paid scan does not need the free pool (a spent free pool still lets a payer through) and has its own fuse and its own daily count', (() => {
     const freeFirst = allowanceFor({ ...paid, scansToday: 0, answers: 540, pay: true })

@@ -8,7 +8,7 @@
 // (lib/called-it/next-path scanDoors, pure and pinned):
 //
 //   the wallet has the answers   "Scan for 400 answers"   spends on this press, never before
-//   nobody is signed in          "Sign in to scan"        the unified sign-in door (rule 6), back to this handle and market
+//   no wallet is signed in       "Connect a wallet to scan"  the unified sign-in door (rule 6), back to this handle and market
 //   signed in, paying opens it   "Get more scans"         /pricing?back=<this handle and market>
 //   paying does not help         a handle already plotted
 //
@@ -16,7 +16,6 @@
 // bar at render (handbook gotcha, 2026-09-16).
 import { useEffect, useRef } from 'react'
 import CreateAccountButton from '@/components/CreateAccountButton'
-import VerifyWithX from '@/components/called/VerifyWithX'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { useSession } from '@/lib/session'
 import { scanDoors, type ScanDoor, type ScanPlace, type ScanViewer } from '@/lib/called-it/next-path'
@@ -43,7 +42,7 @@ export interface ScanDoorsProps {
   only?: 'primary'
   /** The primary door's classes, when the seat has its own button (the band's). */
   goClassName?: string
-  /** The visitor signed in (or verified with X) while these doors were up: the caller reads the allowance again. Never a scan. */
+  /** The visitor's wallet signed in while these doors were up: the caller reads the allowance again. Never a scan. */
   onIdentity?: () => void
   className?: string
 }
@@ -61,7 +60,7 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
   useEffect(() => {
     if (!settled) return
     if (!since.current) since.current = Date.now()
-    if (was.current === 'guest' && viewer !== 'guest' && Date.now() - since.current > 1500) onIdentity?.()
+    if (was.current !== null && was.current !== 'wallet' && viewer === 'wallet' && Date.now() - since.current > 1500) onIdentity?.()
     was.current = viewer
   }, [settled, viewer, onIdentity])
 
@@ -96,7 +95,6 @@ export default function ScanDoors({ handle, symbol, side = 'all', place, next, p
         </button>
       )
     }
-    if (d.kind === 'verify') return <VerifyWithX key="verify" variant="line" next={d.back ?? undefined} symbol={symbol} className="xva-inrow" />
     return (
       <a key={`${d.href}:${d.label}`} className={cls} href={d.href} data-door="link">
         {d.label}

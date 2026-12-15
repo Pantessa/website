@@ -77,7 +77,7 @@ export default function CalledItDocsPage() {
           The chart judges it: the close {JUDGE_DAYS} days later, or a named level within {TARGET_DAYS} days.
         </li>
         <li>The tally counts every call the scan found, hits and misses. Nobody picks.</li>
-        <li>Opening a record is free for everyone. Starting a new scan needs a sign-in.</li>
+        <li>Opening a record is free for everyone. Starting a new scan needs a connected wallet.</li>
         <li>Not investment advice.</li>
       </DocsSummary>
 

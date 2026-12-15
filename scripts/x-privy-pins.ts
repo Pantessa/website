@@ -21,7 +21,7 @@ export function xPrivyPins(check: Check): void {
   check('x privy: an X subject that is not a number is refused', xIdentityFromLinked([{ ...X, subject: 'did:privy:x' }], 1) === null)
   check('x privy: junk linked_accounts reads as none', linkedAccountsOf('not json').length === 0 && linkedAccountsOf(42).length === 0 && linkedAccountsOf(null).length === 0)
   const door = readFileSync('components/called/HandleDoor.tsx', 'utf8')
-  check('x privy: the Plot gate starts Privy\'s X sign-in with a load-the-plot intent', /startOAuth\('x'\)/.test(door) && /load: true/.test(door) && /OAUTH_INTENT_KEY/.test(door))
+  check('x privy: the Plot gate starts Privy\'s X sign-in with a load-the-plot intent, and never falls back to the site\'s own X sign-in (that makes no wallet, and a new scan needs one)', /startOAuth\('x'\)/.test(door) && /load: true/.test(door) && /OAUTH_INTENT_KEY/.test(door) && !/api\/x\/auth\/start/.test(door))
   const ret = readFileSync('components/EmbeddedOAuthReturn.tsx', 'utf8')
   check('x privy: the OAuth return seats X before it signs in or moves', ret.indexOf('await seatX()') > 0 && ret.indexOf('await seatX()') < ret.indexOf('window.location.assign(target)'))
 }

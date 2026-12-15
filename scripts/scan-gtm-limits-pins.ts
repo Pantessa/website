@@ -88,7 +88,14 @@ export function scanGtmLimitsPins(check: Check): void {
   check('limits budget: answers are spent only when the request says pay', paidGo.ok && paidGo.charge === Spec.SCAN_ANSWER_PRICE && !!rich && !('charge' in rich))
 
   const guest = refusal({ requester: 'ip:aa' as Spec.Requester, scansToday: 0, owner: null })
-  check('limits budget: signed out → the first door is the sign-in, back to this handle and market; pricing rides beside it', !!guest && guest.over === 'requester' && isSignIn(guest.next[0]?.href ?? '') && guest.next[0].href === '/x/somebody/NVDA#sign-in' && guest.next.some((n) => isPricing(n.href) && n.href === pricingHref('/x/somebody/NVDA')) && /needs a sign-in/.test(guest.reason), JSON.stringify(guest?.next))
+  check('limits budget: signed out → the first door is the sign-in, back to this handle and market; pricing rides beside it', !!guest && guest.over === 'requester' && isSignIn(guest.next[0]?.href ?? '') && guest.next[0].href === '/x/somebody/NVDA#sign-in' && guest.next.some((n) => isPricing(n.href) && n.href === pricingHref('/x/somebody/NVDA')) && /needs a connected wallet/.test(guest.reason), JSON.stringify(guest?.next))
+  // RE-PINNED 2026-12-15 (Nate: a new scan needs a connected wallet): an X sign-in alone has a guest's scans, which is none.
+  const xOnly = refusal({ requester: 'x:1' as Spec.Requester, scansToday: 0, owner: null })
+  const xWallet = Budget.allowanceFor({ ...base, requester: 'x:1' as Spec.Requester, scansToday: 0 } as Budget.AllowanceInput)
+  const walletOnly = Budget.allowanceFor({ ...base, scansToday: 0, owner: null } as Budget.AllowanceInput)
+  check('limits budget: an X sign-in with no wallet session cannot start a scan (its free one unused): it is told a wallet is needed and its first door is the sign-in; the same X account with a wallet session, and a wallet session alone, scan free',
+    !!xOnly && xOnly.over === 'requester' && !xOnly.pay && /needs a connected wallet/.test(xOnly.reason) && !/verify with x/i.test(xOnly.reason) && isSignIn(xOnly.next[0]?.href ?? '') && xOnly.next[0].href === '/x/somebody/NVDA#sign-in' &&
+      xWallet.ok && xWallet.charge === 0 && walletOnly.ok && walletOnly.charge === 0 && Budget.hasWallet({ requester: 'x:1', owner: '0xabc' }) && Budget.hasWallet({ requester: 'w:0xabc' }) && !Budget.hasWallet({ requester: 'x:1', owner: null }) && !Budget.hasWallet({ requester: 'ip:aa' }), JSON.stringify(xOnly))
 
   const house = refusal({ scansToday: 0, spentTodayUsd: 5 })
   const houseShut = refusal({ scansToday: 0, spentTodayUsd: 5, paidSpentTodayUsd: 50 })
@@ -122,9 +129,11 @@ export function scanGtmLimitsPins(check: Check): void {
   const dShort = doors({ next: used?.next ?? [], pay: { answers: 100, have: 40 }, viewer: 'wallet', place: 'chart', ...at })
   check('limits doors: a price the wallet cannot cover is never drawn as a pay button', dShort.primary?.kind === 'pricing')
   const dGuest = doors({ next: guest?.next ?? [], viewer: 'guest', place: 'chart', side: 'bear', ...at })
-  check('limits doors: signed out → sign in is the primary and returns to this handle, market and side; Verify with X sits beside it; pricing is a quiet link', dGuest.primary?.kind === 'signin' && dGuest.primary.back === '/t/NVDA?x=somebody&side=bear' && dGuest.rest[0]?.kind === 'verify' && dGuest.rest[0].back === '/t/NVDA?x=somebody&side=bear' && dGuest.rest[1]?.kind === 'pricing' && dGuest.rest[1].href === pricingHref('/t/NVDA?x=somebody&side=bear') && dGuest.rest.some((d) => d.kind === 'link' && d.href === '/x'), JSON.stringify(dGuest))
+  check('limits doors: signed out → the wallet sign-in is the primary and returns to this handle, market and side; pricing is a quiet link; Verify with X is not a door to a scan', dGuest.primary?.kind === 'signin' && dGuest.primary.label === 'Connect a wallet to scan' && dGuest.primary.back === '/t/NVDA?x=somebody&side=bear' && dGuest.rest[0]?.kind === 'pricing' && dGuest.rest[0].href === pricingHref('/t/NVDA?x=somebody&side=bear') && dGuest.rest.some((d) => d.kind === 'link' && d.href === '/x') && !dGuest.rest.some((d) => (d.kind as string) === 'verify'), JSON.stringify(dGuest))
+  const dXOnly = doors({ next: xOnly?.next ?? [], viewer: 'x', place: 'chart', ...at })
+  check('limits doors: an X sign-in with no wallet is asked for one too (the same primary door as a guest)', dXOnly.primary?.kind === 'signin' && dXOnly.primary.back === '/t/NVDA?x=somebody', JSON.stringify(dXOnly))
   const dLanded = doors({ next: guest?.next ?? [], viewer: 'wallet', place: 'record', ...at })
-  check('limits doors: a visitor who is already signed in is never asked to sign in (a look answered a moment before the sign-in landed)', dLanded.primary?.kind === 'pricing' && !dLanded.rest.some((d) => d.kind === 'signin' || d.kind === 'verify'))
+  check('limits doors: a visitor who is already signed in is never asked to sign in (a look answered a moment before the sign-in landed)', dLanded.primary?.kind === 'pricing' && !dLanded.rest.some((d) => d.kind === 'signin'))
   const dCapped = doors({ next: capped?.next ?? [], viewer: 'wallet', place: 'chart', ...at })
   check('limits doors: where paying does not help, the primary is a handle already plotted and pricing is not offered', dCapped.primary?.kind === 'link' && dCapped.primary.href === '/x' && !dCapped.rest.some((d) => d.kind === 'pricing'))
   const dFailed = doors({ next: [], viewer: 'guest', place: 'chart', ...at })
@@ -135,7 +144,7 @@ export function scanGtmLimitsPins(check: Check): void {
   check('limits doors: the way back is a path the pricing page accepts (contract with lane pricing), and a bad handle or market makes none', places[0] === '/t/NVDA?x=somebody' && places[1] === '/x/somebody/NVDA?side=bull' && places.every((p) => !!p && safeBackPath(p) === p) && (np.scanPlacePath?.('chart', 'a b', 'NVDA') ?? null) === null && (np.scanPlacePath?.('record', 'ok', '../x') ?? null) === null && pricingHref(null) === '/pricing')
   const doorsSrc = code('components/called/ScanDoors.tsx')
   check('limits doors (rule 6): the sign-in door is the unified modal with redirectTo back to this handle and market; never raw RainbowKit, never the address bar at render', /CreateAccountButton/.test(doorsSrc) && /redirectTo=\{d\.back/.test(doorsSrc) && /connectAndSignIn\(d\.back/.test(doorsSrc) && !/openConnectModal|useConnectModal/.test(doorsSrc) && !/window\.location|usePathname|useSearchParams/.test(doorsSrc))
-  check('limits doors: Verify with X goes through the component that checks its next (safeNextProp)', /<VerifyWithX[^>]*next=\{d\.back/.test(doorsSrc) && /safeNextProp\(nextProp\)/.test(code('components/called/VerifyWithX.tsx')))
+  check('limits doors: the scan doors draw no Verify with X (it opens no scan); the component still checks its next (safeNextProp)', !/VerifyWithX/.test(doorsSrc) && /safeNextProp\(nextProp\)/.test(code('components/called/VerifyWithX.tsx')))
 
   // ── Every surface draws them ──
   const door = code('components/called/HandleDoor.tsx')

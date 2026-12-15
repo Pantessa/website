@@ -58,8 +58,8 @@ export function isSignInHref(href: string): boolean {
 export const MORE_SCANS_LABEL = 'Get more scans'
 /** The same door where it is the quiet one (a guest's first door is the sign-in). */
 export const MORE_SCANS_QUIET_LABEL = 'See what more scans cost'
-/** The words on the sign-in door of a scan a guest cannot start. */
-export const SIGN_IN_TO_SCAN_LABEL = 'Sign in to scan'
+/** The words on the sign-in door of a scan that needs a wallet (a guest's, or an X sign-in with no wallet). */
+export const SIGN_IN_TO_SCAN_LABEL = 'Connect a wallet to scan'
 
 export type ScanDoor =
   /** Spend the answers the wallet has. Always a press. */
@@ -68,8 +68,6 @@ export type ScanDoor =
   | { kind: 'pricing'; label: string; href: string }
   /** The unified sign-in door, returning to `back`. */
   | { kind: 'signin'; label: string; back: string | null }
-  /** Verify with X, returning to `back`. */
-  | { kind: 'verify'; back: string | null }
   | { kind: 'link'; label: string; href: string }
 
 export interface ScanDoorsInput {
@@ -87,7 +85,8 @@ export interface ScanDoorsInput {
 /**
  * The ONE primary door of a refused scan, and the quieter ones:
  *   the wallet has the answers → "Scan for N answers" (pricing is not needed);
- *   a sign-in opens it         → sign in (the free daily scan), Verify with X beside it, pricing as a quiet link;
+ *   a wallet opens it          → the sign-in door (it connects a wallet or makes one), pricing as a quiet link;
+ *                                an X sign-in alone is still asked: a new scan needs a wallet (2026-12-15);
  *   paying opens it            → pricing, carrying the way back to this handle and market;
  *   neither helps              → the first place the refusal offers (a handle already plotted).
  * Sign-in and pricing are offered only where the refusal itself offers them: the server knows what opens the scan.
@@ -109,9 +108,9 @@ export function scanDoors(i: ScanDoorsInput): { primary: ScanDoor | null; rest: 
   if (i.pay && i.pay.answers > 0 && i.pay.have >= i.pay.answers) {
     return { primary: { kind: 'pay', label: `Scan for ${i.pay.answers} answers`, answers: i.pay.answers, have: i.pay.have }, rest: links }
   }
-  // Somebody who is already signed in is never asked to sign in again (a look answered a moment before the sign-in landed).
-  if (signIn && i.viewer === 'guest') {
-    return { primary: { kind: 'signin', label: SIGN_IN_TO_SCAN_LABEL, back }, rest: [{ kind: 'verify', back }, ...(pricing ? [{ ...pricing, label: MORE_SCANS_QUIET_LABEL }] : []), ...links] }
+  // Somebody whose wallet is already signed in is never asked again (a look answered a moment before the sign-in landed).
+  if (signIn && i.viewer !== 'wallet') {
+    return { primary: { kind: 'signin', label: SIGN_IN_TO_SCAN_LABEL, back }, rest: [...(pricing ? [{ ...pricing, label: MORE_SCANS_QUIET_LABEL }] : []), ...links] }
   }
   if (pricing) return { primary: pricing, rest: links }
   return { primary: links[0] ?? null, rest: links.slice(1) }
