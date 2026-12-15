@@ -26,6 +26,10 @@ export interface Resource {
   url: string
   description?: string
   mimeType?: string
+  /** The Bazaar's service metadata (lib/crypto-pay/discovery SERVICE): the name, tags and icon a catalog draws. */
+  serviceName?: string
+  tags?: string[]
+  iconUrl?: string
 }
 
 export interface Verified {
