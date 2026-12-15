@@ -23,6 +23,11 @@
 //     lib/order-ticket) — never by hand;
 //   • the button runs it through the tour's one connect-to-act door, and is
 //     not offered when the venue gate says the sentence cannot run.
+//
+// Under the words: WE DO THE REST (2026-12-15). The symbol page's scan
+// picture for the order the ticket holds, on a MADE-UP wallet (./a/sample-scan
+// + ./a/SampleScan), because a stranger has none connected. It is the one
+// part of this panel that is a specimen, and it says so.
 
 import { useId, useMemo, useState } from 'react'
 import LandingLink from '@/components/home/LandingLink'
@@ -33,6 +38,8 @@ import { HL_MIN_USD } from '@/lib/order-ticket'
 import { fmtReadPct, readChart, readTone } from '@/lib/read'
 import { useTour } from '../context'
 import { TourPanel } from '../Panel'
+import SampleScan from './a/SampleScan'
+import { sampleScan } from './a/sample-scan'
 import { Seg } from './a/Seg'
 import { MINI_DEFAULT_USD, MINI_SIZES, acceptMiniMarket, miniMarketUrl, miniMarkets, miniMarketsOfQuotes, miniSideLabel, miniTicket, miniUnits, splitAtAmount, type MiniMarket, type MiniSide } from './a/mini-market'
 import { useOnScreen, usePolled } from './a/useLive'
@@ -91,9 +98,12 @@ export default function ChartsSide() {
   const units = miniUnits(side, usd, last)
   const runnable = ask !== null && canAct(ask)
   const failed = !marketOf(market.symbol) && live[market.symbol]?.failed
+  // What happens after the sentence, on a made-up wallet. Only the price is live.
+  const scan = sampleScan({ symbol: market.symbol, kind: market.kind, side, usd, lastWord: last == null ? null : `$${fmtQuotePrice(last)}` })
+  const scanOut = units && `≈ ${units} ${market.symbol}`.length <= 20 ? `≈ ${units} ${market.symbol}` : null
 
   return (
-    <TourPanel side={COPY} demoLabel="The order form in miniature">
+    <TourPanel side={COPY} demoLabel="The order form in miniature" after={<SampleScan symbol={market.symbol} scan={scan} out={scan.canPay ? scanOut : null} playKey={`${market.symbol}|${side}|${usd}`} />}>
       <div className="ta tc" ref={root} data-tour-mini="charts" data-sym={market.symbol} data-side={side} data-usd={usd}>
         {/* Three markets, one picked. */}
         <div className="tc__tiles" role="tablist" aria-label="A stock, a coin and a perp">
