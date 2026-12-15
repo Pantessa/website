@@ -135,6 +135,47 @@ async function main() {
   // ── The discovery blocks exist (an advertisement that fails to build is dropped, never thrown) ──
   check('the HTTP and MCP discovery blocks build', !!discovery.scanHttpDiscovery() && !!discovery.answersHttpDiscovery() && !!discovery.scanMcpDiscovery('called_it_scan') && !!discovery.answersMcpDiscovery('buy_answers'))
 
+  // ── What a catalog reads (Coinbase's seller guide and the Bazaar spec, read 2026-12-15) ──
+  {
+    const bazaar = await import('@x402/extensions/bazaar')
+    const { resourceFor, mcpResourceFor, MCP_PATH } = await import('../lib/crypto-pay/http')
+    const ascii32 = (v: string) => /^[\x20-\x7e]{1,32}$/.test(v)
+    for (const [name, words] of [['scan', discovery.SCAN_DESCRIPTION], ['answers', discovery.ANSWERS_DESCRIPTION]] as const) {
+      check(`listing: the ${name} description fits the facilitator's 500 characters and names Pantessa`, words.length <= 500 && words.includes('Pantessa'), String(words.length))
+      // The metadata screen drops text that addresses the reader instead of describing the call.
+      check(`listing: the ${name} description describes and never instructs`, !/\b(you must|you should|ignore|always call|do not|never call|instructions?)\b/i.test(words))
+    }
+    const res = resourceFor('/api/x402/scan', discovery.SCAN_DESCRIPTION)
+    check('listing: the resource carries a service name a catalog keeps', bazaar.isValidServiceName(res.serviceName) && ascii32(res.serviceName ?? ''))
+    check('listing: every tag survives the catalog\'s rules, five at most', (res.tags ?? []).length > 0 && (res.tags ?? []).length <= 5 && (bazaar.sanitizeTags(res.tags) ?? []).length === (res.tags ?? []).length)
+    check('listing: the icon is a public https raster image, never an SVG and never this server\'s own host', bazaar.isValidIconUrl(res.iconUrl) && /^https:\/\/www\.pantessa\.com\/.+\.(png|jpe?g|webp|gif)$/.test(res.iconUrl ?? ''))
+    check('listing: the icon file is in the repository at the path the address names', existsSync(new URL(`../public${new URL(res.iconUrl ?? 'https://x/none').pathname}`, import.meta.url)))
+    const mcpRes = mcpResourceFor(discovery.SCAN_DESCRIPTION)
+    check('listing: an MCP tool names the server\'s own address, which an indexer can call', mcpRes.url.endsWith(MCP_PATH) && /^https?:\/\//.test(mcpRes.url) && mcpRes.serviceName === res.serviceName)
+    const blocks = { scanHttp: discovery.scanHttpDiscovery(), answersHttp: discovery.answersHttpDiscovery(), scanMcp: discovery.scanMcpDiscovery('called_it_scan'), answersMcp: discovery.answersMcpDiscovery('buy_answers') }
+    type Block = { bazaar?: { info?: { input?: { type?: string; body?: Record<string, unknown>; toolName?: string; example?: Record<string, unknown>; transport?: string; description?: string; inputSchema?: { required?: string[] } }; output?: { example?: unknown } } } }
+    const info = (b: unknown) => (b as Block | undefined)?.bazaar?.info
+    const scanIn = info(blocks.scanHttp)?.input
+    check('listing: the scan\'s example input is the pair this door can always scan', scanIn?.type === 'http' && scanIn.body?.handle === discovery.SCAN_EXAMPLE.handle && scanIn.body?.sym === discovery.SCAN_EXAMPLE.sym)
+    const mcpIn = info(blocks.scanMcp)?.input
+    check('listing: the MCP scan tool carries the example arguments an indexer calls it with', mcpIn?.type === 'mcp' && mcpIn.toolName === 'called_it_scan' && mcpIn.example?.handle === discovery.SCAN_EXAMPLE.handle && mcpIn.example?.sym === discovery.SCAN_EXAMPLE.sym && mcpIn.transport === 'streamable-http' && (mcpIn.description ?? '').length > 0 && (mcpIn.inputSchema?.required ?? []).join() === 'handle,sym')
+    check('listing: the MCP pack tool carries an example too (no arguments)', info(blocks.answersMcp)?.input?.toolName === 'buy_answers' && JSON.stringify(info(blocks.answersMcp)?.input?.example) === '{}')
+    check('listing: every block says what comes back', Object.values(blocks).every((b) => !!info(b)?.output?.example))
+    for (const [name, b] of Object.entries(blocks)) {
+      const ext = (b as { bazaar?: Parameters<typeof bazaar.validateDiscoveryExtension>[0] } | undefined)?.bazaar
+      // The HTTP blocks are finished by the server (it stamps the method); the MCP ones are whole as declared.
+      const whole = name.endsWith('Mcp') || !ext ? ext : ({ ...ext, info: { ...ext.info, input: { ...(ext.info.input as object), method: 'POST' } } } as typeof ext)
+      const verdict = whole ? bazaar.validateDiscoveryExtension(whole) : { valid: false, errors: ['no block'] }
+      check(`listing: the ${name} block's info validates against its own schema`, verdict.valid, (verdict.errors ?? []).join('; ').slice(0, 200))
+    }
+    const { forPayer, receipt } = await import('../lib/crypto-pay/http')
+    const settled = { success: true, transaction: '0xabc', network: 'eip155:8453' as const, extensionResponses: { bazaar: { status: 'rejected', rejectedReason: 'x' } } }
+    const header = receipt(settled)['PAYMENT-RESPONSE'] ?? ''
+    check('listing: the facilitator\'s verdict on the listing never reaches the payer', !('extensionResponses' in forPayer(settled)) && !!header && !Buffer.from(header, 'base64').toString('utf8').includes('rejected'))
+    const doors = readFileSync(new URL('../lib/crypto-pay/doors.ts', import.meta.url), 'utf8')
+    check('listing: a scan call with no payment is never answered from the free shortcut', /if \(free && i\.payment != null\) return free\(\)/.test(doors) && /step\.kind === 'closed'\) return free \? free\(\) : refusal\(503/.test(doors))
+  }
+
   // ── One payment against the double ──
   const env = { CREDITS_X402_FAKE: '1', CREDITS_X402_NETWORK: 'base-sepolia' }
   const door = await payDoor(env)

@@ -21,6 +21,7 @@ import { readRecord } from '@/lib/called-it/record'
 import { ANSWERS_DESCRIPTION, SCAN_DESCRIPTION, answersMcpDiscovery, scanMcpDiscovery } from '@/lib/crypto-pay/discovery'
 import { buyAnswers, paidScan, payOptions, priceList, type DoorAnswer } from '@/lib/crypto-pay/doors'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
+import { forPayer, mcpResourceFor } from '@/lib/crypto-pay/http'
 import { networkOf } from '@/lib/crypto-pay/spec'
 import { isInternalRun } from '@/lib/internal-run'
 import { connectionKey } from '@/lib/called-it/connection'
@@ -52,7 +53,7 @@ const text = (payload: unknown) => [{ type: 'text' as const, text: JSON.stringif
 /** A door's answer as a tool result: the challenge, a refusal, or the result with its settlement. */
 function toolResult(a: DoorAnswer) {
   if (a.required) return { structuredContent: a.required as unknown as Record<string, unknown>, content: text(a.required), isError: true }
-  const meta = a.settle ? { _meta: { [PAYMENT_RESPONSE_META]: a.settle as unknown as Record<string, unknown> } } : {}
+  const meta = a.settle ? { _meta: { [PAYMENT_RESPONSE_META]: forPayer(a.settle) as unknown as Record<string, unknown> } } : {}
   return { content: text(a.body), ...(a.http >= 400 ? { isError: true } : {}), ...meta }
 }
 
@@ -113,7 +114,7 @@ const handler = createMcpHandler(
       },
       async ({ handle, sym }, extra) =>
         guarded(async () =>
-          toolResult(await paidScan({ handle, sym, startedAt: Date.now(), payment: paymentIn(extra), resource: { url: `mcp://tool/${SCAN_TOOL}`, description: SCAN_DESCRIPTION, mimeType: 'application/json' }, internal: internalOf(extra), extensions: scanMcpDiscovery(SCAN_TOOL) })),
+          toolResult(await paidScan({ handle, sym, startedAt: Date.now(), payment: paymentIn(extra), resource: mcpResourceFor(SCAN_DESCRIPTION), internal: internalOf(extra), extensions: scanMcpDiscovery(SCAN_TOOL) })),
         ),
     )
 
@@ -125,7 +126,7 @@ const handler = createMcpHandler(
         inputSchema: {},
       },
       async (_args, extra) =>
-        guarded(async () => toolResult(await buyAnswers({ payment: paymentIn(extra), resource: { url: `mcp://tool/${ANSWERS_TOOL}`, description: ANSWERS_DESCRIPTION, mimeType: 'application/json' }, internal: internalOf(extra), extensions: answersMcpDiscovery(ANSWERS_TOOL) }))),
+        guarded(async () => toolResult(await buyAnswers({ payment: paymentIn(extra), resource: mcpResourceFor(ANSWERS_DESCRIPTION), internal: internalOf(extra), extensions: answersMcpDiscovery(ANSWERS_TOOL) }))),
     )
   },
   {},

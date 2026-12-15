@@ -133,10 +133,21 @@ async function main() {
   const afterStolen = (await (await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packPayment })).json()) as Paid
   check('a proof of wallet sent a second time is refused and spends nothing', stolen.status === 409 && stolenBody.status === 'refused' && afterStolen.payment?.answers_left === coveredBody.payment?.answers_left, `${stolen.status} ${JSON.stringify(stolenBody).slice(0, 200)} ${afterStolen.payment?.answers_left}`)
 
-  // The same pair again, from anyone, with no payment at all: free for a day.
+  // The same pair again with no payment: still the challenge. A catalog lists the call only while it asks to be
+  // paid, so a pair somebody scanned today must not answer 200 to an indexer.
   const again = await post('/api/x402/scan', { handle: h1, sym: 'BTC' })
-  const againBody = (await again.json()) as Paid
-  check('a pair scanned in the last day is free to read, with no payment asked', again.status !== 402 && againBody.payment?.charged_usd === 0, `${again.status} ${JSON.stringify(againBody).slice(0, 200)}`)
+  check('a pair scanned in the last day still answers an unpaid call with the challenge', again.status === 402 && !!again.headers.get('payment-required'), String(again.status))
+  const againRequired = (await again.json()) as Required
+  const walker = privateKeyToAccount(generatePrivateKey())
+  const againPaid = await post('/api/x402/scan', { handle: h1, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': headerOf(await payloadFor(walker, againRequired)) })
+  const againBody = (await againPaid.json()) as Paid
+  check('and a caller who comes with a payment reads it free: nothing charged, nothing settled', againPaid.status !== 402 && againBody.payment?.charged_usd === 0 && !againPaid.headers.get('payment-response'), `${againPaid.status} ${JSON.stringify(againBody).slice(0, 200)}`)
+
+  // What a catalog reads off the challenge (lib/crypto-pay/discovery).
+  const listed = scanRequired as unknown as { resource?: { url?: string; description?: string; serviceName?: string; tags?: string[]; iconUrl?: string }; extensions?: { bazaar?: { info?: { input?: { type?: string; method?: string; bodyType?: string; body?: { handle?: string; sym?: string } }; output?: { example?: unknown } } } } }
+  check('the challenge names the service, its tags and its icon', listed.resource?.serviceName === 'Pantessa' && (listed.resource.tags ?? []).length > 0 && /^https:\/\/www\.pantessa\.com\/.+\.png$/.test(listed.resource.iconUrl ?? '') && (listed.resource.description ?? '').length <= 500 && /\/api\/x402\/scan$/.test(listed.resource.url ?? ''), JSON.stringify(listed.resource).slice(0, 300))
+  const li = listed.extensions?.bazaar?.info
+  check('its discovery block is a POST with a JSON body, an example input and an example answer', li?.input?.type === 'http' && li.input.method === 'POST' && li.input.bodyType === 'json' && !!li.input.body?.handle && !!li.input.body?.sym && !!li.output?.example, JSON.stringify(li).slice(0, 300))
 
   // A wallet with nothing: the payment settles, buys the scan's answers, and the scan spends them.
   const h2 = handleFor()
@@ -165,7 +176,7 @@ async function main() {
   check('pantessa_prices says the prices from the code, and the tokens taken', prices.open === true && prices.scan.usd === 4 && prices.scan.answers === 400 && prices.pack.usd === 10 && (prices.tokens as { token: string }[]).map((t) => t.token).join() === 'USDC,USDT', JSON.stringify(prices.tokens))
   const h3 = handleFor()
   const unpaid = (await client.callTool({ name: 'called_it_scan', arguments: { handle: h3, sym: 'BTC' } })) as { isError?: boolean; structuredContent?: Required }
-  check('an unpaid tool call answers isError with the challenge as structuredContent', unpaid.isError === true && unpaid.structuredContent?.x402Version === 2 && unpaid.structuredContent.accepts?.[0]?.amount === '4000000' && unpaid.structuredContent.resource.url === 'mcp://tool/called_it_scan', JSON.stringify(unpaid).slice(0, 300))
+  check('an unpaid tool call answers isError with the challenge as structuredContent', unpaid.isError === true && unpaid.structuredContent?.x402Version === 2 && unpaid.structuredContent.accepts?.[0]?.amount === '4000000' && /\/api\/x402\/mcp$/.test(unpaid.structuredContent.resource.url) && (unpaid.structuredContent as unknown as { extensions?: { bazaar?: { info?: { input?: { toolName?: string; example?: { handle?: string } } } } } }).extensions?.bazaar?.info?.input?.toolName === 'called_it_scan' && !!(unpaid.structuredContent as unknown as { extensions?: { bazaar?: { info?: { input?: { example?: { handle?: string } } } } } }).extensions?.bazaar?.info?.input?.example?.handle, JSON.stringify(unpaid).slice(0, 300))
   const mcpPaid = (await client.callTool({ name: 'called_it_scan', arguments: { handle: h3, sym: 'BTC' }, _meta: { 'x402/payment': await payloadFor(mcpWallet, unpaid.structuredContent!) } })) as { isError?: boolean; _meta?: Record<string, { success?: boolean; transaction?: string }> }
   const mcpBody = textOf(mcpPaid) as Paid
   check('the paid tool call runs the scan and carries the settlement in _meta', !mcpPaid.isError && mcpBody.payment?.charged_usd === 4 && mcpBody.payment.wallet === mcpWallet.address.toLowerCase() && mcpPaid._meta?.['x402/payment-response']?.success === true, JSON.stringify(mcpPaid).slice(0, 500))

@@ -26,6 +26,28 @@ export interface Resource {
   url: string
   description?: string
   mimeType?: string
+  /** The Bazaar's service metadata (lib/crypto-pay/discovery SERVICE): the name, tags and icon a catalog draws. */
+  serviceName?: string
+  tags?: string[]
+  iconUrl?: string
+}
+
+/**
+ * What the facilitator said about the catalog listing when it settled (the Bazaar's sidechannel: success,
+ * processing, or rejected with a reason). Logged, since it is the only place a rejected listing says why. It is for
+ * the server alone: lib/crypto-pay/http receipt() never hands it to the payer.
+ */
+function noteListing(settle: SettleResponse, resourceUrl: string | undefined): void {
+  try {
+    const said = (settle.extensionResponses as { bazaar?: { status?: unknown; rejectedReason?: unknown } } | undefined)?.bazaar
+    if (!said || typeof said.status !== 'string') return
+    const why = typeof said.rejectedReason === 'string' ? `: ${said.rejectedReason.slice(0, 300)}` : ''
+    const line = `[crypto-pay] catalog listing ${said.status.slice(0, 20)} for ${resourceUrl ?? 'this resource'}${why}`
+    if (said.status === 'rejected') console.error(line)
+    else console.log(line)
+  } catch {
+    // A note. It never touches the payment.
+  }
 }
 
 export interface Verified {
@@ -199,6 +221,7 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
   let settle: SettleResponse
   try {
     settle = await v.door.server.settlePayment(v.payload, v.requirements)
+    noteListing(settle, (v.payload as { resource?: { url?: string } }).resource?.url)
   } catch (err) {
     // A facilitator that answers "not settled" with an error status throws it. With no transaction named, nothing was
     // submitted: that is a plain failure. Anything else thrown (a timeout, a dropped connection) is UNKNOWN.

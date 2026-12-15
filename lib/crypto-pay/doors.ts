@@ -129,20 +129,28 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
   const price = scanAnswerPrice()
   const product = scanProductFor(price)
 
-  // 2. Already scanned today, or being scanned now: free, and said so. A read that fails here decides nothing.
+  // 2. Already scanned today, or being scanned now. A read that fails here decides nothing.
   let last = null
   try {
     last = await latestScan(handle, symbol)
   } catch {
     last = null
   }
+  // Nothing to pay for, when it applies: the answer that costs nothing. It is given to a caller who CAME WITH a
+  // payment (which is then never verified, settled or kept) and wherever the paid door is closed. A call with no
+  // payment always meets the challenge instead: a catalog lists a call only while the call asks to be paid
+  // (lib/crypto-pay/discovery), and a pair that happened to be scanned today must not take the listing down.
+  let free: (() => Promise<DoorAnswer>) | null = null
   if (last?.status === 'running' && nowMs - last.startedAt < RUNNING_STALE_MS) {
-    return { http: 202, body: { status: 'scanning', handle, symbol, scanId: last.id, progress: last.note ?? `Reading @${handle}'s posts`, poll: `/api/x/scan?id=${last.id}`, payment: { charged_usd: 0, note: 'A scan of this handle and market is already running. Nothing was charged. Ask again in a minute for the record.' } } }
+    const running = last
+    free = async () => ({ http: 202, body: { status: 'scanning', handle, symbol, scanId: running.id, progress: running.note ?? `Reading @${handle}'s posts`, poll: `/api/x/scan?id=${running.id}`, payment: { charged_usd: 0, note: 'A scan of this handle and market is already running. Nothing was charged. Ask again in a minute for the record.' } } })
+  } else if (last?.status === 'done' && last.finishedAt && nowMs - last.finishedAt < RESCAN_AFTER_MS) {
+    free = async () => {
+      const { http, body } = await readRecord({ handle, symbol, side: undefined, requester: 'ip:x402' })
+      return { http, body: { ...body, page: href, payment: { charged_usd: 0, note: 'This record was scanned in the last day, so it is free to read. Nothing was charged and the payment was not submitted.' } } }
+    }
   }
-  if (last?.status === 'done' && last.finishedAt && nowMs - last.finishedAt < RESCAN_AFTER_MS) {
-    const { http, body } = await readRecord({ handle, symbol, side: undefined, requester: 'ip:x402' })
-    return { http, body: { ...body, page: href, payment: { charged_usd: 0, note: 'This record was scanned in the last day, so it is free to read. Nothing was charged.' } } }
-  }
+  if (free && i.payment != null) return free()
 
   // A scan that cannot run is refused before anyone is asked to pay for it.
   const never = await cannotScan(handle, symbol, nowMs)
@@ -151,7 +159,7 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
   // 3. The challenge, or the facilitator's check of the payment.
   const open = [{ label: `Open @${handle} on ${symbol}`, href }]
   const step = await verifyPay({ product, resource: i.resource, payment: i.payment, extensions: i.extensions, transport: i.transport })
-  if (step.kind === 'closed') return refusal(503, step.reason, open)
+  if (step.kind === 'closed') return free ? free() : refusal(503, step.reason, open)
   if (step.kind === 'required') return { http: 402, body: step.required as unknown as Record<string, unknown>, required: step.required }
   // One payment, one scan. A payment already taken ran its scan (or left its answers on the wallet): the answers
   // are made sure of, and a new call signs a new authorization, which is not charged while the wallet holds enough.

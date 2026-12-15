@@ -8,7 +8,7 @@
 import { clientIpFrom, bumpAndCheckCryptoPay } from '@/lib/turn-limits'
 import { isInternalRun } from '@/lib/internal-run'
 import { connectionKey } from '@/lib/called-it/connection'
-import { SCAN_DESCRIPTION, scanHttpDiscovery } from '@/lib/crypto-pay/discovery'
+import { ABOUT, SCAN_DESCRIPTION, scanHttpDiscovery } from '@/lib/crypto-pay/discovery'
 import { paidScan, payOptions, priceList } from '@/lib/crypto-pay/doors'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
 import { bodyOf, challenge, json, paymentOf, receipt, resourceFor, transportFor } from '@/lib/crypto-pay/http'
@@ -22,7 +22,7 @@ const PATH = '/api/x402/scan'
 
 export async function GET() {
   const open = facilitatorChoice().kind !== 'none'
-  return json({ open, pay: 'x402 v2, USDC or USDT by EIP-3009 authorization', network: networkOf(), tokens: payOptions(), method: 'POST', body: { handle: 'an X handle', sym: 'a market ticker, like BTC' }, ...priceList().scan, description: SCAN_DESCRIPTION }, 200)
+  return json({ open, pay: 'x402 v2, USDC or USDT by EIP-3009 authorization', network: networkOf(), tokens: payOptions(), method: 'POST', body: { handle: 'an X handle', sym: 'a market ticker, like BTC' }, ...priceList().scan, description: SCAN_DESCRIPTION, ...ABOUT }, 200)
 }
 
 export async function POST(req: Request) {

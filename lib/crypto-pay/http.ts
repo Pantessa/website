@@ -8,6 +8,7 @@ import { decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymen
 import type { PaymentRequired, SettleResponse } from '@x402/core/types'
 import { SITE_URL } from '@/lib/site-url'
 import type { Resource } from './accept'
+import { SERVICE } from './discovery'
 
 const NO_STORE = { 'cache-control': 'no-store' }
 
@@ -30,11 +31,18 @@ export function challenge(required: PaymentRequired): NextResponse {
   return json(required, 402, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(required) })
 }
 
+/** A settlement as the payer may see it: without the facilitator's sidechannel, which is this server's alone. */
+export function forPayer(settle: SettleResponse): SettleResponse {
+  const { extensionResponses: _private, ...rest } = settle
+  return rest
+}
+
 /** The header a settled answer carries. */
 export function receipt(settle: SettleResponse | undefined): Record<string, string> {
   if (!settle) return {}
   try {
-    return { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(settle) }
+    // The facilitator's sidechannel (its verdict on the catalog listing) is for this server only, never the payer.
+    return { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(forPayer(settle)) }
   } catch {
     return {}
   }
@@ -42,7 +50,19 @@ export function receipt(settle: SettleResponse | undefined): Record<string, stri
 
 /** The resource a challenge names: always the canonical site's address of this path, never the Host a request claimed. */
 export function resourceFor(path: string, description: string): Resource {
-  return { url: `${SITE_URL}${path}`, description, mimeType: 'application/json' }
+  return { url: `${SITE_URL}${path}`, description, mimeType: 'application/json', serviceName: SERVICE.serviceName, tags: [...SERVICE.tags], iconUrl: SERVICE.iconUrl }
+}
+
+/** The path the MCP server answers on (streamable HTTP). */
+export const MCP_PATH = '/api/x402/mcp'
+
+/**
+ * The resource an MCP tool's challenge names: the SERVER's address, the same for every tool. A catalog tells the
+ * tools apart by the tool name in the discovery block (the Bazaar's key is the pair), and it has to be an address
+ * an indexer can call.
+ */
+export function mcpResourceFor(description: string): Resource {
+  return resourceFor(MCP_PATH, description)
 }
 
 /** What the Bazaar extension reads to stamp the HTTP method on a discovery block. */
