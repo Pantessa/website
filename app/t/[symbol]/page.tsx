@@ -8,7 +8,7 @@ import { parseMarketTab, parseVsParam } from '@/lib/markets'
 import { normalizeHandle, normalizeSide } from '@/lib/called-it/spec'
 import { readRecord, parsePins } from '@/lib/called-it/record'
 import { CALL_PARAM, leadCallOf, parseCallParam } from '@/lib/called-it/gtm'
-import { PLOT_META_BUDGET_MS, PLOT_META_HOLD_S, plotMeta, type PlotMeta } from '@/lib/called-it/plot-meta'
+import { PLOT_META_BUDGET_MS, PLOT_META_HOLD_S, plotCanonicalPath, plotMeta, type PlotMeta } from '@/lib/called-it/plot-meta'
 import { absoluteUrl } from '@/lib/site-url'
 import { symbolPageSeo } from '@/lib/markets-seo'
 import { assetFacts, assetJsonLd, relatedMarkets } from '@/lib/asset-seo'
@@ -129,15 +129,18 @@ export async function generateMetadata({ params, searchParams }: Params): Promis
     }
   }
   // A plotted X account (`?x=`, Called it): the link unfurls as that record's card, or as the one call it names,
-  // like the record page does (lib/called-it/plot-meta). The page's title, description and canonical stay the
-  // symbol page's; only the card changes. An unknown or unscanned handle keeps the plain card below.
+  // like the record page does (lib/called-it/plot-meta). The page's title and description stay the symbol page's.
+  // Its canonical is the RECORD page (2026-12-15, plotCanonicalPath has why): the bare symbol page as canonical made
+  // a preview service that resolves it draw the plain symbol card. An unknown or unscanned handle keeps the plain
+  // card and the symbol page's canonical below.
   const plotted = seo.pair ? await plottedCard(seo.pair.symbol, sp, chartUnitOf(seo.pair)) : null
-  if (plotted) {
+  const plottedHandle = plotted ? normalizeHandle(one(sp.x)) : null
+  if (plotted && plottedHandle && seo.pair) {
     const image = plotted.image
     return {
       title: seo.title,
       description: seo.description,
-      alternates: { canonical: seo.canonical },
+      alternates: { canonical: absoluteUrl(plotCanonicalPath(plotted.kind, seo.pair.symbol, plottedHandle, normalizeSide(one(sp.side)))) },
       openGraph: { title: plotted.title, description: plotted.description, url: absoluteUrl(plotted.path), siteName: 'Pantessa', type: 'article', images: [image] },
       twitter: { card: 'summary_large_image', title: plotted.title, description: plotted.description, images: [{ url: image.url, alt: image.alt, width: image.width, height: image.height, type: image.type }] },
     }

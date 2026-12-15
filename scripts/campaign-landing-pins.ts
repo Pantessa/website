@@ -90,6 +90,13 @@ export function campaignLandingPins(check: Check) {
     ['phone back on the chart from connecting X', req('/t/BTC?x=saylor&from=plot', IPHONE, { referer: null }), null],
     ['desktop back on the record from connecting X', req('/x/saylor/BTC?from=plot', MAC, { referer: null }), null],
     ['a stranger\'s from=other is still a campaign link', req('/x/saylor/BTC?from=other', MAC, { referer: null }), '/t/BTC?x=saylor'],
+    // 2026-12-15: the sharer's id rides along, so the page can read it and a copied address still carries it.
+    ['desktop on the record with a sharer\'s id', req('/x/dcinvestor/ETH?via=c3163b5233', MAC), '/t/ETH?x=dcinvestor&via=c3163b5233'],
+    ['desktop on the record with a call and a sharer\'s id', req('/x/saylor/BTC?call=1234567890&via=abcd1234', WIN), '/t/BTC?x=saylor&call=1234567890&via=abcd1234'],
+    ['phone on the record with a sharer\'s id', req('/x/saylor/BTC?via=abcd1234', IPHONE), '/x/saylor?via=abcd1234'],
+    ['phone on the chart link with a call and a sharer\'s id', req('/t/BTC?x=saylor&call=1234567890&via=abcd1234', ANDROID), '/x/saylor/BTC?call=1234567890&via=abcd1234'],
+    ['a via that is not a sharer\'s id is dropped', req('/x/saylor/BTC?via=%3Cscript%3E', MAC), '/t/BTC?x=saylor'],
+    ['a via too long to be one is dropped', req('/x/saylor/BTC?via=aaaaaaaaaaaaaaaaaaaaaaaa', IPHONE), '/x/saylor'],
   ]
   const wrong = cases.filter(([, r, want]) => campaignLanding(r) !== want)
   check(`campaign landing: ${cases.length} arrivals land where Nate asked (phone → /x/<handle>, desktop → /t/<SYMBOL>?x=<handle>), a link that names one call keeps it on both (phone → the record page with the call leading), and the left-alone ones are served as addressed`,

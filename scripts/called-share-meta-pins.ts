@@ -24,7 +24,7 @@ import { bestCallOf, chartCallHref } from '../lib/called-it/gtm'
 import { calledImageHref, callDescription, callHeadline } from '../lib/called-it/card-layout'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLOT_META_BUDGET_MS, PLOT_META_HOLD_S, plotDescription, plotMeta, plotPath, recordDescription } from '../lib/called-it/plot-meta'
+import { PLOT_META_BUDGET_MS, PLOT_META_HOLD_S, plotCanonicalPath, plotDescription, plotMeta, plotPath, recordDescription } from '../lib/called-it/plot-meta'
 import { chartTweetHref } from '../lib/chart-calls'
 import { CALLED_POST_MAX, SHARE_ASCII_RE, calledCallPost, calledPost, myCalledCallPost, myCalledPost, xPostWeight } from '../lib/share-posts'
 import type { Candle } from '../lib/charts'
@@ -64,6 +64,12 @@ export function calledShareMetaPins(check: Check): void {
     'called share (plot meta): the toggle and a viewer\'s pins ride on the image and the address, as on the record page',
     !!sided && sided.image.url === calledImageHref(FIXTURE_HANDLE, 'BTC', 'bull', ['1234567890123']) && sided.path === `/t/BTC?x=${FIXTURE_HANDLE}&side=bull&pins=1234567890123` && sided.description.includes('every bullish call'),
     JSON.stringify(sided),
+  )
+
+  // 2026-12-15: the plotted chart's canonical is the record page, never the bare symbol page (Telegram drew the plain card).
+  check(
+    'called share (plot canonical): a plotted chart names the RECORD page as its canonical: the record address for a record card (its toggle kept), the whole record for a call card, the symbol upper-cased, never a /t address',
+    plotCanonicalPath('record', 'eth', 'dcinvestor', 'all') === '/x/dcinvestor/ETH' && plotCanonicalPath('record', 'BTC', FIXTURE_HANDLE, 'bull') === `/x/${FIXTURE_HANDLE}/BTC?side=bull` && plotCanonicalPath('call', 'BTC', FIXTURE_HANDLE, 'bear') === `/x/${FIXTURE_HANDLE}/BTC`,
   )
 
   // ── One call named: the call leads, the tally stays ──
@@ -211,12 +217,16 @@ export async function calledShareMetaPinsServed(check: Check, base: string): Pro
       )
     }
 
-    // The chart forms keep the symbol page's own title and canonical (one indexed address per market).
+    // The chart forms name the RECORD page as canonical (2026-12-15; it was the symbol page, and a preview service
+    // that resolves the canonical drew the plain symbol card). The plain chart stays self-canonical (seo-assets-pins).
     const tp = tags((await page(`/t/BTC?x=${H}`)).html)
+    const tpCall = tags((await page(`/t/BTC?x=${H}&side=bear&call=${best.postId}&via=abcd1234`)).html)
+    const tpNobody = tags((await page('/t/BTC?x=zz_nobody_plotted')).html)
     check(
-      'called share (served): a plotted chart link keeps the symbol page\'s canonical; its og:url is the plotted address (no tf, no via), and its description says what the link opens',
-      !!tp.canonical && /\/t\/BTC$/.test(tp.canonical) && (tp.url ?? '').endsWith(`/t/BTC?x=${H}`) && (tp.desc ?? '').startsWith('The live BTC chart with every call by @'),
-      JSON.stringify(tp),
+      'called share (served): a plotted chart link names the record page as its canonical (a call names the whole record; no via, no call), an unscanned handle keeps the symbol page\'s; og:url is the plotted address (no tf, no via), and the description says what the link opens',
+      !!tp.canonical && tp.canonical.endsWith(`/x/${H}/BTC`) && !!tpCall.canonical && tpCall.canonical.endsWith(`/x/${H}/BTC`) && !!tpNobody.canonical && /\/t\/BTC$/.test(tpNobody.canonical) &&
+        (tp.url ?? '').endsWith(`/t/BTC?x=${H}`) && (tp.desc ?? '').startsWith('The live BTC chart with every call by @'),
+      JSON.stringify({ tp, tpCall: tpCall.canonical, tpNobody: tpNobody.canonical }),
     )
 
     // What keeps the plain card: a plain chart, a handle nobody scanned, a string that is not a handle.
