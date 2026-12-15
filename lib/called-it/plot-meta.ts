@@ -26,7 +26,7 @@
 import type { ChartUnit } from '@/lib/charts'
 import { OG_SIZE, calledImageHref, callDescription, callHeadline } from './card-layout'
 import { chartCallHref } from './gtm'
-import { chartHref, type CalledCall, type CalledRecord, type CalledSide } from './spec'
+import { chartHref, recordHref, type CalledCall, type CalledRecord, type CalledSide } from './spec'
 
 /**
  * How long the plotted card may hold the page's head before the plain symbol card is served instead. The record
@@ -96,6 +96,16 @@ export function plotPath(symbol: string, handle: string, side: CalledSide, pins:
   if (call) return chartCallHref(handle, symbol.toUpperCase(), call)
   const base = chartHref(handle, symbol, side)
   return pins.length ? `${base}&pins=${pins.join(',')}` : base
+}
+
+/**
+ * The canonical address of a plotted chart (`/t/<SYM>?x=<handle>`): the RECORD page that card belongs to, the same
+ * address the record page names as its own canonical (a call's is the whole record). It was the bare symbol page
+ * (`/t/<SYM>`); a desktop visitor is sent to the plotted chart, copies that address, and a preview service that
+ * resolves the canonical drew the plain symbol card for it (Telegram, 2026-12-15).
+ */
+export function plotCanonicalPath(kind: PlotMeta['kind'], symbol: string, handle: string, side: CalledSide): string {
+  return kind === 'call' ? recordHref(handle, symbol.toUpperCase()) : recordHref(handle, symbol.toUpperCase(), side)
 }
 
 /** The card a plotted chart link unfurls as, or null (the page keeps the plain symbol card). */
