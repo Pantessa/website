@@ -82,8 +82,8 @@ export function cryptoPayPins(check: Check): void {
   // ── Source fences ──
   const button = fs.readFileSync('components/PayWithUsdc.tsx', 'utf8')
   check(
-    'crypto pay (sources): the Pay with USDC button aligns the wallet\'s chain before asking for the signature, files a wallet error, posts only to /api/x402/answers, and draws nothing where the door is closed or no wallet is connected',
-    button.indexOf('switchChainAsync({ chainId: prepared.chainId })') > 0 && button.indexOf('switchChainAsync({ chainId: prepared.chainId })') < button.indexOf('signTypedDataAsync(') && /reportWalletRefusal\(/.test(button) && (button.match(/fetch\('\/api\/x402\/answers'/g) ?? []).length === 2 && !/fetch\((?!'\/api\/x402\/answers')/.test(button) && /if \(!open \|\| !isConnected \|\| !address\) return null/.test(button),
+    'crypto pay (sources): the Pay with USDC button aligns the wallet\'s chain before asking for the signature, files a wallet error, posts only to /api/x402/answers, draws nothing where the door is closed, and with no wallet hands the press to connect-to-act (it pays only once an address is here)',
+    button.indexOf('switchChainAsync({ chainId: prepared.chainId })') > 0 && button.indexOf('switchChainAsync({ chainId: prepared.chainId })') < button.indexOf('signTypedDataAsync(') && /reportWalletRefusal\(/.test(button) && (button.match(/fetch\('\/api\/x402\/answers'/g) ?? []).length === 2 && !/fetch\((?!'\/api\/x402\/answers')/.test(button) && /if \(!open\) return null/.test(button) && /onClick=\{\(\) => act\('USDC'\)\}/.test(button) && /onClick=\{\(\) => act\('USDT'\)\}/.test(button) && !/onClick=\{\(\) => void pay\(/.test(button) && /if \(!wanted \|\| !isConnected \|\| !address\) return/.test(button) && /useConnectToAct\(/.test(button),
   )
   const doors = fs.readFileSync('lib/crypto-pay/doors.ts', 'utf8')
   const accept = fs.readFileSync('lib/crypto-pay/accept.ts', 'utf8')
