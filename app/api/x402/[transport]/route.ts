@@ -21,7 +21,7 @@ import { readRecord } from '@/lib/called-it/record'
 import { ANSWERS_DESCRIPTION, SCAN_DESCRIPTION, answersMcpDiscovery, scanMcpDiscovery } from '@/lib/crypto-pay/discovery'
 import { buyAnswers, paidScan, payOptions, priceList, type DoorAnswer } from '@/lib/crypto-pay/doors'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
-import { mcpResourceFor } from '@/lib/crypto-pay/http'
+import { forPayer, mcpResourceFor } from '@/lib/crypto-pay/http'
 import { networkOf } from '@/lib/crypto-pay/spec'
 import { isInternalRun } from '@/lib/internal-run'
 import { connectionKey } from '@/lib/called-it/connection'
@@ -53,7 +53,7 @@ const text = (payload: unknown) => [{ type: 'text' as const, text: JSON.stringif
 /** A door's answer as a tool result: the challenge, a refusal, or the result with its settlement. */
 function toolResult(a: DoorAnswer) {
   if (a.required) return { structuredContent: a.required as unknown as Record<string, unknown>, content: text(a.required), isError: true }
-  const meta = a.settle ? { _meta: { [PAYMENT_RESPONSE_META]: a.settle as unknown as Record<string, unknown> } } : {}
+  const meta = a.settle ? { _meta: { [PAYMENT_RESPONSE_META]: forPayer(a.settle) as unknown as Record<string, unknown> } } : {}
   return { content: text(a.body), ...(a.http >= 400 ? { isError: true } : {}), ...meta }
 }
 

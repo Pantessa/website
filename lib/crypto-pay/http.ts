@@ -31,11 +31,18 @@ export function challenge(required: PaymentRequired): NextResponse {
   return json(required, 402, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(required) })
 }
 
+/** A settlement as the payer may see it: without the facilitator's sidechannel, which is this server's alone. */
+export function forPayer(settle: SettleResponse): SettleResponse {
+  const { extensionResponses: _private, ...rest } = settle
+  return rest
+}
+
 /** The header a settled answer carries. */
 export function receipt(settle: SettleResponse | undefined): Record<string, string> {
   if (!settle) return {}
   try {
-    return { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(settle) }
+    // The facilitator's sidechannel (its verdict on the catalog listing) is for this server only, never the payer.
+    return { 'PAYMENT-RESPONSE': encodePaymentResponseHeader(forPayer(settle)) }
   } catch {
     return {}
   }

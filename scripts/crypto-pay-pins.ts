@@ -168,6 +168,10 @@ async function main() {
       const verdict = whole ? bazaar.validateDiscoveryExtension(whole) : { valid: false, errors: ['no block'] }
       check(`listing: the ${name} block's info validates against its own schema`, verdict.valid, (verdict.errors ?? []).join('; ').slice(0, 200))
     }
+    const { forPayer, receipt } = await import('../lib/crypto-pay/http')
+    const settled = { success: true, transaction: '0xabc', network: 'eip155:8453' as const, extensionResponses: { bazaar: { status: 'rejected', rejectedReason: 'x' } } }
+    const header = receipt(settled)['PAYMENT-RESPONSE'] ?? ''
+    check('listing: the facilitator\'s verdict on the listing never reaches the payer', !('extensionResponses' in forPayer(settled)) && !!header && !Buffer.from(header, 'base64').toString('utf8').includes('rejected'))
     const doors = readFileSync(new URL('../lib/crypto-pay/doors.ts', import.meta.url), 'utf8')
     check('listing: a scan call with no payment is never answered from the free shortcut', /if \(free && i\.payment != null\) return free\(\)/.test(doors) && /step\.kind === 'closed'\) return free \? free\(\) : refusal\(503/.test(doors))
   }
