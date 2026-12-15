@@ -92,3 +92,11 @@
   .pricing .pricing__backlink { padding-block: 13px; margin-top: 4px; }
   .pricing .pricing__backline .pricing__backlink { padding-block: 13px; }
 }
+
+/* Pay with USDC, under the pack's card button (components/PayWithUsdc). */
+.pricing .pricing__usdc { margin-top: 10px; display: grid; gap: 8px; }
+.pricing .pricing__usdcfine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
+.pricing .pricing__usdcnote { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: #ffb86b; }
+.pricing .pricing__usdcnote--done { color: var(--fg); }
+html[data-theme='light'] .pricing .pricing__usdcnote { color: #955c0f; }
+html[data-theme='light'] .pricing .pricing__usdcnote--done { color: var(--fg); }

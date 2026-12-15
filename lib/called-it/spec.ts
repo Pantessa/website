@@ -365,12 +365,13 @@ export const GUEST_SCANS_PER_DAY = 0
 /** Free new scans a signed-in requester (X or wallet) may start in a UTC day (env XCALLS_FREE_SCANS). It was 10: one person could spend $7.60 of the house's day. */
 export const FREE_SCANS_PER_DAY = 1
 /**
- * What a new scan costs beyond the free one, in house answers (env XCALLS_SCAN_ANSWERS). 100 answers sell for $1 in
- * the pack (lib/plans ANSWER_PACK), and Plus's month holds six scans. Since the cap went to 800 posts (2026-12-08) a
- * scan costs the house up to $4.01, so a paid scan of a very active account costs more than its price; the price is
- * Nate's to move. Drawn from the plan's month first, then the bank, for a wallet session only.
+ * What a new scan costs beyond the free one, in house answers (env XCALLS_SCAN_ANSWERS). 400 answers are $4 at the
+ * pack's rate (lib/plans ANSWER_PACK: 1,000 for $10), so the pack holds two scans and Plus's month holds one. Nate
+ * set it to $4 on 2026-12-15 (it was 100, $1): since the cap went to 800 posts (2026-12-08) a scan costs the house up
+ * to $4.01 in X fees, and the price now covers a scan of a very active account. The same price on the site and
+ * through x402 (lib/crypto-pay). Drawn from the plan's month first, then the bank, for a wallet session only.
  */
-export const SCAN_ANSWER_PRICE = 100
+export const SCAN_ANSWER_PRICE = 400
 /** Paid scans one wallet may start in a UTC day (under the lookup limit below). */
 export const PAID_SCANS_PER_DAY = 30
 /** Pasted posts one requester may add in a UTC day, and in one minute (review R2: each one is a model call). */

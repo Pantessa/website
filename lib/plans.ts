@@ -148,7 +148,7 @@ export const PLANS: Plan[] = [
     highlights: [
       'Everything in Free',
       `${PLUS_CREDITS} AI answers each month, on top of the daily free ones`,
-      `Enough for ${Math.floor(PLUS_CREDITS / SCAN_ANSWER_PRICE)} extra Called it scans a month`,
+      `Enough for ${Math.floor(PLUS_CREDITS / SCAN_ANSWER_PRICE)} extra Called it ${Math.floor(PLUS_CREDITS / SCAN_ANSWER_PRICE) === 1 ? 'scan' : 'scans'} a month`,
       'Market briefs and "explain this" without the hourly limit',
       'Earned and bought answers still stack, and never expire',
     ],

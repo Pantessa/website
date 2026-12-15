@@ -245,7 +245,7 @@ async function copyPins(): Promise<void> {
     check(
       'offer: it names the handle and the market, the price of one more scan, both ways to get answers with the scans each buys, and which costs less for scans alone',
       offer.title.includes('@pantessa_test') && offer.title.includes('BTC') && offer.title.includes(`${SCAN_ANSWER_PRICE} answers`) &&
-        offer.packBody.includes(`${packScans} scans`) && offer.plusBody.includes(`${plusScans} scans`) &&
+        offer.packBody.includes(scansWords(packScans)) && offer.plusBody.includes(scansWords(plusScans)) &&
         offer.packName.includes(ANSWER_PACK.answers.toLocaleString('en-US')) && offer.packButton.includes(`$${ANSWER_PACK.priceUsd}`) && offer.plusButton.includes(`$${PLAN_BY_ID.plus.priceUsd}`) &&
         offer.compare.includes(`$${(ANSWER_PACK.priceUsd / packScans).toFixed(2)}`) && offer.compare.includes(`$${(PLAN_BY_ID.plus.priceUsd / plusScans).toFixed(2)}`),
       JSON.stringify(offer),
@@ -342,6 +342,11 @@ function sourcePins(): void {
   check('look: the new blocks use flat fills and hard edges (no gradient, no shadow, no glow), and green or red never marks a price', !/gradient\(|box-shadow|text-shadow|--up\b|--down\b|#2AF598|#FF3B47/i.test(css.split('/* ── squad scan-gtm')[1] ?? 'gradient('))
 }
 
+/** "1 scan", "2 scans": the page's own plural (app/pricing/copy). At 400 answers a scan, Plus's month holds one. */
+function scansWords(count: number): string {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'scan' : 'scans'}`
+}
+
 // ── 4. Served: what a visitor's browser is sent ────────────────────────────
 async function servedPins(BASE: string): Promise<void> {
   console.log(`— served (${BASE})`)
@@ -362,7 +367,7 @@ async function servedPins(BASE: string): Promise<void> {
     'served /pricing: says what is free, what a scan costs, what an answer is, what the pack and Plus buy in scans, and how to pay, before the plan cards',
     plain.status === 200 && (() => {
       const top = plain.text.slice(0, plain.text.indexOf('Start free'))
-      return top.includes(`${FREE_SCANS_PER_DAY} new scan a day`) && top.includes(`${SCAN_ANSWER_PRICE} answers`) && /An answer is/.test(top) && top.includes(`${packScans} scans`) && top.includes(`${plusScans} scans`) && /card/.test(top) && /Stripe/.test(top) && /already scanned/.test(top)
+      return top.includes(`${FREE_SCANS_PER_DAY} new scan a day`) && top.includes(`${SCAN_ANSWER_PRICE} answers`) && /An answer is/.test(top) && top.includes(scansWords(packScans)) && top.includes(scansWords(plusScans)) && /card/.test(top) && /Stripe/.test(top) && /already scanned/.test(top)
     })(),
   )
   check('served /pricing: with no way back there is no scan offer and no "go back" line', !/data-pricing-offer/.test(plain.html) && !/data-pricing-back/.test(plain.html))
@@ -373,7 +378,7 @@ async function servedPins(BASE: string): Promise<void> {
   const offerAt = back.html.indexOf('data-pricing-offer')
   check(
     'served /pricing?back=<record>: the scan offer comes FIRST, names the handle and market, and says where checkout returns',
-    back.status === 200 && offerAt > 0 && offerAt < back.html.indexOf('pricing__h1') && back.text.includes('@pantessa_test on BTC') && back.text.includes(`costs ${SCAN_ANSWER_PRICE} answers`) && /After checkout you go back to @pantessa_test on BTC/.test(back.text) && back.text.includes(`${packScans} scans`) && back.text.includes(`${plusScans} scans`),
+    back.status === 200 && offerAt > 0 && offerAt < back.html.indexOf('pricing__h1') && back.text.includes('@pantessa_test on BTC') && back.text.includes(`costs ${SCAN_ANSWER_PRICE} answers`) && /After checkout you go back to @pantessa_test on BTC/.test(back.text) && back.text.includes(scansWords(packScans)) && back.text.includes(scansWords(plusScans)),
   )
   check('served /pricing?back=<record>: a plain link goes back without paying', /<a[^>]+href="\/x\/pantessa_test\/BTC"[^>]*data-pricing-back/.test(back.html) || /<a[^>]+data-pricing-back[^>]*href="\/x\/pantessa_test\/BTC"/.test(back.html))
   const chart = await get(`/pricing?back=${encodeURIComponent('/t/NVDA?x=pantessa_test')}`)
