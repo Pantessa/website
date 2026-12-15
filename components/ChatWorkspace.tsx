@@ -151,7 +151,10 @@ export default function ChatWorkspace({ chatId }: { chatId?: string }) {
   }, [chatId, servers.length, linkSetActive, clearActiveServers])
   useEffect(() => {
     if (chatId || appliedMcpParam.current || servers.length === 0) return
-    if (activeServerIds.length > 0) return
+    // Read live: a walletless arrival (ChatInterface showArrivalConnect) turns
+    // its apps on in a child effect of this same commit, and this render's
+    // own count is still 0 then. The seed would replace the arrival's apps.
+    if (activeServerIds.length > 0 || useYeetfulStore.getState().activeServerIds.length > 0) return
     if (new URLSearchParams(window.location.search).get('mcps')) return
     const seed = DEFAULT_CHAT_FLEET_SLUGS
       .map((slug) => servers.find((s) => s.slug === slug)?.id)
