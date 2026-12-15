@@ -71,12 +71,13 @@ async function main() {
   const { facilitatorChoice, payDoor, checkAuthorization } = await import('../lib/crypto-pay/facilitator')
   const { verifyPay } = await import('../lib/crypto-pay/accept')
   const discovery = await import('../lib/crypto-pay/discovery')
-  const { allowanceFor, maxScanCostUsd } = await import('../lib/called-it/budget')
+  const { allowanceFor, maxScanCostUsd, scanAnswerPrice } = await import('../lib/called-it/budget')
 
   // ── The price arithmetic ──
   const pack = spec.packProduct()
   check('the pack is Stripe\'s pack: same answers, same dollars', pack.answers === ANSWER_PACK.answers && pack.usd === ANSWER_PACK.priceUsd)
   check('a 100-answer scan is exactly $1', spec.scanProductFor(100).usd === 1 && spec.scanProductFor(100).answers === 100)
+  check('a scan is 400 answers, which is $4 at the pack\'s rate, in USDC or USDT', scanAnswerPrice({}) === 400 && spec.scanProductFor(scanAnswerPrice({})).usd === 4 && spec.usdToAtomic(spec.scanProductFor(scanAnswerPrice({})).usd) === '4000000' && Math.floor(pack.answers / scanAnswerPrice({})) === 2)
   check('a 150-answer scan is $1.50', spec.scanProductFor(150).usd === 1.5)
   check('a price never rounds to nothing', spec.scanProductFor(0).usd === 0.01 && spec.scanProductFor(0).answers === 1)
   check('dollars become USDC atomic units', spec.usdToAtomic(10) === '10000000' && spec.usdToAtomic(1.5) === '1500000' && spec.usdToAtomic(0.01) === '10000')

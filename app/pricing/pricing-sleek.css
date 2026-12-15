@@ -97,6 +97,6 @@
 .pricing .pricing__usdc { margin-top: 10px; display: grid; gap: 8px; }
 .pricing .pricing__usdcfine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
 .pricing .pricing__usdcnote { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: #ffb86b; }
-.pricing .pricing__usdcnote--done { color: var(--up); }
+.pricing .pricing__usdcnote--done { color: var(--fg); }
 html[data-theme='light'] .pricing .pricing__usdcnote { color: #955c0f; }
-html[data-theme='light'] .pricing .pricing__usdcnote--done { color: var(--up); }
+html[data-theme='light'] .pricing .pricing__usdcnote--done { color: var(--fg); }

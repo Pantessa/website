@@ -109,7 +109,7 @@ async function main() {
   const scanAskT = (await (await post('/api/x402/scan', { handle: hT, sym: 'BTC' })).json()) as Required
   const freshT = await post('/api/x402/scan', { handle: hT, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': headerOf(await payloadFor(scanWalletT, scanAskT, 1)) })
   const freshTBody = (await freshT.json()) as Paid
-  check('a wallet with no answers pays $1 in USDT and the scan runs', freshT.status === 200 && freshTBody.payment?.charged_usd === 1 && freshTBody.payment.paid_in === 'USDT' && freshTBody.payment.answers_bought === 100 && / in USDT\./.test(freshTBody.payment.note ?? '') && !!freshT.headers.get('payment-response'), `${freshT.status} ${JSON.stringify(freshTBody).slice(0, 400)}`)
+  check('a wallet with no answers pays $4 in USDT and the scan runs', freshT.status === 200 && freshTBody.payment?.charged_usd === 4 && freshTBody.payment.paid_in === 'USDT' && freshTBody.payment.answers_bought === 400 && / in USDT\./.test(freshTBody.payment.note ?? '') && !!freshT.headers.get('payment-response'), `${freshT.status} ${JSON.stringify(freshTBody).slice(0, 400)}`)
 
   // ── A scan, over HTTP ──
   check('a bad handle is refused before any challenge', (await post('/api/x402/scan', { handle: 'not a handle!!', sym: 'BTC' })).status === 400)
@@ -117,7 +117,7 @@ async function main() {
   const h1 = handleFor()
   const scanAsk = await post('/api/x402/scan', { handle: h1, sym: 'BTC' })
   const scanRequired = (await scanAsk.json()) as Required
-  check('an unscanned pair asks for the scan\'s price', scanAsk.status === 402 && scanRequired.accepts?.[0]?.amount === '1000000', `${scanAsk.status} ${JSON.stringify(scanRequired).slice(0, 160)}`)
+  check('an unscanned pair asks for the scan\'s price', scanAsk.status === 402 && scanRequired.accepts?.[0]?.amount === '4000000', `${scanAsk.status} ${JSON.stringify(scanRequired).slice(0, 160)}`)
 
   // A wallet that already holds answers (the pack buyer): its answers are spent, its payment is not taken.
   const proofHeader = headerOf(await payloadFor(packWallet, scanRequired))
@@ -125,7 +125,7 @@ async function main() {
   const coveredBody = (await covered.json()) as Paid & { status?: string }
   check('a wallet holding answers scans without paying USDC', covered.status === 200 && coveredBody.payment?.charged_usd === 0 && coveredBody.payment.transaction === null && /was not submitted/.test(coveredBody.payment.note ?? ''), `${covered.status} ${JSON.stringify(coveredBody).slice(0, 400)}`)
   check('and no settlement header rides on it', !covered.headers.get('payment-response'))
-  check('its balance fell by the scan, or the scan read nothing and gave them back', [900, 1000].includes(coveredBody.payment?.answers_left ?? -1), String(coveredBody.payment?.answers_left))
+  check('its balance fell by the scan, or the scan read nothing and gave them back', [600, 1000].includes(coveredBody.payment?.answers_left ?? -1), String(coveredBody.payment?.answers_left))
 
   // The proof is good once: whoever saw it cannot spend this wallet's answers on a scan of their choosing.
   const stolen = await post('/api/x402/scan', { handle: handleFor(), sym: 'BTC' }, { 'PAYMENT-SIGNATURE': proofHeader })
@@ -143,8 +143,8 @@ async function main() {
   const scanHeader = headerOf(await payloadFor(scanWallet, scanRequired))
   const fresh = await post('/api/x402/scan', { handle: h2, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': scanHeader })
   const freshBody = (await fresh.json()) as Paid
-  check('a wallet with no answers pays $1 and the scan runs', fresh.status === 200 && freshBody.payment?.charged_usd === 1 && freshBody.payment.answers_bought === 100 && !!freshBody.payment.transaction && !!fresh.headers.get('payment-response'), `${fresh.status} ${JSON.stringify(freshBody).slice(0, 400)}`)
-  check('what it bought was spent on the scan, or returned if the scan read nothing', [0, 100].includes(freshBody.payment?.answers_left ?? -1), String(freshBody.payment?.answers_left))
+  check('a wallet with no answers pays $4 and the scan runs', fresh.status === 200 && freshBody.payment?.charged_usd === 4 && freshBody.payment.answers_bought === 400 && !!freshBody.payment.transaction && !!fresh.headers.get('payment-response'), `${fresh.status} ${JSON.stringify(freshBody).slice(0, 400)}`)
+  check('what it bought was spent on the scan, or returned if the scan read nothing', [0, 400].includes(freshBody.payment?.answers_left ?? -1), String(freshBody.payment?.answers_left))
 
   const reused = await post('/api/x402/scan', { handle: handleFor(), sym: 'BTC' }, { 'PAYMENT-SIGNATURE': scanHeader })
   const reusedBody = (await reused.json()) as Paid
@@ -162,13 +162,13 @@ async function main() {
   check('the MCP server lists its four tools', JSON.stringify(tools) === JSON.stringify(['buy_answers', 'called_it_record', 'called_it_scan', 'pantessa_prices']), tools.join(','))
   const textOf = (r: unknown) => JSON.parse(((r as { content?: { text?: string }[] }).content?.[0]?.text ?? 'null') as string)
   const prices = textOf(await client.callTool({ name: 'pantessa_prices', arguments: {} }))
-  check('pantessa_prices says the prices from the code, and the tokens taken', prices.open === true && prices.scan.usd === 1 && prices.scan.answers === 100 && prices.pack.usd === 10 && (prices.tokens as { token: string }[]).map((t) => t.token).join() === 'USDC,USDT', JSON.stringify(prices.tokens))
+  check('pantessa_prices says the prices from the code, and the tokens taken', prices.open === true && prices.scan.usd === 4 && prices.scan.answers === 400 && prices.pack.usd === 10 && (prices.tokens as { token: string }[]).map((t) => t.token).join() === 'USDC,USDT', JSON.stringify(prices.tokens))
   const h3 = handleFor()
   const unpaid = (await client.callTool({ name: 'called_it_scan', arguments: { handle: h3, sym: 'BTC' } })) as { isError?: boolean; structuredContent?: Required }
-  check('an unpaid tool call answers isError with the challenge as structuredContent', unpaid.isError === true && unpaid.structuredContent?.x402Version === 2 && unpaid.structuredContent.accepts?.[0]?.amount === '1000000' && unpaid.structuredContent.resource.url === 'mcp://tool/called_it_scan', JSON.stringify(unpaid).slice(0, 300))
+  check('an unpaid tool call answers isError with the challenge as structuredContent', unpaid.isError === true && unpaid.structuredContent?.x402Version === 2 && unpaid.structuredContent.accepts?.[0]?.amount === '4000000' && unpaid.structuredContent.resource.url === 'mcp://tool/called_it_scan', JSON.stringify(unpaid).slice(0, 300))
   const mcpPaid = (await client.callTool({ name: 'called_it_scan', arguments: { handle: h3, sym: 'BTC' }, _meta: { 'x402/payment': await payloadFor(mcpWallet, unpaid.structuredContent!) } })) as { isError?: boolean; _meta?: Record<string, { success?: boolean; transaction?: string }> }
   const mcpBody = textOf(mcpPaid) as Paid
-  check('the paid tool call runs the scan and carries the settlement in _meta', !mcpPaid.isError && mcpBody.payment?.charged_usd === 1 && mcpBody.payment.wallet === mcpWallet.address.toLowerCase() && mcpPaid._meta?.['x402/payment-response']?.success === true, JSON.stringify(mcpPaid).slice(0, 500))
+  check('the paid tool call runs the scan and carries the settlement in _meta', !mcpPaid.isError && mcpBody.payment?.charged_usd === 4 && mcpBody.payment.wallet === mcpWallet.address.toLowerCase() && mcpPaid._meta?.['x402/payment-response']?.success === true, JSON.stringify(mcpPaid).slice(0, 500))
   const record = (await client.callTool({ name: 'called_it_record', arguments: { handle: h3, sym: 'BTC' } })) as { isError?: boolean }
   check('called_it_record reads the pair for free afterwards', !record.isError && typeof textOf(record)?.status === 'string')
   const buyAsk = (await client.callTool({ name: 'buy_answers', arguments: {} })) as { isError?: boolean; structuredContent?: Required }

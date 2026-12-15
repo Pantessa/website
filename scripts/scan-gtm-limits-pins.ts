@@ -105,7 +105,7 @@ export function scanGtmLimitsPins(check: Check): void {
 
   const timed = refusal({ nowMs: T0 })
   check('limits budget: with the time of the ask, "at 00:00 UTC" is also said in the visitor\'s terms; without it, nothing is guessed', !!timed && /comes back at 00:00 UTC, in about 3 hours\./.test(timed.reason) && !!used && /comes back at 00:00 UTC\. /.test(used.reason) && !/in about/.test(used.reason), timed?.reason)
-  check('limits budget: scanAllowance (the look and the record route) hands the time in', /nowMs,\s*\.\.\.ctx/.test(code('lib/called-it/budget.ts')))
+  check('limits budget: scanAllowance (the look and the record route) hands the time in', /addsTodayAll: adds,\s*nowMs,/.test(code('lib/called-it/budget.ts')))
   const everyRefusal = [used, rich, guest, house, houseShut, usedShut, capped, looked, lookedGuest]
   check('limits budget: every refusal offers somewhere to go, every link is a path on this site, and none carries an em dash', everyRefusal.every((r) => !!r && r.next.length > 0 && r.next.every((n) => /^\/(?![/\\])\S*$/.test(n.href) && n.label.length > 0) && !/—/.test(r.reason)))
 

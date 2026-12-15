@@ -19,7 +19,7 @@ import { readRecord, type RecordDeps } from '@/lib/called-it/record'
 import { scanAllowance } from '@/lib/called-it/budget'
 import * as Conn from '@/lib/called-it/connection'
 import * as NP from '@/lib/called-it/next-path'
-import { JUDGE_DAYS, TWITTER_EPOCH_MS, X_POST_COST_USD, X_USER_COST_USD, type PostRead, type XPost, type XProfile, type XSearchResult, type XSource } from '@/lib/called-it/spec'
+import { JUDGE_DAYS, SCAN_ANSWER_PRICE, TWITTER_EPOCH_MS, X_POST_COST_USD, X_USER_COST_USD, type PostRead, type XPost, type XProfile, type XSearchResult, type XSource } from '@/lib/called-it/spec'
 import type { Candle } from '@/lib/charts'
 
 // The real limits, whatever the env file says: one free scan a day for a signed-in visitor, fake mode off, and a free
@@ -324,11 +324,11 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       {
         const h = H('pay')
         const owner = wallet()
-        await grant(owner, 150)
+        await grant(owner, SCAN_ANSWER_PRICE + 50)
         // Past the free scan (none here), so the scan is one the wallet pays for.
         const [out, again] = await withEnv({ XCALLS_FREE_SCANS: '0' }, async () => [await run(h, `w:${owner}`, deps(realX(() => ({ status: 503 }))), { owner, pay: true }), await run(h, `w:${owner}`, deps(realX(() => ({ status: 503 }))), { owner, pay: true })])
         const rows = await rowsOf(h)
-        check('1 paid + X down: a scan paid with answers that kept nothing gives all 100 back and says so, each time; nothing is charged twice', out.kind === 'refused' && /Your 100 answers were returned/.test(out.body.reason) && again.kind === 'refused' && (await bal(owner)) === 150 && rows.length === 2 && rows.every((r) => r.status === 'failed' && r.answersCharged === 0) && (await Store.paidScansToday(owner)) === 0, `${J(out)} bal=${await bal(owner)}`)
+        check('1 paid + X down: a scan paid with answers that kept nothing gives them all back and says so, each time; nothing is charged twice', out.kind === 'refused' && new RegExp(`Your ${SCAN_ANSWER_PRICE} answers were returned`).test(out.body.reason) && again.kind === 'refused' && (await bal(owner)) === SCAN_ANSWER_PRICE + 50 && rows.length === 2 && rows.every((r) => r.status === 'failed' && r.answersCharged === 0) && (await Store.paidScansToday(owner)) === 0, `${J(out)} bal=${await bal(owner)}`)
       }
     })
 
@@ -442,11 +442,11 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       // (f) the posts were read from X but could not be saved (our database): nothing kept, not counted, refunded
       const hd = H('dbx')
       const ownerD = wallet()
-      await grant(ownerD, 100)
+      await grant(ownerD, SCAN_ANSWER_PRICE)
       const failing = { ...Store, savePosts: async () => { throw new Error('could not serialize access') } } as unknown as ScanDeps['store']
       const outD = await withEnv({ XCALLS_FREE_SCANS: '0' }, () => run(hd, `w:${ownerD}`, { ...deps(scripted({ posts: three(hd), spent: 0.025 })), store: failing }, { owner: ownerD, pay: true }))
       const rowD = (await rowsOf(hd))[0]
-      check('3 our own failure between the read and the save: the row ends failed with nothing kept (0 posts, what X billed still on it), it is nobody\'s scan, and a paid one gets its answers back', outD.kind === 'refused' && outD.http === 502 && /Nothing was kept/.test(outD.body.reason) && /100 answers were returned/.test(outD.body.reason) && rowD?.status === 'failed' && rowD.postsRead === 0 && rowD.costUsd === 0.025 && rowD.answersCharged === 0 && (await bal(ownerD)) === 100 && (await Store.scansToday(`w:${ownerD}`)) === 0, `${J(outD)} ${J(rowD)}`)
+      check('3 our own failure between the read and the save: the row ends failed with nothing kept (0 posts, what X billed still on it), it is nobody\'s scan, and a paid one gets its answers back', outD.kind === 'refused' && outD.http === 502 && /Nothing was kept/.test(outD.body.reason) && new RegExp(`${SCAN_ANSWER_PRICE} answers were returned`).test(outD.body.reason) && rowD?.status === 'failed' && rowD.postsRead === 0 && rowD.costUsd === 0.025 && rowD.answersCharged === 0 && (await bal(ownerD)) === SCAN_ANSWER_PRICE && (await Store.scansToday(`w:${ownerD}`)) === 0, `${J(outD)} ${J(rowD)}`)
     })
 
     // ── 4. Two at once ──
@@ -477,14 +477,14 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       // the same race with answers on the line
       const h4 = H('rcp')
       const owner = wallet()
-      await grant(owner, 250)
+      await grant(owner, 2 * SCAN_ANSWER_PRICE + 50)
       await withEnv({ XCALLS_FREE_SCANS: '0' }, async () => {
         const p1 = await run(h4, `w:${owner}`, deps(scripted({ posts: three(h4) })), { owner, pay: true })
         let staleP = true
         const blindP = { ...Store, latestScan: async (hh: string, s: string) => (staleP ? ((staleP = false), null) : Store.latestScan(hh, s)) } as unknown as ScanDeps['store']
         const p2 = await run(h4, `w:${owner}`, { ...deps(scripted({ posts: three(h4) })), store: blindP }, { owner, pay: true })
         const replay = await run(h4, `w:${owner}`, deps(scripted({ posts: three(h4) })), { owner, pay: true })
-        check('4 no double charge: two paid presses for one scan (the late one, then a replayed POST) cost 100 answers once', p1.kind === 'done' && p2.kind === 'done' && replay.kind === 'done' && (await bal(owner)) === 150 && (await rowsOf(h4)).length === 1 && (await Store.paidScansToday(owner)) === 1, `bal=${await bal(owner)} rows=${(await rowsOf(h4)).length}`)
+        check('4 no double charge: two paid presses for one scan (the late one, then a replayed POST) cost the scan price once', p1.kind === 'done' && p2.kind === 'done' && replay.kind === 'done' && (await bal(owner)) === SCAN_ANSWER_PRICE + 50 && (await rowsOf(h4)).length === 1 && (await Store.paidScansToday(owner)) === 1, `bal=${await bal(owner)} rows=${(await rowsOf(h4)).length}`)
         // two paid presses at the very same instant
         const h5 = H('rc2')
         const x5 = slow(h5)
@@ -635,10 +635,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
       // a PAID scan that read no post gives the answers back
       const hz = H('pz0')
       const owner = wallet()
-      await grant(owner, 100)
+      await grant(owner, SCAN_ANSWER_PRICE)
       const outZ = await withEnv({ XCALLS_FREE_SCANS: '0' }, () => run(hz, `w:${owner}`, deps(scripted({ posts: [] })), { owner, pay: true }))
       const rowZ = (await rowsOf(hz))[0]
-      check('abuse (paid, nothing found): a scan paid with answers that read no post at all gives the 100 back (the record still stands: scanned, no calls) and its row says so', outZ.kind === 'done' && (await bal(owner)) === 100 && rowZ?.status === 'done' && rowZ.answersCharged === 0 && /Found 0 calls in 0 posts\. Its 100 answers were returned\./.test(rowZ.note ?? ''), `bal=${await bal(owner)} ${J(rowZ)}`)
+      check('abuse (paid, nothing found): a scan paid with answers that read no post at all gives them back (the record still stands: scanned, no calls) and its row says so', outZ.kind === 'done' && (await bal(owner)) === SCAN_ANSWER_PRICE && rowZ?.status === 'done' && rowZ.answersCharged === 0 && new RegExp(`Found 0 calls in 0 posts\\. Its ${SCAN_ANSWER_PRICE} answers were returned\\.`).test(rowZ.note ?? ''), `bal=${await bal(owner)} ${J(rowZ)}`)
 
       // a metered scan takes back what a labeler failure settled as "not a call"; a free finish never does
       const hu = H('unp')
@@ -667,10 +667,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
         const rowA = (await rowsOf(H('ip1')))[0]
         check('abuse (free scans per connection): three fresh identities from one connection get 2 free scans (the limit here), the third is refused in words with somewhere to go; a scan that failed is not counted; another connection, and a request with no connection (localhost), are untouched', failed.kind === 'refused' && a.kind === 'done' && b.kind === 'done' && c.kind === 'refused' && c.http === 429 && /This connection has started today's 2 free scans\. Free scans come back at 00:00 UTC/.test(c.body.reason) && c.body.next.length > 0 && (await rowsOf(H('ip3'))).length === 0 && other.kind === 'done' && none.kind === 'done' && rowA?.ipHash === ip, `${[failed, a, b, c, other, none].map((o) => (o.kind === 'refused' ? o.http : o.kind))} ${J(c)}`)
         const owner2 = wallet()
-        await grant(owner2, 150)
+        await grant(owner2, SCAN_ANSWER_PRICE + 50)
         const offer2 = await go('ip6', { owner: owner2 }, deps(scripted({ posts: three(H('ip6')) })))
         const paid2 = await run(H('ip6'), `w:${owner2}`, deps(scripted({ posts: three(H('ip6')) })), { ipHash: ip, owner: owner2, pay: true })
-        check('abuse (free scans per connection): past the connection\'s share a wallet with answers is offered the price (402, nothing spent), and saying pay runs the scan for 100 answers', offer2.kind === 'refused' && offer2.http === 402 && offer2.body.pay?.answers === 100 && /This connection has started today's 2 free scans\. This scan costs 100 answers/.test(offer2.body.reason) && paid2.kind === 'done' && (await bal(owner2)) === 50, `${J(offer2)} ${J(paid2)} bal=${await bal(owner2)}`)
+        check('abuse (free scans per connection): past the connection\'s share a wallet with answers is offered the price (402, nothing spent), and saying pay runs the scan for the scan price', offer2.kind === 'refused' && offer2.http === 402 && offer2.body.pay?.answers === SCAN_ANSWER_PRICE && new RegExp(`This connection has started today's 2 free scans\\. This scan costs ${SCAN_ANSWER_PRICE} answers`).test(offer2.body.reason) && paid2.kind === 'done' && (await bal(owner2)) === 50, `${J(offer2)} ${J(paid2)} bal=${await bal(owner2)}`)
 
         // THE LOOK AND THE PRESS AGREE (fix lane, round 2): GET /api/x/record (readRecord over the real allowance and store,
         // with the connection) says what POST /api/x/scan then does, in the same words, with the same doors and price.
@@ -697,10 +697,10 @@ export async function reliabilityPinsDb(check: Check): Promise<void> {
         const p3 = await run(H('lc'), r2, deps(scripted({ posts: [] })), { ipHash: ip })
         check('look = press (connection limit, no answers): a fresh identity on a connection past its share is told on the look, not shown a free Scan button; the words name the connection and when free scans come back; no sign-in door (it would not bring them back)', agree(l3, p3) && p3.kind === 'refused' && p3.http === 429 && l3.status === 'unscanned' && !l3.canScan && /^This connection has started today's 2 free scans\. Free scans come back at 00:00 UTC/.test(l3.reason ?? '') && !(l3.next ?? []).some((n) => /#/.test(n.href)) && (l3.next ?? []).length > 0, `${J(l3, 600)} ${J(p3, 600)}`)
         const owner3 = wallet()
-        await grant(owner3, 150)
+        await grant(owner3, SCAN_ANSWER_PRICE + 50)
         const l4 = await lookAt(H('ld'), `w:${owner3}`, ip, owner3)
         const p4 = await run(H('ld'), `w:${owner3}`, deps(scripted({ posts: [] })), { ipHash: ip, owner: owner3 })
-        check('look = press (connection limit, with answers): the paid scan is still offered, on the look and on the press: the button stays, the price is named, nothing is spent', agree(l4, p4) && p4.kind === 'refused' && p4.http === 402 && l4.status === 'unscanned' && l4.canScan === true && l4.pay?.answers === 100 && /^This connection has started today's 2 free scans\. This scan costs 100 answers/.test(l4.reason ?? '') && (await bal(owner3)) === 150, `${J(l4, 600)} ${J(p4, 600)} bal=${await bal(owner3)}`)
+        check('look = press (connection limit, with answers): the paid scan is still offered, on the look and on the press: the button stays, the price is named, nothing is spent', agree(l4, p4) && p4.kind === 'refused' && p4.http === 402 && l4.status === 'unscanned' && l4.canScan === true && l4.pay?.answers === SCAN_ANSWER_PRICE && new RegExp(`^This connection has started today's 2 free scans\\. This scan costs ${SCAN_ANSWER_PRICE} answers`).test(l4.reason ?? '') && (await bal(owner3)) === SCAN_ANSWER_PRICE + 50, `${J(l4, 600)} ${J(p4, 600)} bal=${await bal(owner3)}`)
         const pl = (b: Look) => NP.paidLook(b as Parameters<typeof NP.paidLook>[0])?.kind
         check('look = press (back from pricing, review round 2, D): "today\'s free scan is still here" is never said when the connection\'s free scans are used; a wallet with the answers is offered the price', pl(l3) !== 'free' && pl(l4) === 'offer' && pl(l1) === 'free', `${pl(l1)} ${pl(l3)} ${pl(l4)}`)
         const [l5, p5] = await withEnv({ XCALLS_ADDS_DAILY_CAP: '0' }, async () => [await lookAt(H('le'), r1, ipF), await run(H('le'), r1, deps(scripted({ posts: [] }), { allowance: scanAllowance }), { ipHash: ipF })] as const)

@@ -289,7 +289,7 @@ export function scanMayLabel(post: { source?: string | null }): boolean {
  * `retrySettled` (squad scan-gtm): a METERED scan (a new row, counted or paid) also takes back the posts a labeler
  * failure settled as "not a call" (model `unparsed`). Two bad minutes at the model provider used to turn real calls
  * into `none` for good, since nothing ever asked again. The free finish never does this (review R11b stands: a free
- * ask cannot buy relabels for ever); the retries are bounded by scans, one free a day or 100 answers each.
+ * ask cannot buy relabels for ever); the retries are bounded by scans, one free a day or the scan's price in answers each.
  */
 async function unlabeledIn(store: StoreApi, handle: string, symbol: string, fromMs: number, opts: { retrySettled?: boolean } = {}): Promise<{ todo: XPost[]; have: StoredLabel[]; failedOnce: Set<string> }> {
   const [all, posts] = await Promise.all([store.labelsFor(handle, symbol), store.postsFor(handle, fromMs)])
@@ -513,7 +513,7 @@ export async function runScan(input: ScanInput, deps: ScanDeps = defaultScanDeps
     const { rows, unlabeled } = await labelAndSave(deps, todo, symbol, deadlineMs, failedOnce)
     const calls = [...have, ...rows].filter(isCallLabel).length
     // A PAID scan that read no post at all gives its answers back (squad scan-gtm): the account never wrote about this
-    // market, the house paid X one profile read, and a visitor should not pay 100 answers to learn that. The record
+    // market, the house paid X one profile read, and a visitor should not pay a scan's price to learn that. The record
     // still stands (a scanned record with no calls), and the day's lookup limit bounds how often it can be asked.
     const returned = postsRead === 0 && /were returned/.test(await giveBack())
     await store.updateScan(scan.id, {

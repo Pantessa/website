@@ -7,7 +7,7 @@
 // real button, chosen by who the visitor is, and quieter ones beside it
 // (lib/called-it/next-path scanDoors, pure and pinned):
 //
-//   the wallet has the answers   "Scan for 100 answers"   spends on this press, never before
+//   the wallet has the answers   "Scan for 400 answers"   spends on this press, never before
 //   nobody is signed in          "Sign in to scan"        the unified sign-in door (rule 6), back to this handle and market
 //   signed in, paying opens it   "Get more scans"         /pricing?back=<this handle and market>
 //   paying does not help         a handle already plotted

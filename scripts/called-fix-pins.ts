@@ -14,7 +14,7 @@ import { marketFor, type ResolveFn } from '@/lib/called-it/market'
 import { addPost, runScan, type AddDeps, type ScanDeps } from '@/lib/called-it/scan'
 import { GUEST_ADDS_PER_DAY, ADDS_PER_MINUTE, TWITTER_EPOCH_MS, type PostRead, type XPost } from '@/lib/called-it/spec'
 import { labelerModel, postForPrompt, readAnswer, type LabelResult } from '@/lib/called-it/classify'
-import { PROMPT_POST_MAX } from '@/lib/called-it/spec'
+import { PROMPT_POST_MAX, SCAN_ANSWER_PRICE } from '@/lib/called-it/spec'
 import { GUEST_LOOKUPS_PER_DAY, X_POST_COST_USD, X_USER_COST_USD, type XSource } from '@/lib/called-it/spec'
 import { XApiSource, mapXPost, mapXUser } from '@/lib/called-it/source/x-api'
 import { mapOembed, mapSyndication } from '@/lib/called-it/source/by-id'
@@ -437,18 +437,18 @@ export async function calledFixPinsDb(check: Check): Promise<void> {
         const none = () => new XApiSource({ bearer: X_SECRET, fetch: fakeX(() => ({ status: 200, body: { errors: [{ title: 'Not Found Error' }] } })).fetch, pageGapMs: 0 })
         const who = { requester: `w:${owner}`, internal: true, owner }
         try {
-          await prisma.creditLedgerEntry.create({ data: { ownerAddress: owner, delta: 150, reason: 'zz pin grant', pool: 'bank', grantKey: `zzpin-scan-e2e:${owner}` } })
+          await prisma.creditLedgerEntry.create({ data: { ownerAddress: owner, delta: SCAN_ANSWER_PRICE + 50, reason: 'zz pin grant', pool: 'bank', grantKey: `zzpin-scan-e2e:${owner}` } })
           await withEnv({ XCALLS_FREE_SCANS: '0' }, async () => {
             const offer = await run({ handle: PAYH, symbol: 'BTC', ...who }, mk(good()))
-            const offered = offer.kind === 'refused' && offer.http === 402 && offer.body.pay?.answers === 100 && offer.body.pay.have === 150 && (await bal()) === 150 && (await prisma.xScan.count({ where: { handle: PAYH } })) === 0
+            const offered = offer.kind === 'refused' && offer.http === 402 && offer.body.pay?.answers === SCAN_ANSWER_PRICE && offer.body.pay.have === SCAN_ANSWER_PRICE + 50 && (await bal()) === SCAN_ANSWER_PRICE + 50 && (await prisma.xScan.count({ where: { handle: PAYH } })) === 0
             const guest = await run({ handle: PAYH, symbol: 'BTC', requester: `w:${owner}`, internal: true, owner: null, pay: true }, mk(good()))
-            check('scan answers (run): past the free scan the wallet is offered the price (402, the offer on the refusal) and NOTHING is spent or opened; pay with no wallet session behind it opens nothing either', offered && guest.kind === 'refused' && !guest.body.pay && (await bal()) === 150, JSON.stringify(offer).slice(0, 200))
+            check('scan answers (run): past the free scan the wallet is offered the price (402, the offer on the refusal) and NOTHING is spent or opened; pay with no wallet session behind it opens nothing either', offered && guest.kind === 'refused' && !guest.body.pay && (await bal()) === SCAN_ANSWER_PRICE + 50, JSON.stringify(offer).slice(0, 200))
             const miss = await run({ handle: GONE, symbol: 'BTC', ...who, pay: true }, mk(none()))
             const missRow = await prisma.xScan.findFirst({ where: { handle: GONE } })
-            check('scan answers (run): a paid scan of an account that does not exist gives the answers back and says so', miss.kind === 'refused' && miss.http === 404 && /100 answers were returned/.test(miss.body.reason) && (await bal()) === 150 && missRow?.answersCharged === 0, JSON.stringify(miss).slice(0, 200))
+            check('scan answers (run): a paid scan of an account that does not exist gives the answers back and says so', miss.kind === 'refused' && miss.http === 404 && new RegExp(`${SCAN_ANSWER_PRICE} answers were returned`).test(miss.body.reason) && (await bal()) === SCAN_ANSWER_PRICE + 50 && missRow?.answersCharged === 0, JSON.stringify(miss).slice(0, 200))
             const paid = await run({ handle: PAYH, symbol: 'BTC', ...who, pay: true }, mk(good()))
             const row = await prisma.xScan.findFirst({ where: { handle: PAYH } })
-            check('scan answers (run): saying pay runs the scan and charges exactly 100 answers to the wallet session, once', paid.kind === 'done' && (await bal()) === 50 && row?.status === 'done' && row.answersCharged === 100 && row.paidBy === owner && row.postsRead > 0, `${JSON.stringify(paid)} bal=${await bal()} row=${JSON.stringify(row)}`.slice(0, 300))
+            check('scan answers (run): saying pay runs the scan and charges exactly the scan price in answers to the wallet session, once', paid.kind === 'done' && (await bal()) === 50 && row?.status === 'done' && row.answersCharged === SCAN_ANSWER_PRICE && row.paidBy === owner && row.postsRead > 0, `${JSON.stringify(paid)} bal=${await bal()} row=${JSON.stringify(row)}`.slice(0, 300))
             const short = await run({ handle: `${FIX_PREFIX}w${FIX_TAG}`, symbol: 'BTC', ...who, pay: true }, mk(good()))
             // RE-PINNED (squad scan-gtm, lane limits, 2026-12-01): the pricing link carries the way back to this handle and market.
             check('scan answers (run): with 50 answers left the next paid scan is refused, pointed at /pricing with the way back to this record, and nothing is spent', short.kind === 'refused' && short.http === 429 && !short.body.pay && short.body.next.some((n) => /^\/pricing\?back=%2Fx%2F[a-z0-9_]+%2FBTC$/.test(n.href)) && (await bal()) === 50, JSON.stringify(short).slice(0, 200))
