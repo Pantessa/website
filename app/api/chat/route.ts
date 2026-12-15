@@ -175,14 +175,14 @@ import { buildLifiSwap, NoLifiRouteError } from '@/lib/lifi-venue'
 import { OffTapeError, TapeUnavailableError } from '@/lib/stock-tape'
 import { fundChipFor, onrampEnabled, ONRAMP_NETWORK_LABEL } from '@/lib/onramp'
 import { swapShortfallTurn, buyDollarsOf } from '@/lib/swap-shortfall'
-import { planSpendRetarget, spendRetargetNote } from '@/lib/swap-spend-retarget'
+import { planSpendRetarget, spendRetargetNote, SPEND_RETARGET_TRIES } from '@/lib/swap-spend-retarget'
 import { liveSwapGasFloorEth } from '@/lib/gas-floor'
 import { cardBuyResume, cardBuyTurn, type CardBuyAsk } from '@/lib/card-buy'
 import { layerCardDoorCopy, layerFundChip, layerShortfallTurn, type LayerShortfallAsk, type LayerShortfallTurn } from '@/lib/layer-shortfall'
 import { fundingOriginWords } from '@/lib/funding-origins'
 import { FEATURED_STOCKS, parseStockListAsk, robinhoodStocks } from '@/lib/stock-list'
 import { spotChainLine, spotHomeChainId, tokenHome } from '@/lib/token-home'
-import { inferSpotChainLive, spotInferenceToken } from '@/lib/spot-chain-infer'
+import { inferSpotChainLive, spotInferenceToken, spotMarketChainsLive } from '@/lib/spot-chain-infer'
 import { NEVER_MIND_RESUME_RE } from '@/lib/funding-path'
 import { cleanServerName } from '@/lib/utils'
 import { buysOrigin, fundingSourceSymbols, GAS_TOPUP_ETH, lifiDestination, minLegNote, offChainStableSource, valueLegUsd, parseRhFundingFollowUp, planDownsizedRobinhoodBuy, planRobinhoodFundingAdvice, readFundingShortfall, rhFundingPending, robinhoodBuyNeedUsd, ROBINHOOD_CHAIN_ID } from '@/lib/lifi-bridge'
@@ -5882,18 +5882,27 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
               const chainIds = FUNDING_SCAN_CHAINS.filter((id) => scan.readChains.includes(FUNDING_CHAIN_WORD[id]))
               await Promise.all(chainIds.map((id) => ensureTokenList(id).catch(() => {})))
               const floors = await Promise.all(chainIds.map((id) => liveSwapGasFloorEth(id)))
+              // A symbol on a chain's list is not a market there, nor always
+              // the same coin (Ethereum's "HYPE" is Hyperbolic Protocol): the
+              // buy only follows the money to a chain where it trades.
+              const markets = await spotMarketChainsLive(buySym, chainIds, chainId)
               const facts = chainIds.map((id, i) => ({
                 chainId: id,
                 chainWord: FUNDING_CHAIN_WORD[id],
                 chainName: chainById(id)?.name ?? FUNDING_CHAIN_WORD[id],
-                buyListed: !!resolveToken(buySym, id),
+                buyListed: !!resolveToken(buySym, id) && markets.includes(id),
                 gasFloorEth: floors[i].floorEth,
               }))
               const picks = planSpendRetarget({ buyToken: buySym, dollars: buyDollars, chainId }, scan, facts)
-              const pick = picks[0]
-              const intent2 = pick ? parseSwapIntent(pick.resume) : null
-              const chain2 = pick ? chainById(pick.chainId) : null
-              if (pick && intent2 && !intent2.problem && intent2.buyToken && chain2) {
+              // Best first, and a candidate no venue can fill is not the
+              // answer: the next one is tried, and when none builds the
+              // funding layer below moves the money to where the buy sits
+              // (2026-12-15: USDT on Ethereum had no pool into the token, the
+              // turn ended on that miss, and the bridge was never offered).
+              for (const pick of picks.slice(0, SPEND_RETARGET_TRIES)) {
+                const intent2 = parseSwapIntent(pick.resume)
+                const chain2 = chainById(pick.chainId)
+                if (!intent2 || intent2.problem || !intent2.buyToken || !chain2) continue
                 // The ETH lane builds on Uniswap (a CoW order would want WETH);
                 // a chain with no CoW book builds on Uniswap; otherwise the
                 // venue the set picked stands.
@@ -5906,12 +5915,18 @@ async function prepareSwapTurnCore(intent: SwapIntent, walletAddress: string | u
                 const body = (await inner.json().catch(() => null)) as Record<string, unknown> | null
                 if (!body) return inner
                 const built = !!(body.txChain || body.order || body.txRequest)
+                // A miss (no pool, no quote) moves on; a guard or policy
+                // refusal is an answer and is shown as one.
+                if (!built && body.blocked !== true) {
+                  trace({ type: 'note', level: 'info', label: `spend retarget: “${pick.resume}” did not build (${String(body.buildPath ?? 'no artifact')}) — trying the next way to pay` })
+                  continue
+                }
                 const note = spendRetargetNote({ buyToken: buySym, dollars: buyDollars, fromChainName: chain.name, fromToken: sellSym, pick, built })
                 if (typeof body.reply === 'string') body.reply = `${note}\n\n${body.reply}`
                 body.spendRetarget = { fromChainId: chainId, fromToken: sellSym, toChainId: chain2.id, lane: pick.lane, token: pick.token, resume: pick.resume, built }
                 return NextResponse.json(body, { status: inner.status })
               }
-              trace({ type: 'note', level: 'info', label: `spend retarget: no chain where the wallet can pay $${buyDollars} of ${buySym} outright (read ${scan.readChains.join(', ')}) — asking the funding layer` })
+              trace({ type: 'note', level: 'info', label: `spend retarget: no chain where the wallet can pay $${buyDollars} of ${buySym} outright (read ${scan.readChains.join(', ')}; ${buySym} trades on ${markets.map((id) => FUNDING_CHAIN_WORD[id]).join(', ') || 'none of them'}; ${picks.length} candidate${picks.length === 1 ? '' : 's'}) — asking the funding layer` })
             }
           }
           const offer = await offerFundingPlan({

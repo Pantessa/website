@@ -263,6 +263,28 @@ export function inferSpotChain(f: SpotChainFacts): SpotChainVerdict {
   return byDefault(`nothing says ${sym} trades better elsewhere — ${spotChainName(target)} by default`)
 }
 
+/**
+ * The chains where a buy of `symbol` may FOLLOW THE MONEY (lib/swap-spend-
+ * retarget). A symbol resolving on a chain is not a market there, and may not
+ * even be the same coin: on 2026-12-15 "buy $500 of HYPE" (home: Base, by
+ * measured depth) was re-aimed at Ethereum because the wallet's USDT sat
+ * there, and Ethereum's list entry for "HYPE" is Hyperbolic Protocol, with no
+ * pool against a dollar. Pure:
+ *
+ *   · the chain the buy already sat on always stays (nothing moves);
+ *   · a registry pin on a chain is a market there (ETH, WETH, cbBTC);
+ *   · a symbol the spot table carries trades on the table's chains only;
+ *   · any other symbol trades where the depth probe measured a trusted pool.
+ *
+ * A chain left out is not a dead end: the funding layer moves the money to
+ * the chain the buy sits on instead.
+ */
+export function spotMarketChains(f: { symbol: string; targetChainId: number; candidates: readonly number[]; pinnedOn: readonly number[]; depth?: readonly SpotDepthFact[] | null }): number[] {
+  const table = spotChainsFor(f.symbol)
+  const measured = new Set((f.depth ?? []).filter((d) => d.trusted && Number.isFinite(d.outPerUsd) && d.outPerUsd > 0).map((d) => d.chainId))
+  return f.candidates.filter((id) => id === f.targetChainId || f.pinnedOn.includes(id) || (table ? table.includes(id) : measured.has(id)))
+}
+
 /** The one line a built swap opens with when the chain was inferred (the
  *  reply, not the trace): where it built and how to say otherwise. */
 export function spotChainLine(v: SpotChainVerdict, symbol: string): string {

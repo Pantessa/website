@@ -35242,6 +35242,50 @@ async function main() {
         /paid with DAI instead of USDC/.test(SR.spendRetargetNote({ buyToken: 'UNI', dollars: 2, fromChainName: 'Base', fromToken: 'USDC', pick: picks2[0], built: true })),
     )
 
+    // 2026-12-15: "buy $500 of HYPE" followed the wallet's USDT to Ethereum,
+    // where the list's "HYPE" is another coin with no pool against a dollar.
+    const TH = await import('../lib/token-home')
+    const all4 = [8453, 42161, 10, 1]
+    const depthOf = (chainId: number, trusted: boolean) => ({ chainId, outPerUsd: 0.016, decayBps: 28, trusted })
+    check(
+      'spend retarget markets: a symbol the spot table does not carry may follow the money only to a chain with a trusted measured pool (HYPE: Base the target stays, Ethereum unmeasured or untrusted is out); a table symbol keeps the table\'s chains (UNI: never Optimism); a registry pin is a market (ETH everywhere); the target always stays',
+      TH.spotMarketChains({ symbol: 'HYPE', targetChainId: 8453, candidates: all4, pinnedOn: [], depth: [] }).join() === '8453' &&
+        TH.spotMarketChains({ symbol: 'HYPE', targetChainId: 8453, candidates: all4, pinnedOn: [], depth: [depthOf(1, false)] }).join() === '8453' &&
+        TH.spotMarketChains({ symbol: 'HYPE', targetChainId: 8453, candidates: all4, pinnedOn: [], depth: [depthOf(1, true)] }).join() === '8453,1' &&
+        TH.spotMarketChains({ symbol: 'UNI', targetChainId: 8453, candidates: all4, pinnedOn: [], depth: [depthOf(10, true)] }).join() === '8453,42161,1' &&
+        TH.spotMarketChains({ symbol: 'ETH', targetChainId: 8453, candidates: all4, pinnedOn: all4 }).join() === all4.join() &&
+        TH.spotMarketChains({ symbol: 'ZZZ', targetChainId: 10, candidates: all4, pinnedOn: [] }).join() === '10',
+    )
+    const routeSrcRetarget = readFileSync('app/api/chat/route.ts', 'utf8')
+    check(
+      'spend retarget (source): the route asks where the buy trades before it lists a chain, tries the candidates in order, and a candidate that builds nothing moves on to the funding layer instead of ending the turn (a guard refusal is still shown)',
+      /buyListed: !!resolveToken\(buySym, id\) && markets\.includes\(id\)/.test(routeSrcRetarget) &&
+        /for \(const pick of picks\.slice\(0, SPEND_RETARGET_TRIES\)\)/.test(routeSrcRetarget) &&
+        /if \(!built && body\.blocked !== true\) \{[\s\S]{0,400}?continue/.test(routeSrcRetarget) &&
+        SR.SPEND_RETARGET_TRIES >= 2,
+    )
+    const baseUsdt = CH.chainById(8453)?.tokens.USDT
+    check(
+      'USDT on Base: a registry token and a dollar stable there (Tether\'s own deployment, 6 decimals), read by the funding scan as same-chain money (never a bridge leg: 1Click lists no USDT on Base), and USDC is still Base\'s primary stable',
+      baseUsdt?.address.toLowerCase() === '0xfde4c96c8593536e31f229ea8f37b2ada2699bb2' &&
+        baseUsdt.decimals === 6 &&
+        CH.chainById(8453)?.stables[baseUsdt.address.toLowerCase()] === 6 &&
+        CH.primaryStable(8453)?.symbol === 'USDC' &&
+        (FP.FUNDING_STABLES[8453] ?? []).some((x) => x.symbol === 'USDT' && x.crossChain === false) &&
+        !FP.FUNDING_DELIVERABLE[8453].includes('USDT'),
+    )
+    const baseUsdtScan = FP.classifyFundingBalances([{ chainId: 8453, chainWord: 'Base', nativeEth: 0.01, usdcBal: 0, stables: [{ symbol: 'USDT', balance: 600 }] }], ethUsd)
+    const baseUsdtPicks = SR.planSpendRetarget(
+      { buyToken: 'HYPE', dollars: 500, chainId: 8453 },
+      { ...baseUsdtScan, ethUsd, nativeEth: { 8453: 0.01 } },
+      [{ chainId: 8453, chainWord: 'Base', chainName: 'Base', buyListed: true, gasFloorEth: 0.0002 }],
+    )
+    check(
+      'USDT on Base: a wallet holding $600 of USDT on Base and no USDC asking $500 of HYPE gets the buy paid in USDT where it sits ("swap 500 USDT for HYPE on Base")',
+      baseUsdtPicks[0]?.resume === 'swap 500 USDT for HYPE on Base' && baseUsdtPicks[0].lane === 'stable',
+      JSON.stringify(baseUsdtPicks),
+    )
+
     // The route, live and read-only: a public wallet rich in mainnet ETH
     // (the Ethereum Foundation's EOA — ~$3 of USDC on Base, ~5,700 ETH on
     // Ethereum) asks for $10 of UNI with NO chain named and NO picker. Main

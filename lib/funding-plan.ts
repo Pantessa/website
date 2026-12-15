@@ -106,7 +106,14 @@ export const FUNDING_STABLES: Record<number, FundingStable[]> = {
     { symbol: 'USDT', crossChain: false },
     { symbol: 'DAI', crossChain: false },
   ],
-  8453: [{ symbol: 'DAI', crossChain: false }],
+  // Base USDT joined 2026-12-15: 1Click still lists no USDT on Base, so it
+  // never rides a leg, but it is money the wallet holds and it converts where
+  // it sits (Uniswap v3 USDT/USDC 0.01% on Base quoted 4,990 USDC for 5,000
+  // USDT that day). Until then a Base USDT balance was read by nothing.
+  8453: [
+    { symbol: 'USDT', crossChain: false },
+    { symbol: 'DAI', crossChain: false },
+  ],
 }
 
 /** Can this source ride a cross-chain leg of its OWN token? A source that
