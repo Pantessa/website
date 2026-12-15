@@ -59,6 +59,8 @@
 .tc__scanlab { color: var(--accent); }
 .tc__scanwhy { margin: 0; max-width: 56ch; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
 .tc__scan .wta-radar { max-width: 400px; }
+/* The small capitals under a tile are drawn for the symbol page; the landing's floor for a label is the scale's smallest step. */
+.tc__scan .wta-node__word { font-size: var(--fs-xs); letter-spacing: 0.06em; }
 .tc__scanstatus { margin: 0; min-height: 1.4em; font-size: var(--fs-xs); letter-spacing: 0.1em; text-align: center; color: var(--muted); }
 .tc__scansay { margin: 0; min-height: 4.5em; max-width: 56ch; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
 .tc__scan .wta__steps { max-width: 420px; }
