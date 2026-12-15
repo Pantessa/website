@@ -282,8 +282,25 @@ export default function VoiceButton({
   useEffect(() => {
     if (state === 'denied') setNote(VOICE_NOTE_DENIED)
   }, [state])
+  // The note opens above the mic, where the composer has room. In the search
+  // panel the mic sits in the panel's top row and a note above it was cut
+  // off by the panel's own edge (seen 2026-12-15), so it opens below when the
+  // nearest clipping ancestor leaves no room above.
+  const btnRef = useRef<HTMLButtonElement | null>(null)
+  const [noteBelow, setNoteBelow] = useState(false)
   useEffect(() => {
     if (!note) return
+    const btn = btnRef.current
+    if (btn) {
+      let clipTop = 0
+      for (let el = btn.parentElement; el; el = el.parentElement) {
+        if (getComputedStyle(el).overflowY !== 'visible') {
+          clipTop = Math.max(0, el.getBoundingClientRect().top)
+          break
+        }
+      }
+      setNoteBelow(btn.getBoundingClientRect().top - clipTop < 72)
+    }
     const t = setTimeout(() => setNote(null), 5000)
     return () => clearTimeout(t)
   }, [note])
@@ -296,6 +313,7 @@ export default function VoiceButton({
   const label = listening ? 'Stop listening and send' : transcribing ? 'Writing down what you said' : denied ? 'Microphone is blocked' : 'Speak your ask'
   return (
     <button
+      ref={btnRef}
       type="button"
       onClick={() => (listening ? stop(false) : start())}
       disabled={(disabled && !listening) || transcribing}
@@ -321,7 +339,11 @@ export default function VoiceButton({
       {note && !listening && !transcribing && (
         <span
           role="status"
-          className="pointer-events-none absolute bottom-full right-0 mb-2 w-max max-w-[240px] rounded-lg border border-solid border-[var(--line)] bg-[var(--surf-1)] px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-[color:var(--fg)] shadow-lg"
+          className={cn(
+            'pointer-events-none absolute right-0 z-10 w-max max-w-[240px] rounded-lg',
+            'border border-solid border-[var(--line)] bg-[var(--surf-1)] px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-[color:var(--fg)] shadow-lg',
+            noteBelow ? 'top-full mt-2' : 'bottom-full mb-2',
+          )}
           data-voice-note
           {...(denied ? { 'data-voice-denied': '' } : {})}
         >
