@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LINK_SWAP, MINI_DEFAULT_USD, MINI_LEVERAGE, MINI_SIZES, MINI_SYMBOLS, acceptMiniMarket, linkSwapAsk, miniMarketUrl, miniMarkets, miniMarketsOfQuotes, miniSideLabel, miniTicket, miniUnits, splitAtAmount } from '../components/home/tour/sides/a/mini-market'
+import { SAMPLE_HOLDINGS, sampleScan } from '../components/home/tour/sides/a/sample-scan'
 import { LADDER_AMOUNTS, LADDER_DEFAULT_USD, LADDER_ROWS, LADDER_URL, acceptLadder, fmtAsOfUtc, ladderBarPct, ladderFromLive, ladderFromSeed, yearlyUsd } from '../components/home/tour/sides/a/ladder'
 import { LINK_DEFAULT_READERS, LINK_READER_CHOICES, fmtRoundUsd, fmtSplitUsd, linkSplit, shareWords } from '../components/home/tour/sides/a/split'
 import { FIRST_PARTY_APP_SLUGS, askAppSlugs } from '../lib/ask-apps'
@@ -183,6 +184,58 @@ export function landingSidesAPins(check: Check): void {
       /\.tc__empty \{ position: absolute; inset: 0;/.test(chartsCss) &&
       /lastOf\(m\.symbol\) == null \? '—'/.test(charts) &&
       /chgOf\(m\.symbol\) == null \? '—'/.test(charts),
+  )
+  // We do the rest: the scan picture on a made-up wallet (2026-12-15).
+  const scanOf = (symbol: string, kind: 'stock' | 'coin' | 'perp', side: 'buy' | 'long', usd: number) => sampleScan({ symbol, kind, side, usd, lastWord: '$60.90' })
+  const stockScan = scanOf('AAPL', 'stock', 'buy', 25)
+  const stockBig = scanOf('AAPL', 'stock', 'buy', 100)
+  const coinScan = scanOf('ETH', 'coin', 'buy', 25)
+  const perpScan = scanOf('HYPE', 'perp', 'long', 25)
+  const poorScan = scanOf('ETH', 'coin', 'buy', 5000)
+  const wordOf = (scan: typeof stockScan, chainId: number) => scan.nodes.find((n) => n.chainId === chainId)?.word
+  check(
+    'sides-a charts: the scan under the words is a SPECIMEN and says so — a stock buy is paid from the first chain of the made-up wallet that covers it and the line runs through Robinhood Chain, where the buy runs; a coin buy is paid where the money already is, with no bridge; a chain that holds too little says NOT ENOUGH at every size it cannot cover; a size no chain covers draws no line and promises nothing; a perp draws its venue with no wallet in it; no node is a button (the specimen has nothing to press)',
+    stockScan.sample &&
+      stockScan.canPay &&
+      stockScan.path.join() === 'chain:8453,chain:4663' &&
+      stockScan.nodes.length === 5 &&
+      stockScan.nodes[0].chainId === 4663 &&
+      stockScan.nodes[1].chainId === 8453 &&
+      wordOf(stockScan, 4663) === 'THE BUY RUNS HERE' &&
+      wordOf(stockScan, 8453) === 'CAN PAY' &&
+      wordOf(stockScan, 1) === 'CAN PAY' &&
+      wordOf(stockBig, 1) === 'NOT ENOUGH' &&
+      wordOf(stockScan, 42161) === 'NOT ENOUGH' &&
+      /^SAMPLE WALLET · 5 CHAINS SCANNED · 2 CAN PAY$/.test(stockScan.status) &&
+      /sample wallet's \$412 of USDC on Base/.test(stockScan.sentence) &&
+      stockScan.steps.map((x) => `${x.label}${x.done ? '+' : ''}`).join() === 'Scan+,Gas,Bridge,Swap' &&
+      coinScan.sample &&
+      coinScan.canPay &&
+      coinScan.path.join() === 'chain:8453' &&
+      wordOf(coinScan, 1) === 'NOT NEEDED' &&
+      /with no bridge/.test(coinScan.sentence) &&
+      /1 CAN PAY$/.test(coinScan.status) &&
+      !poorScan.canPay &&
+      poorScan.path.length === 0 &&
+      /NONE CAN PAY$/.test(poorScan.status) &&
+      !perpScan.sample &&
+      !perpScan.canPay &&
+      perpScan.nodes.length === 1 &&
+      perpScan.nodes[0].value === '$60.90 mark' &&
+      !/sample/i.test(perpScan.status + perpScan.sentence) &&
+      [stockScan, stockBig, coinScan, perpScan, poorScan].every((x) => x.nodes.every((n) => n.pick === null)) &&
+      Object.keys(SAMPLE_HOLDINGS).length === 3,
+    `${stockScan.status} | ${coinScan.status} | ${perpScan.status}`,
+  )
+  const scanView = code(`${SIDES}/a/SampleScan.tsx`)
+  check(
+    'sides-a charts (source): the scan block names the wallet as a sample wherever one is drawn (the tag and the line beside it ride `scan.sample`), draws with the symbol page\'s own radar, and the panel hands it the ticket\'s own market, side and size so a change of order replays it',
+    /\{scan\.sample && <span className="ta-tag mono">Sample wallet<\/span>\}/.test(scanView) &&
+      /scan\.sample \? ' This wallet is made up\./.test(scanView) &&
+      /import WaysRadar from '@\/components\/markets\/asset\/ways-radar'/.test(scanView) &&
+      !/fetch\(|setInterval\(/.test(scanView) &&
+      /sampleScan\(\{ symbol: market\.symbol, kind: market\.kind, side, usd, /.test(charts) &&
+      /playKey=\{`\$\{market\.symbol\}\|\$\{side\}\|\$\{usd\}`\}/.test(charts),
   )
   // The first frame: the server snapshot's quotes (round 3).
   const frame = miniMarketsOfQuotes([

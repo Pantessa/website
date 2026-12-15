@@ -27,6 +27,11 @@
 @container tpn (min-width: 600px) {
   .tpn { grid-template-columns: minmax(0, clamp(16.5rem, 39cqi, 22rem)) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
 }
+/* A panel with a third part (TourPanel's `after`): a row of its own under
+   the words and the miniature, the full width of the panel. */
+@container tpn (min-width: 600px) {
+  .tpn--after > .tpn__after { grid-column: 1 / -1; }
+}
 @container tpn (min-width: 840px) {
   .tpn { gap: var(--sp-6); }
 }
