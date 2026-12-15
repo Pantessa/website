@@ -112,6 +112,10 @@ async function main() {
   check('a wallet with no answers pays $4 in USDT and the scan runs', freshT.status === 200 && freshTBody.payment?.charged_usd === 4 && freshTBody.payment.paid_in === 'USDT' && freshTBody.payment.answers_bought === 400 && / in USDT\./.test(freshTBody.payment.note ?? '') && !!freshT.headers.get('payment-response'), `${freshT.status} ${JSON.stringify(freshTBody).slice(0, 400)}`)
 
   // ── A scan, over HTTP ──
+  const probe = await post('/api/x402/scan', {})
+  const probeBare = await fetch(`${BASE}/api/x402/scan`, { method: 'POST', headers: { 'x-yf-internal-run': '1' } })
+  const probeText = await fetch(`${BASE}/api/x402/scan`, { method: 'POST', headers: { 'x-yf-internal-run': '1', 'content-type': 'text/plain' }, body: 'hello' })
+  check('an empty call with no payment is asked the scan\'s price (a catalog probes a route this way)', probe.status === 402 && probeBare.status === 402 && probeText.status === 402 && ((await probe.json()) as Required).accepts?.[0]?.amount === '4000000', `${probe.status} ${probeBare.status} ${probeText.status}`)
   check('a bad handle is refused before any challenge', (await post('/api/x402/scan', { handle: 'not a handle!!', sym: 'BTC' })).status === 400)
   check('a market with no chart is refused before any challenge', [400, 404].includes((await post('/api/x402/scan', { handle: handleFor(), sym: 'ZZZZNOPE9' })).status))
   const h1 = handleFor()

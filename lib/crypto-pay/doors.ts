@@ -119,6 +119,15 @@ async function cannotScan(handle: string, symbol: string, nowMs: number): Promis
 }
 
 export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; startedAt: number }): Promise<DoorAnswer> {
+  // A call with no payment and no input at all is somebody asking what this costs: Coinbase's validator and its
+  // indexer probe a route that way before they know the example (measured 2026-12-15: the validator POSTs an empty
+  // body and fails a route that answers anything but 402). The price is the same for every scan, so it is said.
+  const blank = (v: unknown) => v == null || v === ''
+  if (i.payment == null && blank(i.handle) && blank(i.sym)) {
+    const step = await verifyPay({ product: scanProductFor(scanAnswerPrice()), resource: i.resource, payment: null, extensions: i.extensions, transport: i.transport })
+    if (step.kind === 'required') return { http: 402, body: step.required as unknown as Record<string, unknown>, required: step.required }
+    return refusal(503, step.kind === 'closed' ? step.reason : 'The payment service did not answer just now. Nothing was charged. Try again in a moment.')
+  }
   const handle = normalizeHandle(i.handle)
   if (!handle) return refusal(400, 'That is not an X handle. A handle is 1 to 15 letters, numbers or underscores.')
   const market = await marketFor(i.sym)

@@ -29,10 +29,12 @@ export async function POST(req: Request) {
   // The time budget runs from the start of the request: the function is killed at maxDuration.
   const startedAt = Date.now()
   if (await bumpAndCheckCryptoPay(connectionKey(clientIpFrom(req.headers)))) return json({ status: 'refused', reason: 'Too many calls from this connection in the last hour. Nothing was charged. Try again within the hour.', next: [] }, 429)
-  const body = await bodyOf(req)
-  if (!body) return json({ status: 'refused', reason: 'Send the handle and the market as JSON: { "handle": "...", "sym": "BTC" }.', next: [] }, 400)
   const payment = paymentOf(req)
   if (payment === 'bad') return json({ status: 'refused', reason: 'The PAYMENT-SIGNATURE header is not an x402 payment. Nothing was charged.', next: [] }, 400)
+  // A body that is not a JSON object, on a call with no payment, is read as no input: the door then says its price
+  // (lib/crypto-pay/doors paidScan), which is what a catalog's probe is asking. With a payment it is refused.
+  const body = (await bodyOf(req)) ?? (payment == null ? {} : null)
+  if (!body) return json({ status: 'refused', reason: 'Send the handle and the market as JSON: { "handle": "...", "sym": "BTC" }.', next: [] }, 400)
   try {
     const answer = await paidScan({ handle: body.handle, sym: body.sym, startedAt, payment, resource: resourceFor(PATH, SCAN_DESCRIPTION), internal: isInternalRun(req.headers), extensions: scanHttpDiscovery(), transport: transportFor(req, PATH) })
     if (answer.required) return challenge(answer.required)
