@@ -6,10 +6,10 @@
 import { declareDiscoveryExtension } from '@x402/extensions/bazaar'
 
 export const SCAN_DESCRIPTION =
-  'Pantessa Called it: read a public X account\'s posts about one market (crypto or a tokenized stock) and judge each call by what the price did next: called it, missed, no real move, or too early to say. Returns the full record, hits and misses. A record scanned in the last day is returned free. Paid in USDC on Base; if the paying wallet already holds enough Pantessa answers they are spent instead and no USDC moves.'
+  'Pantessa Called it: read a public X account\'s posts about one market (crypto or a tokenized stock) and judge each call by what the price did next: called it, missed, no real move, or too early to say. Returns the full record, hits and misses. A record scanned in the last day is returned free. Paid in USDC on Base, or in USDT on Arbitrum when the challenge offers it; if the paying wallet already holds enough Pantessa answers they are spent instead and no payment is taken.'
 
 export const ANSWERS_DESCRIPTION =
-  'Buy Pantessa answers with USDC on Base: the credit that pays for Called it scans and AI answers on pantessa.com. The answers are added to the wallet that pays and never expire.'
+  'Buy Pantessa answers with USDC on Base (or USDT on Arbitrum when the challenge offers it): the credit that pays for Called it scans and AI answers on pantessa.com. The answers are added to the wallet that pays and never expire.'
 
 const SCAN_INPUT_SCHEMA = {
   properties: {

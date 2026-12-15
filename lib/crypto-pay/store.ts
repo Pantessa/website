@@ -10,15 +10,15 @@
 // the wallet twice, and cannot be settled later through this door.
 //
 // kind 'x402-fake' is the local double (lib/crypto-pay/facilitator): no money moved. A count of real payments reads
-// kind 'x402-usdc' on Base mainnet only.
+// kind 'x402-usdc' on Base mainnet and kind 'x402-usdt' on Arbitrum mainnet, and nothing else.
 import prisma from '@/lib/db'
 import { grantAnswers } from '@/lib/billing'
 import { mintSlug } from '@/lib/intent-links'
-import { usdcGrantKey } from './spec'
+import { payGrantKey } from './spec'
 
 export interface PaymentRow {
   id: string
-  kind: 'x402-usdc' | 'x402-fake'
+  kind: 'x402-usdc' | 'x402-usdt' | 'x402-fake'
   product: string
   payer: string
   network: string
@@ -64,9 +64,10 @@ export async function markFailed(id: string, note: string): Promise<void> {
   await prisma.cryptoPayment.update({ where: { id }, data: { status: 'failed', note: note.slice(0, 300) } }).catch(() => undefined)
 }
 
-/** The ledger reason of a crypto grant, by product. */
-export function grantReason(product: string): string {
-  return product === 'pack' ? 'answer-pack-usdc' : 'scan-usdc'
+/** The ledger reason of a crypto grant, by product and by the token it was paid in (read off the payment's own key). */
+export function grantReason(product: string, payKey: string): string {
+  const token = payKey.toLowerCase().startsWith('usdt:') ? 'usdt' : 'usdc'
+  return `${product === 'pack' ? 'answer-pack' : 'scan'}-${token}`
 }
 
 /**
@@ -77,10 +78,10 @@ export function grantReason(product: string): string {
 export async function grantOwed(payer: string): Promise<number> {
   let granted = 0
   try {
-    const owed = await prisma.cryptoPayment.findMany({ where: { payer: payer.toLowerCase(), kind: { in: ['x402-usdc', 'x402-fake'] }, status: 'settled', txHash: { not: null } }, take: 20 })
+    const owed = await prisma.cryptoPayment.findMany({ where: { payer: payer.toLowerCase(), kind: { in: ['x402-usdc', 'x402-usdt', 'x402-fake'] }, status: 'settled', txHash: { not: null } }, take: 20 })
     for (const row of owed) {
       try {
-        granted += await grantAnswers(row.payer, row.answers, grantReason(row.product), usdcGrantKey(row.payKey), { strict: true })
+        granted += await grantAnswers(row.payer, row.answers, grantReason(row.product, row.payKey), payGrantKey(row.payKey), { strict: true })
         await markGranted(row.id)
       } catch {
         // Still owed. The next request tries again.

@@ -1,6 +1,6 @@
 // lib/crypto-pay/doors.ts — the two things a wallet can pay for, each as one function (2026-12-15).
 //
-//   buyAnswers  the pack: USDC in, answers on the paying wallet's balance.
+//   buyAnswers  the pack: USDC (or USDT, where that rail is open) in, answers on the paying wallet's balance.
 //   paidScan    one Called it scan for the wallet that pays.
 // The HTTP routes (app/api/x402/*) and the MCP tools (app/api/x402/[transport]) are thin wrappers: both hand in the
 // payment they were given (or null) and send back what these return. Nothing here reads a cookie or a session: the
@@ -33,7 +33,8 @@ import { getHandle, latestScan } from '@/lib/called-it/store'
 import { takenDown } from '@/lib/called-it/takedown'
 import { termsFor } from '@/lib/called-it/terms'
 import { recordProof, settlePay, verifyPay, type Resource } from './accept'
-import { packProduct, scanProductFor, type CryptoProduct } from './spec'
+import { facilitatorChoice, usdtOffered } from './facilitator'
+import { PAY_TOKENS, networkOf, packProduct, scanProductFor, type CryptoProduct } from './spec'
 import { grantOwed } from './store'
 
 /** What a door answers: an HTTP status and a JSON body, the challenge when it is a 402, and the settlement when money moved. */
@@ -65,8 +66,8 @@ async function balanceOf(payer: string): Promise<number | null> {
   }
 }
 
-function paymentWords(product: CryptoProduct, o: { payer: string; txHash: string | null; bought: number; left: number | null; note: string }) {
-  return { wallet: o.payer, charged_usd: o.txHash ? product.usd : 0, transaction: o.txHash, answers_bought: o.bought, answers_left: o.left, note: o.note }
+function paymentWords(product: CryptoProduct, o: { payer: string; txHash: string | null; bought: number; left: number | null; note: string; token?: { symbol: string; network: string } }) {
+  return { wallet: o.payer, charged_usd: o.txHash ? product.usd : 0, ...(o.txHash && o.token ? { paid_in: o.token.symbol, network: o.token.network } : {}), transaction: o.txHash, answers_bought: o.bought, answers_left: o.left, note: o.note }
 }
 
 const ALREADY_TAKEN = 'This payment was already taken and its answers added. Nothing more was charged.'
@@ -81,7 +82,7 @@ export async function buyAnswers(i: DoorInput): Promise<DoorAnswer> {
   if (step.kind === 'taken') {
     // The same payment, sent again. Its answers are made sure of, and nothing is charged or granted twice.
     await grantOwed(step.payer)
-    return { http: 200, body: { status: 'paid', answers: 0, payment: paymentWords(product, { payer: step.payer, txHash: step.txHash, bought: 0, left: await balanceOf(step.payer), note: ALREADY_TAKEN }) } }
+    return { http: 200, body: { status: 'paid', answers: 0, payment: paymentWords(product, { payer: step.payer, txHash: step.txHash, bought: 0, left: await balanceOf(step.payer), note: ALREADY_TAKEN, token: step.token }) } }
   }
   const { v } = step
   // Anything this wallet paid for earlier and was never granted is granted now, whatever happens to this payment.
@@ -92,7 +93,7 @@ export async function buyAnswers(i: DoorInput): Promise<DoorAnswer> {
   const note = paid.replay
     ? ALREADY_TAKEN
     : `${paid.answers.toLocaleString('en-US')} answers were added to this wallet. They never expire. Sign in on pantessa.com with the same wallet to use them there.`
-  return { http: 200, body: { status: 'paid', answers: paid.answers, payment: paymentWords(product, { payer: v.payer, txHash: paid.txHash, bought: paid.answers, left, note }) }, settle: paid.settle }
+  return { http: 200, body: { status: 'paid', answers: paid.answers, payment: paymentWords(product, { payer: v.payer, txHash: paid.txHash, bought: paid.answers, left, note, token: v.token }) }, settle: paid.settle }
 }
 
 // ── One scan ─────────────────────────────────────────────────────────────
@@ -201,13 +202,13 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
   // or read nothing and gave its answers back, took none.
   const held = await balanceOf(payer)
   const how = covered
-    ? `This wallet already held ${banked.toLocaleString('en-US')} answers, so no USDC moved: your payment authorization only proved the wallet, was not submitted, and cannot be used again.`
-    : `${bought} answers were bought for $${product.usd.toFixed(2)} in USDC.`
+    ? `This wallet already held ${banked.toLocaleString('en-US')} answers, so no ${v.token.symbol} moved: your payment authorization only proved the wallet, was not submitted, and cannot be used again.`
+    : `${bought} answers were bought for $${product.usd.toFixed(2)} in ${v.token.symbol}.`
   const done = async (lead: string) => {
     const left = await balanceOf(payer)
     const spent = held !== null && left !== null ? Math.max(0, held - left) : null
     const took = spent === null ? '' : spent > 0 ? ` ${spent} answers paid for this scan.` : covered ? ' No answers were spent.' : ` None were spent: they are on this wallet's balance, and the next call from it spends them and takes no payment.`
-    return paymentWords(product, { payer, txHash, bought, left, note: `${lead}${how}${took}` })
+    return paymentWords(product, { payer, txHash, bought, left, note: `${lead}${how}${took}`, token: v.token })
   }
 
   // 6. The scan, as a paid scan of this wallet.
@@ -231,6 +232,14 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
   } catch {
     return { http: 503, body: { status: 'refused', reason: `The scan of @${handle} on ${symbol} is kept, but its record did not load just now. Ask again in a moment: it is free to read for a day.`, next: open, payment: await done('') }, settle }
   }
+}
+
+/** What this server takes payment in right now: the token, its chain and its contract. Empty where the door is closed. Pure. */
+export function payOptions(env: Record<string, string | undefined> = process.env): { token: string; network: string; chain: string; asset: string }[] {
+  if (facilitatorChoice(env).kind === 'none') return []
+  const usdc = PAY_TOKENS.find((t) => t.symbol === 'USDC' && t.network === networkOf(env))
+  const usdt = usdtOffered(env)?.token
+  return [usdc, usdt].filter((t): t is NonNullable<typeof t> => !!t).map((t) => ({ token: t.symbol, network: t.network, chain: t.chainName, asset: t.address }))
 }
 
 /** The price list, for a GET and for the MCP server's own description. Words and numbers from the code's constants. */

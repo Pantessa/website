@@ -7,7 +7,7 @@
 // end to end on a served build are scripts/crypto-pay-drive.ts and scripts/pay-usdc-drive.mjs.
 import fs from 'node:fs'
 import { USDC_DOMAIN, prepareBrowserPayment } from '../lib/crypto-pay/browser'
-import { facilitatorChoice } from '../lib/crypto-pay/facilitator'
+import { facilitatorChoice, usdtRail } from '../lib/crypto-pay/facilitator'
 import * as spec from '../lib/crypto-pay/spec'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
@@ -47,6 +47,38 @@ export function cryptoPayPins(check: Check): void {
     check('crypto pay (browser): the payment header carries the signature and the authorization it covers, and nothing else in the payload', sent.x402Version === 2 && JSON.stringify(Object.keys(sent.payload).sort()) === '["authorization","signature"]' && sent.payload.authorization.value === '10000000' && /^0x[0-9a-f]{64}$/.test(sent.payload.authorization.nonce))
   }
 
+  // ── USDT, the second rail ──
+  const ARB_PAYTO = '0x1111111111111111111111111111111111111111'
+  const CDP = { CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }
+  check(
+    'crypto pay (usdt): USDT on Arbitrum is offered only beside an open USDC door on Base mainnet, through Coinbase\'s facilitator, to its own pay-to address; never alone, never to the USDC address, never in a testnet drill, never by the double beside a real address',
+    usdtRail({ CREDITS_PAY_TO: PAYTO, ...CDP, CREDITS_PAY_TO_ARBITRUM: ARB_PAYTO })?.payTo === ARB_PAYTO &&
+      usdtRail({ CREDITS_PAY_TO: PAYTO, ...CDP }) === null &&
+      usdtRail({ ...CDP, CREDITS_PAY_TO_ARBITRUM: ARB_PAYTO }) === null &&
+      usdtRail({ CREDITS_PAY_TO: PAYTO, CREDITS_PAY_TO_ARBITRUM: ARB_PAYTO }) === null &&
+      usdtRail({ CREDITS_PAY_TO: PAYTO, ...CDP, CREDITS_PAY_TO_ARBITRUM: ARB_PAYTO, CREDITS_X402_NETWORK: 'base-sepolia' }) === null &&
+      usdtRail({ CREDITS_X402_FAKE: '1', CREDITS_PAY_TO_ARBITRUM: ARB_PAYTO }) === null &&
+      usdtRail({}) === null,
+  )
+  const USDT = spec.USDT_TOKEN
+  const both = { x402Version: 2, resource: { url: 'https://www.pantessa.com/api/x402/answers' }, accepts: [{ scheme: 'exact', network: USDT.network, asset: USDT.address, amount: '10000000', payTo: ARB_PAYTO, extra: { name: 'Evil Tether', version: '9' } }, { scheme: 'exact', network: 'eip155:8453', asset: USDC_DOMAIN[8453].address, amount: '10000000', payTo: PAYTO }] }
+  const inUsdt = prepareBrowserPayment(both, WALLET, { usd: 10, token: 'USDT' }, 1_800_000_000)
+  const inUsdc = prepareBrowserPayment(both, WALLET, { usd: 10 }, 1_800_000_000)
+  check(
+    'crypto pay (usdt, browser): the USDT button signs the pack in Tether on Arbitrum, to the USDT address, under Tether\'s own domain from the page\'s table; the USDC button still signs USDC on Base whatever order the offers come in',
+    !('error' in inUsdt) && inUsdt.symbol === 'USDT' && inUsdt.chainId === 42161 && inUsdt.domain.name === 'USD\u20AE0' && inUsdt.domain.version === '1' && inUsdt.domain.verifyingContract === USDT.address && inUsdt.message.to === ARB_PAYTO && inUsdt.message.value === BigInt(10_000_000) &&
+      !('error' in inUsdc) && inUsdc.symbol === 'USDC' && inUsdc.chainId === 8453 && inUsdc.message.to === PAYTO,
+  )
+  const usdtOffer = (over: Record<string, unknown>) => ({ ...both, accepts: [{ ...both.accepts[0], ...over }] })
+  check(
+    'crypto pay (usdt, browser): a "USDT" offer on another chain, at another contract, for another amount, or missing altogether is never signed',
+    'error' in prepareBrowserPayment(usdtOffer({ network: 'eip155:8453' }), WALLET, { usd: 10, token: 'USDT' }) &&
+      'error' in prepareBrowserPayment(usdtOffer({ asset: `0x${'12'.repeat(20)}` }), WALLET, { usd: 10, token: 'USDT' }) &&
+      'error' in prepareBrowserPayment(usdtOffer({ amount: '10000001' }), WALLET, { usd: 10, token: 'USDT' }) &&
+      'error' in prepareBrowserPayment(challenge(), WALLET, { usd: 10, token: 'USDT' }) &&
+      'error' in prepareBrowserPayment(usdtOffer({}), WALLET, { usd: 10 }),
+  )
+
   // ── Source fences ──
   const button = fs.readFileSync('components/PayWithUsdc.tsx', 'utf8')
   check(
@@ -62,9 +94,11 @@ export function cryptoPayPins(check: Check): void {
 }
 
 export async function cryptoPayServedPins(check: Check, BASE: string): Promise<void> {
-  const info = (await (await fetch(`${BASE}/api/x402/answers`)).json().catch(() => null)) as { open?: unknown; answers?: number; usd?: number; network?: string } | null
+  const info = (await (await fetch(`${BASE}/api/x402/answers`)).json().catch(() => null)) as { open?: unknown; answers?: number; usd?: number; network?: string; tokens?: { token?: string; chain?: string }[] } | null
   check('crypto pay (served): GET /api/x402/answers says whether the door is open and the pack\'s price', typeof info?.open === 'boolean' && info.answers === 1000 && info.usd === 10 && /^eip155:(8453|84532)$/.test(info.network ?? ''), JSON.stringify(info))
   const open = info?.open === true
+  const named = (info?.tokens ?? []).map((t) => `${t.token}@${t.chain}`)
+  check('crypto pay (served): it names the tokens it takes: none where the door is closed, USDC first where it is open, USDT only on Arbitrum', Array.isArray(info?.tokens) && (open ? named[0]?.startsWith('USDC@') === true : named.length === 0) && named.filter((n) => n.startsWith('USDT@')).every((n) => n === 'USDT@Arbitrum'), named.join(','))
   const ask = await fetch(`${BASE}/api/x402/answers`, { method: 'POST' })
   const body = (await ask.json().catch(() => ({}))) as { x402Version?: number; accepts?: { amount?: string; scheme?: string }[]; status?: string; reason?: string }
   check(

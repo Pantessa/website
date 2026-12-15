@@ -8,7 +8,7 @@
 //                                               (TEST). Rows it makes are its own and are removed.
 import { existsSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { toHex } from 'viem'
+import { encodeAbiParameters, keccak256, stringToBytes, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts'
 import type { PaymentPayload, PaymentRequired } from '@x402/core/types'
 
@@ -43,8 +43,8 @@ const TYPES = {
 } as const
 
 /** Sign the challenge the way an x402 client does: one EIP-3009 authorization for exactly what was asked. */
-async function sign(account: PrivateKeyAccount, required: PaymentRequired, over: { value?: string; to?: string; validBefore?: string } = {}): Promise<PaymentPayload> {
-  const accepted = required.accepts[0]
+async function sign(account: PrivateKeyAccount, required: PaymentRequired, over: { value?: string; to?: string; validBefore?: string; pick?: number; nonce?: `0x${string}` } = {}): Promise<PaymentPayload> {
+  const accepted = required.accepts[over.pick ?? 0]
   const now = Math.floor(Date.now() / 1000)
   const authorization = {
     from: account.address,
@@ -52,7 +52,7 @@ async function sign(account: PrivateKeyAccount, required: PaymentRequired, over:
     value: over.value ?? accepted.amount,
     validAfter: String(now - 600),
     validBefore: over.validBefore ?? String(now + 600),
-    nonce: toHex(randomBytes(32)),
+    nonce: over.nonce ?? toHex(randomBytes(32)),
   }
   const extra = accepted.extra as { name: string; version: string }
   const signature = await account.signTypedData({
@@ -94,7 +94,28 @@ async function main() {
   check('Base Sepolia is closed on every Vercel deployment, with or without Coinbase keys: faucet money never buys real answers', facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia', VERCEL: '1' }).kind === 'none' && facilitatorChoice({ ...PAYTO, CREDITS_X402_NETWORK: 'base-sepolia', VERCEL_ENV: 'production', CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'none' && facilitatorChoice({ ...PAYTO, VERCEL: '1', CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp')
   check('the double is chosen only by its own switch', facilitatorChoice({ CREDITS_X402_FAKE: '1' }).kind === 'fake' && facilitatorChoice({ CREDITS_X402_FAKE: '1', VERCEL: '1' }).kind === 'none')
   check('the double never shares a server with a real pay-to address', !spec.fakePayOn({ CREDITS_X402_FAKE: '1', ...PAYTO }) && facilitatorChoice({ CREDITS_X402_FAKE: '1', ...PAYTO, CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }).kind === 'cdp' && facilitatorChoice({ CREDITS_X402_FAKE: '1', ...PAYTO }).kind === 'none')
-  check('grant keys are lower-cased and distinct per payment', spec.usdcGrantKey('0xAB:0xCD') === 'usdc-pay:0xab:0xcd' && spec.usdcGrantKey('0xAB:0xCE') !== spec.usdcGrantKey('0xAB:0xCD'))
+  check('grant keys are lower-cased and distinct per payment', spec.payGrantKey('0xAB:0xCD') === 'usdc-pay:0xab:0xcd' && spec.payGrantKey('0xAB:0xCE') !== spec.payGrantKey('0xAB:0xCD') && spec.payGrantKey('usdt:0xAB:0xCD') === 'usdt-pay:0xab:0xcd')
+
+  // ── USDT, the second rail (Tether on Arbitrum) ──
+  const { usdtRail } = await import('../lib/crypto-pay/facilitator')
+  const { payOptions } = await import('../lib/crypto-pay/doors')
+  const ARB = { CREDITS_PAY_TO_ARBITRUM: '0x1111111111111111111111111111111111111111' }
+  const CDP = { CDP_API_KEY_ID: 'a', CDP_API_KEY_SECRET: 'b' }
+  const usdt = spec.USDT_TOKEN
+  check('USDT is Tether on Arbitrum, six decimals like USDC, and nothing else', usdt.symbol === 'USDT' && usdt.network === 'eip155:42161' && usdt.chainId === 42161 && usdt.address === '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9' && spec.PAY_TOKENS.filter((t) => t.symbol === 'USDT').length === 1)
+  // The domain a wallet signs under must hash to the contract's own DOMAIN_SEPARATOR (read off Arbitrum 2026-12-15):
+  // a wrong name or version here would make every USDT signature invalid on-chain while the double still passed it.
+  const domainTypeHash = keccak256(stringToBytes('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'))
+  const usdtSeparator = keccak256(encodeAbiParameters([{ type: 'bytes32' }, { type: 'bytes32' }, { type: 'bytes32' }, { type: 'uint256' }, { type: 'address' }], [domainTypeHash, keccak256(stringToBytes(usdt.name)), keccak256(stringToBytes(usdt.version)), BigInt(usdt.chainId), usdt.address]))
+  check('USDT\'s signing domain is the one the contract itself uses', usdtSeparator === '0x566af68fb471b22d6421762f84aa7bd761c670a2e4d5c8a47d4085d5957b127c', usdtSeparator)
+  check('USDT is closed until its own pay-to address is set: the USDC address is never reused on another chain', usdtRail({ ...PAYTO, ...CDP }) === null && spec.usdtPayToOf({ ...PAYTO }) === null && spec.usdtPayToOf({ CREDITS_PAY_TO_ARBITRUM: 'nope' }) === null)
+  check('USDT opens beside an open USDC door on Base mainnet, through Coinbase\'s facilitator, to its own address', usdtRail({ ...PAYTO, ...CDP, ...ARB })?.payTo === ARB.CREDITS_PAY_TO_ARBITRUM && usdtRail({ ...PAYTO, ...CDP, ...ARB })?.token.network === 'eip155:42161')
+  check('USDT never opens alone, without Coinbase\'s facilitator, or during a testnet drill', usdtRail({ ...ARB, ...CDP }) === null && usdtRail({ ...PAYTO, ...ARB }) === null && usdtRail({ ...PAYTO, ...ARB, CREDITS_X402_NETWORK: 'base-sepolia' }) === null && usdtRail({ ...PAYTO, ...ARB, ...CDP, CREDITS_X402_NETWORK: 'base-sepolia' }) === null)
+  check('the double never shares a server with a real USDT pay-to address either', !spec.fakePayOn({ CREDITS_X402_FAKE: '1', ...ARB }) && usdtRail({ CREDITS_X402_FAKE: '1', ...ARB }) === null && usdtRail({ CREDITS_X402_FAKE: '1' })?.payTo === spec.FAKE_PAY_TO && usdtRail({ CREDITS_X402_FAKE: '1', VERCEL: '1' }) === null)
+  check('a pay-to address with a broken checksum closes the door: one mistyped character never becomes where the money goes', spec.payToOf({ CREDITS_PAY_TO: '0x9Cc0B7A0DdB091E17647d689206e730131E9892B' }) === null && spec.usdtPayToOf({ CREDITS_PAY_TO_ARBITRUM: '0x9Cc0B7A0DdB091E17647d689206e730131E9892B' }) === null && spec.usdtPayToOf({ CREDITS_PAY_TO_ARBITRUM: '0x9cc0b7a0ddb091e17647d689206e730131e9892a' }) === '0x9cc0b7a0ddb091e17647d689206e730131e9892a' && spec.usdtPayToOf({ CREDITS_PAY_TO_ARBITRUM: '0x9Cc0B7A0DdB091E17647d689206e730131E9892A' }) === '0x9Cc0B7A0DdB091E17647d689206e730131E9892A')
+  check('a payment is keyed by its token: the same wallet and nonce in USDC and in USDT are two payments', spec.payKeyOf({ payload: { authorization: { from: `0x${'AB'.repeat(20)}`, nonce: `0x${'CD'.repeat(32)}` } } }, 'USDT') === `usdt:0x${'ab'.repeat(20)}:0x${'cd'.repeat(32)}` && spec.payKeyOf({ payload: { authorization: { from: `0x${'AB'.repeat(20)}`, nonce: `0x${'CD'.repeat(32)}` } } }) === `0x${'ab'.repeat(20)}:0x${'cd'.repeat(32)}`)
+  check('only Base and Arbitrum mainnet are real money', spec.isMainnet('eip155:8453') && spec.isMainnet('eip155:42161') && !spec.isMainnet('eip155:84532') && !spec.isMainnet('eip155:1'))
+  check('what the server says it takes: nothing when closed, USDC alone, or USDC and USDT', payOptions({}).length === 0 && payOptions({ ...PAYTO, ...CDP }).map((o) => `${o.token}@${o.chain}`).join() === 'USDC@Base' && payOptions({ ...PAYTO, ...CDP, ...ARB }).map((o) => `${o.token}@${o.chain}`).join() === 'USDC@Base,USDT@Arbitrum')
 
   // ── The paid-only lane of a scan (lib/called-it/budget allowanceFor) ──
   const wallet = `0x${'ab'.repeat(20)}`
@@ -165,6 +186,40 @@ async function main() {
   check('the caller\'s copy of the resource and the discovery block never reaches the facilitator', dressedStep.kind === 'verified' && dressedStep.v.payload.resource?.url === resource.url && !JSON.stringify(dressedStep.v.payload.extensions ?? {}).includes('DELETE'), dressedStep.kind)
   check('the double\'s own check refuses a tampered amount', !(await checkAuthorization(good, { ...req0, amount: '10000001' })).isValid)
 
+  // ── USDT against the double ──
+  const reqT = first.required.accepts[1]
+  check('the challenge offers USDT on Arbitrum second, for the same dollars, under Tether\'s own domain', first.required.accepts.length === 2 && reqT?.scheme === 'exact' && reqT.network === 'eip155:42161' && reqT.asset.toLowerCase() === spec.USDT_TOKEN.address.toLowerCase() && reqT.amount === '10000000' && reqT.payTo.toLowerCase() === spec.FAKE_PAY_TO.toLowerCase() && (reqT.extra as { name?: string; version?: string })?.name === 'USD₮0' && (reqT.extra as { version?: string })?.version === '1', JSON.stringify(reqT ?? null))
+  const tether = privateKeyToAccount(generatePrivateKey())
+  const goodT = await sign(tether, first.required, { pick: 1 })
+  const okT = await verifyPay({ product: pack, resource, payment: goodT, door })
+  check('a USDT payment verifies, names its payer, and is keyed as USDT', okT.kind === 'verified' && okT.v.token.symbol === 'USDT' && okT.v.payer === tether.address.toLowerCase() && okT.v.payKey.startsWith(`usdt:${tether.address.toLowerCase()}:0x`) && okT.v.requirements.network === 'eip155:42161', okT.kind)
+  // Signed for USDT, presented as the USDC offer (and the other way round): the signature is under the wrong domain.
+  const crossed = { ...goodT, accepted: first.required.accepts[0] }
+  const crossedStep = await verifyPay({ product: pack, resource, payment: crossed, door })
+  const crossedBack = { ...(await sign(tether, first.required)), accepted: first.required.accepts[1] }
+  const crossedBackStep = await verifyPay({ product: pack, resource, payment: crossedBack, door })
+  check('an authorization signed for one token never pays as the other', crossedStep.kind === 'required' && !!crossedStep.required.error && crossedBackStep.kind === 'required' && !!crossedBackStep.required.error, `${crossedStep.kind} ${crossedBackStep.kind}`)
+  // The same nonce in each token: two payments, two keys.
+  const twin = await sign(tether, first.required)
+  const twinT = await sign(tether, first.required, { pick: 1, nonce: (twin.payload as { authorization: { nonce: `0x${string}` } }).authorization.nonce })
+  const twinStep = await verifyPay({ product: pack, resource, payment: twin, door })
+  const twinTStep = await verifyPay({ product: pack, resource, payment: twinT, door })
+  check('one nonce used once in USDC and once in USDT is two payments', twinStep.kind === 'verified' && twinTStep.kind === 'verified' && twinStep.v.payKey !== twinTStep.v.payKey && twinTStep.v.payKey === `usdt:${twinStep.v.payKey}`)
+  // What the facilitator is handed as `accepted` is our own requirement, whatever rode along in the caller's copy.
+  const padded = await sign(tether, first.required, { pick: 1 })
+  ;(padded as unknown as { accepted: { extra: Record<string, unknown> } }).accepted = { ...first.required.accepts[1], extra: { ...(first.required.accepts[1].extra as Record<string, unknown>), assetTransferMethod: 'permit2' } } as never
+  const paddedStep = await verifyPay({ product: pack, resource, payment: padded, door })
+  check('the caller\'s copy of the requirement never reaches the facilitator', paddedStep.kind !== 'verified' || !('assetTransferMethod' in ((paddedStep.v.payload.accepted.extra ?? {}) as Record<string, unknown>)), paddedStep.kind)
+  // Where the rail is closed the challenge does not offer it, and a USDT payment is not a payment.
+  const usdcOnly = { ...door, usdt: null }
+  const askOnly = await verifyPay({ product: pack, resource, payment: null, door: usdcOnly })
+  const closedT = await verifyPay({ product: pack, resource, payment: await sign(tether, first.required, { pick: 1 }), door: usdcOnly })
+  check('with the USDT rail closed the challenge is USDC alone, and USDT pays for nothing', askOnly.kind === 'required' && askOnly.required.accepts.length === 1 && askOnly.required.accepts[0].asset.toLowerCase() === req0.asset.toLowerCase() && closedT.kind === 'required' && !!closedT.required.error, `${askOnly.kind} ${closedT.kind}`)
+  // A USDT rail that cannot be offered just now is left out; the USDC door stays open.
+  const lame = { ...door, server: Object.create(door.server, { buildPaymentRequirements: { value: async (cfg: { network: string }) => { if (cfg.network === 'eip155:42161') throw new Error('no arbitrum today'); return door.server.buildPaymentRequirements(cfg as Parameters<typeof door.server.buildPaymentRequirements>[0]) } } }) }
+  const lameAsk = await verifyPay({ product: pack, resource, payment: null, door: lame })
+  check('a USDT rail that fails never takes the USDC door down', lameAsk.kind === 'required' && lameAsk.required.accepts.length === 1 && lameAsk.required.accepts[0].network === 'eip155:84532', lameAsk.kind)
+
   if (withDb) {
     const { default: prisma } = await import('../lib/db')
     const { settlePay, recordProof } = await import('../lib/crypto-pay/accept')
@@ -175,7 +230,7 @@ async function main() {
     const who = payer.address.toLowerCase()
     const other = privateKeyToAccount(generatePrivateKey())
     const cleanup = async () => {
-      for (const w of [who, other.address.toLowerCase()]) {
+      for (const w of [who, other.address.toLowerCase(), tether.address.toLowerCase()]) {
         await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: w } })
         await prisma.cryptoPayment.deleteMany({ where: { payer: w } })
       }
@@ -235,6 +290,30 @@ async function main() {
       const pay = (bought.body as { payment?: { wallet?: string; answers_left?: number; charged_usd?: number; transaction?: string } }).payment
       check('the door answers paid, with the balance and the transaction', bought.http === 200 && bought.body.status === 'paid' && pay?.wallet === other.address.toLowerCase() && pay.answers_left === 1000 && pay.charged_usd === 10 && !!pay.transaction && !!bought.settle?.success, JSON.stringify(bought.body))
       check('nobody else\'s balance moved', (await bank(who)) === 5000)
+
+      // USDT, end to end: the same pack, its own ledger reason and grant key, never mixed with a USDC payment.
+      if (okT.kind !== 'verified') throw new Error('usdt not verified')
+      const paidT = await settlePay(okT.v, { product: pack, internal: true })
+      const tWho = tether.address.toLowerCase()
+      check('a USDT payment grants the same pack to the wallet that paid', paidT.ok && paidT.answers === 1000 && !paidT.replay && (await bank(tWho)) === 1000, JSON.stringify(paidT))
+      const rowT = await prisma.cryptoPayment.findUnique({ where: { payKey: okT.v.payKey } })
+      check('its row names Arbitrum and Tether\'s contract', rowT?.status === 'granted' && rowT.network === 'eip155:42161' && rowT.asset === spec.USDT_TOKEN.address.toLowerCase() && rowT.amountAtomic === '10000000' && rowT.isInternal === true && rowT.kind === 'x402-fake')
+      const ledgerT = await prisma.creditLedgerEntry.findMany({ where: { ownerAddress: tWho } })
+      check('the ledger says it was bought with USDT, under a USDT grant key', ledgerT.length === 1 && ledgerT[0].reason === 'answer-pack-usdt' && ledgerT[0].grantKey === `usdt-pay:${okT.v.payKey.slice(5)}` && ledgerT[0].delta === 1000, JSON.stringify(ledgerT.map((l) => [l.reason, l.grantKey, l.delta])))
+      const againT = await verifyPay({ product: pack, resource, payment: goodT, door })
+      check('a USDT payment already taken is answered from its row, and still says USDT', againT.kind === 'taken' && againT.payer === tWho && againT.txHash === rowT?.txHash && againT.token.symbol === 'USDT', againT.kind)
+      // The twin nonce: paying it in USDC does not use up the USDT one, and the other way round.
+      if (twinStep.kind !== 'verified' || twinTStep.kind !== 'verified') throw new Error('twins not verified')
+      const twinPaid = await settlePay(twinStep.v, { product: pack, internal: true })
+      const twinPaidT = await settlePay(twinTStep.v, { product: pack, internal: true })
+      check('the same nonce paid in both tokens is two packs, two transactions', twinPaid.ok && twinPaidT.ok && !twinPaid.replay && !twinPaidT.replay && twinPaid.txHash !== twinPaidT.txHash && (await bank(tWho)) === 3000, JSON.stringify([twinPaid, twinPaidT]))
+      const owedT = await openPayment({ kind: 'x402-usdt', product: 'scan', payer: tWho, network: 'eip155:42161', asset: spec.USDT_TOKEN.address, amountAtomic: '1000000', answers: 100, payKey: `usdt:${tWho}:0x${'33'.repeat(32)}`, isInternal: true })
+      if (owedT.kind !== 'opened') throw new Error('owed usdt row not opened')
+      await markSettled(owedT.id, `0x${'44'.repeat(32)}`)
+      check('a settled USDT payment that was never granted is granted on the next call, once', (await grantOwed(tWho)) === 100 && (await grantOwed(tWho)) === 0 && (await bank(tWho)) === 3100)
+      const doorT = await buyAnswers({ payment: await sign(tether, ask.required!, { pick: 1 }), resource, internal: true })
+      const payT = (doorT.body as { payment?: { paid_in?: string; network?: string; charged_usd?: number; answers_left?: number } }).payment
+      check('the door says what it was paid in', doorT.http === 200 && doorT.body.status === 'paid' && payT?.paid_in === 'USDT' && payT.network === 'eip155:42161' && payT.charged_usd === 10 && payT.answers_left === 4100, JSON.stringify(doorT.body))
     } finally {
       await cleanup()
     }

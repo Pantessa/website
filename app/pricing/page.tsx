@@ -9,7 +9,7 @@ import { CREATOR_FEE_SPLIT, LINK_SWAP_FEE_BPS, SWAP_FEE_BPS, SWAP_FEE_PCT } from
 import { PRICING_BACK_PARAM, backHref, backPlace, safeBackPath } from '@/lib/pricing-return'
 import { ALWAYS_FREE, BACK_LINK_PLAIN, DESCRIPTION, FACTS, FAQ, TITLE, backLineCopy } from './copy'
 import ScanOffer from './offer'
-import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
+import { facilitatorChoice, usdtOffered } from '@/lib/crypto-pay/facilitator'
 import { USDC_DOMAIN } from '@/lib/crypto-pay/browser'
 import { chainIdOf, networkOf } from '@/lib/crypto-pay/spec'
 import './pricing-sleek.css'
@@ -60,13 +60,15 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
   // Whether this deployment takes USDC (lib/crypto-pay): the button is drawn only where the door is open.
   const usdcOpen = facilitatorChoice().kind !== 'none'
   const usdcChain = USDC_DOMAIN[chainIdOf(networkOf())]?.chainName ?? 'Base'
+  // USDT is a second rail with its own switch: its button is drawn only where that rail is open too.
+  const usdtChain = usdcOpen ? (usdtOffered()?.token.chainName ?? null) : null
 
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON_LD }} />
       <main className="x-main">
         <section className="pricing">
-          {back && backLink && called ? <ScanOffer back={back} backHref={backLink} handle={called.handle} symbol={called.symbol} usdcOpen={usdcOpen} usdcChain={usdcChain} /> : null}
+          {back && backLink && called ? <ScanOffer back={back} backHref={backLink} handle={called.handle} symbol={called.symbol} usdcOpen={usdcOpen} usdcChain={usdcChain} usdtChain={usdtChain} /> : null}
 
           <div className="pricing__head">
             <span className="pricing__eyebrow mono">PRICING</span>
@@ -101,7 +103,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
             ))}
           </div>
 
-          <PricingPlans back={back} usdcOpen={usdcOpen} usdcChain={usdcChain} backHref={backLink ?? null} />
+          <PricingPlans back={back} usdcOpen={usdcOpen} usdcChain={usdcChain} usdtChain={usdtChain} backHref={backLink ?? null} />
 
           <div className="pricing__split">
             <div className="pricing__panel">

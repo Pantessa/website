@@ -13,6 +13,7 @@
 // Scenes:
 //   A  the wallet says no  → "You did not sign, so nothing was charged." and nothing is sent to settle
 //   B  the wallet signs    → the pack lands on the wallet, the button gives way to the confirmation
+//   C  the USDT button     → the wallet is moved to Arbitrum and signs under Tether's own domain; a second pack lands
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -27,6 +28,8 @@ const PROFILE = path.join(os.tmpdir(), `pay-usdc-drive-profile-${PORT}`)
 // Internal-run: the payment row and the grant are stamped internal.
 const HDR = { 'x-yf-internal-run': '1' }
 const USDC_DOMAIN = { name: 'USDC', version: '2', chainId: 84532, verifyingContract: '0x036cbd53842c5426634e7929541ec2318f3dcf7e' }
+const USDT_DOMAIN = { name: 'USD\u20AE0', version: '1', chainId: 42161, verifyingContract: '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9' }
+const isDomain = (d, want) => d.name === want.name && d.version === want.version && Number(d.chainId) === want.chainId && String(d.verifyingContract).toLowerCase() === want.verifyingContract
 const PACK_ATOMIC = '10000000'
 
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE)) {
@@ -58,8 +61,8 @@ async function signerRequest(method, params = []) {
     if (String(from).toLowerCase() !== account.address.toLowerCase()) throw new Error('from is not the drive wallet')
     const td = typeof json === 'string' ? JSON.parse(json) : json
     const d = td.domain ?? {}
-    if (d.name !== USDC_DOMAIN.name || d.version !== USDC_DOMAIN.version || Number(d.chainId) !== USDC_DOMAIN.chainId || String(d.verifyingContract).toLowerCase() !== USDC_DOMAIN.verifyingContract) {
-      throw new Error(`the drive signs only USDC's Base Sepolia domain, not ${JSON.stringify(d)}`)
+    if (!isDomain(d, USDC_DOMAIN) && !isDomain(d, USDT_DOMAIN)) {
+      throw new Error(`the drive signs only USDC's Base Sepolia domain or Tether's Arbitrum domain, not ${JSON.stringify(d)}`)
     }
     const m = td.message ?? {}
     if (td.primaryType !== 'TransferWithAuthorization' || String(m.from).toLowerCase() !== account.address.toLowerCase() || String(m.value) !== PACK_ATOMIC) {
@@ -67,7 +70,7 @@ async function signerRequest(method, params = []) {
     }
     const { EIP712Domain: _drop, ...types } = td.types
     const sig = await account.signTypedData({ domain: d, types, primaryType: td.primaryType, message: m })
-    signedTyped.push({ primaryType: td.primaryType, value: String(m.value), to: String(m.to), validBefore: Number(m.validBefore) })
+    signedTyped.push({ token: isDomain(d, USDT_DOMAIN) ? 'USDT' : 'USDC', chainId: Number(d.chainId), primaryType: td.primaryType, value: String(m.value), to: String(m.to), validBefore: Number(m.validBefore) })
     return sig
   }
   throw new Error(`the drive does not ${method}`)
@@ -85,7 +88,7 @@ const mockWallet = (addr) => `(() => {
       if(method==='eth_accounts'||method==='eth_requestAccounts')return[ADDR];
       if(method==='eth_chainId')return chain;
       if(method==='net_version')return String(parseInt(chain,16));
-      if(method==='wallet_switchEthereumChain'){chain=params[0].chainId;setTimeout(()=>emit('chainChanged',chain),0);return null}
+      if(method==='wallet_switchEthereumChain'){chain=params[0].chainId;window.__cwChain=chain;setTimeout(()=>emit('chainChanged',chain),0);return null}
       if(method==='wallet_addEthereumChain')return null;
       if(method==='wallet_requestPermissions'||method==='wallet_getPermissions')return[{parentCapability:'eth_accounts'}];
       return remote(method,params||[])
@@ -174,7 +177,8 @@ const shot = async (name) => {
   fs.writeFileSync(file, Buffer.from(r.result.data, 'base64'))
   console.log(`   📸 ${file}`)
 }
-const BTN = `document.querySelector('[data-pay-usdc] button')`
+const BTN = `document.querySelector('[data-pay-usdc] button[data-pay-token="USDC"]')`
+const BTN_T = `document.querySelector('[data-pay-usdc] button[data-pay-token="USDT"]')`
 const NOTE = `document.querySelector('[data-pay-usdc] .pricing__usdcnote')?.textContent ?? ''`
 
 try {
@@ -182,8 +186,9 @@ try {
   await send('Page.navigate', { url: `${BASE}/pricing` }, sessionId)
   const label = await until(`${BTN}?.textContent || null`, 30000)
   check('with a wallet connected the pack card offers USDC beside the card button', label === 'Pay $10 in USDC', String(label))
+  check('and USDT under it, where that rail is open', (await ev(`${BTN_T}?.textContent ?? null`)) === 'Pay $10 in USDT')
   const fine = await ev(`document.querySelector('[data-pay-usdc] .pricing__usdcfine')?.textContent ?? ''`)
-  check('the line under it names the wallet and says where the answers go', new RegExp(`^From ${account.address.slice(0, 6)}…${account.address.slice(-4)}, on Base Sepolia\\. One signature, no gas\\. The answers go to the wallet that pays\\.$`).test(fine), fine)
+  check('the line under it names the wallet and says where the answers go', new RegExp(`^From ${account.address.slice(0, 6)}…${account.address.slice(-4)}, in USDC on Base Sepolia or USDT on Arbitrum\\. One signature, no gas\\. The answers go to the wallet that pays\\.$`).test(fine), fine)
   await ev(`document.querySelector('[data-pay-usdc]').scrollIntoView({ block: 'center' })`)
   await sleep(400)
   await shot('pay-usdc-0-offer.png')
@@ -208,6 +213,21 @@ try {
   check('the confirmation names the answers, the wallet and its balance', new RegExp(`^1,000 answers were added to ${account.address.slice(0, 6)}…${account.address.slice(-4)}\\. It now holds 1,000\\.`).test(done ?? ''), String(done ?? (await ev(NOTE))))
   check('the button is gone once paid: one press, one pack', (await ev(`${BTN} ? 'still' : 'gone'`)) === 'gone')
   await shot('pay-usdc-B-paid.png')
+
+  // ── C: the USDT button, on a fresh load of the page ────────────────────
+  calls.length = 0
+  signedTyped.length = 0
+  await send('Page.navigate', { url: `${BASE}/pricing` }, sessionId)
+  const labelT = await until(`${BTN_T}?.textContent || null`, 30000)
+  check('the USDT button is offered again on a fresh page', labelT === 'Pay $10 in USDT', String(labelT))
+  await ev(`document.querySelector('[data-pay-usdc]').scrollIntoView({ block: 'center' })`)
+  await ev(`${BTN_T}.click()`)
+  const doneT = await until(`(() => { const t = ${NOTE}; return /answers were added/.test(t) ? t : null })()`, 30000)
+  check('the wallet was moved to Arbitrum before it was asked to sign', (await ev(`window.__cwChain ?? null`)) === '0xa4b1', String(await ev(`window.__cwChain ?? null`)))
+  check('it was asked for exactly one signature: the pack, in Tether on Arbitrum', signedTyped.length === 1 && signedTyped[0].token === 'USDT' && signedTyped[0].chainId === 42161 && signedTyped[0].value === PACK_ATOMIC, JSON.stringify(signedTyped))
+  check('the server asked for payment, then took it', JSON.stringify(calls) === '[402,200]', JSON.stringify(calls))
+  check('the confirmation names the second pack and the new balance', new RegExp(`^1,000 answers were added to ${account.address.slice(0, 6)}…${account.address.slice(-4)}\\. It now holds 2,000\\.`).test(doneT ?? ''), String(doneT ?? (await ev(NOTE))))
+  await shot('pay-usdc-C-usdt-paid.png')
   check('no page exceptions', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
 } finally {
   ws.close()

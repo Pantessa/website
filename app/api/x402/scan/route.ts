@@ -9,7 +9,7 @@ import { clientIpFrom, bumpAndCheckCryptoPay } from '@/lib/turn-limits'
 import { isInternalRun } from '@/lib/internal-run'
 import { connectionKey } from '@/lib/called-it/connection'
 import { SCAN_DESCRIPTION, scanHttpDiscovery } from '@/lib/crypto-pay/discovery'
-import { paidScan, priceList } from '@/lib/crypto-pay/doors'
+import { paidScan, payOptions, priceList } from '@/lib/crypto-pay/doors'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
 import { bodyOf, challenge, json, paymentOf, receipt, resourceFor, transportFor } from '@/lib/crypto-pay/http'
 import { networkOf } from '@/lib/crypto-pay/spec'
@@ -22,7 +22,7 @@ const PATH = '/api/x402/scan'
 
 export async function GET() {
   const open = facilitatorChoice().kind !== 'none'
-  return json({ open, pay: 'x402 v2, USDC by EIP-3009 authorization', network: networkOf(), method: 'POST', body: { handle: 'an X handle', sym: 'a market ticker, like BTC' }, ...priceList().scan, description: SCAN_DESCRIPTION }, 200)
+  return json({ open, pay: 'x402 v2, USDC or USDT by EIP-3009 authorization', network: networkOf(), tokens: payOptions(), method: 'POST', body: { handle: 'an X handle', sym: 'a market ticker, like BTC' }, ...priceList().scan, description: SCAN_DESCRIPTION }, 200)
 }
 
 export async function POST(req: Request) {
@@ -39,6 +39,6 @@ export async function POST(req: Request) {
     return json(answer.body, answer.http, receipt(answer.settle))
   } catch {
     // Every money step answers for itself inside the door; this is a throw nobody expected, said without a guess.
-    return json({ status: 'refused', reason: 'Something went wrong on our side. If USDC left your wallet and no answers were added, send the same payment again (nothing more is charged) or write to hello@pantessa.com.', next: [] }, 500)
+    return json({ status: 'refused', reason: 'Something went wrong on our side. If USDC or USDT left your wallet and no answers were added, send the same payment again (nothing more is charged) or write to hello@pantessa.com.', next: [] }, 500)
   }
 }

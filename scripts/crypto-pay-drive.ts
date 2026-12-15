@@ -44,8 +44,8 @@ const TYPES = {
 type Accepted = { scheme: string; network: string; asset: string; amount: string; payTo: string; extra: { name: string; version: string } }
 type Required = { x402Version: number; accepts: Accepted[]; resource: { url: string }; extensions?: Record<string, unknown>; error?: string }
 
-async function payloadFor(account: PrivateKeyAccount, required: Required) {
-  const accepted = required.accepts[0]
+async function payloadFor(account: PrivateKeyAccount, required: Required, pick = 0) {
+  const accepted = required.accepts[pick]
   const now = Math.floor(Date.now() / 1000)
   const authorization = { from: account.address, to: accepted.payTo as `0x${string}`, value: accepted.amount, validAfter: String(now - 600), validBefore: String(now + 600), nonce: toHex(randomBytes(32)) }
   const signature = await account.signTypedData({
@@ -60,15 +60,16 @@ const headerOf = (payload: unknown) => Buffer.from(JSON.stringify(payload), 'utf
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...INTERNAL, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
 const handleFor = () => `d${randomBytes(6).toString('hex')}` // 13 characters, never scanned before
 
-type Paid = { status?: string; reason?: string; answers?: number; payment?: { wallet?: string; charged_usd?: number; transaction?: string | null; answers_bought?: number; answers_left?: number | null; note?: string } }
+type Paid = { status?: string; reason?: string; answers?: number; payment?: { wallet?: string; paid_in?: string; network?: string; charged_usd?: number; transaction?: string | null; answers_bought?: number; answers_left?: number | null; note?: string } }
 
 async function main() {
   const packWallet = privateKeyToAccount(generatePrivateKey())
   const scanWallet = privateKeyToAccount(generatePrivateKey())
   const mcpWallet = privateKeyToAccount(generatePrivateKey())
+  const usdtWallet = privateKeyToAccount(generatePrivateKey())
 
   // ── The pack, over HTTP ──
-  const info = (await (await fetch(`${BASE}/api/x402/answers`)).json()) as { open?: boolean; answers?: number; usd?: number; network?: string }
+  const info = (await (await fetch(`${BASE}/api/x402/answers`)).json()) as { open?: boolean; answers?: number; usd?: number; network?: string; tokens?: { token: string; chain: string; network: string }[] }
   check('GET /api/x402/answers says the door is open, and the pack', info.open === true && info.answers === 1000 && info.usd === 10, JSON.stringify(info))
   const ask = await post('/api/x402/answers', undefined)
   const required = (await ask.json()) as Required
@@ -86,6 +87,29 @@ async function main() {
   check('the paid answer carries PAYMENT-RESPONSE with the settlement', !!receipt && JSON.parse(Buffer.from(receipt, 'base64').toString('utf8')).success === true)
   const replay = (await (await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packPayment })).json()) as Paid
   check('the same payment sent again adds nothing', replay.status === 'paid' && replay.answers === 0 && replay.payment?.answers_left === 1000, JSON.stringify(replay))
+
+  // ── The pack and a scan in USDT (Tether on Arbitrum), over HTTP ──
+  const USDT_ARB = '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9'
+  check('the door names both tokens it takes', (info.tokens ?? []).map((t) => `${t.token}@${t.chain}`).join() === `USDC@${info.network === 'eip155:84532' ? 'Base Sepolia' : 'Base'},USDT@Arbitrum`, JSON.stringify(info.tokens))
+  const offerT = required.accepts?.[1]
+  check('the challenge offers USDT on Arbitrum beside USDC, for the same dollars', required.accepts?.length === 2 && offerT?.network === 'eip155:42161' && offerT.asset.toLowerCase() === USDT_ARB && offerT.amount === '10000000' && offerT.extra?.version === '1', JSON.stringify(offerT ?? null))
+  const packT = headerOf(await payloadFor(usdtWallet, required, 1))
+  const paidTRes = await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packT })
+  const paidT = (await paidTRes.json()) as Paid
+  check('a payment signed in USDT buys the pack for the wallet that signed, and says what it was paid in', paidTRes.status === 200 && paidT.status === 'paid' && paidT.answers === 1000 && paidT.payment?.wallet === usdtWallet.address.toLowerCase() && paidT.payment.paid_in === 'USDT' && paidT.payment.network === 'eip155:42161' && paidT.payment.charged_usd === 10 && paidT.payment.answers_left === 1000, JSON.stringify(paidT))
+  const receiptT = paidTRes.headers.get('payment-response')
+  check('its PAYMENT-RESPONSE names Arbitrum', !!receiptT && JSON.parse(Buffer.from(receiptT, 'base64').toString('utf8')).network === 'eip155:42161')
+  const replayT = (await (await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packT })).json()) as Paid
+  check('the same USDT payment sent again adds nothing', replayT.status === 'paid' && replayT.answers === 0 && replayT.payment?.answers_left === 1000, JSON.stringify(replayT))
+  const crossed = await payloadFor(usdtWallet, required, 1)
+  const crossedRes = await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': headerOf({ ...crossed, accepted: required.accepts[0] }) })
+  check('a USDT signature presented as the USDC offer is not a payment', crossedRes.status === 402, String(crossedRes.status))
+  const scanWalletT = privateKeyToAccount(generatePrivateKey())
+  const hT = handleFor()
+  const scanAskT = (await (await post('/api/x402/scan', { handle: hT, sym: 'BTC' })).json()) as Required
+  const freshT = await post('/api/x402/scan', { handle: hT, sym: 'BTC' }, { 'PAYMENT-SIGNATURE': headerOf(await payloadFor(scanWalletT, scanAskT, 1)) })
+  const freshTBody = (await freshT.json()) as Paid
+  check('a wallet with no answers pays $1 in USDT and the scan runs', freshT.status === 200 && freshTBody.payment?.charged_usd === 1 && freshTBody.payment.paid_in === 'USDT' && freshTBody.payment.answers_bought === 100 && / in USDT\./.test(freshTBody.payment.note ?? '') && !!freshT.headers.get('payment-response'), `${freshT.status} ${JSON.stringify(freshTBody).slice(0, 400)}`)
 
   // ── A scan, over HTTP ──
   check('a bad handle is refused before any challenge', (await post('/api/x402/scan', { handle: 'not a handle!!', sym: 'BTC' })).status === 400)
@@ -138,7 +162,7 @@ async function main() {
   check('the MCP server lists its four tools', JSON.stringify(tools) === JSON.stringify(['buy_answers', 'called_it_record', 'called_it_scan', 'pantessa_prices']), tools.join(','))
   const textOf = (r: unknown) => JSON.parse(((r as { content?: { text?: string }[] }).content?.[0]?.text ?? 'null') as string)
   const prices = textOf(await client.callTool({ name: 'pantessa_prices', arguments: {} }))
-  check('pantessa_prices says the prices from the code', prices.open === true && prices.scan.usd === 1 && prices.scan.answers === 100 && prices.pack.usd === 10)
+  check('pantessa_prices says the prices from the code, and the tokens taken', prices.open === true && prices.scan.usd === 1 && prices.scan.answers === 100 && prices.pack.usd === 10 && (prices.tokens as { token: string }[]).map((t) => t.token).join() === 'USDC,USDT', JSON.stringify(prices.tokens))
   const h3 = handleFor()
   const unpaid = (await client.callTool({ name: 'called_it_scan', arguments: { handle: h3, sym: 'BTC' } })) as { isError?: boolean; structuredContent?: Required }
   check('an unpaid tool call answers isError with the challenge as structuredContent', unpaid.isError === true && unpaid.structuredContent?.x402Version === 2 && unpaid.structuredContent.accepts?.[0]?.amount === '1000000' && unpaid.structuredContent.resource.url === 'mcp://tool/called_it_scan', JSON.stringify(unpaid).slice(0, 300))
@@ -152,6 +176,10 @@ async function main() {
   const bought = (await client.callTool({ name: 'buy_answers', arguments: {}, _meta: { 'x402/payment': await payloadFor(mcpWallet, buyAsk.structuredContent!) } })) as { isError?: boolean }
   const boughtBody = textOf(bought) as Paid
   check('buy_answers adds the pack to the paying wallet', !bought.isError && boughtBody.status === 'paid' && boughtBody.answers === 1000 && boughtBody.payment?.wallet === mcpWallet.address.toLowerCase(), JSON.stringify(boughtBody).slice(0, 300))
+  const usdtMcpWallet = privateKeyToAccount(generatePrivateKey())
+  const boughtT = (await client.callTool({ name: 'buy_answers', arguments: {}, _meta: { 'x402/payment': await payloadFor(usdtMcpWallet, buyAsk.structuredContent!, 1) } })) as { isError?: boolean; _meta?: Record<string, { success?: boolean; network?: string }> }
+  const boughtTBody = textOf(boughtT) as Paid
+  check('buy_answers takes USDT too, and its settlement names Arbitrum', !boughtT.isError && boughtTBody.status === 'paid' && boughtTBody.answers === 1000 && boughtTBody.payment?.paid_in === 'USDT' && boughtT._meta?.['x402/payment-response']?.network === 'eip155:42161', JSON.stringify(boughtT).slice(0, 400))
   await client.close()
   const batch = await fetch(`${BASE}/api/x402/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...INTERNAL }, body: JSON.stringify([1, 2, 3].map((id) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'pantessa_prices', arguments: {} } }))) })
   check('a JSON-RPC batch is refused: one message, one count on the fence', batch.status === 400, String(batch.status))
@@ -163,7 +191,7 @@ async function main() {
   }
   if (process.env.DATABASE_URL) {
     const { default: prisma } = await import('../lib/db')
-    for (const w of [packWallet, scanWallet, mcpWallet].map((a) => a.address.toLowerCase())) {
+    for (const w of [packWallet, scanWallet, mcpWallet, usdtWallet, scanWalletT, usdtMcpWallet].map((a) => a.address.toLowerCase())) {
       const rows = await prisma.cryptoPayment.findMany({ where: { payer: w } })
       check(`every row of ${w.slice(0, 8)} is internal, the double's kind, and granted or a proof`, rows.length > 0 && rows.every((r) => r.isInternal && r.kind === 'x402-fake' && (r.status === 'granted' || (r.status === 'proof' && r.answers === 0 && r.txHash === null))), JSON.stringify(rows.map((r) => [r.status, r.isInternal])))
       await prisma.creditLedgerEntry.deleteMany({ where: { ownerAddress: w } })

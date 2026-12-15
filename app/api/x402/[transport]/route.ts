@@ -19,7 +19,7 @@ import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
 import { readRecord } from '@/lib/called-it/record'
 import { ANSWERS_DESCRIPTION, SCAN_DESCRIPTION, answersMcpDiscovery, scanMcpDiscovery } from '@/lib/crypto-pay/discovery'
-import { buyAnswers, paidScan, priceList, type DoorAnswer } from '@/lib/crypto-pay/doors'
+import { buyAnswers, paidScan, payOptions, priceList, type DoorAnswer } from '@/lib/crypto-pay/doors'
 import { facilitatorChoice } from '@/lib/crypto-pay/facilitator'
 import { networkOf } from '@/lib/crypto-pay/spec'
 import { isInternalRun } from '@/lib/internal-run'
@@ -79,11 +79,12 @@ const handler = createMcpHandler(
       async () => ({
         content: text({
           open: facilitatorChoice().kind !== 'none',
-          pay: 'x402 v2, USDC by EIP-3009 authorization, carried in _meta["x402/payment"]',
+          pay: 'x402 v2, USDC or USDT by EIP-3009 authorization, carried in _meta["x402/payment"]',
           network: networkOf(),
+          tokens: payOptions(),
           scan: priceList().scan,
           pack: priceList().answers,
-          note: 'One answer is the unit. A scan costs the answers shown; a wallet that already holds them pays no USDC. A record scanned in the last day is free to read.',
+          note: 'One answer is the unit. A scan costs the answers shown; a wallet that already holds them pays nothing. `tokens` lists what this server takes: USDC always, USDT on Arbitrum where it is switched on, both by the same EIP-3009 authorization. A record scanned in the last day is free to read.',
         }),
       }),
     )
@@ -119,7 +120,7 @@ const handler = createMcpHandler(
     server.registerTool(
       ANSWERS_TOOL,
       {
-        title: 'Buy answers with USDC',
+        title: 'Buy answers',
         description: `${ANSWERS_DESCRIPTION} The first call answers with the x402 payment challenge; call again with the signed payment in _meta["x402/payment"].`,
         inputSchema: {},
       },
