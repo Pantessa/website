@@ -22,6 +22,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { readTokens } from '@/components/markets/chart/chart-tokens'
+import { chartPairFor, chartUnitOf } from '@/lib/charts'
 import { VERDICT_GLYPH, createCalledPins, type CalledInks, type CalledPinsController } from '@/lib/tv/called-pins'
 import { PIN_URL_MAX, POST_ID_RE, VERDICT_WORDS, normalizeHandle, postRefFromUrl, recordHref, type CalledRecord, type CalledSide, type RecordResponse, type ReplotOffer } from './spec'
 import { CALL_PARAM, callHref, parseCallParam } from './gtm'
@@ -1029,6 +1030,7 @@ export function useCalledPins(symbol: string): CalledPinsController {
   if (!ref.current) {
     ref.current = createCalledPins({
       symbol,
+      unit: chartUnitOf(chartPairFor(symbol)),
       inks: inksNow,
       // A dot or a card pressed again closes its call card.
       onPick: (postId) => useCalled.getState().focus(useCalled.getState().focusId === postId ? null : postId, 'chart'),
