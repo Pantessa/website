@@ -489,14 +489,14 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
         className={`xcc-open mono${plot ? ' is-on' : ''}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={plot ? `@${plot.handle}'s calls are on this chart. Plot another X account.` : "Plot an X account's calls on this chart: every post where the account took a side, pinned on the day it was posted"}
+        title={plot ? `@${plot.handle}'s calls are on this chart. Scan another X account.` : "Scan an X account and pin its calls on this chart: every post where the account took a side, on the day it was posted"}
         onClick={() => setOpen((o) => !o)}
         data-journey="called_door"
       >
         {/* The door always says what it does. The plotted handle and its count are on the record card above the chart, so
             the button never names them; while a scan runs, the pill says so, so a press never looks like nothing happened. */}
         <XMark />
-        <span className="xcc-open__label">Plot an X account</span>
+        <span className="xcc-open__label">Scan account</span>
         {plot && status.pill && (status.kind === 'scanning' || status.kind === 'loading') && (
           // A partial read's scope rides with the bare count: on hover, and for a screen reader (the band under the chart says it in words).
           <span className="xcc-open__state" aria-live="polite" title={status.scope ? `${status.pill}, ${status.scope}` : undefined} data-scope={status.scope || undefined}>

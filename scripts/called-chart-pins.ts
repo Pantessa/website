@@ -168,7 +168,7 @@ export function calledChartPins(check: Check): void {
         // address hook gives it one only from the mark a Plot press left before it went to connect X (read once).
         !/open\(symbol, plot, opts\) \{[\s\S]*?byHand: true[\s\S]*?\n    plotHandle/.test(src) && /load\(plot, \{ fit: opts\?\.fit \?\? true, byHand: opts\?\.byHand \}\)/.test(src) &&
         /byHand: plot \? pressedBeforeSignIn\(plot\.handle, symbol\) : false/.test(src) && /function pressedBeforeSignIn[\s\S]{0,300}plotIntentMatches\(raw, handle, symbol, Date\.now\(\)\)[\s\S]{0,120}removeItem\(PLOT_INTENT_KEY\)/.test(src) && /setSide\(side\)[\s\S]{0,400}keep: true \}\)/.test(src) &&
-        /const status = plotStatus\(/.test(door) && /xcc-open__state/.test(door) && />Plot an X account<\/span>/.test(door) && !/xcc-open__label">\{plot/.test(door) && /className="xcc-note" role="status"/.test(door) && /status\.kind === 'unscanned' && status\.canScan/.test(door),
+        /const status = plotStatus\(/.test(door) && /xcc-open__state/.test(door) && />Scan account<\/span>/.test(door) && !/xcc-open__label">\{plot/.test(door) && /className="xcc-note" role="status"/.test(door) && /status\.kind === 'unscanned' && status\.canScan/.test(door),
     )
   }
   const rec = record()
@@ -1050,8 +1050,8 @@ export async function calledChartPinsServed(check: Check, BASE: string): Promise
   const plotted = await get('/t/BTC?x=pantessa_test&side=bear')
   const classic = await get('/t/BTC?chart=classic')
   check(
-    'called chart (served): the symbol page serves the door on its chart bar ("Plot an X account", empty) and no Calls strip: a plot is read from the address after the page mounts, so a link with `?x=` is the same HTML and never an error',
-    page.status === 200 && page.text.includes('data-called-door="empty"') && />Plot an X account<\/span>/.test(page.text) && !page.text.includes('data-called=') && plotted.status === 200 && plotted.text.includes('data-called-door="empty"') && classic.status === 200 && classic.text.includes('data-called-door="empty"'),
+    'called chart (served): the symbol page serves the door on its chart bar (X logo + "Scan account", empty) and no Calls strip: a plot is read from the address after the page mounts, so a link with `?x=` is the same HTML and never an error',
+    page.status === 200 && page.text.includes('data-called-door="empty"') && />Scan account<\/span>/.test(page.text) && !page.text.includes('data-called=') && plotted.status === 200 && plotted.text.includes('data-called-door="empty"') && classic.status === 200 && classic.text.includes('data-called-door="empty"'),
     `status ${page.status}/${plotted.status}/${classic.status}`,
   )
   const order = page.text.indexOf('data-called-door') > 0 && page.text.indexOf('data-called-door') < page.text.indexOf('mk-vs__open')
