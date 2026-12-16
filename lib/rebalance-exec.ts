@@ -26,7 +26,7 @@ import {
 } from './rebalance'
 
 /** Mirrors lib/aave-exec's endpoint — the free first-party Aave MCP. */
-const AAVE_MCP = 'https://aave-mcp.yeetful.com/mcp'
+const AAVE_MCP = 'https://aave-mcp.pantessa.com/mcp'
 const PROVIDER_TIMEOUT_MS = 8_000
 
 const withTimeout = <T,>(p: Promise<T>): Promise<T> =>
