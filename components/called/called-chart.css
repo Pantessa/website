@@ -152,8 +152,10 @@
 .xcc-gate__seat { display: contents; }
 /* Side by side where there is room (the record page); stacked, each full width, in the chart's narrow popover. */
 .xcc-door .xcc-gate .xcc-gate__acts .xcc-gate__go { flex: 1 1 180px; }
-.xcc-gate__xgo { border: 1px solid var(--line-2); border-radius: 0; background: var(--bg); color: var(--fg); font-size: var(--fs-base); }
-.xcc-gate__xgo:hover:not(:disabled) { border-color: var(--fg); }
+/* A flat fill, never an outline: the kit's cut corner is a clip-path, and it sliced a border off at both cuts. The fill is
+   lighter than the kit's quiet grey, which vanished into the gate's violet tint. */
+.xcc-door .xcc-gate .xcc-gate__xgo { border: 0; border-radius: 0; background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); font-size: var(--fs-base); }
+.xcc-door .xcc-gate .xcc-gate__xgo:hover:not(:disabled) { border: 0; filter: brightness(1.25); }
 .xcc-gate__xgo .xcc-gate__x { width: 15px; height: 15px; }
 .xcc-gate__cancel { align-self: flex-start; }
 @media (max-width: 480px) { .xcc-gate__go { flex: 1 1 100%; } }
