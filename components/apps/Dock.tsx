@@ -18,6 +18,7 @@ import { useAppsUi } from '@/lib/apps-page-ui'
 import { chatScopeLabel } from '@/lib/apps-page'
 import { DOCK_SHORTCUT_HINT, isChatShortcut } from '@/lib/apps-dock'
 import { cleanServerName } from '@/lib/utils'
+import { DockHistoryButton, DockRecent } from '@/components/apps/DockHistory'
 import './apps.css'
 import './dock.css'
 
@@ -51,7 +52,8 @@ export function DockScope({ servers: given }: { servers: McpServer[] }) {
   )
 }
 
-/** New chat (only once there is a thread to leave), expand (the
+/** Past chats (the list opens over the thread: components/apps/DockHistory),
+ *  new chat (only once there is a thread to leave), expand (the
  *  conversation takes the whole main area; the APPS tab brings the page
  *  back) and close (the page keeps one pinned ask bar). */
 export function DockControls() {
@@ -70,6 +72,7 @@ export function DockControls() {
   }
   return (
     <>
+      <DockHistoryButton />
       {hasThread && (
         <button type="button" className="apg-dock__btn" onClick={newChat} aria-label="Start a new chat" title="New chat" data-dock-new="">
           <SquarePen width={15} height={15} aria-hidden />
@@ -89,6 +92,7 @@ export function DockControls() {
  *  the cursor in its composer. Mounted only beside the apps page. */
 export function DockShortcut() {
   const setChatOpen = useAppsUi((s) => s.setChatOpen)
+  const setHistoryOpen = useAppsUi((s) => s.setHistoryOpen)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
@@ -97,6 +101,8 @@ export function DockShortcut() {
       // A dialog (the add-MCP form, a sheet) owns the keyboard while open.
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
       e.preventDefault()
+      // The composer is under the list of past chats while that is up.
+      setHistoryOpen(false)
       setChatOpen(true)
       // The dock un-hides on the next commit; wait for its composer.
       let tries = 0
@@ -112,7 +118,7 @@ export function DockShortcut() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [setChatOpen])
+  }, [setChatOpen, setHistoryOpen])
   return null
 }
 
@@ -138,6 +144,8 @@ export function DockEmpty({ count, onPick, phone }: { count: number; onPick: (pr
           ))}
         </div>
       )}
+      {/* The way back to an older thread (nothing with no past chat). */}
+      <DockRecent phone={phone} />
       {/* A phone has no page beside the chat and no "/" key to press. */}
       {!phone && (
         <p className="apgd-empty__hint" data-dock-hint="">

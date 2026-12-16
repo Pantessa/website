@@ -109,7 +109,11 @@ export default function ChatWorkspace({ chatId }: { chatId?: string }) {
     setCurrentChatId(chatId)
     void loadChat(chatId).then((chat) => {
       if (chat) {
-        setActiveServerIds(chat.activeServerIds)
+        // The chat's own apps come back with it. A chat that recorded none
+        // keeps the apps on screen: beside the apps page an empty set is a
+        // blank page ("Pick an app to start") under a thread that just
+        // opened (2026-12-16, past chats in the dock).
+        if (chat.activeServerIds.length > 0) setActiveServerIds(chat.activeServerIds)
       } else if (useYeetfulStore.getState().authedAddress) {
         // Signed in and the chat definitively isn't loadable (deleted, or
         // another wallet's): a dead id would otherwise hold the chat loader
