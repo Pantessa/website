@@ -170,6 +170,11 @@ export function calledChartPins(check: Check): void {
         /byHand: plot \? pressedBeforeSignIn\(plot\.handle, symbol\) : false/.test(src) && /function pressedBeforeSignIn[\s\S]{0,300}plotIntentMatches\(raw, handle, symbol, Date\.now\(\)\)[\s\S]{0,120}removeItem\(PLOT_INTENT_KEY\)/.test(src) && /setSide\(side\)[\s\S]{0,400}keep: true \}\)/.test(src) &&
         /const status = plotStatus\(/.test(door) && /xcc-open__state/.test(door) && />Scan account<\/span>/.test(door) && !/xcc-open__label">\{plot/.test(door) && /className="xcc-note" role="status"/.test(door) && /status\.kind === 'unscanned' && status\.canScan/.test(door),
     )
+    check(
+      "called-chart door: a press inside the gate's sign-in (the unified door, the wallet list, any modal) never closes the popover: they are portals outside the seat, and closing unmounted the gate mid-press so X, Apple, Google and email did nothing from a plot (2026-12-16). X is a sign-in button of its own beside the wallet, the X logo in it",
+      /const SIGN_IN_LAYER = '\[data-sheet="door"\], \[data-rk\], \[aria-modal="true"\]'/.test(door) && /const onDown = \(e: PointerEvent\) => \{[\s\S]{0,400}if \(t\?\.closest\?\.\(SIGN_IN_LAYER\)\) return\s+if \(seatRef\.current && !seatRef\.current\.contains\(t\)\) setOpen\(false\)/.test(door) &&
+        /className="xcc-btn sk-btn xcc-gate__go xcc-gate__xgo" onClick=\{withX\}/.test(door) && /Sign in with <XMark className="xcc-gate__x" \/>/.test(door) && !/No wallet yet\?/.test(door),
+    )
   }
   const rec = record()
   const call = (v: CallVerdict) => rec.calls.find((c) => c.verdict === v)

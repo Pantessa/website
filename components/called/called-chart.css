@@ -147,7 +147,15 @@
 .xcc-gate__acts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .xcc-gate__go { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; font-weight: 600; text-decoration: none; }
 .xcc-gate__x { width: 14px; height: 14px; flex: none; }
-.xcc-gate__alt { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+/* The two sign-ins share a row: the wallet (filled) and X (outlined, the logo in its own colour). */
+.xcc-gate__acts { gap: 10px; }
+.xcc-gate__seat { display: contents; }
+/* Side by side where there is room (the record page); stacked, each full width, in the chart's narrow popover. */
+.xcc-door .xcc-gate .xcc-gate__acts .xcc-gate__go { flex: 1 1 180px; }
+.xcc-gate__xgo { border: 1px solid var(--line-2); border-radius: 0; background: var(--bg); color: var(--fg); font-size: var(--fs-base); }
+.xcc-gate__xgo:hover:not(:disabled) { border-color: var(--fg); }
+.xcc-gate__xgo .xcc-gate__x { width: 15px; height: 15px; }
+.xcc-gate__cancel { align-self: flex-start; }
 @media (max-width: 480px) { .xcc-gate__go { flex: 1 1 100%; } }
 .xcc-door__k { flex: none; font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
 .xcc-door__chips, .xcc-door__you { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; font-size: 12.5px; }
