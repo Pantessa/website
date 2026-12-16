@@ -128,6 +128,7 @@ export const FIRST_PARTY_APP_SLUGS: ReadonlySet<string> = new Set([
   'near-intents-mcp-yeetful',
   'near-intents-free',
   'near-intents',
+  'basenames-free',
 ])
 
 export function isFirstPartyApp(row: AppRow): boolean {

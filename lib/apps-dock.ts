@@ -120,6 +120,7 @@ const FAMILY_LINE: Partial<Record<AppFamily, string>> = {
 const SLUG_LINE: Record<string, string> = {
   'yeetful-tool-wallet': 'Every token you hold, on every chain.',
   'yeetful-tool-funding': 'Finds the money for an ask from anywhere in your wallet.',
+  'basenames-free': 'A name for your wallet on Base, like you.base.eth.',
 }
 
 /** The first sentence of a description, with the catalog's boilerplate taken
