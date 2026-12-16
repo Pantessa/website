@@ -29,7 +29,7 @@ import { normalizeWorth } from '@/lib/chain-lexicon'
 import type { EvmTxRequest } from '@/lib/transaction-layer'
 import type { McpServer } from '@/lib/store'
 
-export const LIDO_MCP = 'https://lido-mcp.yeetful.com/mcp'
+export const LIDO_MCP = 'https://lido-mcp.pantessa.com/mcp'
 
 /** Canonical Lido mainnet contracts — the guard's source of truth. A build
  *  whose recipient is anything else dies here, whatever the MCP said. */

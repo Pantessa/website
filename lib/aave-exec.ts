@@ -36,7 +36,7 @@ import { humanToAtoms } from '@/lib/cow'
 import { callMcpTool } from '@/lib/mcp-call'
 import { aaveReserveSymbolFor, buildWethWrapTx, guardWethWrap, planWethWrap, wrapGasReserveWei, type WrapPlan } from '@/lib/weth-wrap'
 
-export const AAVE_MCP = 'https://aave-mcp.yeetful.com/mcp'
+export const AAVE_MCP = 'https://aave-mcp.pantessa.com/mcp'
 
 export interface AaveJobParams {
   op: 'supply' | 'repay'

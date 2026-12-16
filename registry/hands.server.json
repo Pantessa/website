@@ -13,7 +13,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://hands-mcp.yeetful.com/mcp"
+      "url": "https://hands-mcp.pantessa.com/mcp"
     }
   ],
   "_meta": {

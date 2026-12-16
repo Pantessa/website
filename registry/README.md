@@ -8,7 +8,7 @@ ownership.
 
 | server | manifest | endpoint | docs |
 |---|---|---|---|
-| `com.pantessa/hands` | `hands.server.json` | `https://hands-mcp.yeetful.com/mcp` | `/docs/desk` |
+| `com.pantessa/hands` | `hands.server.json` | `https://hands-mcp.pantessa.com/mcp` | `/docs/desk` |
 | `com.pantessa/desk` | `desk.server.json` | `https://www.pantessa.com/api/broker/mcp` | `/docs/desk` |
 
 The `.server.json` files follow the official MCP registry `server.schema.json`

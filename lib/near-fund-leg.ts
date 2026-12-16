@@ -35,7 +35,7 @@ import { formatAtoms } from '@/lib/cow'
 import { guardCrossChainBuild, type BuiltSwap } from '@/lib/cross-chain-swap'
 import type { GuardrailCheck } from '@/lib/tx-guardrails'
 
-export const NEAR_INTENTS_MCP = process.env.NEAR_INTENTS_MCP_URL || 'https://near-intents.yeetful.com/mcp'
+export const NEAR_INTENTS_MCP = process.env.NEAR_INTENTS_MCP_URL || 'https://near-intents.pantessa.com/mcp'
 
 /** 1Click's `blockchain` id for Robinhood Chain. */
 export const NEAR_ROBINHOOD_CHAIN = 'hood'

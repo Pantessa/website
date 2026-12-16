@@ -31,7 +31,7 @@ import { humanToAtoms } from '@/lib/cow'
 import { publicClientFor } from '@/lib/chains'
 import { callMcpTool } from '@/lib/mcp-call'
 
-export const MORPHO_MCP = 'https://morpho-mcp.yeetful.com/mcp'
+export const MORPHO_MCP = 'https://morpho-mcp.pantessa.com/mcp'
 
 /** Chain name for replies/summaries. */
 export const morphoChainName = (chainId: MorphoChainId): string => (chainId === 1 ? 'Ethereum' : 'Base')

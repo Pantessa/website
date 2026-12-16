@@ -57,7 +57,7 @@ export default function DeskDocsPage() {
         <h2>Connect</h2>
         <p>The hands MCP, in Claude Code or any MCP client that speaks Streamable HTTP:</p>
         <pre className="splash__code mono">
-          claude mcp add --transport http pantessa-hands https://hands-mcp.yeetful.com/mcp
+          claude mcp add --transport http pantessa-hands https://hands-mcp.pantessa.com/mcp
         </pre>
         <p>The desk MCP:</p>
         <pre className="splash__code mono">
