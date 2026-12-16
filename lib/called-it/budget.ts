@@ -5,6 +5,13 @@
 // (a SIWE session) or `ip:<hash>` (anyone else; the address is never stored,
 // only a salted sha256 prefix, lib/turn-limits hashIp). The first two are
 // PROVEN and get FREE_SCANS_PER_DAY free; a guest gets GUEST_SCANS_PER_DAY.
+//
+// A NEW SCAN NEEDS A WALLET (Nate, 2026-12-15). An X sign-in alone no longer
+// starts one: without a wallet session beside it (a connected wallet that
+// signed in, or the wallet an email, Google, Apple or X sign-up makes) an X
+// requester has a guest's scans, which is none. A wallet the browser only
+// claims is not one: the session is the proof. Records already scanned still
+// open for everyone (hasWallet, allowanceFor).
 // Over all of them the house spends at most DAILY_USD_CAP on FREE scans in
 // a UTC day, and a free scan is refused while what is left could not pay for
 // a whole scan at its cap (so the cap is a ceiling, never a target).
@@ -183,7 +190,7 @@ function getAnswers(ctx: { handle?: string; symbol?: string }): { label: string;
 }
 
 /**
- * The sign-in door of a refusal a sign-in opens (a guest's). A page draws it as the unified sign-in door, aimed back at
+ * The sign-in door of a refusal a wallet opens (a guest's, or an X sign-in's with no wallet). A page draws it as the unified sign-in door, aimed back at
  * this handle and market (components/called/ScanDoors); followed as a plain link it is the record's own page.
  */
 function signInDoor(ctx: { handle?: string; symbol?: string }): { label: string; href: string } {
@@ -211,6 +218,11 @@ export function guestScansPerDay(env: Record<string, string | undefined> = proce
   return fakeModeOn(env) ? 2 : GUEST_SCANS_PER_DAY
 }
 
+/** The ask comes with a wallet: a wallet session is the requester, or rides beside an X identity as the owner. */
+export function hasWallet(i: { requester: Requester; owner?: string | null }): boolean {
+  return !!i.owner || /^w:./.test(i.requester)
+}
+
 /** scansLeft for an admin: no daily count applies. */
 export const ADMIN_SCANS_LEFT = Number.MAX_SAFE_INTEGER
 
@@ -220,7 +232,9 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     return { ok: true, scansLeft: ADMIN_SCANS_LEFT, postCap: i.postCap, usdLeft: Math.max(0, Math.round((i.capUsd - i.spentTodayUsd) * 1e6) / 1e6), charge: 0 }
   }
   const proven = isProven(i.requester)
-  const perDay = proven ? freeScansPerDay() : guestScansPerDay()
+  // A NEW SCAN NEEDS A WALLET: an X sign-in with no wallet session has a guest's scans (none, unless the env gives guests some).
+  const walleted = hasWallet(i)
+  const perDay = walleted ? freeScansPerDay() : guestScansPerDay()
   const worst = maxScanCostUsd(i.postCap)
   const usdLeft = Math.max(0, Math.round((i.capUsd - i.spentTodayUsd) * 1e6) / 1e6)
   const lookups = proven ? PROVEN_LOOKUPS_PER_DAY : GUEST_LOOKUPS_PER_DAY
@@ -256,9 +270,9 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     ? `This connection has started today's ${perIp} free scan${perIp === 1 ? '' : 's'}.`
     : !freeLeft
     ? perDay === 0
-      ? proven
+      ? walleted
         ? 'Free scans are off here.'
-        : 'A free scan needs a sign-in.'
+        : 'A free scan needs a connected wallet.'
       : `You have used today's free ${perDay === 1 ? 'scan' : `${perDay} scans`}.`
     : // It said "the house has spent its $5.00": true when a scan's worst case was $0.76, false at 800 posts ($4.01), where the pool rests after about a dollar.
       `Free scans are resting for today: what is left of the house's $${i.capUsd.toFixed(2)} a day for them cannot cover a whole scan.`
@@ -305,13 +319,13 @@ export function allowanceFor(i: AllowanceInput): Allowance {
     return {
       ok: false,
       over: 'requester',
-      reason: proven
+      reason: walleted
         ? `${why} The next free one comes back ${back}.${paidWords}`
         : perDay === 0
-          ? `Starting a new scan needs a sign-in: verify with X or sign in with a wallet (${freeScansPerDay()} free scan${freeScansPerDay() === 1 ? '' : 's'} a day, more for ${price} answers each). Every record already scanned opens for everyone${pastes ? ', and one post can be pasted by its link' : ''}.`
-          : `You have used today's ${perDay} free scans. Verify with X or sign in with a wallet for more, or open a handle that is already plotted.`,
-      // A guest's first door is the sign-in (the free daily scan); pricing rides beside it.
-      next: proven ? doors : [signInDoor(i), ...doors],
+          ? `Starting a new scan needs a connected wallet: connect one, or sign up with email or Google and one is made for you (${freeScansPerDay()} free scan${freeScansPerDay() === 1 ? '' : 's'} a day, more for ${price} answers each). Every record already scanned opens for everyone${pastes ? ', and one post can be pasted by its link' : ''}.`
+          : `You have used today's ${perDay} free scans. Connect a wallet for more, or open a handle that is already plotted.`,
+      // With no wallet (a guest, or an X sign-in alone) the first door is the sign-in, which connects one; pricing rides beside it.
+      next: walleted ? doors : [signInDoor(i), ...doors],
     }
   }
   return {

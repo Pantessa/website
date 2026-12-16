@@ -15,14 +15,16 @@
 // are already plotted (one tap, no scan) and "Plot yourself" (Verify with X,
 // lane AUTH's button, mounted as it is). Enter plots.
 //
-// A NEW HANDLE NEEDS A CONNECTED ACCOUNT (Nate, 2026-12-10). A visitor with no
-// X account connected and no wallet sign-in who presses Plot on a handle
-// nobody has plotted on this market gets the gate in place of the press: one
-// "Connect X" button that comes straight back to the plot (the chart with the
-// handle on it, or the record's page) with the scan already running. A
-// handle already plotted still opens for everyone with no sign-in. The scan
-// route refuses a guest scan anyway (budget GUEST_SCANS_PER_DAY 0); the gate
-// says so before the press instead of after it.
+// A NEW HANDLE NEEDS A CONNECTED WALLET (Nate, 2026-12-15; it was "an X account
+// or a wallet" from 2026-12-10). A visitor with no wallet signed in who presses
+// Plot on a handle nobody has plotted on this market gets the gate in place of
+// the press: one button that opens the unified sign-in door (connect a wallet,
+// or sign up and one is made) and comes straight back to the plot (the chart
+// with the handle on it, or the record's page) with the scan already running.
+// An X account alone is not enough. A handle already plotted still opens for
+// everyone with no sign-in. The scan route refuses a scan with no wallet
+// session anyway (budget walletNeededToScan); the gate says so before the
+// press instead of after it.
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { AtSign, X } from 'lucide-react'
 import ScanDoors from '@/components/called/ScanDoors'
@@ -59,7 +61,6 @@ export interface HandleDoorProps {
 }
 
 const MARKET_RE = /^[A-Za-z0-9.:^-]{1,24}$/
-const PROD_ORIGIN = 'https://www.pantessa.com'
 
 interface XDoor {
   known: boolean
@@ -132,10 +133,13 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   // handle's plot and claims nothing: whether a plot is verified is the record's to say.
   const xdoor = useXDoor()
   const me = xdoor.handle
-  // A wallet sign-in proves the visitor as well as X does (the scan route takes either).
+  // A new scan needs a wallet: only a wallet session passes the gate (the scan route asks the same). X alone does not.
   const session = useSession()
-  const proven = !!me || !!session.address
-  // The handle a press is waiting on: set when a signed-out visitor pressed Plot on a handle nobody has plotted here.
+  const proven = !!session.address
+  // Read at each step of a press's wait, not at the press (a closure would keep the press's copy).
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  // The handle a press is waiting on: set when a visitor with no wallet pressed Plot on a handle nobody has plotted here.
   const [gate, setGate] = useState<{ handle: string; symbol: string; sure: boolean } | null>(null)
   const [checking, setChecking] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -213,15 +217,16 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
   const gateOrGo = async (h: string, on: string) => {
     const sure = !!symbol || marketChosen
     setChecking(true)
-    // Pressed before /api/x/me answered: wait for it (a connected X account goes straight through).
-    const x = xdoor.known ? xdoor : await xdoor.answer
-    if (x.handle || session.address) {
+    // Pressed before the session answered: wait for it (a wallet already signed in goes straight through).
+    const until = Date.now() + 4000
+    while (sessionRef.current.status === 'loading' && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
+    if (sessionRef.current.address) {
       setChecking(false)
       return go(h, side, on, sure)
     }
     const known = await alreadyPlotted(h, on)
     setChecking(false)
-    if (known) return go(h, side, on, sure)
+    if (known || sessionRef.current.address) return go(h, side, on, sure)
     // The press waits through the sign-in: the page it comes back to plots and scans this handle (read once).
     try {
       window.sessionStorage.setItem(PLOT_INTENT_KEY, plotIntentForSignIn(h, on, Date.now(), sure))
@@ -231,7 +236,7 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
     setGate({ handle: h, symbol: on, sure })
   }
 
-  // Signed in while the gate is up (the wallet door, which keeps the visitor on this page): the press goes through.
+  // A wallet signed in while the gate is up (the door's wallet lane keeps the visitor on this page): the press goes through.
   useEffect(() => {
     if (gate && proven) {
       setGate(null)
@@ -258,7 +263,7 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
         e.preventDefault()
         // The button is always live: with nothing to plot yet, the press puts the cursor where the handle goes.
         if (!handle || !marketOk) return inputRef.current?.focus()
-        // Not proven (or not known yet): a new handle waits on a connected account.
+        // No wallet signed in (or not known yet): a new handle waits on one.
         if (!proven) return void gateOrGo(handle, sym)
         go(handle, side, sym)
       }}
@@ -307,7 +312,7 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
           A handle is 1 to 15 letters, numbers or underscores. A link must be an x.com profile.
         </p>
       ) : null}
-      {gate ? <PlotGate gate={gate} next={backTo(gate.handle, gate.symbol)} where={variant === 'chart' ? 'chart' : 'record'} available={xdoor.available} onCancel={() => setGate(null)} /> : null}
+      {gate ? <PlotGate gate={gate} next={backTo(gate.handle, gate.symbol)} where={variant === 'chart' ? 'chart' : 'record'} onCancel={() => setGate(null)} /> : null}
       {plotted.length > 0 && !gate && (
         <div className="xcc-door__more">
           <span className="xcc-door__k mono">Already plotted</span>
@@ -345,32 +350,28 @@ export default function HandleDoor({ symbol, initialMarket, initialHandle = '', 
 }
 
 /**
- * The gate: a new handle needs a connected account. ONE primary press, Connect X, which goes to X and comes back to
- * `next` with the plot open and its scan running. A visitor with a Pantessa account signs in instead (the unified door,
- * aimed at the same place). Where X sign-in is not switched on (a preview), the button points at pantessa.com.
+ * The gate: a new handle needs a connected wallet (Nate, 2026-12-15). ONE primary press, the unified sign-in door
+ * (rule 6): a wallet connects and signs in on this page and the press goes through; an email or Google sign-up makes
+ * the account and its wallet and comes back to `next` with the plot open and its scan running.
  *
- * ONE TRIP MAKES THE ACCOUNT (Nate, 2026-12-10): where the embedded sign-in (Privy) has X, the press is Privy's
- * "Continue with X" with no door in between: the same trip to X makes the Pantessa account and its wallet, signs it
- * in, and seats the X identity the site's own X button seats (components/EmbeddedOAuthReturn seatX). The page then
- * loads `next` fresh, so the plot reads the visitor as proven and the scan starts. The site's own X sign-in is the
- * fallback: no Privy, X off at Privy, an app's in-app browser, or a start that failed.
+ * X IS STILL ONE TRIP, WHERE IT MAKES A WALLET (Nate, 2026-12-10): where the embedded sign-in (Privy) has X, a quiet
+ * second press is Privy's "Continue with X" with no door in between: the same trip to X makes the Pantessa account
+ * and its wallet, signs it in, and seats the X identity (components/EmbeddedOAuthReturn seatX). The site's own X
+ * sign-in is no longer offered here: it proves an X account and makes no wallet, so it does not open a scan.
  */
-function PlotGate({ gate, next, where, available, onCancel }: { gate: { handle: string; symbol: string }; next: string; where: 'chart' | 'record'; available: boolean; onCancel: () => void }) {
-  // The return carries `from=plot`: the campaign landing (proxy.ts) would otherwise read the trip back from X as a
-  // stranger arriving and move a phone off the chart, or a desktop off the record. The page drops the marker once read.
+function PlotGate({ gate, next, where, onCancel }: { gate: { handle: string; symbol: string }; next: string; where: 'chart' | 'record'; onCancel: () => void }) {
+  // The return carries `from=plot`: the campaign landing (proxy.ts) would otherwise read the trip back from a sign-up as
+  // a stranger arriving and move a phone off the chart, or a desktop off the record. The page drops the marker once read.
   const back = `${next}${next.includes('?') ? '&' : '?'}${FROM_PLOT_PARAM}=${FROM_PLOT_VALUE}`
-  const start = `/api/x/auth/start?next=${encodeURIComponent(back)}`
-  const href = available ? start : `${PROD_ORIGIN}${back}`
   const auth = useEmbeddedAuth()
   // Read at each step of the wait below, not at the press (a closure would keep the press's copy).
   const authRef = useRef(auth)
   authRef.current = auth
   const [leaving, setLeaving] = useState(false)
-  const viaPrivy = embeddedEnabled && xSignInEnabled
-  const connect = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (!viaPrivy || e.metaKey || e.ctrlKey || e.shiftKey) return
-    // Inside an app's own browser a provider may refuse the sign-in; the site's own X trip works there.
-    if (!oauthAllowedIn(inAppBrowserOf(navigator.userAgent))) return
+  const [viaPrivy, setViaPrivy] = useState(false)
+  // Inside an app's own browser a provider may refuse the sign-in: no X press there, the door has the other lanes.
+  useEffect(() => setViaPrivy(embeddedEnabled && xSignInEnabled && oauthAllowedIn(inAppBrowserOf(navigator.userAgent))), [])
+  const withX = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault()
     if (leaving) return
     setLeaving(true)
@@ -380,46 +381,47 @@ function PlotGate({ gate, next, where, available, onCancel }: { gate: { handle: 
     } catch {
       /* no storage: the return still signs in through Privy; the plot opens with one more press */
     }
-    // Privy may still be starting (its config is a cross-origin read): give it a moment, then fall back.
+    // Privy may still be starting (its config is a cross-origin read): give it a moment.
     const begin = async () => {
       const until = Date.now() + 4000
       while (!authRef.current.ready && Date.now() < until) await new Promise((r) => setTimeout(r, 150))
       await authRef.current.startOAuth('x')
     }
     begin().catch(() => {
+      // The trip did not start: the press is live again, and the wallet door beside it still works.
       try {
         window.sessionStorage.removeItem(OAUTH_INTENT_KEY)
       } catch {
         /* ignore */
       }
-      window.location.href = href
+      setLeaving(false)
     })
   }
-  const signIn = <span className="xcc-gate__alt-k">Have a Pantessa account? </span>
   return (
     <div className="xcc-gate" role="status" data-called-gate={gate.handle}>
       <p className="xcc-gate__line">
-        Nobody has plotted <b>@{gate.handle}</b> on {gate.symbol} yet. Connect your X account to plot them{viaPrivy ? '. That also makes your Pantessa account' : ''}. You come straight back {where === 'chart' ? 'to this chart' : 'to their record'}, and the scan starts on its own.
+        Nobody has plotted <b>@{gate.handle}</b> on {gate.symbol} yet. Connect a wallet to plot them{embeddedEnabled ? ', or sign up with email or Google and one is made for you' : ''}. You come straight back {where === 'chart' ? 'to this chart' : 'to their record'}, and the scan starts on its own.
       </p>
       <div className="xcc-gate__acts">
-        <a className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" href={href} onClick={connect} aria-busy={leaving || undefined} data-journey="called_gate_x">
-          <svg className="xcc-gate__x" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.66l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-          </svg>
-          {leaving ? 'Opening X…' : viaPrivy || available ? 'Connect X and plot' : 'Connect X on pantessa.com'}
-        </a>
+        {embeddedEnabled ? (
+          <span data-journey="called_gate_wallet">
+            <CreateAccountButton className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" label="Connect a wallet and plot" redirectTo={back} />
+          </span>
+        ) : (
+          <SignInLink next={back} />
+        )}
         <button type="button" className="xcc-link" onClick={onCancel} data-journey="called_gate_cancel">
           Not now
         </button>
       </div>
-      <p className="xcc-gate__alt">
-        {signIn}
-        {embeddedEnabled ? (
-          <CreateAccountButton className="xcc-link" label="Sign in" redirectTo={back} />
-        ) : (
-          <SignInLink next={back} />
-        )}
-      </p>
+      {viaPrivy ? (
+        <p className="xcc-gate__alt">
+          <span className="xcc-gate__alt-k">No wallet yet? </span>
+          <button type="button" className="xcc-link" onClick={withX} aria-busy={leaving || undefined} data-journey="called_gate_x">
+            {leaving ? 'Opening X…' : 'Continue with X, and one is made for you'}
+          </button>
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -428,8 +430,8 @@ function PlotGate({ gate, next, where, available, onCancel }: { gate: { handle: 
 function SignInLink({ next }: { next: string }) {
   const { connectAndSignIn } = useSession()
   return (
-    <button type="button" className="xcc-link" onClick={() => void connectAndSignIn(next)} data-journey="called_gate_signin">
-      Sign in
+    <button type="button" className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" onClick={() => void connectAndSignIn(next)} data-journey="called_gate_wallet">
+      Connect a wallet and plot
     </button>
   )
 }

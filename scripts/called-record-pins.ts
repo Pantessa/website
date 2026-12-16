@@ -307,11 +307,11 @@ export function calledRecordPins(check: Check): void {
           !plotIntentMatches(unsure, 'brian_armstrong', 'BTC', t + 1) && plotIntentAsks(unsure, 'brian_armstrong', 'BTC', t + PLOT_INTENT_MS + 60_000),
       )
       check(
-        'called-it gate: signed out (no X account and no wallet session; a press before /api/x/me answers waits for it), Plot on a handle nobody has plotted on that market shows the gate instead of plotting: Connect X goes through /api/x/auth/start with `next` = the plot (this chart with ?x=, or the record page), the mark is left first, a wallet sign-in is the quiet second door aimed at the same place, and a sign-in that lands while the gate is up goes through. A handle already plotted still plots with no sign-in',
-        /if \(!proven\) return void gateOrGo\(handle, sym\)/.test(door) && /const x = xdoor\.known \? xdoor : await xdoor\.answer/.test(door) && /const proven = !!me \|\| !!session\.address/.test(door) &&
-          /const known = await alreadyPlotted\(h, on\)[\s\S]{0,80}if \(known\) return go\(h, side, on, sure\)/.test(door) && /sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentForSignIn\(h, on, Date\.now\(\), sure\)\)[\s\S]{0,200}setGate\(/.test(door) &&
+        'called-it gate: no wallet signed in (an X account alone does not pass; a press before the session answers waits for it), Plot on a handle nobody has plotted on that market shows the gate instead of plotting: the primary is the unified sign-in door aimed at `next` = the plot (this chart with ?x=, or the record page), the mark is left first, and a wallet that signs in while the gate is up goes through. A handle already plotted still plots with no sign-in',
+        /if \(!proven\) return void gateOrGo\(handle, sym\)/.test(door) && /while \(sessionRef\.current\.status === 'loading' && Date\.now\(\) < until\)/.test(door) && /const proven = !!session\.address\n/.test(door) && !/x\.handle \|\| session\.address/.test(door) &&
+          /const known = await alreadyPlotted\(h, on\)[\s\S]{0,80}if \(known \|\| sessionRef\.current\.address\) return go\(h, side, on, sure\)/.test(door) && /sessionStorage\.setItem\(PLOT_INTENT_KEY, plotIntentForSignIn\(h, on, Date\.now\(\), sure\)\)[\s\S]{0,200}setGate\(/.test(door) &&
           /if \(variant !== 'chart'\) return recordHref\(h, on\)/.test(door) && /plotUrl\(\{ handle: h, side: 'all', pins: \[\] \}/.test(door) &&
-          /<CreateAccountButton className="xcc-link" label="Sign in" redirectTo=\{back\} \/>/.test(door) && /\$\{FROM_PLOT_PARAM\}=\$\{FROM_PLOT_VALUE\}/.test(door) && /\/api\/x\/auth\/start\?next=\$\{encodeURIComponent\(back\)\}/.test(door) && /if \(gate && proven\) \{[\s\S]{0,60}go\(gate\.handle, side, gate\.symbol, gate\.sure\)/.test(door),
+          /<CreateAccountButton className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" label="Connect a wallet and plot" redirectTo=\{back\} \/>/.test(door) && /\$\{FROM_PLOT_PARAM\}=\$\{FROM_PLOT_VALUE\}/.test(door) && !/\/api\/x\/auth\/start/.test(door) && /if \(gate && proven\) \{[\s\S]{0,60}go\(gate\.handle, side, gate\.symbol, gate\.sure\)/.test(door),
       )
     }
     check(

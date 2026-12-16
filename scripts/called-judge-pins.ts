@@ -342,8 +342,12 @@ export async function calledJudgePinsAsync(check: Check): Promise<void> {
     const capped = await runScan({ handle: HANDLE, symbol: 'BTC', requester: 'ip:x', internal: false }, scanDeps(spentStore, new DoubleSource()))
     check('judge scan: a guest over the allowance is refused, offered plotted handles and paste-a-post', capped.kind === 'refused' && capped.http === 429 && refusedWell(capped.body) && capped.body.next.some((n) => n.href === '/x') && capped.body.next.some((n) => n.href.startsWith(`/t/BTC?x=${HANDLE}`)))
     spentStore.scansTodayOverride = 2
-    const proven = await runScan({ handle: HANDLE, symbol: 'BTC', requester: 'x:42', internal: false }, scanDeps(spentStore, new DoubleSource()))
-    check('judge scan: a proven requester has the larger allowance', proven.kind === 'done')
+    // RE-PINNED 2026-12-15 (a new scan needs a wallet): the larger allowance is a wallet session's; an X sign-in alone has a guest's.
+    const proven = await runScan({ handle: HANDLE, symbol: 'BTC', requester: 'w:0x0000000000000000000000000000000000000042', internal: false }, scanDeps(spentStore, new DoubleSource()))
+    const xStore = new MemStore()
+    xStore.scansTodayOverride = 2
+    const xAlone = await runScan({ handle: HANDLE, symbol: 'BTC', requester: 'x:42', internal: false }, scanDeps(xStore, new DoubleSource()))
+    check('judge scan: a wallet requester has the larger allowance; an X sign-in with no wallet has a guest\'s', proven.kind === 'done' && xAlone.kind === 'refused'), `${proven.kind} ${xAlone.kind} ${JSON.stringify((xAlone as { body?: unknown }).body ?? (proven as { body?: unknown }).body ?? null)}`
     const houseStore = new MemStore()
     houseStore.spent = dailyUsdCap()
     const house = await runScan({ handle: HANDLE, symbol: 'BTC', requester: 'x:42', internal: false }, scanDeps(houseStore, new DoubleSource()))
