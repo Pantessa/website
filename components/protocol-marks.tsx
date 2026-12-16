@@ -131,6 +131,17 @@ export function MorphoMark({ size = 22 }: { size?: number }) {
   )
 }
 
+export function BaseMark({ size = 22 }: { size?: number }) {
+  // Base's logomark, "the Square" (base.org brand), for Basenames
+  // (name.base.eth). Vendored from @web3icons/core's mono `networks/base`
+  // glyph, already a dependency. Square 1:1 mark.
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden style={{ display: 'block' }}>
+      <path d="M3 4.706c0-.585 0-.877.11-1.101.106-.215.28-.39.496-.495C3.83 3 4.122 3 4.706 3h14.588c.585 0 .876 0 1.101.11.215.105.389.28.494.495.111.225.111.517.111 1.101v14.588c0 .585 0 .876-.11 1.101-.106.215-.28.389-.495.494-.225.111-.517.111-1.101.111H4.706c-.585 0-.876 0-1.101-.11a1.08 1.08 0 0 1-.494-.495C3 20.17 3 19.878 3 19.294z" />
+    </svg>
+  )
+}
+
 export function YeetfulMark({ size = 22 }: { size?: number }) {
   // Pantessa's own Cut P (same geometry as components/Logo.tsx via
   // lib/gem-geometry.ts). Used for the first-party `yeetful-tool-*` internal
@@ -166,6 +177,8 @@ const REGISTRY: { match: RegExp; Mark: Mark }[] = [
   { match: /robinhood/i, Mark: RobinhoodMark },
   { match: /opensea|seaport/i, Mark: OpenseaMark },
   { match: /morpho/i, Mark: MorphoMark },
+  // Basenames only: never a bare /base/ ("database", "Coinbase", "Base" the chain).
+  { match: /basenames?/i, Mark: BaseMark },
   // First-party internal MCPs (the documented `yeetful-tool-*` prefix, plus
   // their display names) — carry Pantessa's own mark. Deliberately narrow so it
   // never catches `yeetful-claude` (the paid Anthropic inference MCP, which

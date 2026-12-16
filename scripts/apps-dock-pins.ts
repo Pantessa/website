@@ -86,6 +86,7 @@ export function appsDockPins(check: Check) {
 
   // ── trayLine / firstSentence: one plain line per app ──────────────────────
   check('dock: a first-party app gets its own plain line', trayLine(srv('aave-free', { name: 'Aave (Free)', description: 'Aave v4 lending, free and non-gated: markets...' })) === 'Lend and borrow. Puts idle stablecoins to work.')
+  check('dock: Basenames gets its own plain line', trayLine(srv('basenames-free', { name: 'Basenames (Free)', description: 'Basenames on Base, free and non-gated: ...' })) === 'A name for your wallet on Base, like you.base.eth.')
   const fs1 = firstSentence('Weather Co, free and non-gated: live forecasts for any city. Also alerts.')
   check('dock: firstSentence drops the catalog boilerplate and keeps one sentence', fs1 === 'Live forecasts for any city.', fs1)
   const fs2 = firstSentence('x '.repeat(200), 40)
