@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { firstSentence, isChatShortcut, marksPlan, onePerName, pickerMatches, pickerSections, trayApps, trayLine, trayPrice } from '../lib/apps-dock'
 import { chatScopeLabel } from '../lib/apps-page'
+import { RECENT_CHATS, chatTitle, chatWhen, recentChats, sortedChats } from '../lib/chat-history'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -158,6 +159,43 @@ export function appsDockPins(check: Check) {
   )
   const css = read('components/apps/dock.css')
   check('dock: dock.css styles the chat only under [data-chat-dock] or its own prefix', !/(^|\n)\s*\.(?!apgd-|apg-)[a-z]/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')))
+
+  // ── Past chats (2026-12-16): the list lives in the chat ──────────────────
+  const NOW = Date.UTC(2026, 11, 16, 12, 0, 0)
+  const at = (msAgo: number) => new Date(NOW - msAgo).toISOString()
+  const H = 3_600_000
+  const list = [
+    { id: 'a', title: 'Oldest', createdAt: at(40 * 24 * H) },
+    { id: 'b', title: 'Moved today', createdAt: at(20 * 24 * H), updatedAt: at(2 * H) },
+    { id: 'c', title: 'Yesterday', createdAt: at(30 * H) },
+    { id: 'd', title: 'Just now', createdAt: at(10_000) },
+    { id: 'e', title: 'Last week', createdAt: at(9 * 24 * H) },
+  ]
+  check('history: newest first, by the last message and not the birth', sortedChats(list).map((c) => c.id).join('') === 'dbcea', sortedChats(list).map((c) => c.id).join(''))
+  check('history: chats that tie keep the order they came in', sortedChats([{ id: 'x', title: '', createdAt: at(H) }, { id: 'y', title: '', createdAt: at(H) }]).map((c) => c.id).join('') === 'xy')
+  check('history: the short list leaves out the chat on screen and stops at three', RECENT_CHATS === 3 && recentChats(list, 'd').map((c) => c.id).join('') === 'bce' && recentChats(list, null).map((c) => c.id).join('') === 'dbc' && recentChats([list[0]], 'a').length === 0)
+  check(
+    'history: "when" is short, and a date once days stop meaning anything',
+    chatWhen(at(10_000), NOW) === 'now' && chatWhen(at(12 * 60_000), NOW) === '12m' && chatWhen(at(3 * H), NOW) === '3h' && chatWhen(at(4 * 24 * H), NOW) === '4d' && /^Dec \d+$/.test(chatWhen(at(9 * 24 * H), NOW)) && /^Nov \d+, 2025$/.test(chatWhen(at(390 * 24 * H), NOW)) && chatWhen(undefined, NOW) === '' && chatWhen('nope', NOW) === '',
+    [chatWhen(at(9 * 24 * H), NOW), chatWhen(at(390 * 24 * H), NOW)].join(' | '),
+  )
+  check('history: a thread with no words of its own still has a name', chatTitle('') === 'Untitled chat' && chatTitle('New chat') === 'Untitled chat' && chatTitle('  Long ETH  ') === 'Long ETH' && chatTitle(null) === 'Untitled chat')
+  const hist = strip(read('components/apps/DockHistory.tsx'))
+  const ui = strip(read('lib/apps-page-ui.ts'))
+  check('history: the dock header carries the door, the empty state the newest few', /<DockHistoryButton \/>/.test(dock) && /<DockRecent phone=\{phone\} \/>/.test(dock))
+  check('history: the list mounts only beside the apps page, and renders nothing until opened', /\{besideApps && <DockHistory \/>\}/.test(ci) && /return open \? <HistoryPanel \/> : null/.test(hist))
+  check('history: the full-width chat has its own door to the history drawer (first-party, never the dock or the embed)', /firstParty && !besideApps && \(\s*<button\s+onClick=\{\(\) => \(historyRailOpen \? setMcpRailOpen\(false\) : openRail\('chats'\)\)\}/.test(ci))
+  check(
+    'history: a row opens its chat at the chat\'s own address (a local thread is selected on the bare /chat), with the list put away first',
+    /setHistoryOpen\(false\)\s*if \(!isDbChatId\(id\)\) setCurrentChatId\(id\)\s*const href = chatHrefFor\(id\)\s*if \(pathname !== href\) router\.push\(href\)/.test(hist),
+  )
+  check('history: delete is its own button after the row, never inside it', /<\/button>\s*<button type="button" className="apgd-chat__del"/.test(hist) && /\.apgd-chat \{ display: flex;/.test(css))
+  check('history: Escape puts the list away, but never from under a dialog', /e\.key !== 'Escape' \|\| e\.defaultPrevented/.test(hist) && /role="dialog"\]\[aria-modal="true"\]/.test(hist))
+  check('history: a tab-only chat says it is not kept, with the sign-in beside it (no redirectTo on a working page)', /These chats last until this tab closes/.test(hist) && /<CreateAccountButton className="apg-btn apg-btn--strong" label="Sign in to keep them" \/>/.test(hist) && !/redirectTo/.test(hist))
+  check('history: an ask handed to the chat, "/" and a closed dock all put the list away', /set\(\{ chatOpen: true, historyOpen: false, ask:/.test(ui) && /\{ chatOpen: false, historyOpen: false \}/.test(ui) && /setHistoryOpen\(false\)\s*setChatOpen\(true\)/.test(dock))
+  check('history: whether the list is open is never persisted', /partialize: \(s\) => \(\{ chatOpen: s\.chatOpen \}\)/.test(ui))
+  check('history: the chat under the list leaves the tab order and keeps its state (hidden, not unmounted)', /\[data-chat-dock\]:has\(\.apgd-hist\) > div > :not\(\.apgd-hist\) \{ visibility: hidden; \}/.test(css) && /\.apgd-hist \{ position: absolute; inset: 0;/.test(css))
+  check('history: no sign button or tx hook in the list', !/useSendTransaction|useSignTypedData|useWriteContract|SendTxChain/.test(hist))
 }
 
 // Runnable alone (the harness imports this file, so the run is argv-gated).

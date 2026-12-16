@@ -9,7 +9,7 @@ import { analytics } from '@/lib/analytics'
 import { feeBpsOfArtifact } from '@/lib/fees'
 import { Fragment, useState, useRef, useEffect, useSyncExternalStore } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Send, Zap, Check, Loader2, Bot, User, PanelRight, Copy, Link2 } from 'lucide-react'
+import { Send, Zap, Check, Loader2, Bot, User, PanelRight, Copy, Link2, History } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { usePathname } from '@/lib/page-path'
 import { useAccount, useSignTypedData, useConnect, useSwitchChain } from 'wagmi'
@@ -80,6 +80,7 @@ import ChainPicker from '@/components/ChainPicker'
 import { chainById } from '@/lib/chains'
 import AppModeWorkspace from '@/components/AppModeWorkspace'
 import { DockControls, DockEmpty, DockScope, DockShortcut } from '@/components/apps/Dock'
+import { DockHistory } from '@/components/apps/DockHistory'
 import { arrivalAppsView, askPlaceholder, railTabAfterJob } from '@/lib/apps-page'
 import LinksWorkspace from '@/components/LinksWorkspace'
 import JobDetailOverlay from '@/components/JobDetailOverlay'
@@ -472,6 +473,8 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
     setRailTab(tab)
     setMcpRailOpen(true)
   }
+  // The history drawer is showing (the toolbar's Past chats button says so).
+  const historyRailOpen = railTab === 'chats' && mcpRailOpen && !isNarrow
   // First-party /chat (not the embed, not /i, not the /t ticket) — the surface
   // that owns the phone top bar and the Messages-style conversation below sm.
   const firstParty = !embedded && !simple && !docked
@@ -2144,6 +2147,27 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
           )}
           {/* The Chat|App ModeToggle came off the toolbar (nav rethink,
               2026-07-17) — App Mode stays in-tree behind ?mode=app. */}
+          {/* PAST CHATS (2026-12-16): the column has no CHATS seat since
+              12-10, so the full-width conversation carries the door to the
+              history drawer itself. Beside the apps page the dock's header
+              has its own (DockControls). */}
+          {firstParty && !besideApps && (
+            <button
+              onClick={() => (historyRailOpen ? setMcpRailOpen(false) : openRail('chats'))}
+              aria-pressed={historyRailOpen}
+              aria-label="Past chats"
+              title={historyRailOpen ? 'Hide your past chats' : 'Past chats'}
+              data-chat-history=""
+              className={cn(
+                'flex-shrink-0 w-10 h-10 md:w-8 md:h-8 grid place-items-center rounded-lg border transition-colors',
+                historyRailOpen
+                  ? 'bg-[var(--surf-2)] border-white/30 text-white'
+                  : 'bg-[var(--surf-1)] border-[var(--line)] text-[color:var(--muted)] hover:text-white hover:border-[var(--line-2)]',
+              )}
+            >
+              <History className="w-4 h-4" />
+            </button>
+          )}
           {!besideApps && <ChainPicker />}
           {/* Embedding is a desk job — the control stays off the phone
               header (Share keeps its seat everywhere; sharing is mobile). */}
@@ -2173,6 +2197,9 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
           {besideApps && <DockShortcut />}
         </div>
       )}
+      {/* Past chats, over the dock's thread (renders nothing until its
+          header button opens it). */}
+      {besideApps && <DockHistory />}
 
       {/* The rail's job detail card (portaled — renders nothing until a
           jobs-tab row opens it). First-party chat only. */}
