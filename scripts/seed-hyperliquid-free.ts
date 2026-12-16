@@ -34,7 +34,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const HL_BASE = process.env.FREE_HYPERLIQUID_MCP_BASE ?? 'https://hyperliquid-mcp.yeetful.com/mcp'
+const HL_BASE = process.env.FREE_HYPERLIQUID_MCP_BASE ?? 'https://hyperliquid-mcp.pantessa.com/mcp'
 
 const user = () =>
   p(

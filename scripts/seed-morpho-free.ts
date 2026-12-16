@@ -39,7 +39,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const MORPHO_BASE = process.env.FREE_MORPHO_MCP_BASE ?? 'https://morpho-mcp.yeetful.com/mcp'
+const MORPHO_BASE = process.env.FREE_MORPHO_MCP_BASE ?? 'https://morpho-mcp.pantessa.com/mcp'
 
 const user = (role: string): Param =>
   p('user', 'string', `EVM address (0x…) of ${role} — pass "$USER_ADDRESS" for the connected user.`, true)

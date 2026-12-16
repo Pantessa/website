@@ -523,7 +523,7 @@ function nearIntentsVenue(): ManifestVenue {
     kind: 'native+free-mcp',
     repo: ['Pantessa/website', 'Pantessa/free-mcps'],
     produces: 'tx-shaped',
-    mcp: { host: 'near-intents.yeetful.com', pinnedIn: 'free-mcps/services/near-intents/lib/oneclick.ts' },
+    mcp: { host: 'near-intents.pantessa.com', pinnedIn: 'free-mcps/services/near-intents/lib/oneclick.ts' },
     chains: registryOrigins.map((id) => chainRow(id, [])),
     selectors: selectorsOf(erc20Abi, 'viem#erc20Abi (an ERC-20 deposit is a transfer)', ['transfer']),
     operations: [

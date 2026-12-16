@@ -34,7 +34,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const NI_BASE = process.env.FREE_NEAR_INTENTS_MCP_BASE ?? 'https://near-intents.yeetful.com/mcp'
+const NI_BASE = process.env.FREE_NEAR_INTENTS_MCP_BASE ?? 'https://near-intents.pantessa.com/mcp'
 
 const pair = (): Param[] => [
   p('originChain', 'string', 'Origin chain — "base", "arbitrum", "ethereum", "solana", … or an EVM chainId like "8453".', true),
