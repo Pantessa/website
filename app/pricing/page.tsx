@@ -7,7 +7,7 @@ import StayUpToDate from '@/components/StayUpToDate'
 import Footer from '@/components/Footer'
 import { CREATOR_FEE_SPLIT, LINK_SWAP_FEE_BPS, SWAP_FEE_BPS, SWAP_FEE_PCT } from '@/lib/fees'
 import { PRICING_BACK_PARAM, backHref, backPlace, safeBackPath } from '@/lib/pricing-return'
-import { ALWAYS_FREE, BACK_LINK_PLAIN, DESCRIPTION, FACTS, FAQ, TITLE, backLineCopy } from './copy'
+import { ALWAYS_FREE, BACK_LINK_PLAIN, DESCRIPTION, FACTS, FAQ, PAY_LINE, PAY_LINE_USDC, TITLE, backLineCopy } from './copy'
 import ScanOffer from './offer'
 import { facilitatorChoice, usdtOffered } from '@/lib/crypto-pay/facilitator'
 import { USDC_DOMAIN } from '@/lib/crypto-pay/browser'
@@ -96,7 +96,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Sear
                 <h2 className="pricing__facttitle">{title}</h2>
                 <ul className="pricing__factlines">
                   {lines.map((l) => (
-                    <li key={l}>{l}</li>
+                    <li key={l}>{usdcOpen && l === PAY_LINE ? PAY_LINE_USDC : l}</li>
                   ))}
                 </ul>
               </div>

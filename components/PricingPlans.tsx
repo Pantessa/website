@@ -71,7 +71,7 @@ export default function PricingPlans({ currentPlan, back = null, usdcOpen = fals
                   Start free
                 </button>
               ) : (
-                buyButton({ kind: 'plan', plan: p.id, interval }, `Get ${p.name}`, true)
+                buyButton({ kind: 'plan', plan: p.id, interval }, 'Pay by Card', true)
               )}
             </article>
           )

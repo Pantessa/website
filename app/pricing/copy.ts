@@ -92,6 +92,9 @@ export function afterPayCopy(what: string): string | null {
   return null
 }
 
+/** How the paid things are paid for, where only the card is taken. */
+export const PAY_LINE = 'You pay by card, through Stripe, after signing in.'
+
 /** The three cells under the headline: what is free, what a scan costs, how to get more. */
 export const FACTS = {
   free: [
@@ -113,9 +116,12 @@ export const FACTS = {
     'A pack, or Plus',
     `${PACK} for $${N.packUsd}, once: ${plural(N.packScans, 'scan')}.`,
     `Plus, $${N.plusUsd} a month: ${n(N.plusAnswers)} answers each month, ${plural(N.plusScans, 'scan')}.`,
-    'You pay by card, through Stripe, after signing in.',
+    PAY_LINE,
   ],
 } as const
+
+/** The last line of the "more answers" cell where the USDC door is open (app/pricing/page.tsx swaps it in). */
+export const PAY_LINE_USDC = 'Pay by card through Stripe, or pay for the pack in USDC from your wallet.'
 
 export const TITLE = `Pricing: free to look, ${SWAP_FEE_PCT} to trade · Pantessa`
 export const DESCRIPTION = `Looking is free. A trade costs ${SWAP_FEE_PCT}, inside the trade you sign. ${plural(N.freePerDay, 'Called it scan')} a day is free. More AI answers: $${N.packUsd} for ${n(N.packAnswers)}, or Plus at $${N.plusUsd} a month.`

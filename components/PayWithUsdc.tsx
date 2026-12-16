@@ -6,14 +6,16 @@
 //
 // Where the server also takes USDT (on Arbitrum, `usdtChain`), a second button pays the same price the same way.
 //
-// Drawn only where the server says the door is open, and only for a visitor with a connected wallet: the card button
-// beside it is the sign-in door, so this one never has to be. The wallet is moved to the payment's chain before it is
-// asked to sign (MetaMask refuses typed data for another chain), and a wallet error that is not a plain "no" is filed
-// with reportWalletRefusal.
+// Drawn wherever the server says the door is open, wallet or no wallet (Nate, 2026-12-15: a visitor should see that
+// USDC is taken before connecting anything). A press with no wallet goes through lib/use-connect-to-act: the
+// connect-only door opens, and the payment starts the moment a wallet lands. No sign-in is asked: the signature on
+// the payment is the proof. The wallet is moved to the payment's chain before it is asked to sign (MetaMask refuses
+// typed data for another chain), and a wallet error that is not a plain "no" is filed with reportWalletRefusal.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAccount, useSignTypedData, useSwitchChain } from 'wagmi'
 import { useSession } from '@/lib/session'
+import { useConnectToAct } from '@/lib/use-connect-to-act'
 import { TRANSFER_WITH_AUTHORIZATION_TYPES, payFailureWords, prepareBrowserPayment } from '@/lib/crypto-pay/browser'
 import { packProduct, type PaySymbol } from '@/lib/crypto-pay/spec'
 import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '@/lib/wallet-refusal'
@@ -33,11 +35,16 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
   const [paying, setPaying] = useState<PaySymbol | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  // The token a visitor pressed before a wallet was here. It is paid once the wallet's address is known.
+  const [wanted, setWanted] = useState<PaySymbol | null>(null)
   const pack = packProduct()
+  const { act, door } = useConnectToAct({
+    run: (token) => setWanted(token === 'USDT' ? 'USDT' : 'USDC'),
+    // Read on press, never while rendering: the page the visitor is on, with its way back.
+    redirectFor: () => (typeof window === 'undefined' ? '/pricing' : `${window.location.pathname}${window.location.search}`),
+  })
 
-  if (!open || !isConnected || !address) return null
-
-  const pay = async (token: PaySymbol) => {
+  const pay = async (token: PaySymbol, address: `0x${string}`) => {
     if (inFlight) {
       setNote('A payment is already waiting on your wallet. Finish or cancel that one first.')
       return
@@ -98,23 +105,36 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
     }
   }
 
+  // A wallet is here for the token that was pressed: pay with it, once.
+  useEffect(() => {
+    if (!wanted || !isConnected || !address) return
+    setWanted(null)
+    void pay(wanted, address)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pay is this render's own closure; the press and the wallet are what this waits on
+  }, [wanted, isConnected, address])
+
+  if (!open) return null
+
+  const here = isConnected && address ? address : null
+  const where = usdtChain ? `USDC on ${chainName} or USDT on ${usdtChain}` : `USDC on ${chainName}`
   return (
-    <div className="pricing__usdc" data-pay-usdc>
+    <div className="pricing__usdc" data-pay-usdc data-pay-wallet={here ? 'connected' : 'none'}>
       {!done && (
-        <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDC" disabled={busy !== null} onClick={() => void pay('USDC')}>
+        <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDC" disabled={busy !== null} onClick={() => act('USDC')}>
           {paying === 'USDC' && busy ? busy : `Pay $${pack.usd} in USDC`}
         </button>
       )}
       {!done && usdtChain ? (
-        <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDT" disabled={busy !== null} onClick={() => void pay('USDT')}>
+        <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDT" disabled={busy !== null} onClick={() => act('USDT')}>
           {paying === 'USDT' && busy ? busy : `Pay $${pack.usd} in USDT`}
         </button>
       ) : null}
       {!done && !note && (
         <p className="pricing__usdcfine">
-          From {short(address)}, {usdtChain ? `in USDC on ${chainName} or USDT on ${usdtChain}` : `on ${chainName}`}. One signature, no gas. The answers go to the wallet that pays.
+          {here ? `From ${short(here)}, in ${where}.` : `In ${where}, from your own wallet. You connect it when you press.`} One signature, no gas. The answers go to the wallet that pays.
         </p>
       )}
+      {door}
       {note && (
         <p className={`pricing__usdcnote mono${done ? ' pricing__usdcnote--done' : ''}`} role="status">
           {note}
