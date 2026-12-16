@@ -400,28 +400,26 @@ function PlotGate({ gate, next, where, onCancel }: { gate: { handle: string; sym
   return (
     <div className="xcc-gate" role="status" data-called-gate={gate.handle}>
       <p className="xcc-gate__line">
-        Nobody has plotted <b>@{gate.handle}</b> on {gate.symbol} yet. Connect a wallet to plot them{embeddedEnabled ? ', or sign up with email or Google and one is made for you' : ''}. You come straight back {where === 'chart' ? 'to this chart' : 'to their record'}, and the scan starts on its own.
+        Nobody has plotted <b>@{gate.handle}</b> on {gate.symbol} yet. Connect a wallet to plot them{viaPrivy ? ', or sign in with X and one is made for you' : embeddedEnabled ? ', or sign up with email or Google and one is made for you' : ''}. You come straight back {where === 'chart' ? 'to this chart' : 'to their record'}, and the scan starts on its own.
       </p>
       <div className="xcc-gate__acts">
         {embeddedEnabled ? (
-          <span data-journey="called_gate_wallet">
+          <span className="xcc-gate__seat" data-journey="called_gate_wallet">
             <CreateAccountButton className="xcc-btn xcc-btn--go sk-btn xcc-gate__go" label="Connect a wallet and plot" redirectTo={back} />
           </span>
         ) : (
           <SignInLink next={back} />
         )}
-        <button type="button" className="xcc-link" onClick={onCancel} data-journey="called_gate_cancel">
-          Not now
-        </button>
-      </div>
-      {viaPrivy ? (
-        <p className="xcc-gate__alt">
-          <span className="xcc-gate__alt-k">No wallet yet? </span>
-          <button type="button" className="xcc-link" onClick={withX} aria-busy={leaving || undefined} data-journey="called_gate_x">
-            {leaving ? 'Opening X…' : 'Continue with X, and one is made for you'}
+        {/* X as a sign-in of its own, beside the wallet: one trip to X makes the account and its wallet (Privy). */}
+        {viaPrivy ? (
+          <button type="button" className="xcc-btn sk-btn xcc-gate__go xcc-gate__xgo" onClick={withX} aria-busy={leaving || undefined} aria-label={leaving ? 'Opening X' : 'Sign in with X'} data-journey="called_gate_x">
+            {leaving ? 'Opening X…' : <>Sign in with <XMark className="xcc-gate__x" /></>}
           </button>
-        </p>
-      ) : null}
+        ) : null}
+      </div>
+      <button type="button" className="xcc-link xcc-gate__cancel" onClick={onCancel} data-journey="called_gate_cancel">
+        Not now
+      </button>
     </div>
   )
 }
@@ -465,7 +463,12 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
     input?.focus()
     input?.select()
     const onDown = (e: PointerEvent) => {
-      if (seatRef.current && !seatRef.current.contains(e.target as Node)) setOpen(false)
+      const t = e.target as Element | null
+      // The gate's sign-in door (and the wallet list it opens) is drawn in a portal, outside this seat. A press in it is
+      // still this door's: closing here unmounted the gate and its modal mid-press, so X, Apple, Google and the email
+      // field did nothing from a plot (Nate, 2026-12-16).
+      if (t?.closest?.(SIGN_IN_LAYER)) return
+      if (seatRef.current && !seatRef.current.contains(t)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
@@ -602,10 +605,13 @@ export function PlotHandleButton({ symbol }: { symbol: string }) {
   )
 }
 
+/** The layers a sign-in from the gate opens over the page: the unified door, the wallet list, any modal dialog. */
+const SIGN_IN_LAYER = '[data-sheet="door"], [data-rk], [aria-modal="true"]'
+
 /** The X logo, drawn in the button's own colour. */
-function XMark() {
+function XMark({ className = 'xcc-open__icon' }: { className?: string }) {
   return (
-    <svg className="xcc-open__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
       <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.66l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
     </svg>
   )
