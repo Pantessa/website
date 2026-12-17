@@ -185,8 +185,8 @@ try {
   console.log(`   wallet ${account.address} (fresh, unfunded)`)
   await send('Page.navigate', { url: `${BASE}/pricing` }, sessionId)
   const label = await until(`${BTN}?.textContent || null`, 30000)
-  check('with a wallet connected the pack card offers USDC beside the card button', label === 'Pay $10 in USDC', String(label))
-  check('and USDT under it, where that rail is open', (await ev(`${BTN_T}?.textContent ?? null`)) === 'Pay $10 in USDT')
+  check('with a wallet connected the pack card offers USDC beside the card button', label === 'Buy $10 in USDC', String(label))
+  check('and USDT under it, where that rail is open', (await ev(`${BTN_T}?.textContent ?? null`)) === 'Buy $10 in USDT')
   const fine = await ev(`document.querySelector('[data-pay-usdc] .pricing__usdcfine')?.textContent ?? ''`)
   check('the line under it names the wallet and says where the answers go', new RegExp(`^From ${account.address.slice(0, 6)}…${account.address.slice(-4)}, in USDC on Base Sepolia or USDT on Arbitrum\\. One signature, no gas\\. The answers go to the wallet that pays\\.$`).test(fine), fine)
   await ev(`document.querySelector('[data-pay-usdc]').scrollIntoView({ block: 'center' })`)
@@ -199,7 +199,7 @@ try {
   const no = await until(`(${NOTE}) || null`, 20000)
   check('a wallet "no" says nothing was charged', no === 'You did not sign, so nothing was charged.', String(no))
   check('and only the unpaid ask reached the server', JSON.stringify(calls) === '[402]', JSON.stringify(calls))
-  check('the button is back', (await until(`${BTN} && !${BTN}.disabled ? ${BTN}.textContent : null`, 5000)) === 'Pay $10 in USDC')
+  check('the button is back', (await until(`${BTN} && !${BTN}.disabled ? ${BTN}.textContent : null`, 5000)) === 'Buy $10 in USDC')
   await shot('pay-usdc-A-wallet-no.png')
 
   // ── B: the wallet signs ────────────────────────────────────────────────
@@ -219,7 +219,7 @@ try {
   signedTyped.length = 0
   await send('Page.navigate', { url: `${BASE}/pricing` }, sessionId)
   const labelT = await until(`${BTN_T}?.textContent || null`, 30000)
-  check('the USDT button is offered again on a fresh page', labelT === 'Pay $10 in USDT', String(labelT))
+  check('the USDT button is offered again on a fresh page', labelT === 'Buy $10 in USDT', String(labelT))
   await ev(`document.querySelector('[data-pay-usdc]').scrollIntoView({ block: 'center' })`)
   await ev(`${BTN_T}.click()`)
   const doneT = await until(`(() => { const t = ${NOTE}; return /answers were added/.test(t) ? t : null })()`, 30000)

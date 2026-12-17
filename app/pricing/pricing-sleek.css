@@ -94,9 +94,20 @@
 }
 
 /* Pay with USDC, under the pack's card button (components/PayWithUsdc). */
-.pricing .pricing__usdc { margin-top: 10px; display: grid; gap: 8px; }
+.pricing .pricing__usdc { margin-top: 8px; display: grid; gap: 8px; }
 .pricing .pricing__usdcfine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
 .pricing .pricing__usdcnote { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: #ffb86b; }
 .pricing .pricing__usdcnote--done { color: var(--fg); }
 html[data-theme='light'] .pricing .pricing__usdcnote { color: #955c0f; }
 html[data-theme='light'] .pricing .pricing__usdcnote--done { color: var(--fg); }
+
+/* The pack in the plan row (2026-12-17): Free, Plus and the pack are one row of three, and the two other ways to
+ * get answers sit under it as a row of two. Each of the pack's buttons reads "Buy $10" with the mark of how it is
+ * paid: a card, USDC, USDT. */
+.pricing .pricing__grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pricing .pricing__more--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pricing .pricing__paymark { display: inline-grid; place-items: center; flex-shrink: 0; width: 22px; height: 22px; }
+.pricing .pricing__paymark img, .pricing .pricing__paymark svg { display: block; width: 22px; height: 22px; }
+@media (max-width: 1023px) {
+  .pricing .pricing__grid--three, .pricing .pricing__more--two { grid-template-columns: 1fr; max-width: 460px; }
+}

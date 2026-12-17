@@ -1,8 +1,9 @@
 'use client'
 
-// The /pricing cards (pricing v2). Two plans, Free and Plus (monthly or
-// yearly), and the three other ways to get answers: trading (earned), your
-// own API key, a one-time pack. Buying goes through app/pricing/checkout.tsx
+// The /pricing cards (pricing v2). One row of three: the two plans, Free and
+// Plus (monthly or yearly), and the one-time pack with its three ways to pay
+// (card, USDC, USDT; Nate, 2026-12-17). Under it, the two other ways to get
+// answers: trading (earned) and your own API key. Buying goes through app/pricing/checkout.tsx
 // (one hook: POST /api/billing/checkout, then Stripe; a 401 opens the unified
 // sign-in door and returns here to resume the exact purchase). `back` is the
 // way back the SERVER validated (lib/pricing-return): it rides every purchase.
@@ -15,7 +16,9 @@ import { useSession } from '@/lib/session'
 import { ANSWER_PACK, LISTED_PLANS, planChargeUsd, type BillingInterval, type PlanId } from '@/lib/plans'
 import { AI_KEY_HREF, EARN_PER_100_USD } from '@/lib/answer-gate-copy'
 import { MARKETS_HREF } from '@/lib/markets'
-import { SCAN_NUMBERS } from '@/app/pricing/copy'
+import { CreditCard } from 'lucide-react'
+import { PACK_CARD } from '@/app/pricing/copy'
+import { BuyLabel } from '@/app/pricing/buy-label'
 import { useCheckout } from '@/app/pricing/checkout'
 import PayWithUsdc from '@/components/PayWithUsdc'
 
@@ -29,7 +32,7 @@ export default function PricingPlans({ currentPlan, back = null, usdcOpen = fals
 
   return (
     <>
-      <div className="pricing__grid pricing__grid--two">
+      <div className="pricing__grid pricing__grid--three">
         {LISTED_PLANS.map((p) => {
           const isCurrent = currentPlan === p.id
           const paid = p.priceUsd > 0
@@ -76,10 +79,35 @@ export default function PricingPlans({ currentPlan, back = null, usdcOpen = fals
             </article>
           )
         })}
+        <article className="pricing__card" data-pricing-pack>
+          <div className="pricing__cardtop">
+            <div>
+              <h3 className="pricing__name">{PACK_CARD.name}</h3>
+              <p className="pricing__tagline">{PACK_CARD.tagline}</p>
+            </div>
+          </div>
+          <div className="pricing__price">
+            <span className="pricing__amount">${ANSWER_PACK.priceUsd}</span>
+            <span className="pricing__per mono">{PACK_CARD.per}</span>
+          </div>
+          <ul className="pricing__feats">
+            {PACK_CARD.highlights.map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+          {buyButton(
+            { kind: 'pack' },
+            <BuyLabel usd={ANSWER_PACK.priceUsd} how="by card">
+              <CreditCard size={22} strokeWidth={1.75} />
+            </BuyLabel>,
+            false,
+          )}
+          <PayWithUsdc open={usdcOpen} chainName={usdcChain} usdtChain={usdtChain} backHref={backHref} marks />
+        </article>
       </div>
 
-      <h2 className="pricing__h2">Three more ways to get answers</h2>
-      <div className="pricing__more">
+      <h2 className="pricing__h2">Two more ways to get answers</h2>
+      <div className="pricing__more pricing__more--two">
         <article className="pricing__way">
           <span className="pricing__waytag mono">EARNED · $0</span>
           <h3 className="pricing__wayname">Swap, and your answers refill</h3>
@@ -99,15 +127,6 @@ export default function PricingPlans({ currentPlan, back = null, usdcOpen = fals
           <Link href={AI_KEY_HREF} className="btn btn--ghost pricing__cta">
             Add your key
           </Link>
-        </article>
-        <article className="pricing__way">
-          <span className="pricing__waytag mono">ONE-TIME · ${ANSWER_PACK.priceUsd}</span>
-          <h3 className="pricing__wayname">{`${ANSWER_PACK.answers.toLocaleString('en-US')} answers`}</h3>
-          <p className="pricing__waybody">
-            No subscription. They sit in your account until you use them, however long that takes. Enough for {SCAN_NUMBERS.packScans} Called it scans.
-          </p>
-          {buyButton({ kind: 'pack' }, `Buy for $${ANSWER_PACK.priceUsd}`, false)}
-          <PayWithUsdc open={usdcOpen} chainName={usdcChain} usdtChain={usdtChain} backHref={backHref} />
         </article>
       </div>
       {note && <p className="pricing__note mono">{note}</p>}

@@ -11,7 +11,7 @@
 // returns here to resume the same purchase with the same way back; a 503 (no
 // Stripe key on this deployment) is said inline.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSession } from '@/lib/session'
 import CreateAccountButton from '@/components/CreateAccountButton'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
@@ -106,7 +106,7 @@ export function useCheckout(back: string | null, opts: { resume?: boolean } = {}
   }, [signedIn])
 
   /** A buy button. Signed out, with the embedded wallet on, it IS the sign-in door, aimed back at this purchase. */
-  const buyButton = (p: Purchase, label: string, solid: boolean) =>
+  const buyButton = (p: Purchase, label: ReactNode, solid: boolean) =>
     !signedIn && embeddedEnabled ? (
       // The wrapper sees the press before the door opens, and leaves the mark the resume asks for.
       <span className="pricing__ctawrap" onClickCapture={() => markPressed(p)}>
