@@ -38,6 +38,7 @@ import { orderRequestOf, txRequestOf, txChainOf } from '@/lib/transaction-layer'
 import { portfolioOf } from '@/lib/portfolio-display'
 import { nftGalleryOf, nftMarketOf } from '@/lib/nft-display'
 import PortfolioCard from '@/components/PortfolioCard'
+import BuyAnswersCard, { buyAnswersOf } from '@/components/pay/BuyAnswersCard'
 import NftGalleryCard from '@/components/NftGalleryCard'
 import NftMarketCard from '@/components/NftMarketCard'
 import VoteChoiceButtons from '@/components/VoteChoiceButtons'
@@ -1524,6 +1525,10 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
             // The connect door's own words when the route names them ("Sign
             // in to see your wallet" on an own-wallet read).
             ...(data.connectWallet === true && typeof data.connectLabel === 'string' && data.connectLabel ? { connectLabel: data.connectLabel.slice(0, 60) } : {}),
+            // "Buy more answers" (lib/core-actions/answers): the pack and how
+            // it can be paid, drawn as BuyAnswersCard under the reply. Kept
+            // only in the card's own shape.
+            ...(buyAnswersOf(data) ? { buyAnswers: buyAnswersOf(data) } : {}),
           },
         })
         // A reply that only said "connect your wallet" answered nothing —
@@ -2501,6 +2506,14 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
                         // value estimate, or the live bids, with Sell chips.
                         const m = nftMarketOf(msg.meta)
                         return m ? <NftMarketCard data={m} onPick={(prompt) => runExample(prompt)} /> : null
+                      })()}
+                    {msg.role === 'assistant' &&
+                      (() => {
+                        // "Buy more answers": the pack, the USDC and USDT
+                        // buttons and the card checkout. A wallet short of
+                        // the token is offered a swap, sent in this thread.
+                        const b = buyAnswersOf(msg.meta)
+                        return b ? <BuyAnswersCard data={b} onAsk={(ask) => runExample(ask)} /> : null
                       })()}
                     {msg.role === 'assistant' && <MessageReceipts meta={msg.meta} />}
                     {msg.role === 'assistant' && <RouteReport meta={msg.meta} />}

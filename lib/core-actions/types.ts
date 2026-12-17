@@ -17,6 +17,10 @@ export interface CoreTurnCtx {
   message: string
   /** The connected wallet (client-asserted, checksummed) or undefined. */
   walletAddress?: string
+  /** The SIWE session's address, or null. The ONLY proof of who is asking:
+   *  a layer that shows something private to a wallet (its answers balance)
+   *  keys on this and never on `walletAddress`. Never the embed host's. */
+  sessionAddress?: string | null
   /** The chain picker's selection, sanitized by the route; null when unset. */
   selectedChainId: number | null
   /** 'first-party' | 'link' | 'embed'. A layer that moves value to, or grants
@@ -31,7 +35,7 @@ export interface CoreTurnCtx {
 export type CoreTurnBody = Record<string, unknown> & { reply: string; buildPath: string }
 
 export interface CoreActionLayer {
-  id: 'wrap' | 'allowance' | 'reads' | 'near-miss'
+  id: 'wrap' | 'allowance' | 'reads' | 'answers' | 'near-miss'
   /** Pure and cheap: is this sentence this layer's to answer? A layer that
    *  claims a sentence MUST answer it in run() (a build, a named problem, or
    *  a connect door) and never pass it on to the planner. */

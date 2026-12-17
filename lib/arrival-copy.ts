@@ -70,6 +70,8 @@ export function arrivalSourceLabel(from: string): string {
   if (path === '/markets' || path.startsWith('/markets/')) return MARKETS_NAV_WORD
   const sym = /^\/t\/([A-Za-z0-9.\-]{1,12})(?:\/|$)/.exec(path)?.[1]
   if (sym) return `the ${sym.toUpperCase()} chart`
+  // The pricing page hands over one thing: the swap that covers a payment (components/pay/FundFromWallet).
+  if (path === '/pricing') return 'Pricing'
   return MARKETS_NAV_WORD
 }
 

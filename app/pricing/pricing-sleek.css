@@ -49,9 +49,12 @@
 
 /* The offer: one bordered block above the headline. */
 .pricing .pricing__offer {
-  margin-bottom: 56px; padding: 28px; max-width: 880px;
+  margin: 0 auto 56px; padding: 28px; max-width: 880px;
   border: 1px solid var(--accent); background: var(--surf-1);
 }
+/* With the x402 strip beside it the block spans the page's column: the offer, then the strip (2026-12-17). */
+.pricing .pricing__offer--run { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 28px; align-items: start; }
+.pricing .pricing__offermain { min-width: 0; }
 .pricing .pricing__offertitle {
   margin-top: 12px; font-family: var(--sk-display, var(--font-serif)); font-weight: 600;
   font-size: clamp(1.5rem, 3vw, 2.25rem); line-height: 1.12; letter-spacing: -0.012em; color: var(--fg); text-wrap: balance;
@@ -79,6 +82,7 @@
 .pricing .pricing__factlines li { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
 
 @media (max-width: 1023px) {
+  .pricing .pricing__offer--run { grid-template-columns: 1fr; max-width: 880px; }
   .pricing .pricing__facts { grid-template-columns: 1fr; max-width: 460px; }
   .pricing .pricing__fact { padding-bottom: 16px; }
 }
@@ -93,13 +97,8 @@
   .pricing .pricing__backline .pricing__backlink { padding-block: 13px; }
 }
 
-/* Pay with USDC, under the pack's card button (components/PayWithUsdc). */
-.pricing .pricing__usdc { margin-top: 8px; display: grid; gap: 8px; }
-.pricing .pricing__usdcfine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
-.pricing .pricing__usdcnote { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: #ffb86b; }
-.pricing .pricing__usdcnote--done { color: var(--fg); }
-html[data-theme='light'] .pricing .pricing__usdcnote { color: #955c0f; }
-html[data-theme='light'] .pricing .pricing__usdcnote--done { color: var(--fg); }
+/* Pay with USDC, under the pack's card button: components/PayWithUsdc carries its own sheet (components/pay/pay.css),
+   because the same buttons are drawn in the chat. */
 
 /* The pack in the plan row (2026-12-17): Free, Plus and the pack are one row of three, and the two other ways to
  * get answers sit under it as a row of two. Each of the pack's buttons reads "Buy $10" with the mark of how it is

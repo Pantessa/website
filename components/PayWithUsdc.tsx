@@ -14,6 +14,12 @@
 // connect-only door opens, and the payment starts the moment a wallet lands. No sign-in is asked: the signature on
 // the payment is the proof. The wallet is moved to the payment's chain before it is asked to sign (MetaMask refuses
 // typed data for another chain), and a wallet error that is not a plain "no" is filed with reportWalletRefusal.
+//
+// A wallet that does not hold the price in that token (2026-12-17): it is not asked to sign a payment that cannot
+// settle. USDC on Base is read first (lib/use-stable-balances), and a wallet that is short gets
+// components/pay/FundFromWallet under the buttons: what it does hold, and the one swap Pantessa's chat can build to
+// cover it. The same panel answers a facilitator that says the funds are not there. Each stage is also published to
+// lib/crypto-pay/run-phase, which components/pay/X402Run draws as the x402 steps.
 
 import { useEffect, useState } from 'react'
 import { useAccount, useSignTypedData, useSwitchChain } from 'wagmi'
@@ -21,6 +27,11 @@ import { useSession } from '@/lib/session'
 import { useConnectToAct } from '@/lib/use-connect-to-act'
 import { TRANSFER_WITH_AUTHORIZATION_TYPES, payFailureWords, prepareBrowserPayment } from '@/lib/crypto-pay/browser'
 import { packProduct, type PaySymbol } from '@/lib/crypto-pay/spec'
+import { setPayPhase, type PayPhase } from '@/lib/crypto-pay/run-phase'
+import { fundTargetFor } from '@/lib/crypto-pay/fund-ask'
+import { readStableBalances } from '@/lib/use-stable-balances'
+import FundFromWallet from '@/components/pay/FundFromWallet'
+import '@/components/pay/pay.css'
 import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '@/lib/wallet-refusal'
 import { BuyLabel, TokenMark } from '@/app/pricing/buy-label'
 
@@ -30,7 +41,15 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
 // was pressed: two wallet prompts on two chains at once is how a person buys two packs by accident.
 let inFlight = false
 
-export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null, backHref = null, backLabel = 'Go back', marks = false }: { open: boolean; chainName?: string; usdtChain?: string | null; backHref?: string | null; backLabel?: string; marks?: boolean }) {
+/** Dollars of USDC this wallet holds on Base, or null when that could not be read (then the payment is simply tried). */
+async function usdcOnBase(address: string): Promise<number | null> {
+  const read = await readStableBalances(address, 5_000)
+  const base = read?.chains.find((c) => c.id === 8453)
+  if (!base?.ok || !base.stable || base.stable.symbol !== 'USDC') return null
+  return base.stable.balance
+}
+
+export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null, backHref = null, backLabel = 'Go back', marks = false, onAsk }: { open: boolean; chainName?: string; usdtChain?: string | null; backHref?: string | null; backLabel?: string; marks?: boolean; /** Inside the chat: a suggested swap is sent in the same thread. */ onAsk?: (ask: string) => void }) {
   const { address, isConnected, chainId: walletChainId, connector } = useAccount()
   const { address: sessionAddress } = useSession()
   const { signTypedDataAsync } = useSignTypedData()
@@ -39,6 +58,8 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
   const [paying, setPaying] = useState<PaySymbol | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  // The wallet does not hold the price in this token on this chain: the panel under the buttons offers the swap.
+  const [lacking, setLacking] = useState<{ token: PaySymbol; chainName: string; address: `0x${string}` } | null>(null)
   // The token a visitor pressed before a wallet was here. It is paid once the wallet's address is known.
   const [wanted, setWanted] = useState<PaySymbol | null>(null)
   const pack = packProduct()
@@ -54,9 +75,12 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
       return
     }
     inFlight = true
+    let end: PayPhase = 'stopped'
     setNote(null)
+    setLacking(null)
     setPaying(token)
     setBusy('Asking for the price…')
+    setPayPhase('price')
     try {
       const ask = await fetch('/api/x402/answers', { method: 'POST' })
       if (ask.status !== 402) {
@@ -69,6 +93,16 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
         setNote(prepared.error)
         return
       }
+      // Short of the token: say so before the wallet is asked to sign something that cannot settle.
+      if (token === 'USDC' && fundTargetFor(token, prepared.chainName)) {
+        const held = await usdcOnBase(address)
+        if (held !== null && held < pack.usd) {
+          end = 'short'
+          setLacking({ token, chainName: prepared.chainName, address })
+          setNote(`This wallet holds $${held.toFixed(2)} of USDC on ${prepared.chainName}, and the pack costs $${pack.usd}. Nothing was charged.`)
+          return
+        }
+      }
       const what = `Pay $${pack.usd} in ${token} for ${pack.answers.toLocaleString('en-US')} answers`
       let signature: string
       try {
@@ -77,6 +111,7 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
           await switchChainAsync({ chainId: prepared.chainId })
         }
         setBusy('Sign the payment in your wallet…')
+        setPayPhase('sign')
         signature = await signTypedDataAsync({ domain: prepared.domain, types: TRANSFER_WITH_AUTHORIZATION_TYPES, primaryType: 'TransferWithAuthorization', message: prepared.message })
       } catch (e) {
         const words = walletErrorWords(e)
@@ -85,10 +120,16 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
         return
       }
       setBusy('Settling the payment…')
+      setPayPhase('settle')
       const res = await fetch('/api/x402/answers', { method: 'POST', headers: { 'PAYMENT-SIGNATURE': prepared.header(signature) } })
       const data = (await res.json().catch(() => ({}))) as { status?: string; answers?: number; reason?: string; error?: string; payment?: { answers_left?: number | null; note?: string } }
       if (res.status === 402) {
-        setNote(payFailureWords(data.error ?? data.reason, pack.usd, prepared.chainName, token))
+        const why = data.error ?? data.reason
+        if ((why ?? '').toLowerCase().includes('insufficient')) {
+          end = 'short'
+          setLacking({ token, chainName: prepared.chainName, address })
+        }
+        setNote(payFailureWords(why, pack.usd, prepared.chainName, token))
         return
       }
       if (!res.ok || data.status !== 'paid') {
@@ -98,6 +139,7 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
       const landed = `${pack.answers.toLocaleString('en-US')} answers were added to ${short(address)}.`
       const balance = typeof data.payment?.answers_left === 'number' ? ` It now holds ${data.payment.answers_left.toLocaleString('en-US')}.` : ''
       const other = sessionAddress && sessionAddress.toLowerCase() !== address.toLowerCase() ? ` You are signed in as ${short(sessionAddress)}: sign in with ${short(address)} to use them.` : ''
+      end = 'done'
       setDone(true)
       setNote(`${landed}${balance}${other}`)
     } catch {
@@ -106,6 +148,7 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
       inFlight = false
       setBusy(null)
       setPaying(null)
+      setPayPhase(end)
     }
   }
 
@@ -152,6 +195,7 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
           {note}
         </p>
       )}
+      {lacking && !done ? <FundFromWallet address={lacking.address} token={lacking.token} chainName={lacking.chainName} priceUsd={pack.usd} onAsk={onAsk} /> : null}
       {done && backHref ? (
         <a className="pricing__backlink" href={backHref}>
           {backLabel}

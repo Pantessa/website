@@ -35,6 +35,7 @@
 //     spelled out. The reply still says what was read, and to type it.
 //     Wraps (value stays in the wallet) and revokes (the allowance lane's own
 //     rule: any origin may revoke) keep their chips.
+import { parseAnswersAsk } from '@/lib/answers-ask'
 import { isThirdPartyOrigin, type ContentOrigin } from '@/lib/content-origin'
 import { parseCrossChainSwap } from '@/lib/cross-chain-swap'
 import { compileJobAsk, splitJobSegments } from '@/lib/jobs'
@@ -92,6 +93,8 @@ export function strictOwner(message: string, opts?: { selectedChainId?: number |
   if (quiet(() => mentionsNft(message), false)) return 'other'
   if (quiet(() => parseTransferSegment(message, { fallbackChainId }), null) !== null) return 'core'
   if ([wrapLayer, allowanceLayer, readsLayer].some((l) => quiet(() => l.claims(message, opts), false))) return 'core'
+  // Pantessa's own credit (lib/answers-ask): the balance and the pack are answered natively too.
+  if (quiet(() => parseAnswersAsk(message), null) !== null) return 'core'
   return null
 }
 bindNativeOwner(strictOwner)
