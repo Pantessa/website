@@ -19,6 +19,7 @@ import { parseCrossChainSwap } from '../lib/cross-chain-swap'
 import { parseSwapIntent } from '../lib/swap-intent'
 import { ceilUnits, fundPlan, fundSentence, fundTargetFor, FUND_PAD, GAS_RESERVE_USD, type FundChain } from '../lib/crypto-pay/fund-ask'
 import { stepsAt } from '../lib/crypto-pay/run-phase'
+import { PACK_WAIT_TTL_MS, newPackWait, packWaitDelayMs, packWaitFunded, packWaitMayAsk, packWaitServes, parsePackWait, type PackWait } from '../lib/crypto-pay/pack-wait'
 import { PAY_TOKENS, packProduct } from '../lib/crypto-pay/spec'
 import { EXAMPLE_PROMPTS } from '../lib/examples'
 import { ANSWER_PACK } from '../lib/plans'
@@ -255,6 +256,48 @@ async function main() {
     check('pricing: the strip is drawn only where the server takes USDC, with the pack from lib/crypto-pay', offer.includes('{usdcOpen ? <X402Run usd={pack.usd} answers={pack.answers} chainName={usdcChain} usdtChain={usdtChain} /> : null}') && offer.includes('const pack = packProduct()'))
     const sleek = src('app/pricing/pricing-sleek.css')
     check('pricing: the offer is centred in the column, and spans it when the strip is beside it', /\.pricing \.pricing__offer \{\s*margin: 0 auto 56px;/.test(sleek) && /\.pricing \.pricing__offer--run \{ max-width: none; display: grid;/.test(sleek))
+  }
+
+  // ── 8. Swap, then pay: the wait (lib/crypto-pay/pack-wait) ──
+  {
+    const W = '0xF22D74C54CaF07041928A0FF8Db07D2E25c139c1'
+    const now = 1_800_000_000_000
+    check('wait: only USDC on Base can be waited for (not a test network, not USDT on Arbitrum)', packWaitServes('USDC', 'Base') && !packWaitServes('USDC', 'Base Sepolia') && !packWaitServes('USDT', 'Arbitrum') && !packWaitServes('USDT', 'Base'))
+    const w = newPackWait({ address: W, backHref: '/x/kylesamani/SOL', backLabel: 'Go back to @kylesamani on SOL' }, now)
+    check('wait: a new wait is the wallet (lowercased), the time and the way back, not asked, not done', !!w && w.address === W.toLowerCase() && w.openedAt === now && w.asked === false && w.done === false && w.backHref === '/x/kylesamani/SOL' && w.backLabel === 'Go back to @kylesamani on SOL')
+    check('wait: it carries no amount and no payee: the server names both when the payment is asked', !!w && Object.keys(w).sort().join(',') === 'address,asked,backHref,backLabel,done,openedAt,v')
+    check('wait: something that is not a wallet starts no wait', newPackWait({ address: '0x123' }, now) === null && newPackWait({ address: 'vitalik.eth' }, now) === null && newPackWait({ address: '' }, now) === null)
+    const unsafe = ['https://evil.example/x', '//evil.example', '/pricing', '/api/x402/answers', '/x/../api', 'javascript:alert(1)']
+    check('wait: a way back that is not a safe path of ours is dropped, and its label with it', unsafe.every((b) => { const x = newPackWait({ address: W, backHref: b, backLabel: 'Go back' }, now); return !!x && x.backHref === undefined && x.backLabel === undefined }))
+    check('wait: a label is cut to 80 characters', (newPackWait({ address: W, backHref: '/x/a/SOL', backLabel: 'x'.repeat(300) }, now)?.backLabel ?? '').length === 80)
+    const raw = JSON.stringify(w)
+    check('wait: what was written reads back the same', JSON.stringify(parsePackWait(raw, now + 1_000)) === raw)
+    check('wait: it runs out after 45 minutes, and a record from the future is not one', PACK_WAIT_TTL_MS === 45 * 60_000 && parsePackWait(raw, now + PACK_WAIT_TTL_MS - 1) !== null && parsePackWait(raw, now + PACK_WAIT_TTL_MS) === null && parsePackWait(raw, now - 120_000) === null)
+    const forged = (o: Record<string, unknown>) => parsePackWait(JSON.stringify({ ...w, ...o }), now + 1_000)
+    check('wait: a record of another shape is refused (version, a mixed-case or short address, no time, not JSON, oversized)', forged({ v: 2 }) === null && forged({ address: W }) === null && forged({ address: '0xabc' }) === null && forged({ openedAt: 'now' }) === null && parsePackWait('{', now) === null && parsePackWait(null, now) === null && parsePackWait(`{"pad":"${'x'.repeat(2_000)}"}`, now) === null)
+    const extra = forged({ amount: '999', payTo: '0x000000000000000000000000000000000000dEaD', token: 'ETH', backHref: 'https://evil.example' })
+    check('wait: keys this file does not know never travel, and a forged way back is dropped', !!extra && Object.keys(extra).sort().join(',') === 'address,asked,done,openedAt,v')
+    check('wait: asked and done are true only when stored as true', forged({ asked: 'yes', done: 1 })?.asked === false && forged({ asked: 'yes', done: 1 })?.done === false && forged({ asked: true })?.asked === true)
+    check('wait: reads are tight at first, looser later, and stop when the wait runs out', packWaitDelayMs(0) === 5_000 && packWaitDelayMs(3 * 60_000) === 10_000 && packWaitDelayMs(10 * 60_000) === 20_000 && packWaitDelayMs(PACK_WAIT_TTL_MS) === null)
+    check('wait: the price is there only on a read that says so (unread is never yes)', packWaitFunded(10, 10) && packWaitFunded(10.31, 10) && !packWaitFunded(9.99, 10) && !packWaitFunded(null, 10) && !packWaitFunded(Number.NaN, 10) && !packWaitFunded(50, 0))
+    const live = w as PackWait
+    const ok = { wait: live, connected: W, funded: true, visible: true }
+    check('wait: the wallet is asked with no press only when the price is there, for the waiting wallet, in a visible tab', packWaitMayAsk(ok) && packWaitMayAsk({ ...ok, connected: W.toUpperCase().replace('0X', '0x') }))
+    check('wait: any one of those missing and nothing is asked', !packWaitMayAsk({ ...ok, funded: false }) && !packWaitMayAsk({ ...ok, visible: false }) && !packWaitMayAsk({ ...ok, connected: null }) && !packWaitMayAsk({ ...ok, connected: '0x00000000000000000000000000000000000000aa' }) && !packWaitMayAsk({ ...ok, wait: null }))
+    check('wait: it asks once: a wait that has asked, or is done, never asks again by itself', !packWaitMayAsk({ ...ok, wait: { ...live, asked: true } }) && !packWaitMayAsk({ ...ok, wait: { ...live, done: true } }))
+    const lib = src('lib/crypto-pay/pack-wait.ts').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+    check('wait: the module pays, signs and fetches nothing', !/\bfetch\(|signTypedData|sendTransaction|x402/.test(lib))
+    const strip = src('components/pay/PackWaitStrip.tsx')
+    const stripCode = strip.replace(/\/\/[^\n]*|\{\/\*[\s\S]*?\*\/\}/g, '')
+    check('strip (wait): the ask is recorded BEFORE the prompt opens, so a reload or a second tab cannot repeat it', /if \(!mayAsk\) return\s*markPackWaitAsked\(\)\s*setAuto\(true\)/.test(strip))
+    check('strip (wait): the payment is the pay button itself, handed the token; the strip signs and settles nothing', strip.includes('autoStart={auto ? PACK_WAIT_TOKEN : null}') && !/signTypedData|sendTransaction|\/api\/x402/.test(stripCode) && (stripCode.match(/\bfetch\(/g) ?? []).length === 1 && stripCode.includes('fetch(`/api/wallet/balances?address=${wait.address}&chains=${PACK_WAIT_CHAIN.key}`'))
+    check('strip (wait): a hidden tab reads nothing, and the price and the count come from lib/crypto-pay', strip.includes('if (!document.hidden) {') && strip.includes('const pack = packProduct()') && !/\$10\b|\b1,000\b/.test(stripCode))
+    const pay2 = src('components/PayWithUsdc.tsx')
+    check('pay (wait): autoStart is one press of the token\'s button, nothing more, and a paid pack ends the wait', /useEffect\(\(\) => \{\s*if \(autoStart\) setWanted\(autoStart\)\s*\}, \[autoStart\]\)/.test(pay2) && /end = 'done'\s*settlePackWait\(address\)/.test(pay2))
+    const fund2 = src('components/pay/FundFromWallet.tsx')
+    check('fund (wait): a wait starts only on the press, and only where it can be served', fund2.includes('const thenPay = packWaitServes(token, chainName)') && fund2.includes('if (thenPay) savePackWait({ address, backHref, backLabel })') && (fund2.match(/savePackWait\(/g) ?? []).length === 1)
+    const chat = src('components/ChatInterface.tsx')
+    check('chat (wait): the strip is drawn in the first-party chat only, and takes nothing from the chat (a stalled reply cannot hold a payment)', chat.includes('{firstParty && <PackWaitStrip />}') && (chat.match(/<PackWaitStrip/g) ?? []).length === 1)
   }
 
   console.log(`\n${pass} passed, ${fail} failed`)

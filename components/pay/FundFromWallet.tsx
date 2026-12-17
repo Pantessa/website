@@ -9,6 +9,10 @@
 //
 // On a page (/pricing) the sentence travels as an arrival intent and runs when the chat opens; where that is refused
 // it travels as the chat's prefill and waits for a press. Inside the chat (`onAsk`) it is sent in the same thread.
+//
+// Swap, then pay (2026-12-17): for USDC on Base the press also starts a wait (lib/crypto-pay/pack-wait). The chat's
+// strip (components/pay/PackWaitStrip) watches for the USDC and asks the wallet to sign the payment when it lands, so
+// the person is not sent back to press pay a second time. USDT on Arbitrum keeps the two errands.
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -18,6 +22,7 @@ import { askAppSlugs } from '@/lib/ask-apps'
 import { FUND_CHAINS, fundPlan, fundTargetFor, type FundChain, type FundPlan } from '@/lib/crypto-pay/fund-ask'
 import type { PaySymbol } from '@/lib/crypto-pay/spec'
 import { ANSWERS_BUY_ASK } from '@/lib/answers-ask'
+import { packWaitServes, savePackWait } from '@/lib/crypto-pay/pack-wait'
 
 type Read = { state: 'reading' } | { state: 'failed' } | { state: 'read'; plan: FundPlan }
 
@@ -25,7 +30,7 @@ const usd = (v: number) => `$${v.toFixed(2)}`
 const promptHref = (ask: string) => `${ARRIVAL_APP_HREF}?prompt=${encodeURIComponent(ask)}`
 const CHAIN_NAMES = 'Base, Arbitrum, Optimism or Ethereum'
 
-export default function FundFromWallet({ address, token, chainName, priceUsd, onAsk }: { address: `0x${string}`; token: PaySymbol; chainName: string; priceUsd: number; onAsk?: (ask: string) => void }) {
+export default function FundFromWallet({ address, token, chainName, priceUsd, onAsk, backHref = null, backLabel = null }: { address: `0x${string}`; token: PaySymbol; chainName: string; priceUsd: number; onAsk?: (ask: string) => void; /** Where the purchase came from, offered again once the pack is paid. */ backHref?: string | null; backLabel?: string | null }) {
   const router = useRouter()
   const pathname = usePathname()
   const [read, setRead] = useState<Read>({ state: 'reading' })
@@ -54,7 +59,11 @@ export default function FundFromWallet({ address, token, chainName, priceUsd, on
   // A test network, or a chain this file does not know: there is no swap to offer, and the note above already said why.
   if (!target) return null
 
+  // The payment can follow the swap by itself only where the wait can read the token: USDC on Base.
+  const thenPay = packWaitServes(token, chainName)
+
   const run = (ask: string) => {
+    if (thenPay) savePackWait({ address, backHref, backLabel })
     if (onAsk) {
       onAsk(ask)
       return
@@ -99,13 +108,15 @@ export default function FundFromWallet({ address, token, chainName, priceUsd, on
       <p className="fundw__say">
         It does hold {s.symbol} on {s.chainName}. Pantessa can swap {s.amount} {s.symbol}, about {usd(s.usd)}, into {token} on {chainName}. You sign the swap in your own wallet.
       </p>
-      <button type="button" className="btn btn--solid pricing__cta fundw__go" data-fund-ask={s.ask} onClick={() => run(s.ask)}>
-        Swap {s.amount} {s.symbol} to {token}
+      <button type="button" className="btn btn--solid pricing__cta fundw__go" data-fund-ask={s.ask} data-fund-then-pay={thenPay ? '1' : '0'} onClick={() => run(s.ask)}>
+        {thenPay ? `Swap ${s.amount} ${s.symbol} and pay $${priceUsd}` : `Swap ${s.amount} ${s.symbol} to ${token}`}
       </button>
       <p className="fundw__fine">
-        {onAsk
-          ? `The swap is built in this chat. When the ${token} lands, press the pay button again.`
-          : `This opens Pantessa's chat with the swap ready. When the ${token} lands, say "${ANSWERS_BUY_ASK}" there, or come back to this page.`}
+        {thenPay
+          ? `${onAsk ? 'The swap is built in this chat.' : "This opens Pantessa's chat with the swap ready to sign."} When the ${token} lands on ${chainName}, your wallet is asked to sign the $${priceUsd} payment. Two signatures, both yours. Nothing is paid until the second one.`
+          : onAsk
+            ? `The swap is built in this chat. When the ${token} lands, press the pay button again.`
+            : `This opens Pantessa's chat with the swap ready. When the ${token} lands, say "${ANSWERS_BUY_ASK}" there, or come back to this page.`}
       </p>
     </div>
   )
