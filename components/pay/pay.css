@@ -109,3 +109,29 @@ html[data-theme='light'] .x4r { --x4r-dim: var(--surf-2); --x4r-dim-2: var(--lin
 .buyans__how > summary { cursor: pointer; padding-block: 8px; font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted-2); }
 .buyans__how > summary:hover { color: var(--fg); }
 .buyans__how .x4r { margin-top: 6px; padding: 16px; }
+
+/* ── Swap, then pay: the strip that waits above the chat's composer (components/pay/PackWaitStrip) ── */
+.packw { flex-shrink: 0; margin: 0 16px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--surf-1); display: grid; gap: 8px; }
+.packw__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.packw__tag { font-size: var(--fs-xs); letter-spacing: 0.16em; color: var(--accent); }
+.packw__stop { flex-shrink: 0; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2); background: none; font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted); cursor: pointer; }
+.packw__stop:hover { color: var(--fg); border-color: var(--fg); }
+.packw__steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: var(--fs-xs); letter-spacing: 0.12em; color: var(--muted-2); }
+.packw__steps li { padding-top: 6px; border-top: 3px solid var(--line-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.packw__steps li[data-on='1'] { border-top-color: var(--accent); color: var(--fg); }
+.packw__steps li[data-now='1'] { animation: packw-now 1200ms steps(1, end) infinite; }
+@keyframes packw-now {
+  0% { border-top-color: var(--accent); }
+  50%, 100% { border-top-color: var(--line-2); }
+}
+.packw__say { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
+.packw .pricing__usdc { margin-top: 0; }
+.packw .pricing__cta { min-height: 44px; }
+.packw .pricing__backlink { display: inline-block; padding-block: 6px; font-size: var(--fs-md); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1023px) {
+  .packw { margin: 0 12px; }
+  .packw__stop { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .packw__steps li[data-now='1'] { animation: none; }
+}

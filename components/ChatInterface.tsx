@@ -39,6 +39,7 @@ import { portfolioOf } from '@/lib/portfolio-display'
 import { nftGalleryOf, nftMarketOf } from '@/lib/nft-display'
 import PortfolioCard from '@/components/PortfolioCard'
 import BuyAnswersCard, { buyAnswersOf } from '@/components/pay/BuyAnswersCard'
+import PackWaitStrip from '@/components/pay/PackWaitStrip'
 import NftGalleryCard from '@/components/NftGalleryCard'
 import NftMarketCard from '@/components/NftMarketCard'
 import VoteChoiceButtons from '@/components/VoteChoiceButtons'
@@ -3080,6 +3081,10 @@ export default function ChatInterface({ embedded = false, contextAddress, onEmbe
           sit over the newest card or the composer, and needs no bar math
           (squad mobile-native — the old absolute offset counted a fixed tab
           bar that is now the frame's in-flow last row). */}
+      {/* Swap, then pay (components/pay/PackWaitStrip): a pack waiting on the swap that funds it. In flow above the
+          composer, so it stays in view while the swap's own cards scroll the thread. Draws nothing when no wait is
+          live. */}
+      {firstParty && <PackWaitStrip />}
       {firstParty && <div data-chat-gate-banner-slot="" className={cn('flex-shrink-0', !besideApps && 'lg:hidden')} />}
       {/* Input area — the command bar. First-party chat and the /i runtime
           float it as a free-standing pill: no full-width border-t (the pill
