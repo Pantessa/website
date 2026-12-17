@@ -26,6 +26,7 @@ import { composeMcps, isCrossChainAsk } from '@/lib/intent-links'
 import { moneyShaped } from '@/lib/ask-failure-shape'
 import { chainMentions } from '@/lib/chain-lexicon'
 import { asksAboutOwnWallet, parseChainReadAsk } from '@/lib/own-wallet-read'
+import { parseAnswersAsk } from '@/lib/answers-ask'
 
 /**
  * A CORE CHAIN ACTION (squad chain-actions, 2026-12-01): a send to an address
@@ -46,6 +47,8 @@ export function coreChainActionShape(ask: string): boolean {
   const a = ask.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim()
   if (!a) return false
   if (parseChainReadAsk(a)) return true
+  // Pantessa's own credit (the answers balance, the pack): answered from the ledger, so it lights no app either.
+  if (parseAnswersAsk(a)) return true
   if (/\b(?:then|after that|afterwards)\b|;/.test(a)) return false
   // "on Base mainnet" names ONE chain; chainMentions would also read Ethereum.
   const oneChain = (s: string) => chainMentions(s.replace(/\b(base|arbitrum|arb|optimism|op|robinhood|arc|ethereum|eth)\s+(?:mainnet|network|chain|one)\b/g, '$1')).length <= 1

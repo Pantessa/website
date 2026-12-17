@@ -1,0 +1,111 @@
+/* Paying for answers with a wallet (2026-12-17): the USDC and USDT buttons (components/PayWithUsdc), the x402 strip
+ * (X402Run), the swap offered to a wallet that is short (FundFromWallet) and the chat's card (BuyAnswersCard).
+ * One sheet because the buttons are drawn on /pricing and in the chat. Flat fills, hairlines, hard edges; colour
+ * steps, never blends; nothing glows. Prefixes x4r, fundw, buyans: checked against every sheet in the repo.
+ */
+
+/* ── The pay buttons' own lines (moved here from app/pricing/pricing-sleek.css) ── */
+.pricing__usdc { margin-top: 10px; display: grid; gap: 8px; }
+.pricing__usdcfine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
+.pricing__usdcnote { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--gold); }
+.pricing__usdcnote--done { color: var(--fg); }
+html[data-theme='light'] .pricing__usdcnote--done { color: var(--fg); }
+
+/* ── The x402 strip ───────────────────────────────────────────────────── */
+.x4r {
+  --x4r-dim: #161A25; --x4r-dim-2: #0F121B;
+  min-width: 0; padding: 20px; border: 1px solid var(--line); background: var(--bg);
+}
+html[data-theme='light'] .x4r { --x4r-dim: var(--surf-2); --x4r-dim-2: var(--line); }
+.x4r__eyebrow { display: block; font-size: var(--fs-xs); letter-spacing: 0.16em; color: var(--muted-2); }
+.x4r__title { margin: 10px 0 0; font-family: var(--sk-display, var(--font-serif)); font-weight: 600; font-size: var(--fs-xl); line-height: 1.1; letter-spacing: -0.012em; color: var(--fg); }
+.x4r__lede { margin: 8px 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.x4r__steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; }
+.x4r__step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; }
+.x4r__tile { display: block; width: 28px; height: 28px; }
+.x4r__words { display: grid; gap: 3px; min-width: 0; }
+.x4r__code { font-size: var(--fs-sm); letter-spacing: 0.02em; color: var(--fg); overflow-wrap: anywhere; }
+.x4r__say { font-size: var(--fs-md); line-height: 1.45; color: var(--muted); }
+.x4r__status { min-height: 18px; margin: 16px 0 0; font-size: var(--fs-sm); color: var(--fg); }
+.x4r[data-phase='done'] .x4r__status { color: var(--up); }
+.x4r__fine { margin: 10px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
+
+/* A step's own two tones, along the brand's sweep: teal, blue, violet, magenta. */
+.x4r__step { --x4r-h: var(--neon-teal); --x4r-h2: var(--neon-teal-2); }
+.x4r__step[data-step='2'] { --x4r-h: var(--neon-blue); --x4r-h2: var(--neon-blue-2); }
+.x4r__step[data-step='3'] { --x4r-h: var(--neon-violet); --x4r-h2: var(--neon-violet-2); }
+.x4r__step[data-step='4'] { --x4r-h: var(--neon-magenta); --x4r-h2: var(--neon-magenta-2); }
+
+/* At rest a tile is the stone unlit. */
+.x4r__lit { fill: var(--x4r-dim); }
+.x4r__shade { fill: var(--x4r-dim-2); }
+
+/* A real payment: finished steps are lit, the running one blinks, the rest wait. */
+.x4r__step[data-state='done'] .x4r__lit { fill: var(--x4r-h); }
+.x4r__step[data-state='done'] .x4r__shade { fill: var(--x4r-h2); }
+.x4r__step[data-state='running'] .x4r__lit { animation: x4r-blink-lit 900ms steps(1, end) infinite; }
+.x4r__step[data-state='running'] .x4r__shade { animation: x4r-blink-shade 900ms steps(1, end) infinite; }
+.x4r__step[data-state='waiting'] .x4r__code { color: var(--muted); }
+
+/* Before a press: the four steps in turn, each tile dropping into place and staying lit, then the run starts over.
+   One 9.6s cycle; a tile lands 1.2s after the one before it. steps(1): a tone is on or off, never between. */
+.x4r__step[data-state='demo'] .x4r__tile { animation: x4r-drop 9600ms var(--ease-out, ease-out) infinite; animation-delay: calc(var(--x4r-i, 0) * 1200ms); }
+.x4r__step[data-state='demo'] .x4r__lit { animation: x4r-demo-lit 9600ms steps(1, end) infinite; animation-delay: calc(var(--x4r-i, 0) * 1200ms); }
+.x4r__step[data-state='demo'] .x4r__shade { animation: x4r-demo-shade 9600ms steps(1, end) infinite; animation-delay: calc(var(--x4r-i, 0) * 1200ms); }
+
+@keyframes x4r-drop {
+  0% { transform: translateY(-7px); }
+  5%, 100% { transform: translateY(0); }
+}
+/* Lit from the moment it lands until the cycle's last tenth. The delay shifts each tile's whole cycle, so the four
+   go dark one after another in the same order they lit: the run drains and starts again. */
+@keyframes x4r-demo-lit {
+  0% { fill: var(--x4r-dim); }
+  4% { fill: var(--x4r-h); }
+  62%, 100% { fill: var(--x4r-dim); }
+}
+@keyframes x4r-demo-shade {
+  0% { fill: var(--x4r-dim-2); }
+  4% { fill: var(--x4r-h2); }
+  62%, 100% { fill: var(--x4r-dim-2); }
+}
+@keyframes x4r-blink-lit {
+  0% { fill: var(--x4r-h); }
+  50%, 100% { fill: var(--x4r-dim); }
+}
+@keyframes x4r-blink-shade {
+  0% { fill: var(--x4r-h2); }
+  50%, 100% { fill: var(--x4r-dim-2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .x4r__step .x4r__tile, .x4r__step .x4r__lit, .x4r__step .x4r__shade { animation: none; }
+  /* Still: the demo shows the finished run, and a running step is simply lit. */
+  .x4r__step:is([data-state='demo'], [data-state='running']) .x4r__lit { fill: var(--x4r-h); }
+  .x4r__step:is([data-state='demo'], [data-state='running']) .x4r__shade { fill: var(--x4r-h2); }
+}
+
+/* ── A wallet that is short: what it holds and the swap that covers it ── */
+.fundw { display: grid; gap: 10px; margin: 2px 0 0; padding: 14px; border: 1px solid var(--line-2); background: var(--surf-1); }
+.fundw--quiet { display: block; padding: 0; border: 0; background: none; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.fundw__say { margin: 0; font-size: var(--fs-md); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
+.fundw__fine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
+.fundw .fundw__go {
+  --sk-cut: 8px;
+  min-height: 48px; border: 0; background: var(--accent); color: var(--ink); font-weight: 600; text-align: center;
+  clip-path: polygon(var(--sk-cut) 0, 100% 0, 100% calc(100% - var(--sk-cut)), calc(100% - var(--sk-cut)) 100%, 0 100%, 0 var(--sk-cut));
+}
+.fundw .fundw__go:hover { filter: brightness(1.06); transform: none; }
+
+/* ── The chat's card ──────────────────────────────────────────────────── */
+.buyans { margin-top: 12px; max-width: 440px; padding: 16px; border: 1px solid var(--line); background: var(--surf-1); display: grid; gap: 10px; }
+.buyans__head { display: grid; gap: 6px; }
+.buyans__tag { font-size: var(--fs-xs); letter-spacing: 0.16em; color: var(--accent); }
+.buyans__name { font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.01em; color: var(--fg); }
+.buyans .pricing__usdc { margin-top: 0; }
+.buyans .pricing__cta { min-height: 48px; }
+.buyans__card { text-decoration: none; }
+.buyans__how { margin-top: 2px; }
+.buyans__how > summary { cursor: pointer; padding-block: 8px; font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted-2); }
+.buyans__how > summary:hover { color: var(--fg); }
+.buyans__how .x4r { margin-top: 6px; padding: 16px; }

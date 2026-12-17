@@ -86,7 +86,8 @@ const MUST_NOT = [
   // wrap
   'swap 5 USDC to ETH', 'swap ETH to USDC', 'wrap my head around ETH', 'what is WETH', 'supply 0.01 ETH to aave', 'swap 0.01 stETH to wstETH',
   // allowance
-  'approve the proposal', 'vote to approve', 'what is my daily allowance', 'how many answers do I have left', 'do I need to approve USDC before swapping',
+  // ('how many answers do I have left' left this list on 2026-12-17: lib/core-actions/answers owns it, pinned in core-actions-answers-pins.ts.)
+  'approve the proposal', 'vote to approve', 'what is my daily allowance', 'do I need to approve USDC before swapping',
   // reads
   "what's the price of ETH", 'ETH balance of trade', 'my hyperliquid positions', 'my aave position', 'my nfts',
 ]

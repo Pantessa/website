@@ -39,6 +39,7 @@ export type CoreAction =
   | 'ens'
   | 'tx-status'
   | 'net'
+  | 'answers'
   | 'not-core'
 
 /** Which cells a pending marker covers. */
@@ -136,15 +137,18 @@ export const P = {
   tx: 'native-tx-status',
   net: 'native-core-net',
   job: 'native-job',
+  /** Pantessa's own credit (lib/core-actions/answers, 2026-12-17): the balance and the pack. */
+  answersBalance: 'native-answers-balance',
+  answersBuy: 'native-answers-buy',
 } as const
 
 /** Every buildPath a core layer answers with. A not-core row must land on none of them. */
 export const CORE_BUILD_PATHS: ReadonlySet<string> = new Set([
   P.send, P.wrap, P.unwrap, P.revoke, P.allowanceRead, P.allowanceDecline, P.allowanceList,
-  P.balance, P.holdings, P.gas, P.ens, P.tx, P.net,
+  P.balance, P.holdings, P.gas, P.ens, P.tx, P.net, P.answersBalance, P.answersBuy,
 ])
 /** Read outcomes, by buildPath. */
-export const READ_PATHS: ReadonlySet<string> = new Set([P.balance, P.holdings, P.gas, P.ens, P.tx, P.allowanceRead, P.allowanceList])
+export const READ_PATHS: ReadonlySet<string> = new Set([P.balance, P.holdings, P.gas, P.ens, P.tx, P.allowanceRead, P.allowanceList, P.answersBalance, P.answersBuy])
 export const DECLINE_PATHS: ReadonlySet<string> = new Set([P.allowanceDecline])
 /** The planner's own buildPaths: a core ask must never land here. */
 export const PLANNER_PATHS: ReadonlySet<string> = new Set(['planner', 'manual'])
@@ -305,7 +309,10 @@ export const CORE_ACTIONS_CORPUS: readonly CorpusRow[] = [
   { id: 'nm-approve-proposal', action: 'not-core', source: 'must-not', ask: 'approve the proposal', ...NOT_CORE },
   { id: 'nm-vote-approve', action: 'not-core', source: 'must-not', ask: 'vote to approve', ...NOT_CORE },
   { id: 'nm-daily-allowance', action: 'not-core', source: 'must-not', ask: 'what is my daily allowance', ...NOT_CORE },
-  { id: 'nm-answers-left', action: 'not-core', source: 'must-not', ask: 'how many answers do I have left', ...NOT_CORE },
+  // Was a MUST NOT until 2026-12-17 (it is not an allowance read, and still is not): the answers layer owns it now.
+  // With no session the reply is the sign-in door, on the same buildPath; nothing private is said.
+  { id: 'answers-left', action: 'answers', source: 'lane', ask: 'how many answers do I have left', outcome: 'read', buildPath: P.answersBalance, origins: true },
+  { id: 'answers-buy', action: 'answers', source: 'lane', ask: 'Buy more answers', outcome: 'read', buildPath: P.answersBuy, origins: true },
   { id: 'nm-approve-before', action: 'not-core', source: 'must-not', ask: 'do I need to approve USDC before swapping', ...NOT_CORE },
 
   // ════ READS ══════════════════════════════════════════════════════════════

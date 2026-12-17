@@ -2455,7 +2455,7 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
     // ── The other core chain actions (lib/core-actions): wrap and unwrap,
     //    allowances, wallet reads. Like the send above they read no working
     //    set, so the same sentence answers the same way whatever is connected.
-    const coreCtx: CoreTurnCtx = { message, walletAddress, selectedChainId, contentOrigin, trace: nativeTrace }
+    const coreCtx: CoreTurnCtx = { message, walletAddress, sessionAddress, selectedChainId, contentOrigin, trace: nativeTrace }
     {
       const core = await runCoreActionLayers(coreCtx)
       if (core) return NextResponse.json(core)

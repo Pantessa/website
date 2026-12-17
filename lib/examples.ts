@@ -11,6 +11,8 @@
 // (2026-09-16): a DCA in confirm mode only reminds the wallet to sign each
 // period, so it isn't an example anywhere.
 
+import { ANSWERS_BALANCE_ASK } from '@/lib/answers-ask'
+
 export interface ExamplePrompt {
   /** Short chip label. */
   label: string
@@ -44,6 +46,14 @@ export const EXAMPLE_PROMPTS: ExamplePrompt[] = [
     label: 'ETH price right now',
     prompt: 'What is the current price and 24h change for ETH?',
     slug: 'uniswap-free',
+  },
+  {
+    // Pantessa's own credit, read from the ledger (lib/core-actions/answers):
+    // no app and no model, and its reply offers "Buy more answers". Kept
+    // AFTER the price question: the landing's tour takes the first question
+    // that does not say "my".
+    label: 'How many answers do I have?',
+    prompt: ANSWERS_BALANCE_ASK,
   },
 ]
 
