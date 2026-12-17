@@ -11,7 +11,8 @@
 // it travels as the chat's prefill and waits for a press. Inside the chat (`onAsk`) it is sent in the same thread.
 
 import { useEffect, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
+import { usePathname } from '@/lib/page-path'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { askAppSlugs } from '@/lib/ask-apps'
 import { FUND_CHAINS, fundPlan, fundTargetFor, type FundChain, type FundPlan } from '@/lib/crypto-pay/fund-ask'
