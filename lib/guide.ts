@@ -92,6 +92,8 @@ export interface GuideCtx {
    *  US10Y, VIX…): nothing listed here trades it, so no hint may promise an
    *  order or an alert that "does the trade" there (2026-11-09). */
   lookOnly?: boolean
+  /** …and that look-only chart is a pool-charted Robinhood Chain coin, not an index (lib/charts isChainCoinPair). */
+  chainCoin?: boolean
 }
 
 /** What the card's one action does. `href` is a plain link (a public page);
@@ -250,6 +252,8 @@ export function renderGuideText(text: string, ctx: GuideCtx = {}): string {
  *  over no chip, because there is no trade to hand over. */
 export const GUIDE_LOOK_ONLY_ALERT_TITLE = 'An alert here tells you.'
 export const GUIDE_LOOK_ONLY_ALERT_BODY = 'Set a level on {SYM}. When it hits, you are told. Nothing here trades an index, so the alert carries no order.'
+/** The same hint on a pool-charted Robinhood Chain coin (lib/robinhood-coins). */
+export const GUIDE_CHAIN_COIN_ALERT_BODY = 'Set a level on {SYM}. When it hits, you are told. Pantessa does not build a trade for {SYM}, so the alert carries no order.'
 
 /** A hint's title for this ctx, text filled. */
 export function guideTitle(hint: GuideHint, ctx: GuideCtx = {}): string {
@@ -259,7 +263,7 @@ export function guideTitle(hint: GuideHint, ctx: GuideCtx = {}): string {
 /** A hint's body for this ctx, text filled: no hint promises an order on a
  *  look-only index. */
 export function guideBody(hint: GuideHint, ctx: GuideCtx = {}): string {
-  if (ctx.lookOnly && hint.id === 'alerts') return renderGuideText(GUIDE_LOOK_ONLY_ALERT_BODY, ctx)
+  if (ctx.lookOnly && hint.id === 'alerts') return renderGuideText(ctx.chainCoin ? GUIDE_CHAIN_COIN_ALERT_BODY : GUIDE_LOOK_ONLY_ALERT_BODY, ctx)
   return renderGuideText(hint.body, ctx)
 }
 

@@ -5,7 +5,7 @@
 // position paragraph only — the wallet view (lib/wallet-view) plus the
 // Hyperliquid snapshot. The model never fetches; it gets this and writes.
 
-import { changePct24h, chartPairFor, type ChartPair, type ChartTf } from './charts'
+import { changePct24h, chartPairFor, isLookOnlyPair, type ChartPair, type ChartTf } from './charts'
 import { loadCandleSeries, resolveTf, type LoadedSeries } from './candles-server'
 import { computeTechnicals, RATING_LABELS, type Technicals } from './technicals'
 import { FEEDS_NOT_FOR_REPLIES, getNews } from './news'
@@ -108,7 +108,9 @@ const ALIASES: Record<string, string> = { WETH: 'ETH', WBTC: 'BTC', CBBTC: 'BTC'
 export async function readPosition(address: `0x${string}`, pair: ChartPair, last: number | null, change24hPct: number | null): Promise<PositionContext> {
   // A wallet cannot hold a look-only index: no reader is asked (a token that
   // merely wears the name "VIX" is not the VIX).
-  if (pair.source === 'index') return { symbol: pair.symbol, last, change24hPct, rows: [], perp: null }
+  // Nor is a pool-charted Robinhood Chain coin looked up by its ticker: the
+  // chain is full of look-alike tokens wearing it (lib/robinhood-coins).
+  if (isLookOnlyPair(pair)) return { symbol: pair.symbol, last, change24hPct, rows: [], perp: null }
   const rows: PositionContext['rows'] = []
   try {
     const { getWalletViewCached } = await import('./wallet-view')

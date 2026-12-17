@@ -12,6 +12,7 @@
 import { create } from 'zustand'
 import { CHART_INDEXES, chartPairFor, liveHlPerpNames, pairTicker, parseChartAsk, perpTwinOf, type ChartPair } from '@/lib/charts'
 import { MACRO_ROWS, macroRow, macroRowMatches } from '@/lib/macro'
+import { ROBINHOOD_COIN_NAMES } from '@/lib/robinhood-coins'
 import { ROBINHOOD_TICKERS } from '@/lib/robinhood-tickers'
 import { venuesFor } from '@/lib/symbol-venues'
 import { COIN_NAMES, symbolName } from '@/lib/watchlists'
@@ -120,6 +121,8 @@ function candidates(): (readonly [string, string])[] {
   const out: (readonly [string, string])[] = [
     ...COIN_NAMES,
     ...ROBINHOOD_TICKERS,
+    // The pool-charted Robinhood Chain coins (lib/robinhood-coins): found by ticker or name, filed under Crypto.
+    ...ROBINHOOD_COIN_NAMES,
     ...CHART_INDEXES.map((ix) => [ix.symbol, ix.name] as const),
     ...MACRO_ROWS.map((r) => [r.symbol, r.name] as const),
   ]

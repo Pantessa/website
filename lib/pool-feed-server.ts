@@ -6,7 +6,8 @@
 // minute for the whole server. Everything here is built around that budget:
 //  · a window (the newest bars of one pool on one frame) is one call and is
 //    kept WINDOW_TTL_MS; an older page is one call and is kept PAGE_TTL_MS
-//  · calls leave one at a time, CALL_GAP_MS apart
+//  · calls leave one at a time, CALL_GAP_MS apart (lib/pool-host: the lane
+//    is shared with the Robinhood Chain coins' reads)
 //  · when the host refuses, the last good window is served for up to
 //    STALE_MAX_MS and says so (`stale`); after that the read fails, and the
 //    chart goes back to the venue's candles
@@ -17,16 +18,15 @@ import { erc20Abi, parseAbi, type Address } from 'viem'
 import { chainById, primaryStable, publicClientFor } from './chains'
 import { chartPairFor, type Candle, type ChartPair, type ChartTf } from './charts'
 import { POOL_FEE_TIERS, POOL_HOST_FRAME, POOL_NETWORK, candlesFromPoolRows, pickPool, poolChainById, poolFeedChain, poolHasTf, type PoolCandidate, type PoolInfo } from './pool-feed'
+import { poolHostGet } from './pool-host'
 import { readQuotes } from './quotes'
+import { ROBINHOOD_COIN_CHAIN_ID, ROBINHOOD_COIN_NETWORK, robinhoodCoinByPool } from './robinhood-coins'
 import { SPOT_CHAINS } from './symbol-venues'
 import { dynamicTokenBySymbol, ensureTokenList } from './token-list'
 import { UNI_V3_FACTORY } from './viz/flow-readers'
 
 const FACTORY_ABI = parseAbi(['function getPool(address,address,uint24) view returns (address)'])
 const ZERO = '0x0000000000000000000000000000000000000000'
-const HOST = 'https://api.geckoterminal.com/api/v2'
-const HOST_TIMEOUT_MS = 9_000
-const CALL_GAP_MS = 1_300
 
 const POOL_TTL_MS = 10 * 60_000
 const POOL_MISS_TTL_MS = 60_000
@@ -140,34 +140,31 @@ export async function resolvePool(symbolRaw: string, chainId?: number | null): P
 
 // ── The data host ───────────────────────────────────────────────────────────
 
-let lane: Promise<unknown> = Promise.resolve()
-let lastCallAt = 0
-
-/** One call at a time, CALL_GAP_MS apart. */
-function inLane<T>(job: () => Promise<T>): Promise<T> {
-  const run = lane.then(async () => {
-    const wait = lastCallAt + CALL_GAP_MS - Date.now()
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait))
-    lastCallAt = Date.now()
-    return job()
-  })
-  lane = run.catch(() => undefined)
-  return run
-}
-
 async function hostRows(pool: ResolvedPool, tf: ChartTf, limit: number, before?: number): Promise<unknown> {
   const frame = POOL_HOST_FRAME[tf]
-  const net = POOL_NETWORK[pool.info.chainId]
+  // A Robinhood Chain coin's pinned pool (coinPoolOf) is the one pool outside the limit chains.
+  const net = POOL_NETWORK[pool.info.chainId] ?? (pool.info.chainId === ROBINHOOD_COIN_CHAIN_ID && robinhoodCoinByPool(pool.info.address) ? ROBINHOOD_COIN_NETWORK : undefined)
   if (!frame || !net) throw new Error('no such frame')
   const q = new URLSearchParams({ aggregate: String(frame.aggregate), limit: String(limit), currency: 'usd', token: pool.token.toLowerCase() })
   if (before !== undefined) q.set('before_timestamp', String(before))
-  const url = `${HOST}/networks/${net}/pools/${pool.info.address.toLowerCase()}/ohlcv/${frame.timeframe}?${q}`
-  return inLane(async () => {
-    const res = await fetch(url, { headers: { accept: 'application/json;version=20230302' }, cache: 'no-store', signal: AbortSignal.timeout(HOST_TIMEOUT_MS) })
-    if (!res.ok) throw new Error(`pool data host ${res.status}`)
-    const body = (await res.json()) as { data?: { attributes?: { ohlcv_list?: unknown } } }
-    return body?.data?.attributes?.ohlcv_list
-  })
+  const body = (await poolHostGet(`/networks/${net}/pools/${pool.info.address.toLowerCase()}/ohlcv/${frame.timeframe}?${q}`)) as { data?: { attributes?: { ohlcv_list?: unknown } } }
+  return body?.data?.attributes?.ohlcv_list
+}
+
+/**
+ * The pinned pool of a pool-charted Robinhood Chain coin (lib/robinhood-coins),
+ * in the shape the window and page readers below take, or null when the pair
+ * is not one. Nothing is looked up: the token and the pool are the registry's
+ * own addresses, so a look-alike token wearing the ticker can never be drawn.
+ */
+export function coinPoolOf(pair: ChartPair): ResolvedPool | null {
+  const coin = pair.source === 'rhcoin' ? robinhoodCoinByPool(pair.pair) : null
+  if (!coin || coin.symbol !== pair.symbol) return null
+  return {
+    pair,
+    token: coin.token as Address,
+    info: { chainId: ROBINHOOD_COIN_CHAIN_ID, chain: 'Robinhood Chain', address: coin.pool, fee: 0, base: coin.symbol, quote: coin.quote, quoteUsd: coin.measuredUsd },
+  }
 }
 
 export interface PoolWindow {

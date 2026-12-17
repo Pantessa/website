@@ -43,6 +43,7 @@ import {
 } from 'lightweight-charts'
 import { ChartCandlestick, ChevronsRight, Layers2, Magnet, Minus, MousePointer2, Plus, RectangleHorizontal, Redo2, RotateCcw, Rows3, Ruler, ScrollText, Scaling, SeparatorVertical, Share2, StickyNote, SquareDashedMousePointer, Swords, Trash2, TrendingUp, Undo2, Grid3x3 } from 'lucide-react'
 import { CHART_TFS, DEFAULT_CHART_TF, chartPairFor, chartUnitOf, isHip3Pair, isLookOnlyPair, isPrintTf, sourceHasTf, tfsForSource, type Candle, type ChartTf } from '@/lib/charts'
+import { COIN_LOOK_VENUE } from '@/lib/robinhood-coins'
 import { PRINT_KEEP_MS, applyPrint, barsFromPrints, chartLiveFeed, livePriceStats, pickLivePrice, printOf, seedThenPrints, tailIsLive, tailWords, type LiveSources, type Print } from '@/lib/chart-live'
 import { topQuoteKey, type DepthVenue } from '@/lib/depth'
 import { bookProductFor, openTopOfBook } from '@/lib/depth-feed'
@@ -829,6 +830,8 @@ export default function MarketChart({
     if (pair?.source === 'robinhood' && tf === '1m') setTf('15m')
     // Index data has no minute bar and no print frame: either falls to 15m.
     if (pair?.source === 'index' && !sourceHasTf('index', tf)) setTf('15m')
+    // A pool-charted coin is polled: it has every venue frame and no print frame.
+    if (pair?.source === 'rhcoin' && !sourceHasTf('rhcoin', tf)) setTf('15m')
   }, [pair?.source, tf])
 
   useEffect(() => {
@@ -1843,10 +1846,10 @@ export default function MarketChart({
             {stale ? (
               'feed stalled — retrying'
             ) : lookOnly ? (
-              // Index data is delayed up to 15 minutes: the badge says so, and does not pulse.
+              // Index data is delayed up to 15 minutes: the badge says so, and does not pulse. A pool-charted coin is polled.
               <>
                 <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: 'var(--muted-2)' }} />
-                delayed
+                {pair?.source === 'rhcoin' ? 'polled' : 'delayed'}
               </>
             ) : (
               <>
@@ -2134,7 +2137,7 @@ export default function MarketChart({
         {cmp && cmp.tf === tf ? <span>vs {cmp.symbol} · % since the first bar on screen (left scale) · </span> : null}
         {lookOnly ? (
           // An index is delayed data with no live tail: the foot says so in the page's own words.
-          <span>feed · index data · delayed up to 15 minutes · closes with its exchange</span>
+          <span>{pair?.source === 'rhcoin' ? `feed · ${COIN_LOOK_VENUE} · the coin's own pool trades · polled each minute · no order here` : 'feed · index data · delayed up to 15 minutes · closes with its exchange'}</span>
         ) : (
           <span>
             {feedLabel ? `feed · ${String(feedLabel)}` : ''}

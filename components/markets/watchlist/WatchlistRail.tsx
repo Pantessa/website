@@ -32,7 +32,7 @@ import CreateAccountButton from '@/components/CreateAccountButton'
 import { useConnectToAct } from '@/lib/use-connect-to-act'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { PantessaMark } from '@/components/Logo'
-import { chartPairFor, chartUnitOf } from '@/lib/charts'
+import { chartPairFor, chartUnitOf, onRobinhoodChain } from '@/lib/charts'
 import { fmtReadChange } from '@/lib/read'
 import { venuesFor } from '@/lib/symbol-venues'
 import { useToast } from '@/lib/toast'
@@ -500,7 +500,7 @@ export default function WatchlistRail({ symbol, onAsk, redirectTo, className, on
                   return (
                     <div key={sym} className={`wl__row${cur ? ' wl__row--cur' : ''}`} data-symbol={sym}>
                       <Link href={`/t/${sym}`} className="wl__rowMain" onClick={onClose}>
-                        <TokenIcon symbol={sym} size={20} {...(pair?.source === 'robinhood' ? { chain: 'Robinhood Chain' } : {})} />
+                        <TokenIcon symbol={sym} size={20} {...(onRobinhoodChain(pair?.source) ? { chain: 'Robinhood Chain' } : {})} />
                         <span className="wl__rowId">
                           <span className="wl__rowSym">
                             {sym}

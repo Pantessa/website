@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import Footer from '@/components/Footer'
 import TokenIcon from '@/components/TokenIcon'
 import FollowListButton from '@/components/markets/watchlist/FollowListButton'
-import { chartPairFor, isLookOnlyPair } from '@/lib/charts'
+import { chartPairFor, isLookOnlyPair, onRobinhoodChain } from '@/lib/charts'
 import { readQuotes } from '@/lib/quotes'
 import { fmtSymbolPrice, sectionedRows, symbolName } from '@/lib/watchlists'
 import { publicWatchlistBySlug } from '@/lib/watchlists-store'
@@ -77,7 +77,7 @@ export default async function PublicListPage({ params }: Params) {
                   const cls = q ? (q.chgPct > 0 ? ' lists__chg--up' : q.chgPct < 0 ? ' lists__chg--down' : '') : ''
                   return (
                     <SpineLink key={sym} href={`/t/${sym}`} className="lists__row" data-symbol={sym}>
-                      <TokenIcon symbol={sym} size={22} {...(pair?.source === 'robinhood' ? { chain: 'Robinhood Chain' } : {})} />
+                      <TokenIcon symbol={sym} size={22} {...(onRobinhoodChain(pair?.source) ? { chain: 'Robinhood Chain' } : {})} />
                       <span className="min-w-0">
                         <span className="lists__sym">{sym}</span>
                         <span className="lists__name">{pair ? symbolName(sym) : 'no chart yet'}</span>

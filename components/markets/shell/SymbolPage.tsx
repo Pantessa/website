@@ -35,7 +35,7 @@ import TokenIcon from '@/components/TokenIcon'
 import { SymbolSearchTrigger } from '@/components/markets/search/SymbolSearch'
 import ChartMount, { type ChartStats } from '@/components/markets/chart/ChartMount'
 import type { ChartState } from '@/lib/chart-state'
-import { CHART_FEED_LABELS, chartPairFor, chartUnitOf, isChartOnlyPair, isLookOnlyPair, pairTicker, perpTwinOf, stockTwinOf, type ChartFeed, type ChartTf } from '@/lib/charts'
+import { CHART_FEED_LABELS, chartPairFor, chartUnitOf, isChartOnlyPair, isIndexPair, isLookOnlyPair, onRobinhoodChain, pairTicker, perpTwinOf, stockTwinOf, type ChartFeed, type ChartTf } from '@/lib/charts'
 import { fmtIndexStat, fmtIndexValue, lookOnlyBasis, lookOnlySessionLine, macroChangeOf } from '@/lib/macro'
 import { fmtReadChange } from '@/lib/read'
 import {
@@ -175,10 +175,18 @@ export default function SymbolPage({
   // the index's own unit — a yield in percent, moved in basis points), read
   // from the quotes route: the chart's own "24h" number would compare an
   // index with yesterday's same minute, which is not how one is quoted.
+  //
+  // A pool-charted Robinhood Chain COIN (lib/robinhood-coins, 2026-12-17) is
+  // look-only too, and shares only the GATE: no Trade tab, no ticket, the
+  // look-only card where the ticket would be. Its header is the ordinary
+  // dollar header (the chart's own last and 24h change, the 24h strip): a
+  // coin trades round the clock and is priced in dollars. `lookOnly` is the
+  // gate; `indexLook` is the index's own header and words.
   const lookOnly = isLookOnlyPair(pair)
+  const indexLook = isIndexPair(pair)
   const unit = chartUnitOf(pair)
-  const { quotes: ixQuotes, failed: ixFailed, live: ixRead } = useQuotes(lookOnly ? [sym] : [])
-  const ix = lookOnly ? (ixQuotes[sym] ?? null) : null
+  const { quotes: ixQuotes, failed: ixFailed, live: ixRead } = useQuotes(indexLook ? [sym] : [])
+  const ix = indexLook ? (ixQuotes[sym] ?? null) : null
   // The chart's header numbers, keyed to the symbol they were read for: a
   // new symbol starts with none, so the strip and the tab never wear the
   // last symbol's price while its chart fetches (2026-10-20).
@@ -211,7 +219,7 @@ export default function SymbolPage({
   const liveLast = stats?.last ?? null
   // An index or a level (the S&P 500 in points, an FX rate) is not a dollar
   // price: its tab reads the value as its header prints it (`4.837% · US10Y`).
-  const unitTitle = !pair || unit === 'usd' ? null : lookOnly ? (ix ? fmtIndexValue(pair, ix.last) : liveLast != null && liveLast > 0 ? fmtIndexValue(pair, liveLast) : null) : liveLast != null && liveLast > 0 ? fmtLivePrice(liveLast) : null
+  const unitTitle = !pair || unit === 'usd' ? null : indexLook ? (ix ? fmtIndexValue(pair, ix.last) : liveLast != null && liveLast > 0 ? fmtIndexValue(pair, liveLast) : null) : liveLast != null && liveLast > 0 ? fmtLivePrice(liveLast) : null
   // The page's own (SEO) title, whatever React's metadata last wrote: on a
   // soft navigation that write can land AFTER the first live price, so the
   // head is watched and a live title re-asserted over it (React writes its
@@ -455,12 +463,12 @@ export default function SymbolPage({
   // 24h stats (hourly series) for the strip: high · low · vol · the range bar.
   // Not for an index: its strip states the SESSION (the previous close and
   // the day's range, from its quote) — "the last 24 hours" is mostly closed.
-  const day = useDayStats(pair && !lookOnly ? pair.symbol : null)
+  const day = useDayStats(pair && !indexLook ? pair.symbol : null)
   const rangeAt = rangePosition(day?.low, day?.high, stats?.last)
   // Market cap (coins only): CoinGecko's circulating supply × the live last above, so it moves with the price.
   const mcap = useMarketCap(pair, stats?.last)
   // The index's own header numbers, each in its unit.
-  const ixChange = lookOnly ? macroChangeOf({ unit }, ix) : null
+  const ixChange = indexLook ? macroChangeOf({ unit }, ix) : null
   const ixTone = ixChange === null ? 'mkt-chg--flat' : ixChange > 0 ? 'mkt-chg--up' : ixChange < 0 ? 'mkt-chg--down' : 'mkt-chg--flat'
   const ixRangeAt = ix ? rangePosition(ix.dayLow, ix.dayHigh, ix.last) : null
   const ixSessionLine = lookOnlySessionLine(ix?.session ?? null)
@@ -500,11 +508,11 @@ export default function SymbolPage({
   const chg = stats?.changePct24h ?? null
   const chgClass = chg === null ? 'mkt-chg--flat' : chg > 0 ? 'mkt-chg--up' : chg < 0 ? 'mkt-chg--down' : 'mkt-chg--flat'
   const chgLabel = chg === null ? '—' : `${chg > 0 ? '+' : ''}${chg.toFixed(2)}% 24h`
-  const markWhere = pair?.source === 'robinhood' ? { chain: 'Robinhood Chain' } : {}
+  const markWhere = onRobinhoodChain(pair?.source) ? { chain: 'Robinhood Chain' } : {}
   const feed = (stats?.feed ?? pair?.source ?? null) as ChartFeed | null
   const feedLabel = feed ? (CHART_FEED_LABELS[feed] ?? feed) : ''
   // An index's dot follows its own last print (the quote's session); with no quote yet it shows none.
-  const tapeState = lookOnly ? (ix?.session === 'open' ? 'open' : ix?.session === 'closed' ? 'closed' : 'none') : session.tape ? (session.tape.open ? 'open' : 'closed') : 'none'
+  const tapeState = indexLook ? (ix?.session === 'open' ? 'open' : ix?.session === 'closed' ? 'closed' : 'none') : session.tape ? (session.tape.open ? 'open' : 'closed') : 'none'
   // The dollar sign a price wears: none for a level (the S&P 500 in points, an FX rate).
   const px = unit === 'usd' ? '$' : ''
 
@@ -562,7 +570,7 @@ export default function SymbolPage({
                   )}
                 </div>
                 <div className="sym__meta">
-                  {lookOnly ? (
+                  {indexLook ? (
                     // An index: the dot and the tail follow its own last print (trading, delayed — or closed on its last session).
                     <span className="sym__venue mono" data-tape={tapeState} data-look-only="" title={ixSessionLine}>
                       <span className={`mk-dot${tapeState === 'open' ? ' mk-dot--open' : tapeState === 'closed' ? ' mk-dot--closed' : ''}`} aria-hidden />
@@ -593,14 +601,14 @@ export default function SymbolPage({
                   )}
                   {/* The session line in full — the words a reader and the harness get; the strip shows the dot + venue. */}
                   <p className="sym__session mono sr-only" data-tape={tapeState}>
-                    {unknown ? 'Not a ticker we carry' : lookOnly ? ixSessionLine : session.line}
+                    {unknown ? 'Not a ticker we carry' : indexLook ? ixSessionLine : session.line}
                   </p>
                 </div>
               </div>
             </div>
             <span className="sym__sep" aria-hidden />
             <div className="sym__quote">
-              {lookOnly && pair ? (
+              {indexLook && pair ? (
                 // An index: the quote, in its own unit, against the previous session's close.
                 ix ? (
                   <>
@@ -645,7 +653,7 @@ export default function SymbolPage({
               )}
             </div>
             {/* The 24h row's seat until its read lands (squad seo, speed): on a phone it is a row of its own above the chart, and arriving late it pushed the chart down (CLS 0.15 on /t/NVDA). */}
-            {pair && !lookOnly && !day && <div className="sym__stats" data-pending="" aria-hidden />}
+            {pair && !indexLook && !day && <div className="sym__stats" data-pending="" aria-hidden />}
             {pair && day && (
               <div className="sym__stats" aria-label="Last 24 hours">
                 <span className="sym__sep" aria-hidden />
@@ -687,7 +695,7 @@ export default function SymbolPage({
               </div>
             )}
             {/* An index's strip: the previous close and the session's own range (its quote's numbers). No volume: an index has none to state. */}
-            {lookOnly && pair && ix && (
+            {indexLook && pair && ix && (
               <div className="sym__stats" aria-label="This session" data-look-only="">
                 <span className="sym__sep" aria-hidden />
                 {ix.prevClose != null && (
@@ -859,7 +867,18 @@ export default function SymbolPage({
             <button type="button" className="mk-askdock__bar" onClick={toggleAsk} aria-expanded={askOpen}>
               <span className="mk-askdock__k">Ask the chart</span>
               <span className="mk-askdock__hint">
-                {lookOnly ? (
+                {lookOnly && !indexLook ? (
+                  // A pool-charted coin: the same promise withheld, in the coin's words.
+                  askOpen ? (
+                    <>
+                      The screen is the context.<span className="mk-askdock__tail"> {sym} is here to read: the answer draws on the chart.</span>
+                    </>
+                  ) : (
+                    <>
+                      Answers draw on the chart.<span className="mk-askdock__tail"> Pantessa does not build a trade for {sym}.</span>
+                    </>
+                  )
+                ) : lookOnly ? (
                   askOpen ? (
                     <>
                       The screen is the context.<span className="mk-askdock__tail"> An index is here to read: the answer draws on the chart.</span>

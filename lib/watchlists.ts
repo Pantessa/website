@@ -11,6 +11,7 @@
 import { CHART_INDEXES, chartIndexFor, chartPairFor, chartUnitOf, isLookOnlyPair, normalizeChartSymbol, parseChartAsk, type ChartPair, type ChartSource } from '@/lib/charts'
 import { autoSellLive } from '@/lib/autopilot-live'
 import { ONRAMP_DEFAULT_NETWORK, ONRAMP_LANES_EVERYWHERE, onrampHasLane, type OnrampAsset, type OnrampLane, type OnrampNetwork } from '@/lib/onramp'
+import { robinhoodCoinFor } from '@/lib/robinhood-coins'
 import { ROBINHOOD_TICKERS, perpTwinCompany } from '@/lib/robinhood-tickers'
 import { composeAsk } from '@/lib/trade-asks'
 
@@ -238,6 +239,8 @@ export function symbolName(symbol: string): string {
   if (index) return index.name
   const stock = ROBINHOOD_TICKERS.find(([s]) => s === symbol)
   if (stock) return stock[1]
+  const chainCoin = robinhoodCoinFor(symbol)
+  if (chainCoin) return chainCoin.name
   // A stock's perp twin (`ANTPERP`, lib/charts) is the same company: the class beside it says which instrument.
   return perpTwinCompany(symbol) ?? symbol
 }
@@ -697,7 +700,8 @@ export type WatchClass = 'stocks' | 'crypto' | 'perps'
 export function watchClassOf(symbol: string): WatchClass | null {
   const src = chartPairFor(symbol)?.source
   if (src === 'robinhood') return 'stocks'
-  if (src === 'coinbase') return 'crypto'
+  // A pool-charted Robinhood Chain coin is crypto: it is a coin, not a stock token.
+  if (src === 'coinbase' || src === 'rhcoin') return 'crypto'
   if (src === 'hyperliquid') return 'perps'
   return null
 }

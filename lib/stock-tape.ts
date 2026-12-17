@@ -40,7 +40,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { chainById } from '@/lib/chains'
-import { chartPairFor } from '@/lib/charts'
+import { chartPairFor, isLookOnlyPair } from '@/lib/charts'
 import { resolveToken, tokenDecimals } from '@/lib/cow'
 import { cleanQuoteSymbols, readQuotes } from '@/lib/quotes'
 import { ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'
@@ -264,6 +264,10 @@ async function readTape(symbol: string, now: number, stock = false): Promise<Tap
   // mark is not Robinhood's price for the token, and giving the coin a chart
   // must not be what lets a swap of it build (2026-12-17).
   if (stock && pair.source !== 'robinhood') return { miss: 'no-feed' }
+  // A look-only pair is never a tape, whatever kind of leg asks: a Robinhood
+  // Chain coin charted from its own pool (lib/robinhood-coins) has a price on
+  // the page, and that price is the pool's, so it can check nothing against it.
+  if (isLookOnlyPair(pair)) return { miss: 'no-feed' }
   const key = cleanQuoteSymbols([symbol]).symbols[0] ?? pair.symbol
   const read = await readQuotes([key]).catch(() => null)
   const q = read?.quotes[key]

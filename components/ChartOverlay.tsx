@@ -14,7 +14,7 @@ import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { ExternalLink, X } from 'lucide-react'
 import { useYeetfulStore } from '@/lib/store'
-import { CHART_FEED_LABELS, chartPairFor, chartUnitOf, isLookOnlyPair, type ChartFeed } from '@/lib/charts'
+import { CHART_FEED_LABELS, chartPairFor, chartUnitOf, isChainCoinPair, isLookOnlyPair, onRobinhoodChain, type ChartFeed } from '@/lib/charts'
 import { fmtPrice, type ChartStats } from '@/components/CandleChart'
 import MarketChart from '@/components/markets/chart/MarketChart'
 import TokenIcon from '@/components/TokenIcon'
@@ -69,7 +69,7 @@ export default function ChartOverlay({ onAsk }: { onAsk?: (prompt: string) => vo
   const pair = chartDetail ? chartPairFor(chartDetail.symbol) : null
   // A stock's mark is the company's (the 4663 namespace); the eyebrow names
   // the feed that actually answered, not the one we hoped for.
-  const markWhere = pair?.source === 'robinhood' ? { chain: 'Robinhood Chain' } : {}
+  const markWhere = onRobinhoodChain(pair?.source) ? { chain: 'Robinhood Chain' } : {}
   const feed = (stats?.feed ?? pair?.source ?? null) as ChartFeed | null
   const feedLabel = feed ? (CHART_FEED_LABELS[feed] ?? feed) : ''
   const chg = stats?.changePct24h ?? null
@@ -236,7 +236,7 @@ export default function ChartOverlay({ onAsk }: { onAsk?: (prompt: string) => vo
                   </button>
                 )}
                 <span className="mono ml-auto text-[9.5px] uppercase tracking-widest text-[color:var(--muted-2)]">
-                  {lookOnly ? 'index data · delayed · here to read' : 'sends the ask · your wallet signs'}
+                  {isChainCoinPair(pair) ? 'pool price · here to read · no trade built' : lookOnly ? 'index data · delayed · here to read' : 'sends the ask · your wallet signs'}
                 </span>
               </div>
             </div>

@@ -44,7 +44,7 @@
 //    venue: the map is empty for it, and the note says it is here to read.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { builderDexOfPair, isChartOnlyPair, isHip3Pair, lookOnlyRefusal, type ChartPair } from '@/lib/charts'
+import { builderDexOfPair, isChartOnlyPair, isHip3Pair, isLookOnlyPair, lookOnlyRefusal, type ChartPair } from '@/lib/charts'
 import { autoSellLive } from '@/lib/autopilot-live'
 import { HL_BUILDER_DEXES } from '@/lib/hl-dex'
 import { spotChainsFor, tokenHome } from '@/lib/token-home'
@@ -191,7 +191,7 @@ export function cardBuyAsk(symbol: string, pair: ChartPair, usd: number): string
  *  stock (4663, named by inference) and for a page with no spot buy. */
 export function cardBuyChain(symbol: string, pair: ChartPair): (typeof SPOT_CHAINS)[number] | null {
   const sym = (pair?.symbol ?? symbol).toUpperCase()
-  if (pair.source === 'robinhood' || pair.source === 'hyperliquid' || pair.source === 'index' || tokenHome(sym)) return null
+  if (pair.source === 'robinhood' || pair.source === 'hyperliquid' || isLookOnlyPair(pair) || tokenHome(sym)) return null
   return SPOT_CHAINS.find((c) => c.id === (sym === 'ETH' ? CARD_LANE_CHAIN_ID : fundDestChainFor(sym))) ?? null
 }
 
@@ -235,8 +235,8 @@ export function venuesFor(symbol: string, pair: ChartPair, opts: VenuesOptions =
   const last = opts.last && Number.isFinite(opts.last) && opts.last > 0 ? opts.last : null
   const out: VenueRoute[] = []
 
-  // ── A look-only index: nothing listed here trades it — no row of any kind ──
-  if (pair.source === 'index') return out
+  // ── A look-only index or pool-charted coin: nothing here trades it — no row of any kind ──
+  if (isLookOnlyPair(pair)) return out
 
   // ── Tokenized stocks: Robinhood Chain only ──
   if (pair.source === 'robinhood') {
@@ -383,7 +383,8 @@ export const builderDexNote = (symbol: string, dex: string): string =>
 export function missingVenueNotes(symbol: string, pair: ChartPair): string[] {
   const sym = (pair?.symbol ?? symbol).toUpperCase()
   const notes: string[] = []
-  if (pair.source === 'index') {
+  // An index or a pool-charted Robinhood Chain coin: lookOnlyRefusal has a sentence for each.
+  if (isLookOnlyPair(pair)) {
     notes.push(lookOnlyRefusal(sym))
     return notes
   }
@@ -602,8 +603,8 @@ const SPOT_CHAIN_OF = (sym: string): number => spotChainsOf(sym)[0]
 /** Which leg kinds a pair can chain, in the order they may appear. */
 export function compoundLegKindsFor(symbol: string, pair: ChartPair): CompoundLegKind[] {
   const sym = (pair?.symbol ?? symbol).toUpperCase()
-  // A look-only index chains nothing.
-  if (pair.source === 'index') return []
+  // A look-only index or pool-charted coin chains nothing.
+  if (isLookOnlyPair(pair)) return []
   if (pair.source === 'robinhood') return ['fund', 'buy']
   const home = tokenHome(sym)
   const perp = (pair.source === 'hyperliquid' && !isChartOnlyPair(pair)) || hasPerpCold(sym)
@@ -658,8 +659,8 @@ export function composeCompound(symbol: string, pair: ChartPair, kinds: Compound
   const want = new Set(kinds)
   const legs: CompoundLeg[] = []
 
-  // A look-only index has no leg, whatever was asked for.
-  if (pair.source === 'index') return finish(legs)
+  // A look-only index or pool-charted coin has no leg, whatever was asked for.
+  if (isLookOnlyPair(pair)) return finish(legs)
 
   if (pair.source === 'robinhood') {
     // A stock chains fund → buy only. The buy is the order size and the fund

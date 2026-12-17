@@ -40,6 +40,7 @@ import {
 import { fmtUsdShort } from '@/lib/derivs'
 import { HL_BUILDER_FEE_TENTH_BPS, SWAP_FEE_PCT, feePctLabel } from '@/lib/fees'
 import { HL_BUILDER_DEXES } from '@/lib/hl-dex'
+import { coinLookRefusal, coinNoActLine, coinSourceLine, robinhoodCoinFor } from '@/lib/robinhood-coins'
 import { LOOK_ONLY_SOURCE_LINE, fmtIndexValue, lookOnlyBasis, lookOnlyNear, lookOnlyNoActLine, lookOnlySpoken, macroChangeOf } from '@/lib/macro'
 import { fmtReadChange } from '@/lib/read'
 import { FEATURED, marketSections } from '@/lib/markets'
@@ -184,6 +185,21 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
     rows.push({ id: 'act', label: 'To use', text: `${ACT_OPEN} The chart, the drawing tools and the alerts work on an index like on any other page. There is no order ticket.` })
     faq.push({ q: `Can I trade ${lookOnlySpoken(symbol)} on Pantessa?`, a: `No. ${lookOnlyNoActLine(symbol)}` })
     faq.push({ q: `Is the ${symbol} chart live?`, a: 'No. It is index data, delayed up to 15 minutes, and it closes when its exchange does.' })
+  } else if (pair.source === 'rhcoin') {
+    // A pool-charted Robinhood Chain coin (lib/robinhood-coins): a coin's page
+    // in every number, and no order anywhere. The words say whose price it is
+    // and that Pantessa builds no trade for it.
+    const coin = robinhoodCoinFor(symbol)
+    canOrder = false
+    subject = named ? `${name} (${symbol})` : symbol
+    rows.push({ id: 'market', label: 'Market', text: `${named ? `${name} (${symbol})` : symbol} is a coin on Robinhood Chain. It trades around the clock in its own on-chain pool. It is not a stock token.` })
+    rows.push({ id: 'where', label: 'Trades on', text: `Robinhood Chain, in an on-chain pool. ${coinNoActLine(symbol)}` })
+    rows.push({ id: 'feed', label: 'Chart feed', text: `${coin ? coinSourceLine(coin) : `${symbol}’s own pool on Robinhood Chain.`} The chart is polled, not streamed. ${frames}` })
+    rows.push({ id: 'act', label: 'To use', text: `${ACT_OPEN} The chart, the drawing tools, the alerts and the watchlist work here. There is no order ticket.` })
+    rows.push({ id: 'note', label: 'Know this', text: `Other tokens on Robinhood Chain wear the same ticker. This page reads one pool, pinned by its contract address${coin ? ` (token ${coin.token})` : ''}. The pool is small, so one trade can move the price a long way.` })
+    faq.push({ q: `Can I buy ${symbol} on Pantessa?`, a: `No. ${coinLookRefusal(symbol)}` })
+    faq.push({ q: `Where does the ${symbol} price on this page come from?`, a: `${coin ? coinSourceLine(coin) : `From ${symbol}’s own pool on Robinhood Chain.`} The chart and the header read the same pool.` })
+    faq.push({ q: `Is ${symbol} a stock token?`, a: `No. ${symbol} is a coin on Robinhood Chain, not a tokenized share, and it has no market hours.` })
   } else {
     subject = named ? `${name} (${symbol})` : symbol
     // The venue map without a wallet or a price: `last: 1` only switches the limit and stake rows on; the asks are not read.

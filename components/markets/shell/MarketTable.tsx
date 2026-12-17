@@ -18,7 +18,7 @@ import { sortMarketRows, type MarketRow, type MarketSortDir, type MarketSortKey 
 import Sparkline from '@/components/markets/viz/Sparkline'
 import { useSparks } from '@/components/markets/shell/useSparks'
 import QuickAct from '@/components/markets/trade/QuickAct'
-import { chartPairFor, type ChartUnit } from '@/lib/charts'
+import { chartPairFor, onRobinhoodChain, type ChartUnit } from '@/lib/charts'
 import { fmtMacroChange, fmtMacroLast, macroChangeOf } from '@/lib/macro'
 
 const HEADS: { key: MarketSortKey; label: string }[] = [
@@ -98,7 +98,7 @@ export default function MarketTable({
       <tbody>
         {sorted.map((r) => {
           const q = quotes[r.symbol]
-          const markWhere = r.source === 'robinhood' ? { chain: 'Robinhood Chain' } : {}
+          const markWhere = onRobinhoodChain(r.source) ? { chain: 'Robinhood Chain' } : {}
           const pair = onAsk ? chartPairFor(r.symbol) : null
           const tag = tagFor ? tagFor(r, q) : null
           // A row with a unit of its own prints through it; every other row is dollars and percent, as before.

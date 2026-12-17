@@ -16,7 +16,7 @@
 // goes through the page's act door (`onAskText`).
 
 import { useEffect, useState } from 'react'
-import { CHART_FEED_LABELS, chartUnitOf, isLookOnlyPair, type Candle, type ChartFeed, type ChartPair } from '@/lib/charts'
+import { CHART_FEED_LABELS, chartUnitOf, isIndexPair, isLookOnlyPair, type Candle, type ChartFeed, type ChartPair } from '@/lib/charts'
 import { fmtIndexStat } from '@/lib/macro'
 import { stats24h } from '@/lib/markets'
 import PerformanceTiles from '@/components/markets/chart/PerformanceTiles'
@@ -114,8 +114,12 @@ export default function OverviewTab({
   // session's high and low are the strip's.
   const lookOnly = isLookOnlyPair(pair)
   const unit = chartUnitOf(pair)
-  const dayVolume = !lookOnly && hourly ? (stats24h(hourly)?.volume ?? 0) : 0
-  const money = (v: number) => (lookOnly ? fmtIndexStat(pair, v) : `${unit === 'usd' ? '$' : ''}${fmtQuotePrice(v)}`)
+  // A pool-charted Robinhood Chain coin is look-only too (no ways to act, no
+  // link to mint, no venue flows), and its NUMBERS are a coin's: dollars, and
+  // a 24h volume its pool really traded.
+  const indexLook = isIndexPair(pair)
+  const dayVolume = !indexLook && hourly ? (stats24h(hourly)?.volume ?? 0) : 0
+  const money = (v: number) => (indexLook ? fmtIndexStat(pair, v) : `${unit === 'usd' ? '$' : ''}${fmtQuotePrice(v)}`)
 
   // What the daily series covers: its low, its high, where the last close
   // sits between them, and the day it starts (said in the label, so the row
@@ -178,8 +182,10 @@ export default function OverviewTab({
           </div>
         )}
         <p className="asp-src">
-          {lookOnly
+          {indexLook
             ? `Close to close on daily bars. ${feed}, delayed. Numbers are what the feed said, when it said it.`
+            : lookOnly
+              ? `Close to close on daily bars, volume from hourly bars: ${feed}, the coin's own pool trades. Numbers are what the feed said, when it said it.`
             : `Close to close on daily bars, volume from hourly bars: ${feed}. Venue figures are each venue's own read. Numbers are what the feed said, when it said it.`}
         </p>
       </section>

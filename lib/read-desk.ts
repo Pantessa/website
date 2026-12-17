@@ -285,6 +285,7 @@ export function deskVenueLine(item: DeskItem, pair: ChartPair | null): string {
   if (item.kind === 'macro') return READ_INDEX_VENUE_LINE
   if (pair?.source === 'robinhood') return `${item.name}, tokenized on Robinhood Chain. It trades here around the clock.`
   if (pair?.source === 'hyperliquid') return `Hyperliquid's round-the-clock ${item.key} market.`
+  if (pair?.source === 'rhcoin') return `${item.name}'s own pool on Robinhood Chain, round the clock. A chart to read: Pantessa builds no trade for it.`
   return 'Coinbase spot, round the clock.'
 }
 

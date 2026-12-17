@@ -36,8 +36,18 @@
 //                 surface (isLookOnlyPair — lib/trade-asks, lib/symbol-venues
 //                 and the chip gate all read it). The table below is static,
 //                 so an index page resolves cold and is indexed.
+//   rhcoin      — LOOK-ONLY Robinhood Chain coins with no perp (2026-12-17,
+//                 lib/robinhood-coins: HOOKR, TENDIES, STONKBROKER): candles
+//                 are the coin's own pinned pool, read from the pool feed's
+//                 data host under its call budget (lib/pool-feed-server).
+//                 Polled: no ten-second frame, no live tail. Pantessa builds
+//                 no trade for them, so like an index they offer NO side
+//                 (isLookOnlyPair). Resolved LAST, after Coinbase, the
+//                 indexes, Hyperliquid and the stocks, so a row can never
+//                 take a market's page; the table is static, so the page
+//                 resolves cold.
 
-export type ChartSource = 'coinbase' | 'hyperliquid' | 'robinhood' | 'index'
+export type ChartSource = 'coinbase' | 'hyperliquid' | 'robinhood' | 'index' | 'rhcoin'
 
 /** Which upstream actually served a series — the honest eyebrow on the chart
  *  (a stock chart says "Yahoo Finance" while Robinhood's feed is down, never
@@ -49,12 +59,14 @@ export const CHART_FEED_LABELS: Record<ChartFeed, string> = {
   hyperliquid: 'Hyperliquid',
   robinhood: 'Robinhood',
   index: 'Index data',
+  rhcoin: COIN_LOOK_VENUE,
   yahoo: 'Yahoo Finance',
   // The chart's pool feed (lib/pool-feed): one Uniswap v3 pool's own trades.
   uniswap: 'Uniswap v3',
 }
 
 import { ROBINHOOD_COIN_PERPS, ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'
+import { COIN_LOOK_VENUE, ROBINHOOD_COINS, coinLookRefusal, robinhoodCoinFor } from '@/lib/robinhood-coins'
 import { hlPerpUniverseCached, hlPerpUniverseFresh, hlUniverses, primeHlUniverse, type HlDex } from '@/lib/hl-universe'
 import { HL_PERP_TWIN_MAX, HL_PERP_TWIN_SUFFIX, hlDexOf, hlTickerOf, isOrderableHlCoin } from '@/lib/hl-dex'
 
@@ -84,6 +96,8 @@ export const VENUE_TFS: { key: ChartTf; label: string }[] = CHART_TFS.filter((t)
  *  so 1s and 1m are a coin's and a perp's (2026-10-13, the live tail). An
  *  index is delayed data with no prints: the same four frames as a stock. */
 export function tfsForSource(source: ChartSource | null | undefined): { key: ChartTf; label: string }[] {
+  // A pool-charted coin: every venue frame, the minute included, and no print frame (a pool is polled).
+  if (source === 'rhcoin') return VENUE_TFS
   return source === 'robinhood' || source === 'index' ? CHART_TFS.filter((t) => t.key !== '1m' && !isPrintTf(t.key)) : CHART_TFS
 }
 
@@ -216,27 +230,58 @@ export function indexSymbolForHost(host: string): string | null {
   return CHART_INDEXES.find((ix) => ix.host === host)?.symbol ?? null
 }
 
+/** A source that is here to READ (see isLookOnlyPair), for a reader that holds only the source. */
+export function isLookOnlySource(source: ChartSource | null | undefined): boolean {
+  return source === 'index' || source === 'rhcoin'
+}
+
 /**
- * A pair that is here to READ: index data no venue on this app trades. The
+ * A pair that is here to READ: index data no venue on this app trades, or a
+ * Robinhood Chain coin Pantessa builds no trade for (lib/robinhood-coins). The
  * chart, its frames, its drawing tools and its alerts work; no surface may
  * offer a side on it — no chip, no ticket, no suggested order, no venue row
  * (lib/trade-asks sidesFor / execSidesFor, lib/symbol-venues venuesFor and
  * the chip gate lib/trade-venue-gate all read this). Null → false.
+ *
+ * The two kinds share the gate and nothing else: an index is delayed data in
+ * its own unit that closes with its exchange (isIndexPair), a coin is a
+ * dollar price that trades round the clock (isChainCoinPair). A surface that
+ * SPEAKS asks which one it has.
  */
 export function isLookOnlyPair(pair: ChartPair | null | undefined): boolean {
+  return !!pair && isLookOnlySource(pair.source)
+}
+
+/** A look-only INDEX (US10Y, VIX…): delayed data, its own unit, its exchange's hours. */
+export function isIndexPair(pair: ChartPair | null | undefined): boolean {
   return !!pair && pair.source === 'index'
 }
 
-/** Does this symbol (or alias) name a look-only pair? Static — an index never depends on a warm table. */
-export function isLookOnlySymbol(symbolRaw: string): boolean {
-  return INDEX_BY_NAME.has(normalizeChartSymbol(symbolRaw))
+/** A look-only Robinhood Chain COIN charted from its own pool (lib/robinhood-coins). */
+export function isChainCoinPair(pair: ChartPair | null | undefined): boolean {
+  return !!pair && pair.source === 'rhcoin'
 }
 
-/** The one sentence every surface gives for an order on an index: the chip
- *  gate, the venue map, the empty ticket, a chart level. Named by the page
- *  symbol ("tnx" → US10Y). */
+/** Is this market on Robinhood Chain (its icon wears the chain's mark)? A
+ *  stock token and a pool-charted coin are; a coin that charts as its perp is not. */
+export function onRobinhoodChain(source: ChartSource | null | undefined): boolean {
+  return source === 'robinhood' || source === 'rhcoin'
+}
+
+/** Does this symbol (or alias) name a look-only pair? Static — an index and a
+ *  registry coin resolve the same on a cold table and a warm one. */
+export function isLookOnlySymbol(symbolRaw: string): boolean {
+  const norm = normalizeChartSymbol(symbolRaw)
+  return INDEX_BY_NAME.has(norm) || chartPairFor(norm)?.source === 'rhcoin'
+}
+
+/** The one sentence every surface gives for an order on a look-only pair: the
+ *  chip gate, the venue map, the empty ticket, a chart level. An index is
+ *  named by its page symbol ("tnx" → US10Y); a coin gets the coin's sentence. */
 export function lookOnlyRefusal(symbolRaw: string): string {
-  const sym = INDEX_BY_NAME.get(normalizeChartSymbol(symbolRaw))?.symbol ?? symbolRaw.toUpperCase()
+  const norm = normalizeChartSymbol(symbolRaw)
+  if (chartPairFor(norm)?.source === 'rhcoin') return coinLookRefusal(norm)
+  const sym = INDEX_BY_NAME.get(norm)?.symbol ?? symbolRaw.toUpperCase()
   return `${sym} is an index: the chart is here to read, and nothing listed here places an order on it.`
 }
 
@@ -278,7 +323,12 @@ export function chartUnitOf(pair: ChartPair | null | undefined): ChartUnit {
 //   · the main book wins a ticker collision with the xyz dex;
 //   · an index keeps its name: a venue perp called VIX or DOW never takes
 //     /t/VIX or the DOW alias (chartPairFor answers the index before this
-//     table, and the table skips the name so the two can never disagree).
+//     table, and the table skips the name so the two can never disagree);
+//   · a registry coin keeps its name too (lib/robinhood-coins): a perp the
+//     venue lists later under HOOKR is not presumed to be the coin (the PONS
+//     rule: a coin charts as a perp only after the two prices were compared,
+//     by naming it in ROBINHOOD_COIN_PERPS and taking it out of the registry).
+//     Skipping it here is also what keeps the page the same cold and warm.
 export function hlChartTableFrom(main: Iterable<string>, xyz: Iterable<string>): Map<string, string> {
   const out = new Map<string, string>()
   const take = (coin: string, ticker: string) => {
@@ -292,7 +342,7 @@ export function hlChartTableFrom(main: Iterable<string>, xyz: Iterable<string>):
     // same asset (ROBINHOOD_COIN_PERPS: PONS, CASHCAT). Main book only: a
     // builder dex's market of that name is not the coin's perp.
     const coinPerp = ROBINHOOD_COIN_PERPS.has(symbol) && !coin.includes(':')
-    if (COINBASE_USD.has(symbol) || (ROBINHOOD_TICKER_SET.has(symbol) && !coinPerp) || INDEX_BY_NAME.has(symbol) || out.has(symbol)) return
+    if (COINBASE_USD.has(symbol) || (ROBINHOOD_TICKER_SET.has(symbol) && !coinPerp) || INDEX_BY_NAME.has(symbol) || robinhoodCoinFor(symbol) || out.has(symbol)) return
     out.set(symbol, coin)
   }
   for (const coin of main) {
@@ -529,7 +579,7 @@ export function normalizeChartSymbol(raw: string): string {
  *  no API pass-through). Aliases collapse first, stables refuse early;
  *  Coinbase, then the look-only indexes (static — an index resolves the same
  *  cold and warm), then Hyperliquid (static set, then the live table), then
- *  the Robinhood-Chain stocks. Sync — see resolveChartPair for the server
+ *  the Robinhood-Chain stocks, then the pool-charted Robinhood Chain coins. Sync — see resolveChartPair for the server
  *  path that warms the live table on a miss. */
 export function chartPairFor(symbolRaw: string): ChartPair | null {
   const norm = normalizeChartSymbol(symbolRaw)
@@ -550,6 +600,12 @@ export function chartPairFor(symbolRaw: string): ChartPair | null {
   }
   if (isChartedStock(symbol)) {
     return { symbol, source: 'robinhood', pair: symbol, label: `${symbol} / USD` }
+  }
+  // Last: a Robinhood Chain coin charted from its own pinned pool. `pair` is
+  // the pool as the data host keys it; never a visitor's string.
+  const chainCoin = robinhoodCoinFor(symbol)
+  if (chainCoin) {
+    return { symbol, source: 'rhcoin', pair: chainCoin.pool, label: `${symbol} / USD` }
   }
   return null
 }
@@ -770,6 +826,9 @@ export function parseChartAsk(message: string): ChartAsk | null {
     // lowercase word reads as it did before the table existed: no feed for
     // it (the chartless answer still names the word), never a MOVE chart.
     if (isLiveOnlyHlPair(pair) && !byName && !typedAsTicker(w, text)) pair = null
+    // A pool-charted Robinhood Chain coin takes the same rule: "tendies" in a
+    // sentence is slang, "$TENDIES" or TENDIES is the coin.
+    if (pair?.source === 'rhcoin' && !typedAsTicker(w, text)) pair = null
     if (pair) return { symbol: pair.symbol, pair }
     // Remember the first ticker-shaped word so a chartless ask can name it.
     if (!named && /^[A-Z][A-Z0-9]{1,11}$/.test(sym) && /[A-Z]/.test(sym)) named = sym
@@ -801,7 +860,18 @@ export function chartableSymbols(): string[] {
   // board perp, and those chart on demand without being indexed.
   for (const s of [...ROBINHOOD_TICKER_SET].sort()) if (isChartedStock(s)) push(s)
   for (const ix of CHART_INDEXES) push(ix.symbol)
+  // NOT the pool-charted Robinhood Chain coins (lib/robinhood-coins), on
+  // purpose: like the board perps they chart on demand and are not indexed.
+  // A pool this thin can go quiet, and its row is taken out by hand; a page
+  // the sitemap promised should not be the one that goes dark. Pinned.
   return out
+}
+
+/** The pool-charted Robinhood Chain coins, in table order: charted cold, and
+ *  deliberately outside chartableSymbols (the sitemap). The boards and the
+ *  search list them by name. */
+export function chainCoinSymbols(): string[] {
+  return ROBINHOOD_COINS.map((c) => c.symbol).filter((s) => chartPairFor(s)?.source === 'rhcoin')
 }
 
 /** Chain and venue names that double as chart names or tickers ("on
@@ -843,8 +913,8 @@ export function chartSymbolsIn(text: string): { symbol: string; at: number }[] {
     if (pair.source === 'robinhood' && !byName && !ticker && (raw.length < 4 || ENGLISH_WORD_TICKERS.has(raw))) return
     if (isLiveOnlyHlPair(pair) && !byName && !typed) return
     // A trade never moves an index: nothing here fills one ("buy SPY when the
-    // VIX is over 20" moved SPY).
-    if (pair.source === 'index') return
+    // VIX is over 20" moved SPY). Nor a pool-charted coin: Pantessa builds no trade for one.
+    if (isLookOnlySource(pair.source)) return
     out.push({ symbol: pair.symbol, at })
   })
   return out
