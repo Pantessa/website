@@ -104,7 +104,7 @@ const SHOW_COMMUNITY_SEAT = false
 const SHOW_LEADERS_SEAT = false
 
 // THE X SEAT (2026-12-10, Nate: "put our X page … inside the app … handle
-// with x logo on the side left"). /x, /x/<handle> and /x/<handle>/<SYMBOL>
+// with x logo on the side left"; labelled SCAN since 2026-12-17). /x, /x/<handle> and /x/<handle>/<SYMBOL>
 // sit inside the app frame (app/x/layout.tsx) and light this seat by PATH,
 // like COMMUNITY. Public: a plain link, never a door.
 const CALLED_TITLE = 'Called it: type any X handle and see every market call they made, judged'
@@ -597,10 +597,16 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             <span className="mono text-[9px] font-medium tracking-wide">MARKETS</span>
           </Link>
 
+          {/* APPS sits above SCAN in the column (2026-12-17, Nate: "move apps
+              above X Handle and rename Handle to Scan"). JOBS and LINKS stay
+              below it. The phone bar folds APPS into MORE, so only its label
+              changes there. */}
+          {tabsAboveWallet.filter((t) => t.tab === 'mcps').map(desktopTab)}
+
           <Link
             href={CALLED_HREF}
             title={CALLED_TITLE}
-            aria-label="X"
+            aria-label="SCAN"
             aria-current={onCalled ? 'page' : undefined}
             data-seat="called"
             className={cn(
@@ -614,10 +620,10 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
               <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 bg-[var(--accent)]" />
             )}
             <XLogo className="w-4 h-4 my-px" />
-            <span className="mono text-[9px] font-medium tracking-wide">HANDLE</span>
+            <span className="mono text-[9px] font-medium tracking-wide">SCAN</span>
           </Link>
 
-          {tabsAboveWallet.map(desktopTab)}
+          {tabsAboveWallet.filter((t) => t.tab !== 'mcps').map(desktopTab)}
 
           {/* WALLET is a destination PAGE (/wallet: the "Wallet details"
               window given the whole screen). It came in above DOCS
@@ -799,7 +805,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
         <Link
           href={CALLED_HREF}
           title={CALLED_TITLE}
-          aria-label="X"
+          aria-label="SCAN"
           aria-current={onCalled ? 'page' : undefined}
           data-seat="called"
           className={cn(PHONE_SEAT, onCalled ? 'text-white' : 'text-[color:var(--muted)]')}
@@ -808,7 +814,7 @@ export default function AppSpine({ surface = 'chat' }: { surface?: 'chat' | 'das
             <span aria-hidden className="absolute -top-px inset-x-2 h-0.5 bg-[var(--accent)]" />
           )}
           <XLogo className="w-4 h-4 my-px" />
-          <span className="mono text-[10px] font-medium tracking-wide">HANDLE</span>
+          <span className="mono text-[10px] font-medium tracking-wide">SCAN</span>
         </Link>
         {tabsAboveWallet.map(mobileTab)}
         <SpineLink

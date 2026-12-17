@@ -12096,16 +12096,17 @@ async function main() {
       const seatOrder = (h: string, tag: 'aside' | 'nav') =>
         Array.from(
           (h.match(new RegExp(`<${tag} [^>]*aria-label="Workspace"[\\s\\S]*?</${tag}>`))?.[0] ?? '').matchAll(
-            /aria-label="(MARKETS|X|APPS|JOBS|LINKS|WALLET|TEAM|CHATS|COMMUNITY|LEADERS|ANALYTICS|DOCS|BLOG|Settings)"/g,
+            /aria-label="(MARKETS|SCAN|APPS|JOBS|LINKS|WALLET|TEAM|CHATS|COMMUNITY|LEADERS|ANALYTICS|DOCS|BLOG|Settings)"/g,
           ),
           (m) => m[1],
         ).join(' ')
       // RE-PINNED 2026-10-15 (progress): LEADERS + ANALYTICS, the public progress pages, seat under CHATS and above DOCS.
       // RE-PINNED 2026-12-10 (x-in-app, docs-in-app): a signed-out render (the harness) draws no admin seats (LINKS, TEAM, ANALYTICS — 2026-11-19); the X seat sits under MARKETS; COMMUNITY and LEADERS are hidden for now; CHATS left the column but stays on the phone bar; BLOG sits under DOCS.
-      const SPINE_COLUMN = /^MARKETS X APPS JOBS WALLET DOCS BLOG Settings$/
-      const SPINE_BAR = /^MARKETS X APPS JOBS WALLET CHATS DOCS BLOG Settings$/
+      // RE-PINNED 2026-12-17 (rail-apps-above-scan): the X seat reads SCAN, and APPS sits above it in the column. The bar keeps SCAN before APPS (APPS folds into MORE on a phone).
+      const SPINE_COLUMN = /^MARKETS APPS SCAN JOBS WALLET DOCS BLOG Settings$/
+      const SPINE_BAR = /^MARKETS SCAN APPS JOBS WALLET CHATS DOCS BLOG Settings$/
       check(
-        'spine: the WALLET seat sits right under JOBS (LINKS is admin-only) in both postures on /chat, /markets and /wallet (column MARKETS · X · APPS · JOBS · WALLET · DOCS · BLOG · Settings; the bar keeps CHATS after WALLET; a page link, lit only on its own page); isWalletPath is exactly /wallet + /wallet/*',
+        'spine: the WALLET seat sits right under JOBS (LINKS is admin-only) in both postures on /chat, /markets and /wallet (column MARKETS · APPS · SCAN · JOBS · WALLET · DOCS · BLOG · Settings; the bar keeps CHATS after WALLET; a page link, lit only on its own page); isWalletPath is exactly /wallet + /wallet/*',
         [wpChat, wpMarkets, wpHtml].every(
           (h) =>
             (h.match(/<a [^>]*aria-label="WALLET"[^>]*href="\/wallet"/g) ?? []).length === 2 &&
