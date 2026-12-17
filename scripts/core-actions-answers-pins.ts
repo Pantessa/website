@@ -19,7 +19,9 @@ import { parseCrossChainSwap } from '../lib/cross-chain-swap'
 import { parseSwapIntent } from '../lib/swap-intent'
 import { ceilUnits, fundPlan, fundSentence, fundTargetFor, FUND_PAD, GAS_RESERVE_USD, type FundChain } from '../lib/crypto-pay/fund-ask'
 import { stepsAt } from '../lib/crypto-pay/run-phase'
-import { PACK_WAIT_TTL_MS, newPackWait, packWaitDelayMs, packWaitFunded, packWaitMayAsk, packWaitServes, parsePackWait, type PackWait } from '../lib/crypto-pay/pack-wait'
+import { PACK_RETURN_TTL_MS, PACK_STEP_BUILDER, answersPackOf, newPackReturn, packJobAsk, packSegment, packStepArtifact, packStepTitle, parsePackReturn, parsePackSegment } from '../lib/crypto-pay/pack-step'
+import { compileJobAsk } from '../lib/jobs'
+import { requirementsOf, spendsOfPayload } from '../lib/affordability'
 import { PAY_TOKENS, packProduct } from '../lib/crypto-pay/spec'
 import { EXAMPLE_PROMPTS } from '../lib/examples'
 import { ANSWER_PACK } from '../lib/plans'
@@ -258,46 +260,76 @@ async function main() {
     check('pricing: the offer is centred in the column, and spans it when the strip is beside it', /\.pricing \.pricing__offer \{\s*margin: 0 auto 56px;/.test(sleek) && /\.pricing \.pricing__offer--run \{ max-width: none; display: grid;/.test(sleek))
   }
 
-  // ── 8. Swap, then pay: the wait (lib/crypto-pay/pack-wait) ──
+  // ── 8. Swap, then pay: the pack as the last step of a job (lib/crypto-pay/pack-step) ──
   {
     const W = '0xF22D74C54CaF07041928A0FF8Db07D2E25c139c1'
     const now = 1_800_000_000_000
-    check('wait: only USDC on Base can be waited for (not a test network, not USDT on Arbitrum)', packWaitServes('USDC', 'Base') && !packWaitServes('USDC', 'Base Sepolia') && !packWaitServes('USDT', 'Arbitrum') && !packWaitServes('USDT', 'Base'))
-    const w = newPackWait({ address: W, backHref: '/x/kylesamani/SOL', backLabel: 'Go back to @kylesamani on SOL' }, now)
-    check('wait: a new wait is the wallet (lowercased), the time and the way back, not asked, not done', !!w && w.address === W.toLowerCase() && w.openedAt === now && w.asked === false && w.done === false && w.backHref === '/x/kylesamani/SOL' && w.backLabel === 'Go back to @kylesamani on SOL')
-    check('wait: it carries no amount and no payee: the server names both when the payment is asked', !!w && Object.keys(w).sort().join(',') === 'address,asked,backHref,backLabel,done,openedAt,v')
-    check('wait: something that is not a wallet starts no wait', newPackWait({ address: '0x123' }, now) === null && newPackWait({ address: 'vitalik.eth' }, now) === null && newPackWait({ address: '' }, now) === null)
-    const unsafe = ['https://evil.example/x', '//evil.example', '/pricing', '/api/x402/answers', '/x/../api', 'javascript:alert(1)']
-    check('wait: a way back that is not a safe path of ours is dropped, and its label with it', unsafe.every((b) => { const x = newPackWait({ address: W, backHref: b, backLabel: 'Go back' }, now); return !!x && x.backHref === undefined && x.backLabel === undefined }))
-    check('wait: a label is cut to 80 characters', (newPackWait({ address: W, backHref: '/x/a/SOL', backLabel: 'x'.repeat(300) }, now)?.backLabel ?? '').length === 80)
-    const raw = JSON.stringify(w)
-    check('wait: what was written reads back the same', JSON.stringify(parsePackWait(raw, now + 1_000)) === raw)
-    check('wait: it runs out after 45 minutes, and a record from the future is not one', PACK_WAIT_TTL_MS === 45 * 60_000 && parsePackWait(raw, now + PACK_WAIT_TTL_MS - 1) !== null && parsePackWait(raw, now + PACK_WAIT_TTL_MS) === null && parsePackWait(raw, now - 120_000) === null)
-    const forged = (o: Record<string, unknown>) => parsePackWait(JSON.stringify({ ...w, ...o }), now + 1_000)
-    check('wait: a record of another shape is refused (version, a mixed-case or short address, no time, not JSON, oversized)', forged({ v: 2 }) === null && forged({ address: W }) === null && forged({ address: '0xabc' }) === null && forged({ openedAt: 'now' }) === null && parsePackWait('{', now) === null && parsePackWait(null, now) === null && parsePackWait(`{"pad":"${'x'.repeat(2_000)}"}`, now) === null)
-    const extra = forged({ amount: '999', payTo: '0x000000000000000000000000000000000000dEaD', token: 'ETH', backHref: 'https://evil.example' })
-    check('wait: keys this file does not know never travel, and a forged way back is dropped', !!extra && Object.keys(extra).sort().join(',') === 'address,asked,done,openedAt,v')
-    check('wait: asked and done are true only when stored as true', forged({ asked: 'yes', done: 1 })?.asked === false && forged({ asked: 'yes', done: 1 })?.done === false && forged({ asked: true })?.asked === true)
-    check('wait: reads are tight at first, looser later, and stop when the wait runs out', packWaitDelayMs(0) === 5_000 && packWaitDelayMs(3 * 60_000) === 10_000 && packWaitDelayMs(10 * 60_000) === 20_000 && packWaitDelayMs(PACK_WAIT_TTL_MS) === null)
-    check('wait: the price is there only on a read that says so (unread is never yes)', packWaitFunded(10, 10) && packWaitFunded(10.31, 10) && !packWaitFunded(9.99, 10) && !packWaitFunded(null, 10) && !packWaitFunded(Number.NaN, 10) && !packWaitFunded(50, 0))
-    const live = w as PackWait
-    const ok = { wait: live, connected: W, funded: true, visible: true }
-    check('wait: the wallet is asked with no press only when the price is there, for the waiting wallet, in a visible tab', packWaitMayAsk(ok) && packWaitMayAsk({ ...ok, connected: W.toUpperCase().replace('0X', '0x') }))
-    check('wait: any one of those missing and nothing is asked', !packWaitMayAsk({ ...ok, funded: false }) && !packWaitMayAsk({ ...ok, visible: false }) && !packWaitMayAsk({ ...ok, connected: null }) && !packWaitMayAsk({ ...ok, connected: '0x00000000000000000000000000000000000000aa' }) && !packWaitMayAsk({ ...ok, wait: null }))
-    check('wait: it asks once: a wait that has asked, or is done, never asks again by itself', !packWaitMayAsk({ ...ok, wait: { ...live, asked: true } }) && !packWaitMayAsk({ ...ok, wait: { ...live, done: true } }))
-    const lib = src('lib/crypto-pay/pack-wait.ts').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-    check('wait: the module pays, signs and fetches nothing', !/\bfetch\(|signTypedData|sendTransaction|x402/.test(lib))
-    const strip = src('components/pay/PackWaitStrip.tsx')
-    const stripCode = strip.replace(/\/\/[^\n]*|\{\/\*[\s\S]*?\*\/\}/g, '')
-    check('strip (wait): the ask is recorded BEFORE the prompt opens, so a reload or a second tab cannot repeat it', /if \(!mayAsk\) return\s*markPackWaitAsked\(\)\s*setAuto\(true\)/.test(strip))
-    check('strip (wait): the payment is the pay button itself, handed the token; the strip signs and settles nothing', strip.includes('autoStart={auto ? PACK_WAIT_TOKEN : null}') && !/signTypedData|sendTransaction|\/api\/x402/.test(stripCode) && (stripCode.match(/\bfetch\(/g) ?? []).length === 1 && stripCode.includes('fetch(`/api/wallet/balances?address=${wait.address}&chains=${PACK_WAIT_CHAIN.key}`'))
-    check('strip (wait): a hidden tab reads nothing, and the price and the count come from lib/crypto-pay', strip.includes('if (!document.hidden) {') && strip.includes('const pack = packProduct()') && !/\$10\b|\b1,000\b/.test(stripCode))
+    const strip = (t: string) => t.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+    const SWAP = 'Swap 0.00707 ETH on Ethereum to USDC on Base'
+    const ask = packJobAsk(SWAP, 'USDC', 'Base')
+    check('job: the sentence is the swap, then the pack, in the token and on the chain the door takes', ask === `${SWAP}, then buy 1,000 answers with USDC on Base` && packSegment('USDT') === 'buy 1,000 answers with USDT on Arbitrum', String(ask))
+    check('job: a token on a chain it is not paid on gets no job sentence (the swap alone is offered)', packJobAsk(SWAP, 'USDC', 'Arbitrum') === null && packJobAsk(SWAP, 'USDC', 'Base Sepolia') === null && packJobAsk(SWAP, 'DAI', 'Base') === null)
+    check('job: that sentence may run on arrival from /pricing (one line, no address, no verb that leaves the wallet)', arrivalTextProblem(ask!) === null && arrivalAllowed({ v: 1, at: 1000, from: '/pricing', text: ask!, mcps: [] }, 2000).ok === true, String(arrivalTextProblem(ask!)))
+    const job = compileJobAsk(ask!)
+    const steps = job && 'steps' in job ? job.steps : []
+    check('job: it compiles to three steps: the bridge to sign, the solver wait, the pack to pay', steps.length === 3 && steps[0].builder === 'native-cross-chain' && steps[0].kind === 'sign' && steps[1].kind === 'wait' && steps[2].builder === PACK_STEP_BUILDER && steps[2].kind === 'sign', JSON.stringify(steps.map((x) => x.builder)))
+    check('job: the pay step is compiled with the token and nothing else (no amount, no payee, no chain to trust)', JSON.stringify(steps[2]?.params) === '{"token":"USDC"}' && steps[2]?.title === packStepTitle('USDC') && packStepTitle('USDC') === 'Pay $10 in USDC on Base for 1,000 answers')
+    const same = compileJobAsk(packJobAsk('Swap 0.0071 ETH to USDC on Base', 'USDC', 'Base')!)
+    check('job: a swap on Base itself compiles to two steps: the swap, then the pack', !!same && 'steps' in same && same.steps.length === 2 && same.steps[0].builder === 'native-swap' && same.steps[1].builder === PACK_STEP_BUILDER)
+    const usdtJob = compileJobAsk(packJobAsk('Swap 0.00707 ETH on Ethereum to USDT on Arbitrum', 'USDT', 'Arbitrum')!)
+    check('job: paying in USDT on Arbitrum compiles the same way', !!usdtJob && 'steps' in usdtJob && usdtJob.steps.length === 3 && JSON.stringify(usdtJob.steps[2].params) === '{"token":"USDT"}')
+    check('job: the pack alone is not a job, and neither is the swap alone', compileJobAsk('buy 1,000 answers with USDC on Base') === null && compileJobAsk('Buy more answers') === null && compileJobAsk(SWAP) === null)
+    const reads = (t: string) => { const r = parsePackSegment(t); return !!r && 'token' in r ? r.token : r && 'problem' in r ? 'problem' : null }
+    check('segment: the ways it is said', reads('buy 1,000 answers with USDC on Base') === 'USDC' && reads('buy 1000 answers') === 'USDC' && reads('buy more credits') === 'USDC' && reads('Buy the answer pack with USDT') === 'USDT' && reads('pay for 1k answers in usdt on arbitrum one') === 'USDT' && reads('top up my answers') === 'USDC')
+    check('segment: a count that is not the pack, or a token on the wrong chain, is refused in words (never guessed)', reads('buy 5,000 answers') === 'problem' && reads('buy 10 answers with USDC') === 'problem' && reads('buy 1,000 answers with USDC on Arbitrum') === 'problem' && reads('buy 1,000 answers with USDT on Base') === 'problem')
+    check('segment: a sentence that only contains the word is not it', reads('buy $10 of ETH on Base') === null && reads('what answers does Morpho give lenders') === null && reads('buy 1,000 answers and send them to vitalik') === null && reads('buy a Pudgy Penguin') === null && reads('x'.repeat(200)) === null)
+    const art = packStepArtifact('USDC', 'eip155:8453')
+    check('artifact: it says what is paid (USDC on Base, by its contract, 10 dollars in atoms) and never to whom', !!art && art.chainId === 8453 && art.asset === PAY_TOKENS.find((t) => t.symbol === 'USDC' && t.chainId === 8453)!.address && art.atoms === '10000000' && art.priceUsd === ANSWER_PACK.priceUsd && art.answers === ANSWER_PACK.answers && !/pay_?to|recipient|payee/i.test(JSON.stringify(art)))
+    check('artifact: a token this server does not take on that network builds nothing', packStepArtifact('USDT', 'eip155:8453') === null && packStepArtifact('USDC', 'eip155:1') === null && packStepArtifact('USDT', 'eip155:42161')?.chainId === 42161)
+    check('artifact: it reads back strictly (its own contract on its own chain, the pack\'s own figures)', JSON.stringify(answersPackOf({ answersPack: art })) === JSON.stringify(art) && answersPackOf({ answersPack: { ...art, asset: '0x0000000000000000000000000000000000000001' } }) === null && answersPackOf({ answersPack: { ...art, chainId: 1 } }) === null && answersPackOf({ answersPack: { ...art, atoms: '1' } }) === null && answersPackOf({ answersPack: { ...art, priceUsd: 1 } }) === null && answersPackOf({ answersPack: { ...art, answers: 100000 } }) === null && answersPackOf({ txRequest: {} }) === null && answersPackOf(null) === null && answersPackOf({ answersPack: [art] }) === null)
+    const spends = spendsOfPayload({ answersPack: art })
+    const reqs = requirementsOf(spends.spends, spends.stepCount)
+    check('gate: the wallet must HOLD the price in that token on that chain before the step is offered, and needs no gas for it', reqs.length === 1 && reqs[0].chainId === 8453 && reqs[0].token === art!.asset.toLowerCase() && reqs[0].atoms === BigInt(10_000_000) && reqs[0].needsGas === false, JSON.stringify(reqs, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)))
+    check('gate: an artifact that does not read as the pack asks for nothing', spendsOfPayload({ answersPack: { ...art, atoms: '1' } }).spends.length === 0)
+    const runner = src('lib/jobs-runner.ts')
+    const settle = runner.slice(runner.indexOf('async function settlePackStep'), runner.indexOf('/** The signed-step callback'))
+    check('runner: the step is finished by the payment\'s own row, for this job\'s wallet, since this job was made', settle.includes('packPaymentsSince(job.wallet, job.createdAt)') && /where: \{ id: step\.id, status: step\.status \}, data: \{ status: 'done'/.test(settle))
+    check('runner: one payment finishes one step (a payment another step counted is passed over)', /result: \{ path: \['paymentId'\], equals: p\.id \}/.test(settle) && /if \(counted\) continue/.test(settle) && settle.includes('paymentId: p.id'))
+    const complete = runner.slice(runner.indexOf('export async function completeSignStep'), runner.indexOf('/** Re-arm a failed job'))
+    const packBranch = complete.slice(complete.indexOf('if (step.builder === PACK_STEP_BUILDER) {'), complete.indexOf('const fenced = fenceLegResult(result)'))
+    check('runner: what the browser posts finishes nothing: no payment row, no done step', complete.indexOf('if (step.builder === PACK_STEP_BUILDER) {') > 0 && /if \(!\(await settlePackStep\(job, step\)\)\) return \{ ok: false/.test(packBranch) && !/result\b[^\n]*status: 'done'/.test(packBranch) && !packBranch.includes('recordJobStepMoney'))
+    check('runner: a pack already paid for is never built or offered again (read first in the sign branch)', /if \(step\.kind === 'sign'\) \{[\s\S]{0,600}if \(await settlePackStep\(fresh, step\)\) \{\s*await prisma\.job\.update\(\{ where: \{ id: fresh\.id \}, data: \{ currentStep: step\.seq \+ 1, status: 'running' \} \}\)\s*continue\s*\}\s*if \(step\.status === 'offered'\)/.test(runner))
+    const build = runner.slice(runner.indexOf('if (builder === PACK_STEP_BUILDER) {'), runner.indexOf("if (builder === 'native-hl-exec') {"))
+    check('runner: the step is built from this server\'s own pay door, and names no payee and no trade value', build.includes('payOptions().find((o) => o.token === token)') && build.includes('packStepArtifact(token, rail.network)') && build.includes('valueUsd: null') && !/payTo|pay_to|txRequest|orderRequest/.test(strip(build)))
+    check('poll: the open card looks at an offered pack step on every read', /const packOffered = job\.status === 'waiting_signature' && current\?\.builder === PACK_STEP_BUILDER/.test(src('app/api/jobs/[id]/route.ts')))
+    const store = src('lib/crypto-pay/store.ts')
+    check('ledger: only a pack whose money moved counts (settled or granted), by the wallet that paid', /product: 'pack', status: \{ in: \['settled', 'granted'\] \}, createdAt: \{ gte: since \}/.test(store) && store.includes('payer: payer.toLowerCase()'))
+    const lib = strip(src('lib/crypto-pay/pack-step.ts'))
+    check('pack-step: it signs, sends and fetches nothing, and the only thing it stores is the way back', !/\bfetch\(|signTypedData|sendTransaction|PAYMENT-SIGNATURE/.test(lib) && (lib.match(/localStorage\.setItem/g) ?? []).length === 1)
+    const card = src('components/JobCard.tsx')
+    check('card: the pay step draws the pay button only while it is offered on a live job, and reads the artifact strictly', card.includes('const pack = signable && step.builder === PACK_STEP_BUILDER ? answersPackOf(step.artifact) : null') && card.includes('{pack && <PackStepPay pack={pack} onPaid={() => void packPaid(step.seq)} />}'))
+    const nudge = card.slice(card.indexOf('const packPaid = async'), card.indexOf('// Explorer link for a confirmed hash'))
+    check('card: after the payment it only asks the runner to look (an empty result, no signed beacon)', nudge.includes('body: JSON.stringify({ seq, result: {} })') && !nudge.includes('onStepSigned'))
+    const stepPay = src('components/pay/PackStepPay.tsx')
+    check('card: it is the same pay button, one token, and a short wallet is not offered a second job', stepPay.includes('<PayWithUsdc open only={pack.token}') && stepPay.includes('fund={false}') && !/\bfetch\(|signTypedData/.test(strip(stepPay)))
     const pay2 = src('components/PayWithUsdc.tsx')
-    check('pay (wait): autoStart is one press of the token\'s button, nothing more, and a paid pack ends the wait', /useEffect\(\(\) => \{\s*if \(autoStart\) setWanted\(autoStart\)\s*\}, \[autoStart\]\)/.test(pay2) && /end = 'done'\s*settlePackWait\(address\)/.test(pay2))
+    check('pay: still exactly the two calls to the pay door, and nothing pays without a press', (pay2.match(/fetch\('\/api\/x402\/answers'/g) ?? []).length === 2 && (pay2.match(/\bfetch\(/g) ?? []).length === 2 && !pay2.includes('autoStart'))
+    check('pay: `only` hides the other token, `fund` the swap panel, and `onPaid` fires after the pack landed', pay2.includes("const showUsdc = only !== 'USDT'") && pay2.includes("const showUsdt = !!usdtChain && only !== 'USDC'") && pay2.includes('{lacking && !done && fund ? <FundFromWallet') && /end = 'done'\s*setDone\(true\)\s*onPaid\?\.\(\)/.test(pay2))
     const fund2 = src('components/pay/FundFromWallet.tsx')
-    check('fund (wait): a wait starts only on the press, and only where it can be served', fund2.includes('const thenPay = packWaitServes(token, chainName)') && fund2.includes('if (thenPay) savePackWait({ address, backHref, backLabel })') && (fund2.match(/savePackWait\(/g) ?? []).length === 1)
+    check('fund: the button sends the whole job and leaves the way back, only on the press', fund2.includes('const job = packJobAsk(s.ask, token, chainName)') && fund2.includes('onClick={() => run(ask)}') && (fund2.match(/savePackReturn\(/g) ?? []).length === 1 && /const run = \(ask: string\) => \{\s*savePackReturn\(\{ address, backHref, backLabel \}\)/.test(fund2))
     const chat = src('components/ChatInterface.tsx')
-    check('chat (wait): the strip is drawn in the first-party chat only, and takes nothing from the chat (a stalled reply cannot hold a payment)', chat.includes('{firstParty && <PackWaitStrip />}') && (chat.match(/<PackWaitStrip/g) ?? []).length === 1)
+    check('chat: the waiting strip is gone (one mechanism: the job)', !chat.includes('PackWaitStrip') && !fund2.includes('pack-wait') && !pay2.includes('pack-wait'))
+    const back = newPackReturn({ address: W, backHref: '/x/kylesamani/SOL', backLabel: 'Go back to @kylesamani on SOL' }, now)
+    check('way back: it holds the wallet, a path of ours and its label, and nothing about money', !!back && JSON.stringify(back) === JSON.stringify({ v: 1, address: W.toLowerCase(), at: now, href: '/x/kylesamani/SOL', label: 'Go back to @kylesamani on SOL' }))
+    const unsafe = ['https://evil.example/x', '//evil.example', '/api/x402/answers', '/pricing', '/x/../api', 'javascript:alert(1)', '', null]
+    check('way back: a path that is not a safe one of ours leaves no record at all', unsafe.every((b) => newPackReturn({ address: W, backHref: b as string | null }, now) === null) && unsafe.every((b) => safeBackPath(b) === null))
+    check('way back: not a wallet, no record; a long label is cut to 80', newPackReturn({ address: '0x123', backHref: '/x/a/SOL' }, now) === null && newPackReturn({ address: W, backHref: '/x/a/SOL', backLabel: 'x'.repeat(300) }, now)?.label.length === 80)
+    const raw = JSON.stringify(back)
+    const forged = (o: Record<string, unknown>) => parsePackReturn(JSON.stringify({ ...back, ...o }), now + 1_000)
+    check('way back: it reads back the same, runs out after a day, and a record from the future is not one', JSON.stringify(parsePackReturn(raw, now + 1_000)) === raw && PACK_RETURN_TTL_MS === 24 * 60 * 60_000 && parsePackReturn(raw, now + PACK_RETURN_TTL_MS + 1) === null && parsePackReturn(raw, now - 120_000) === null)
+    check('way back: a forged record is refused (version, an unsafe path, no time, not JSON, oversized, unknown keys dropped)', forged({ v: 2 }) === null && forged({ href: 'https://evil.example' }) === null && forged({ href: '/api/jobs' }) === null && forged({ at: 'now' }) === null && parsePackReturn('{', now) === null && parsePackReturn('x'.repeat(2000), now) === null && !('payTo' in (forged({ payTo: '0xdead' }) ?? {})))
+    const css2 = src('components/pay/pay.css')
+    check('styles: the strip\'s styles are gone and the step\'s are flat', !css2.includes('.packw') && css2.includes('.packstep') && !/gradient\(|box-shadow/.test(css2))
   }
 
   console.log(`\n${pass} passed, ${fail} failed`)

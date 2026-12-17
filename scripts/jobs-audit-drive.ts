@@ -86,6 +86,8 @@ export const INVENTORY: InventoryEntry[] = [
   { id: 'compound-dep-long-stop', kind: 'composer', where: 'lib/symbol-venues.ts:744 composeCompound preset Deposit → Long → Stop (ETH, 2x, $50)', names: 'Arbitrum (HL deposit)', ask: 'Deposit 25 USDC to Hyperliquid, then 2x long $50 of ETH on Hyperliquid, then protect my ETH long with a 5% stop' },
   { id: 'compound-buy-stake', kind: 'composer', where: 'lib/symbol-venues.ts:741 composeCompound preset Buy → Stake (ETH)', names: 'Ethereum', ask: 'Swap 50 USDC for ETH on Ethereum, then stake all the swapped ETH on Lido', parsers: ['same-chain-swap'] },
   { id: 'compound-buy-supply', kind: 'composer', where: 'lib/symbol-venues.ts:743 composeCompound preset Buy → Supply on Aave (LINK)', names: 'Ethereum', ask: 'Swap 50 USDC for LINK on Ethereum, then supply $50 of LINK to Aave', parsers: ['aave-supply'] },
+  // ── the pay door (lib/crypto-pay/pack-step packJobAsk) ──
+  { id: 'pack-swap-then-pay', kind: 'composer', where: 'lib/crypto-pay/pack-step.ts packJobAsk: the swap panel under the USDC pay button (components/pay/FundFromWallet), for a wallet short of USDC on Base', names: 'Ethereum', ask: 'Swap 0.00717 ETH on Ethereum to USDC on Base, then buy 1,000 answers with USDC on Base', parsers: ['cross-chain-swap', 'answers-pack'] },
   // ── one representative per segment parser not already covered ──
   { id: 'p-eth-move', kind: 'parser', where: 'lib/jobs.ts robinhood-funding (ETH move); audit-asks funding move chip', names: 'Optimism + Arbitrum', ask: 'Move $6 of ETH from optimism to robinhood chain, then Move $4 of ETH from arbitrum to robinhood chain', parsers: ['robinhood-funding'] },
   { id: 'p-gas-leg', kind: 'parser', where: 'lib/jobs.ts robinhood-funding (gas-only leg); audit-asks funding chip', names: 'Base + Arbitrum', ask: 'Fund robinhood chain gas from base using eth, then Fund robinhood chain with $10.5 from arbitrum, then buy $10 of ETH', parsers: ['robinhood-funding', 'robinhood-fund-buy'] },
@@ -113,6 +115,7 @@ export const PARSER_BUILDERS: Record<string, string[]> = {
   'morpho-lend': ['native-morpho-lend'],
   'morpho-repay': ['native-morpho-repay'],
   guardian: ['native-hl-guardian'],
+  'answers-pack': ['native-answers-pack'],
 }
 
 /** "then" rows of scripts/audit-asks.ts (the corpus of asks the product

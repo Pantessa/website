@@ -43,8 +43,9 @@ import { dynamicTokenByAddress } from '@/lib/token-list'
 import { fundingOriginWords } from '@/lib/funding-origins'
 import { ONRAMP_DEFAULT_NETWORK } from '@/lib/onramp'
 import type { FundingSource } from '@/lib/funding-plan'
+import { answersPackOf } from '@/lib/crypto-pay/pack-step'
 
-export type SpendKind = 'value' | 'approve' | 'transfer' | 'swap-in' | 'permit2' | 'order'
+export type SpendKind = 'value' | 'approve' | 'transfer' | 'swap-in' | 'permit2' | 'order' | 'authorization'
 
 export interface Spend {
   chainId: number
@@ -271,6 +272,10 @@ export function spendsOfPayload(payload: Record<string, unknown>): { spends: Spe
     spends.push(...spendsOfTx(payload.txRequest as Tx, 0))
   }
   if (payload.orderRequest) spends.push(...spendsOfOrder(payload.orderRequest))
+  // The answer pack as a job step (lib/crypto-pay/pack-step): the wallet signs an EIP-3009 authorization for the
+  // pack's price, so it must HOLD that much of the pay token. No transaction of the wallet's own, so no gas.
+  const pack = answersPackOf(payload)
+  if (pack) spends.push({ chainId: pack.chainId, token: pack.asset.toLowerCase(), atoms: BigInt(pack.atoms), kind: 'authorization', step: 0 })
   return { spends, stepCount }
 }
 
@@ -278,7 +283,7 @@ export interface Requirement {
   chainId: number
   token: string
   atoms: bigint
-  /** false = an order (no gas needed on-chain). */
+  /** false = an order or a payment authorization (no gas needed on-chain). */
   needsGas: boolean
 }
 
@@ -301,7 +306,7 @@ export function requirementsOf(spends: Spend[], stepCount = 1): Requirement[] {
     const followedByAStep = s.step < stepCount - 1
     if ((s.kind === 'approve' || s.kind === 'permit2') && !spentTokens.has(key) && !followedByAStep) continue
     const cur = byKey.get(key)
-    const needsGas = s.kind !== 'order'
+    const needsGas = s.kind !== 'order' && s.kind !== 'authorization'
     if (!cur) {
       byKey.set(key, { chainId: s.chainId, token: s.token, atoms: s.atoms, needsGas })
       continue

@@ -10,9 +10,10 @@
 // On a page (/pricing) the sentence travels as an arrival intent and runs when the chat opens; where that is refused
 // it travels as the chat's prefill and waits for a press. Inside the chat (`onAsk`) it is sent in the same thread.
 //
-// Swap, then pay (2026-12-17): for USDC on Base the press also starts a wait (lib/crypto-pay/pack-wait). The chat's
-// strip (components/pay/PackWaitStrip) watches for the USDC and asks the wallet to sign the payment when it lands, so
-// the person is not sent back to press pay a second time. USDT on Arbitrum keeps the two errands.
+// Swap, then pay (2026-12-17): the sentence is the WHOLE errand, "swap ..., then buy 1,000 answers with USDC on Base"
+// (lib/crypto-pay/pack-step packJobAsk). The chat compiles it into one job (lib/jobs): the swap, the wait for it to
+// land, then the $10 payment as the job's last step, each signed in the wallet. The press also leaves the way back to
+// the page that asked (savePackReturn), which the job card offers once the pack is paid.
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -21,8 +22,7 @@ import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { askAppSlugs } from '@/lib/ask-apps'
 import { FUND_CHAINS, fundPlan, fundTargetFor, type FundChain, type FundPlan } from '@/lib/crypto-pay/fund-ask'
 import type { PaySymbol } from '@/lib/crypto-pay/spec'
-import { ANSWERS_BUY_ASK } from '@/lib/answers-ask'
-import { packWaitServes, savePackWait } from '@/lib/crypto-pay/pack-wait'
+import { packJobAsk, savePackReturn } from '@/lib/crypto-pay/pack-step'
 
 type Read = { state: 'reading' } | { state: 'failed' } | { state: 'read'; plan: FundPlan }
 
@@ -59,11 +59,8 @@ export default function FundFromWallet({ address, token, chainName, priceUsd, on
   // A test network, or a chain this file does not know: there is no swap to offer, and the note above already said why.
   if (!target) return null
 
-  // The payment can follow the swap by itself only where the wait can read the token: USDC on Base.
-  const thenPay = packWaitServes(token, chainName)
-
   const run = (ask: string) => {
-    if (thenPay) savePackWait({ address, backHref, backLabel })
+    savePackReturn({ address, backHref, backLabel })
     if (onAsk) {
       onAsk(ask)
       return
@@ -103,20 +100,19 @@ export default function FundFromWallet({ address, token, chainName, priceUsd, on
     )
   }
   const s = plan.swap
+  // The whole errand as one job: this swap, then the pack. (A pay token this file does not know gets the swap alone.)
+  const job = packJobAsk(s.ask, token, chainName)
+  const ask = job ?? s.ask
   return (
     <div className="fundw" data-fund="swap" data-fund-chains={FUND_CHAINS.length}>
       <p className="fundw__say">
-        It does hold {s.symbol} on {s.chainName}. Pantessa can swap {s.amount} {s.symbol}, about {usd(s.usd)}, into {token} on {chainName}. You sign the swap in your own wallet.
+        It does hold {s.symbol} on {s.chainName}. Pantessa can swap {s.amount} {s.symbol}, about {usd(s.usd)}, into {token} on {chainName}, then pay the ${priceUsd} with it. You sign each step in your own wallet.
       </p>
-      <button type="button" className="btn btn--solid pricing__cta fundw__go" data-fund-ask={s.ask} data-fund-then-pay={thenPay ? '1' : '0'} onClick={() => run(s.ask)}>
-        {thenPay ? `Swap ${s.amount} ${s.symbol} and pay $${priceUsd}` : `Swap ${s.amount} ${s.symbol} to ${token}`}
+      <button type="button" className="btn btn--solid pricing__cta fundw__go" data-fund-ask={ask} data-fund-then-pay={job ? '1' : '0'} onClick={() => run(ask)}>
+        {job ? `Swap ${s.amount} ${s.symbol} and pay $${priceUsd}` : `Swap ${s.amount} ${s.symbol} to ${token}`}
       </button>
       <p className="fundw__fine">
-        {thenPay
-          ? `${onAsk ? 'The swap is built in this chat.' : "This opens Pantessa's chat with the swap ready to sign."} When the ${token} lands on ${chainName}, your wallet is asked to sign the $${priceUsd} payment. Two signatures, both yours. Nothing is paid until the second one.`
-          : onAsk
-            ? `The swap is built in this chat. When the ${token} lands, press the pay button again.`
-            : `This opens Pantessa's chat with the swap ready. When the ${token} lands, say "${ANSWERS_BUY_ASK}" there, or come back to this page.`}
+        {onAsk ? 'This chat runs it as one job:' : "This opens Pantessa's chat, which runs it as one job:"} the swap first, then the ${priceUsd} payment once the {token} has landed on {chainName}. Nothing is paid until you sign the payment.
       </p>
     </div>
   )

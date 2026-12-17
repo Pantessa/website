@@ -64,6 +64,22 @@ export async function markFailed(id: string, note: string): Promise<void> {
   await prisma.cryptoPayment.update({ where: { id }, data: { status: 'failed', note: note.slice(0, 300) } }).catch(() => undefined)
 }
 
+/**
+ * The pack payments of one wallet that were opened at or after `since` and whose money moved, oldest first. This is
+ * what a job's pay step is finished by (lib/jobs-runner settlePackStep): the payment's own row, never the browser's
+ * word. `settled` counts beside `granted`: the money is taken, and the answers it owes are granted by grantOwed on
+ * the wallet's next call. `since` is a job's created_at and is compared with the payment's created_at: both are
+ * written by the database's own clock, so a pack bought a moment BEFORE a job was made is never that job's.
+ */
+export async function packPaymentsSince(payer: string, since: Date): Promise<{ id: string; network: string; txHash: string | null; answers: number }[]> {
+  return prisma.cryptoPayment.findMany({
+    where: { payer: payer.toLowerCase(), product: 'pack', status: { in: ['settled', 'granted'] }, createdAt: { gte: since } },
+    orderBy: { createdAt: 'asc' },
+    take: 10,
+    select: { id: true, network: true, txHash: true, answers: true },
+  })
+}
+
 /** The ledger reason of a crypto grant, by product and by the token it was paid in (read off the payment's own key). */
 export function grantReason(product: string, payKey: string): string {
   const token = payKey.toLowerCase().startsWith('usdt:') ? 'usdt' : 'usdc'

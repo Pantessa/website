@@ -21,9 +21,10 @@
 // cover it. The same panel answers a facilitator that says the funds are not there. Each stage is also published to
 // lib/crypto-pay/run-phase, which components/pay/X402Run draws as the x402 steps.
 //
-// `autoStart` (swap, then pay, 2026-12-17): components/pay/PackWaitStrip mounts this once the swapped USDC has
-// landed and hands the token here, which is the same as one press of that token's button: the price is asked, the
-// balance is read, the wallet is asked to sign. A pack that is paid ends any wait for that wallet (settlePackWait).
+// Inside a job (2026-12-17): the pack can be the last step of a job that first swaps for the USDC
+// (lib/crypto-pay/pack-step). components/pay/PackStepPay draws this under that step with `only` (the one token the
+// step pays in), `fund={false}` (a job that is short does not offer a second job) and `onPaid`, which tells the card
+// to look again. The payment itself is unchanged: the same two calls, the same signature.
 
 import { useEffect, useState } from 'react'
 import { useAccount, useSignTypedData, useSwitchChain } from 'wagmi'
@@ -33,7 +34,6 @@ import { TRANSFER_WITH_AUTHORIZATION_TYPES, payFailureWords, prepareBrowserPayme
 import { packProduct, type PaySymbol } from '@/lib/crypto-pay/spec'
 import { setPayPhase, type PayPhase } from '@/lib/crypto-pay/run-phase'
 import { fundTargetFor } from '@/lib/crypto-pay/fund-ask'
-import { settlePackWait } from '@/lib/crypto-pay/pack-wait'
 import { readStableBalances } from '@/lib/use-stable-balances'
 import FundFromWallet from '@/components/pay/FundFromWallet'
 import '@/components/pay/pay.css'
@@ -54,7 +54,7 @@ async function usdcOnBase(address: string): Promise<number | null> {
   return base.stable.balance
 }
 
-export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null, backHref = null, backLabel = 'Go back', marks = false, onAsk, autoStart = null }: { open: boolean; chainName?: string; usdtChain?: string | null; backHref?: string | null; backLabel?: string; marks?: boolean; /** Inside the chat: a suggested swap is sent in the same thread. */ onAsk?: (ask: string) => void; /** Pay in this token as if its button had been pressed, once it is set. Only PackWaitStrip sets it. */ autoStart?: PaySymbol | null }) {
+export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null, backHref = null, backLabel = 'Go back', marks = false, onAsk, only = null, fund = true, onPaid }: { open: boolean; chainName?: string; usdtChain?: string | null; backHref?: string | null; backLabel?: string; marks?: boolean; /** Inside the chat: a suggested swap is sent in the same thread. */ onAsk?: (ask: string) => void; only?: PaySymbol | null; fund?: boolean; onPaid?: () => void }) {
   const { address, isConnected, chainId: walletChainId, connector } = useAccount()
   const { address: sessionAddress } = useSession()
   const { signTypedDataAsync } = useSignTypedData()
@@ -145,8 +145,8 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
       const balance = typeof data.payment?.answers_left === 'number' ? ` It now holds ${data.payment.answers_left.toLocaleString('en-US')}.` : ''
       const other = sessionAddress && sessionAddress.toLowerCase() !== address.toLowerCase() ? ` You are signed in as ${short(sessionAddress)}: sign in with ${short(address)} to use them.` : ''
       end = 'done'
-      settlePackWait(address)
       setDone(true)
+      onPaid?.()
       setNote(`${landed}${balance}${other}`)
     } catch {
       setNote(`The payment did not finish. If your wallet shows ${token} sent, write to hello@pantessa.com. Otherwise nothing was charged.`)
@@ -166,15 +166,12 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pay is this render's own closure; the press and the wallet are what this waits on
   }, [wanted, isConnected, address])
 
-  // The strip that waited for a swap hands the token over: the same as a press, for a wallet that is connected.
-  useEffect(() => {
-    if (autoStart) setWanted(autoStart)
-  }, [autoStart])
-
   if (!open) return null
 
   const here = isConnected && address ? address : null
-  const where = usdtChain ? `USDC on ${chainName} or USDT on ${usdtChain}` : `USDC on ${chainName}`
+  const showUsdc = only !== 'USDT'
+  const showUsdt = !!usdtChain && only !== 'USDC'
+  const where = showUsdc && showUsdt ? `USDC on ${chainName} or USDT on ${usdtChain}` : showUsdt ? `USDT on ${usdtChain}` : `USDC on ${chainName}`
   const label = (token: PaySymbol) =>
     marks ? (
       <BuyLabel usd={pack.usd} how={`in ${token}`}>
@@ -185,12 +182,12 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
     )
   return (
     <div className="pricing__usdc" data-pay-usdc data-pay-wallet={here ? 'connected' : 'none'}>
-      {!done && (
+      {!done && showUsdc && (
         <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDC" disabled={busy !== null} onClick={() => act('USDC')}>
           {paying === 'USDC' && busy ? busy : label('USDC')}
         </button>
       )}
-      {!done && usdtChain ? (
+      {!done && showUsdt ? (
         <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDT" disabled={busy !== null} onClick={() => act('USDT')}>
           {paying === 'USDT' && busy ? busy : label('USDT')}
         </button>
@@ -206,7 +203,7 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
           {note}
         </p>
       )}
-      {lacking && !done ? <FundFromWallet address={lacking.address} token={lacking.token} chainName={lacking.chainName} priceUsd={pack.usd} onAsk={onAsk} backHref={backHref} backLabel={backLabel} /> : null}
+      {lacking && !done && fund ? <FundFromWallet address={lacking.address} token={lacking.token} chainName={lacking.chainName} priceUsd={pack.usd} onAsk={onAsk} backHref={backHref} backLabel={backLabel} /> : null}
       {done && backHref ? (
         <a className="pricing__backlink" href={backHref}>
           {backLabel}

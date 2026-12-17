@@ -19,6 +19,8 @@ import ShareReceiptButton from '@/components/ShareReceiptButton'
 import PostProofDoor from '@/components/community/PostProofDoor'
 import { jobProofDoorHref } from '@/components/community/feed-rules'
 import { orderRequestOf, txChainOf, txRequestOf } from '@/lib/transaction-layer'
+import { PACK_STEP_BUILDER, answersPackOf } from '@/lib/crypto-pay/pack-step'
+import PackStepPay, { PackStepBack } from '@/components/pay/PackStepPay'
 import { feeBpsOfArtifact } from '@/lib/fees'
 import { chainById } from '@/lib/chains'
 import { jobStepBuildPath, jobStepChainId, type JobStepSignal } from '@/lib/job-step-telemetry'
@@ -202,6 +204,18 @@ export default function JobCard({
     void load()
   }
 
+  // The answer pack's step (lib/crypto-pay/pack-step): the wallet signed and the pay door settled. The post is a
+  // nudge for the runner to read the payment's row, which is what finishes the step. No `signed` beacon: a pack is
+  // not a trade, and the payment has its own row.
+  const packPaid = async (seq: number) => {
+    await fetch(`/api/jobs/${jobId}/complete${q}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ seq, result: {} }),
+    }).catch(() => {})
+    void load()
+  }
+
   // Explorer link for a confirmed hash — the chain registry is the single
   // source (a basescan fallback would mislabel a Robinhood/Arbitrum tx).
   const explorerFor = (chainId: number, hash: string): string | undefined => {
@@ -309,6 +323,7 @@ export default function JobCard({
             const order = signable ? orderRequestOf(step.artifact) : null
             const chain = signable && !order ? txChainOf(step.artifact) : null
             const tx = signable && !order && !chain ? txRequestOf(step.artifact) : null
+            const pack = signable && step.builder === PACK_STEP_BUILDER ? answersPackOf(step.artifact) : null
             const resultNote =
               step.status === 'done' && step.result
                 ? String(
@@ -425,6 +440,9 @@ export default function JobCard({
                       }}
                     />
                   )}
+                  {/* the answer pack as a step: the same pay button /pricing draws, one token */}
+                  {pack && <PackStepPay pack={pack} onPaid={() => void packPaid(step.seq)} />}
+                  {step.builder === PACK_STEP_BUILDER && step.status === 'done' && <PackStepBack />}
                   {/* multi-tx sign steps (approve → bridge/swap) ride the SAME
                       self-advancing chain card chat uses — deadline watch,
                       per-step re-quotes and all; the job step completes when

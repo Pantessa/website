@@ -46,6 +46,7 @@ import { parseNftAsk } from '@/lib/nft-layer'
 import { parseMultiSendSegments, parseTransferSegment, sendAmountPhrase } from '@/lib/transfer-exec'
 import { pairStockToken, stockChipLabel } from '@/lib/stock-pairing'
 import type { ClarifyRequest } from '@/lib/clarify'
+import { PACK_STEP_BUILDER, packStepTitle, parsePackSegment } from '@/lib/crypto-pay/pack-step'
 
 export interface CompiledStep {
   kind: 'sign' | 'wait' | 'auto'
@@ -620,6 +621,24 @@ export const JOB_SEGMENT_PARSERS: JobSegmentParser[] = [
       }
       const title = `Buy ~$${buyUsd} of ${buyToken} with the arrived ${destStable}`
       return { steps: [{ kind: 'sign', builder: 'native-lifi-swap', title, params: { buyUsd, buyToken, sellToken: destStable, chainId: destChainId } }], title: `Buy $${buyUsd} of ${buyToken}` }
+    },
+  },
+  {
+    // The answer pack as a step (lib/crypto-pay/pack-step, 2026-12-17): "swap 0.00707 ETH on Ethereum to USDC on
+    // Base, then buy 1,000 answers with USDC on Base" is what the pay door writes for a wallet short of USDC, so
+    // the swap no longer ends the errand. Anchored on its whole segment and placed before the NFT and dollar-buy
+    // grammars, which also start with "buy". The step names the token only: the runner reads the price, the
+    // chain and the contract off this server's own pay door when it builds, and the payee is never in a job.
+    // A lone "buy more answers" is not a job (under two segments compileJobAsk returns null) and stays the
+    // answers card's.
+    id: 'answers-pack',
+    label: 'answer packs',
+    parse: (seg) => {
+      const pack = parsePackSegment(seg)
+      if (!pack) return null
+      if ('problem' in pack) return pack
+      const title = packStepTitle(pack.token)
+      return { steps: [{ kind: 'sign', builder: PACK_STEP_BUILDER, title, params: { token: pack.token } }], title }
     },
   },
   {
