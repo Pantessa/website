@@ -1,24 +1,33 @@
-// "Swap, then pay" pressed in a real browser (lib/crypto-pay/pack-wait, components/pay/PackWaitStrip, 2026-12-17).
+// "Swap, then pay" as ONE job, pressed in a real browser (lib/crypto-pay/pack-step, 2026-12-17).
 //
-// A wallet short of USDC presses the pay button, is offered the swap that covers the pack, presses it once, and the
-// payment is asked for by itself when the USDC lands. This drive walks that with no money anywhere:
+// A wallet short of USDC presses the pay button and is offered one press that runs the whole errand in Pantessa's
+// chat: the swap, then the $10 payment as the job's last step. This drive walks the page side of that with no money
+// anywhere:
 //
 //   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 npx next start -p <port>      (the payment double, on Base)
-//   BASE=http://localhost:<port> node scripts/pack-wait-drive.mjs
+//   BASE=http://localhost:<port> node scripts/pack-step-drive.mjs
 //
 // The wallet is a FRESH, NEVER-FUNDED throwaway key (the harness of scripts/pay-usdc-drive.mjs). It signs ONLY an
 // EIP-3009 TransferWithAuthorization on USDC's own Base domain, from itself, for exactly the pack's price; anything
-// else is refused, so no swap is ever signed here. What the wallet "holds" is told to the page by this script: the
-// two balance reads (GET /api/wallet and GET /api/wallet/balances) are answered here, so the drive can say "the USDC
-// landed" without a chain. Everything else is the real page and the real server.
+// else is refused, so no swap is ever signed here.
+//
+// Three things are said to the page by this script, because an unfunded wallet cannot make them true:
+//   what the wallet holds  the two balance reads (GET /api/wallet, GET /api/wallet/balances) are answered here
+//   the job                the server refuses to make a job a wallet cannot fund, so scripts/pack-step-run.ts --seed
+//                          makes one in the test database whose pay step is already OFFERED (the swap "landed")
+//   the chat's reply       the one chat turn that carries the sentence is answered here with that job's id
+// Everything after that is the real page and the real server: the job card's polls, the pay door, the payment's row,
+// the runner finishing the step. scripts/pack-step-run.ts proves the server's side of the same step on its own, and
+// the sentence itself is sent to the real chat route by the checks in the pull request (a funded public address).
 //
 // Scenes:
-//   A  short of USDC       → no signature is asked; the panel offers "Swap … ETH and pay $10"
-//   B  one press           → the chat opens with the swap sent, a wait is written, the strip waits, nothing is asked
-//   C  the USDC lands      → the wallet is asked exactly once, signs, and the pack lands; the wait is over
-//   D  the wallet says no  → nothing is charged, the pay button stays, and neither time nor a reload asks again
-//   E  another wallet      → the strip says whose wait it is and asks for nothing; Stop ends it
-import { spawn } from 'node:child_process'
+//   A  short of USDC        → no signature is asked; the panel offers "Swap … ETH and pay $10", one job
+//   B  one press            → the chat opens, the whole sentence is sent with its apps lit, the job card shows the
+//                             pay step with one button, and the way back is kept for this wallet
+//   C  short at pay time    → the card says what the wallet holds, asks for no signature, offers no second job
+//   D  the wallet says no   → nothing is charged, the button stays, the job is still waiting
+//   E  the wallet signs     → one signature, the pay door settles, the step and the job are done, the way back shows
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -27,13 +36,13 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const PORT = Number(process.env.CDP_PORT ?? 9477)
 const BASE = process.env.BASE ?? 'http://localhost:4490'
-const SHOTS = process.env.SHOTS ?? path.join(os.tmpdir(), 'pack-wait-drive')
-const PROFILE = path.join(os.tmpdir(), `pack-wait-drive-profile-${PORT}`)
+const SHOTS = process.env.SHOTS ?? path.join(os.tmpdir(), 'pack-step-drive')
+const PROFILE = path.join(os.tmpdir(), `pack-step-drive-profile-${PORT}`)
 // Internal-run: the payment row and the grant are stamped internal.
 const HDR = { 'x-yf-internal-run': '1' }
 const USDC_DOMAIN = { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913' }
 const PACK_ATOMIC = '10000000'
-const WAIT_KEY = 'pantessa.pack-wait.v1'
+const RETURN_KEY = 'pantessa.pack-return.v1'
 
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE)) {
   console.error('BASE must be a local server running the payment double.')
@@ -44,7 +53,7 @@ fs.mkdirSync(SHOTS, { recursive: true })
 let pass = 0
 let fail = 0
 const check = (name, ok, extra = '') => {
-  console.log(`${ok ? '✅' : '❌'} pack wait drive: ${name}${extra ? ` — ${extra}` : ''}`)
+  console.log(`${ok ? '✅' : '❌'} pack step drive: ${name}${extra ? ` — ${extra}` : ''}`)
   ok ? pass++ : fail++
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -163,7 +172,9 @@ let seq = 0
 const pending = new Map()
 const pageErrors = []
 const calls = []
-const chatTurn = []
+/** The body of every chat turn the page sent, and the reply this script gives the next one (null: the server answers). */
+const chatBodies = []
+let chatReply = null
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64')
 ws.onmessage = (m) => {
   const d = JSON.parse(m.data)
@@ -179,19 +190,25 @@ ws.onmessage = (m) => {
       .catch((e) => send('Runtime.evaluate', { expression: `window.__cwResolve(${JSON.stringify(reqId)}, null, ${JSON.stringify(String(e.message))}, ${Number(e.code) || -32603})` }, d.sessionId))
     return
   }
-  // The two balance reads are answered here; every other request goes to the server untouched.
+  // The two balance reads are answered here, and one chat turn (see scene B); every other request goes to the server untouched.
   if (d.method === 'Fetch.requestPaused') {
     const url = d.params.request.url
+    if (/\/api\/chat$/.test(url)) {
+      try {
+        chatBodies.push(JSON.parse(d.params.request.postData ?? '{}'))
+      } catch {
+        chatBodies.push({})
+      }
+      if (!chatReply) return void send('Fetch.continueRequest', { requestId: d.params.requestId }, d.sessionId)
+      const reply = chatReply
+      chatReply = null
+      return void send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'cache-control', value: 'no-store' }], body: b64(reply) }, d.sessionId)
+    }
     const body = /\/api\/wallet\/balances\?/.test(url) ? balancesBody(url) : walletBody()
     void send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'cache-control', value: 'no-store' }], body: b64(body) }, d.sessionId)
     return
   }
   if (d.method === 'Network.responseReceived' && /\/api\/x402\/answers/.test(d.params.response.url)) calls.push(d.params.response.status)
-  // The chat turn, for the line that says why a run stalled: sent, answered (status), or failed.
-  if (d.method === 'Network.requestWillBeSent' && /\/api\/chat$/.test(d.params.request.url)) chatTurn.push(`sent:${d.params.requestId}`)
-  if (d.method === 'Network.responseReceived' && /\/api\/chat$/.test(d.params.response.url)) chatTurn.push(`status:${d.params.response.status}`)
-  if (d.method === 'Network.loadingFinished' && chatTurn.includes(`sent:${d.params.requestId}`)) chatTurn.push('finished')
-  if (d.method === 'Network.loadingFailed' && chatTurn.includes(`sent:${d.params.requestId}`)) chatTurn.push(`failed:${d.params.errorText}`)
   if (d.method === 'Runtime.exceptionThrown') pageErrors.push((d.params.exceptionDetails?.exception?.description ?? d.params.exceptionDetails?.text ?? 'exception').slice(0, 160))
 }
 const send = (method, params = {}, sessionId) =>
@@ -207,7 +224,7 @@ for (const [m, p] of [
   ['Page.enable', {}],
   ['Runtime.enable', {}],
   ['Network.enable', {}],
-  ['Fetch.enable', { patterns: [{ urlPattern: '*/api/wallet/balances?*' }, { urlPattern: '*/api/wallet?address=*' }] }],
+  ['Fetch.enable', { patterns: [{ urlPattern: '*/api/wallet/balances?*' }, { urlPattern: '*/api/wallet?address=*' }, { urlPattern: '*/api/chat' }] }],
   ['Runtime.addBinding', { name: '__cwSign' }],
   ['Network.setExtraHTTPHeaders', { headers: HDR }],
   ['Page.addScriptToEvaluateOnNewDocument', { source: mockWallet(account.address) }],
@@ -243,11 +260,13 @@ const goto = async (url) => {
 const BTN = `document.querySelector('[data-pay-usdc] button[data-pay-token="USDC"]')`
 const NOTE = `document.querySelector('[data-pay-usdc] .pricing__usdcnote')?.textContent ?? ''`
 const FUND = `document.querySelector('[data-fund="swap"] [data-fund-ask]')`
-const STRIP = `document.querySelector('[data-pack-wait]')`
-const STRIP_STATE = `${STRIP}?.getAttribute('data-pack-wait') ?? null`
-const STRIP_NOTE = `${STRIP}?.querySelector('.pricing__usdcnote')?.textContent ?? ''`
-const STORED = `(() => { try { return JSON.parse(localStorage.getItem('${WAIT_KEY}') ?? 'null') } catch { return 'unreadable' } })()`
+const STEP = `document.querySelector('[data-pack-step]')`
+const STEP_BTN = `document.querySelector('[data-pack-step] button[data-pay-token="USDC"]')`
+const STEP_NOTE = `document.querySelector('[data-pack-step] .pricing__usdcnote')?.textContent ?? ''`
+const BACK = `document.querySelector('[data-pack-step-back]')`
+const STORED = `(() => { try { return JSON.parse(localStorage.getItem('${RETURN_KEY}') ?? 'null') } catch { return 'unreadable' } })()`
 const short = `${account.address.slice(0, 6)}…${account.address.slice(-4)}`
+const signs = () => asked.filter((m) => m === 'eth_signTypedData_v4').length
 
 try {
   console.log(`   wallet ${account.address} (fresh, unfunded)`)
@@ -263,80 +282,92 @@ try {
   const fundLabel = await until(`${FUND}?.textContent || null`, 20000)
   const fundAsk = await ev(`${FUND}?.getAttribute('data-fund-ask') ?? null`)
   check('A: the panel offers one press that swaps and pays', /^Swap 0\.\d+ ETH and pay \$10$/.test(fundLabel ?? '') && (await ev(`${FUND}?.getAttribute('data-fund-then-pay')`)) === '1', String(fundLabel))
-  check('A: the swap is the ETH on Ethereum, into USDC on Base', /^Swap 0\.\d+ ETH on Ethereum to USDC on Base$/.test(fundAsk ?? ''), String(fundAsk))
+  check('A: the press carries the whole errand: the swap, then the pack', /^Swap 0\.\d+ ETH on Ethereum to USDC on Base, then buy 1,000 answers with USDC on Base$/.test(fundAsk ?? ''), String(fundAsk))
   const fine = await ev(`document.querySelector('[data-fund="swap"] .fundw__fine')?.textContent ?? ''`)
-  check('A: the line under it says the payment is a second signature of the wallet\'s own', /your wallet is asked to sign the \$10 payment\. Two signatures, both yours\. Nothing is paid until the second one\.$/.test(fine), fine)
-  check('A: nothing is waiting before the press', (await ev(STORED)) === null)
+  check('A: the line under it says it is one job and nothing is paid without a signature', /^This opens Pantessa's chat, which runs it as one job: the swap first, then the \$10 payment once the USDC has landed on Base\. Nothing is paid until you sign the payment\.$/.test(fine), fine)
+  check('A: nothing is kept before the press', (await ev(STORED)) === null)
   await ev(`${FUND}.scrollIntoView({ block: 'center' })`)
   await sleep(300)
-  await shot('pack-wait-A-offer.png')
+  await shot('pack-step-A-offer.png')
 
   // ── B: one press ───────────────────────────────────────────────────────
+  const seeded = spawnSync('npx', ['tsx', 'scripts/pack-step-run.ts', '--seed', account.address], { encoding: 'utf8', env: { ...process.env, BASE } })
+  const seed = JSON.parse((seeded.stdout ?? '').trim().split('\n').filter((l) => l.startsWith('{')).pop() ?? 'null')
+  if (!seed?.jobId) throw new Error(`could not seed a job: ${(seeded.stderr ?? '').slice(-300)}`)
+  const jobUrl = `${BASE}/api/jobs/${seed.jobId}?t=${seed.jobToken}`
+  const jobNow = async () => (await (await fetch(jobUrl, { headers: HDR, cache: 'no-store' })).json()).job
+  chatReply = { reply: '🧭 **Job compiled:** Pay $10 in USDC on Base for 1,000 answers.', jobId: seed.jobId, jobToken: seed.jobToken, buildPath: 'native-job' }
   await ev(`${FUND}.click()`)
-  const inChat = await until(`location.pathname === '/chat' && ${STRIP} ? 1 : null`, 30000)
-  check('B: the press opens the chat with the strip above the composer', inChat === 1, String(await ev('location.pathname')))
+  const inChat = await until(`location.pathname === '/chat' && ${STEP} ? 1 : null`, 40000)
+  check('B: the press opens the chat and the job card shows the pay step', inChat === 1, String(await ev('location.pathname')))
+  const turn = chatBodies.find((b) => b.message === fundAsk)
+  check('B: the whole sentence was sent as one chat turn, for this wallet', !!turn && String(turn.walletAddress).toLowerCase() === ME, JSON.stringify(chatBodies.map((b) => b.message)))
+  check('B: with its apps lit, so the turn reaches the job compiler and not the Auto-Router', !!turn && turn.autoRouter !== true && Array.isArray(turn.activeServerIds) && turn.activeServerIds.length > 0, JSON.stringify({ autoRouter: turn?.autoRouter, ids: turn?.activeServerIds }))
   const stored = await ev(STORED)
-  check('B: a wait was written for this wallet, with the way back and no amount or payee', stored && stored.v === 1 && stored.address === ME && stored.asked === false && stored.done === false && stored.backHref === '/x/kylesamani/SOL' && Object.keys(stored).every((k) => ['v', 'address', 'openedAt', 'asked', 'done', 'backHref', 'backLabel'].includes(k)), JSON.stringify(stored))
-  const sent = await until(`[...document.querySelectorAll('main *, [data-chat] *, body *')].some((n) => n.children.length === 0 && n.textContent === ${JSON.stringify(fundAsk)}) ? 1 : null`, 30000)
-  check('B: the swap sentence was sent in the chat', sent === 1)
-  const waiting = await until(`${STRIP}?.querySelector('[data-pack-wait-held]')?.getAttribute('data-pack-wait-held') === '0.00' ? ${STRIP}.textContent : null`, 20000)
-  check('B: the strip says what it is waiting for', (await ev(STRIP_STATE)) === 'waiting' && new RegExp(`${short} holds \\$0\\.00 of USDC on Base so far\\. When \\$10 is there, your wallet is asked to sign the payment for 1,000 answers\\. Nothing is paid until you sign it\\.`).test(waiting ?? ''), String(waiting))
-  await sleep(7000)
-  check('B: while the USDC is not there the wallet is asked for no payment', !asked.includes('eth_signTypedData_v4') && calls.length <= 1, `asked ${JSON.stringify(asked)} · calls ${JSON.stringify(calls)}`)
-  await shot('pack-wait-B-waiting.png')
+  check('B: the way back is kept for this wallet, with no amount and no payee', stored && stored.v === 1 && stored.address === ME && stored.href === '/x/kylesamani/SOL' && typeof stored.label === 'string' && stored.label.length > 0 && Object.keys(stored).sort().join() === 'address,at,href,label,v', JSON.stringify(stored))
+  await until(`${STEP_BTN} && !${STEP_BTN}.disabled ? 1 : null`, 20000)
+  check('B: the step pays in one token: one button, in USDC', (await ev(`document.querySelectorAll('[data-pack-step] button[data-pay-token]').length`)) === 1 && (await ev(`${STEP_BTN}?.textContent`)) === 'Pay $10 in USDC' && (await ev(`${STEP}?.getAttribute('data-pack-step-chain')`)) === '8453')
+  check('B: the card names the step', (await ev(`document.body.innerText.includes('Pay $10 in USDC on Base for 1,000 answers')`)) === true)
+  await sleep(2500)
+  check('B: nothing asks the wallet before a press', asked.length === 0 && !calls.includes(200), `asked ${JSON.stringify(asked)} · calls ${JSON.stringify(calls)}`)
+  await ev(`${STEP}.scrollIntoView({ block: 'center' })`)
+  await sleep(300)
+  await shot('pack-step-B-offered.png')
+  // The same card at phone width: the button is a full thumb target and nothing scrolls sideways.
+  await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true }, sessionId)
+  await sleep(1200)
+  await ev(`${STEP}.scrollIntoView({ block: 'center' })`)
+  await sleep(400)
+  const phone = await ev(`(() => { const b = ${STEP_BTN}?.getBoundingClientRect(); return b ? { w: Math.round(b.width), h: Math.round(b.height), left: Math.round(b.left), right: Math.round(b.right), page: document.documentElement.scrollWidth } : null })()`)
+  check('B: at 375 wide the pay button is on screen, at least 44 tall, and the page does not scroll sideways', !!phone && phone.h >= 44 && phone.left >= 0 && phone.right <= 375 && phone.page <= 375, JSON.stringify(phone))
+  await shot('pack-step-B-phone.png')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId)
+  await sleep(800)
 
-  // ── C: the USDC lands ──────────────────────────────────────────────────
-  // The strip does not wait on the chat's reply to the swap (it can stall), so neither does the drive.
-  mode = 'sign'
+  // ── C: short at pay time ───────────────────────────────────────────────
+  usdcOnBase = 4
   calls.length = 0
-  asked.length = 0
-  usdcOnBase = 10.31
-  const paid = await until(`(() => { const t = ${STRIP_NOTE}; return /answers were added/.test(t) ? t : null })()`, 40000)
-  check('C: when the USDC lands the wallet is asked exactly once, for the pack', asked.filter((m) => m === 'eth_signTypedData_v4').length === 1 && signedTyped.length === 1 && signedTyped[0].value === PACK_ATOMIC && signedTyped[0].chainId === 8453, `asked ${JSON.stringify(asked)}`)
-  check('C: the server asked for payment, then took it', JSON.stringify(calls) === '[402,200]', JSON.stringify(calls))
-  check('C: the strip confirms the answers and the wallet', new RegExp(`^1,000 answers were added to ${short}\\.`).test(paid ?? ''), String(paid))
-  check('C: the strip reads paid and offers the way back', (await ev(STRIP_STATE)) === 'paid' && (await ev(`${STRIP}?.querySelector('a.pricing__backlink')?.getAttribute('href') ?? null`)) === '/x/kylesamani/SOL')
-  const after = await ev(STORED)
-  check('C: the wait is over in storage too', after && after.done === true && after.asked === true, JSON.stringify(after))
-  await shot('pack-wait-C-paid.png')
-  await ev(`${STRIP}.querySelector('[data-pack-wait-stop]').click()`)
-  check('C: Close takes the strip and the record away', (await until(`${STRIP} ? null : 1`, 5000)) === 1 && (await ev(STORED)) === null)
+  await ev(`${STEP_BTN}.click()`)
+  const stillShort = await until(`(${STEP_NOTE}) || null`, 20000)
+  check('C: a wallet whose swap came up short is told what it holds, and is not asked to sign', stillShort === 'This wallet holds $4.00 of USDC on Base, and the pack costs $10. Nothing was charged.' && asked.length === 0, `${stillShort} · asked ${JSON.stringify(asked)}`)
+  await sleep(1500)
+  check('C: the job does not offer a second job from inside itself', (await ev(`document.querySelector('[data-pack-step] [data-fund]') ? 'panel' : 'none'`)) === 'none')
 
   // ── D: the wallet says no ──────────────────────────────────────────────
+  usdcOnBase = 10.31
   mode = 'refuse'
   calls.length = 0
-  asked.length = 0
-  signedTyped.length = 0
-  usdcOnBase = 12
-  await ev(`localStorage.setItem('${WAIT_KEY}', JSON.stringify({ v: 1, address: '${ME}', openedAt: Date.now(), asked: false, done: false }))`)
-  await goto(`${BASE}/chat`)
-  const no = await until(`(${STRIP_NOTE}) || null`, 40000)
-  check('D: a "no" in the wallet says nothing was charged', no === 'You did not sign, so nothing was charged.', String(no))
-  check('D: the pay button stays in the strip', (await until(`${STRIP}?.querySelector('button[data-pay-token="USDC"]') && !${STRIP}.querySelector('button[data-pay-token="USDC"]').disabled ? 1 : null`, 5000)) === 1)
-  await sleep(8000)
-  check('D: time does not ask again', asked.filter((m) => m === 'eth_signTypedData_v4').length === 1, JSON.stringify(asked))
-  await goto(`${BASE}/chat`)
-  await until(`${STRIP}?.querySelector('button[data-pay-token="USDC"]') ? 1 : null`, 30000)
-  await sleep(8000)
-  check('D: a reload does not ask again, and the button is there to press', asked.filter((m) => m === 'eth_signTypedData_v4').length === 1 && (await ev(`${STRIP}?.getAttribute('data-pack-wait-asked')`)) === '1' && (await ev(STRIP_STATE)) === 'landed', `asked ${JSON.stringify(asked)} · ${await ev(STRIP_STATE)}`)
-  check('D: nothing was settled', !calls.includes(200), JSON.stringify(calls))
-  await shot('pack-wait-D-said-no.png')
+  // The page keeps a balance read for five seconds (lib/use-stable-balances): press after it has gone stale.
+  await sleep(6000)
+  await until(`${STEP_BTN} && !${STEP_BTN}.disabled ? 1 : null`, 10000)
+  await ev(`${STEP_BTN}.click()`)
+  const no = await until(`(() => { const t = ${STEP_NOTE}; return /did not sign/.test(t) ? t : null })()`, 30000)
+  check('D: a "no" in the wallet says nothing was charged', no === 'You did not sign, so nothing was charged.' && signs() === 1, `${no} · asked ${JSON.stringify(asked)}`)
+  check('D: nothing was settled and the job is still waiting on the payment', !calls.includes(200) && (await jobNow()).status === 'waiting_signature', JSON.stringify(calls))
+  await sleep(6000)
+  check('D: the button stays, and time does not ask again', (await ev(`${STEP_BTN} && !${STEP_BTN}.disabled ? 1 : 0`)) === 1 && signs() === 1, JSON.stringify(asked))
 
-  // ── E: another wallet's wait ───────────────────────────────────────────
-  asked.length = 0
-  const other = '0x00000000000000000000000000000000000000aa'
-  await ev(`localStorage.setItem('${WAIT_KEY}', JSON.stringify({ v: 1, address: '${other}', openedAt: Date.now(), asked: false, done: false }))`)
-  await goto(`${BASE}/chat`)
-  const whose = await until(`${STRIP_STATE} === 'other-wallet' ? ${STRIP}.textContent : null`, 30000)
-  await sleep(7000)
-  check('E: a wait for another wallet names it and asks this one for nothing', /This is waiting on 0x0000…00aa\. Connect that wallet to finish/.test(whose ?? '') && asked.length === 0, `${whose} · asked ${JSON.stringify(asked)}`)
-  await ev(`${STRIP}.querySelector('[data-pack-wait-stop]').click()`)
-  check('E: Stop ends the wait', (await until(`${STRIP} ? null : 1`, 5000)) === 1 && (await ev(STORED)) === null)
-  // A record that is not a wait draws nothing.
-  await ev(`localStorage.setItem('${WAIT_KEY}', JSON.stringify({ v: 1, address: 'not-a-wallet', openedAt: Date.now() }))`)
-  await goto(`${BASE}/chat`)
-  await sleep(4000)
-  check('E: a record that is not a wait draws nothing', (await ev(`${STRIP} ? 'strip' : 'none'`)) === 'none')
+  // ── E: the wallet signs ────────────────────────────────────────────────
+  mode = 'sign'
+  calls.length = 0
+  await ev(`${STEP_BTN}.click()`)
+  const paidText = await until(`document.body.innerText.includes('Paid. 1,000 answers were added to this wallet.') ? 1 : null`, 40000)
+  check('E: one press, one signature, for the pack on USDC\'s own Base contract', signs() === 2 && signedTyped.length === 1 && signedTyped[0].value === PACK_ATOMIC && signedTyped[0].chainId === 8453, `asked ${JSON.stringify(asked)} · signed ${JSON.stringify(signedTyped)}`)
+  check('E: the pay door asked for payment, then took it', JSON.stringify(calls) === '[402,200]', JSON.stringify(calls))
+  check('E: the card says the step is paid', paidText === 1)
+  const after = await jobNow()
+  const result = after.steps[0].result ?? {}
+  check('E: on the server the step and the job are done, by the payment\'s own row', after.status === 'done' && after.steps[0].status === 'done' && typeof result.paymentId === 'string' && result.detail === 'Paid. 1,000 answers were added to this wallet.', JSON.stringify({ status: after.status, step: after.steps[0].status, result }))
+  check('E: the pay button is gone', (await until(`${STEP_BTN} ? null : 1`, 10000)) === 1)
+  const backHref = await until(`${BACK}?.getAttribute('href') ?? null`, 10000)
+  check('E: the way back to the scan is offered under the paid step', backHref === '/x/kylesamani/SOL' && (await ev(`${BACK}?.textContent`)) === stored?.label, String(backHref))
+  await ev(`${BACK}?.scrollIntoView({ block: 'center' })`)
+  await sleep(400)
+  await shot('pack-step-E-paid.png')
+  await sleep(5000)
+  check('E: nothing asks the wallet again afterwards', signs() === 2 && JSON.stringify(calls) === '[402,200]', `asked ${JSON.stringify(asked)} · calls ${JSON.stringify(calls)}`)
+  await ev(`${BACK}.addEventListener('click', (e) => e.preventDefault(), { once: true }); ${BACK}.click()`)
+  check('E: following the way back clears it', (await ev(STORED)) === null)
   check('no page exceptions', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
 } finally {
   ws.close()
@@ -344,7 +375,6 @@ try {
   await new Promise((r) => chrome.once('exit', r))
   fs.rmSync(PROFILE, { recursive: true, force: true })
 }
-console.log(`\n   the chat's own reply to the swap sentence (not a check, it can stall): ${chatTurn.map((t) => t.replace(/^sent:.*/, 'sent')).join(' → ') || 'never sent'}`)
 console.log(`\n   wallet for cleanup: ${ME}`)
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

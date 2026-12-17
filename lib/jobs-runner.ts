@@ -68,6 +68,10 @@ import { PRIVATE_LANE_CLOSED_NOTE, privateLaneOpen } from '@/lib/private-lane'
 import { buildHlExecTurn, readHlCollateralUsd, type HlIntent } from '@/lib/hyperliquid-exec'
 import { withHlBatch, batchCompletionVerdict, hlCreditArrival, hlCreditSettled, type HlCreditArrival } from '@/lib/hl-batch'
 import { fenceLegResult, recordJobStepMoney } from '@/lib/job-step-money'
+import { PACK_STEP_BUILDER, packStepArtifact } from '@/lib/crypto-pay/pack-step'
+import { packPaymentsSince } from '@/lib/crypto-pay/store'
+import { payOptions } from '@/lib/crypto-pay/doors'
+import { chainIdOf, type PaySymbol } from '@/lib/crypto-pay/spec'
 import { armGuardianPolicy } from '@/lib/hl-guardian-store'
 import type { GuardianArmAsk } from '@/lib/hl-guardian'
 import { LINK_SWAP_FEE_BPS } from '@/lib/fees'
@@ -264,6 +268,14 @@ export async function advanceJob(job: JobWithSteps, opts: AdvanceOptions = {}): 
     }
 
     if (step.kind === 'sign') {
+      // The answer pack's step is finished by its payment's own row, whoever noticed first: this tick, the open
+      // card's poll, or the card's nudge after the wallet signed. Read before anything is built or re-offered, so a
+      // pack already paid for is never offered a second time. The job moves past the step in this same pass, the
+      // way a signed step's callback moves it (completeSignStep).
+      if (await settlePackStep(fresh, step)) {
+        await prisma.job.update({ where: { id: fresh.id }, data: { currentStep: step.seq + 1, status: 'running' } })
+        continue
+      }
       if (step.status === 'offered') {
         // Stale artifact? Re-arm it for a fresh build; else wait for the user.
         if (step.expiresAt && step.expiresAt < new Date()) {
@@ -494,6 +506,21 @@ export async function buildSignArtifact(
       artifact: { txRequest: guard.tx as unknown as Record<string, unknown>, depositAddress: guard.depositAddress, summary: guard.summary, addressExpires: guard.addressExpires },
       guardReport: { ok: true, warnings: guard.warnings, valueUsd },
       valueUsd,
+    }
+  }
+  if (builder === PACK_STEP_BUILDER) {
+    // What is paid, read off THIS server's own pay door at build time (lib/crypto-pay/doors payOptions): the token,
+    // its chain and contract, the pack's price. Nothing is built to sign and no payee is named. The card draws the
+    // pay button, which asks POST /api/x402/answers for the price like any other buyer. The affordability gate one
+    // line after this build holds the step back until the wallet holds the price (lib/affordability).
+    const token: PaySymbol = (params as { token?: unknown }).token === 'USDT' ? 'USDT' : 'USDC'
+    const rail = payOptions().find((o) => o.token === token)
+    const pack = rail ? packStepArtifact(token, rail.network) : null
+    if (!rail || !pack || pack.chainId !== chainIdOf(rail.network)) throw new Error(`Paying for answers in ${token} is not switched on on this server. Nothing was charged. Answers can be bought by card on /pricing.`)
+    return {
+      artifact: { answersPack: pack, summary: `Pay $${pack.priceUsd} in ${pack.token} on ${pack.chainName} for ${pack.answers.toLocaleString('en-US')} answers. One signature, no gas.` },
+      // Not a trade: the job's "moved" total is what its swaps moved.
+      valueUsd: null,
     }
   }
   if (builder === 'native-hl-exec') {
@@ -850,6 +877,28 @@ async function evaluateWait(
   return { failed: `unknown wait predicate ${pred.kind}` }
 }
 
+/**
+ * Finish the answer pack's step from the payment's own row. True when THIS call finished it.
+ *
+ * The step is done when this job's wallet has a settled pack payment made since the job was created that no other
+ * job step has already counted. That is read from crypto_payments, which only POST /api/x402/answers writes after a
+ * facilitator settled the money. Nothing a browser posts finishes this step, and a pack bought on /pricing while
+ * the swap was landing finishes it too: the job set out to buy a pack and the pack is bought.
+ */
+async function settlePackStep(job: JobWithSteps, step: JobWithSteps['steps'][number]): Promise<boolean> {
+  if (step.builder !== PACK_STEP_BUILDER || step.kind !== 'sign' || (step.status !== 'pending' && step.status !== 'offered')) return false
+  const paid = await packPaymentsSince(job.wallet, job.createdAt).catch(() => [])
+  for (const p of paid) {
+    const counted = await prisma.jobStep.findFirst({ where: { builder: PACK_STEP_BUILDER, status: 'done', result: { path: ['paymentId'], equals: p.id } }, select: { id: true } })
+    if (counted) continue
+    const txHash = typeof p.txHash === 'string' && /^0x[0-9a-f]{64}$/.test(p.txHash) ? p.txHash : null
+    const result = { detail: `Paid. ${p.answers.toLocaleString('en-US')} answers were added to this wallet.`, paymentId: p.id, ...(txHash ? { txHash, chainId: chainIdOf(p.network) } : {}) }
+    const claim = await prisma.jobStep.updateMany({ where: { id: step.id, status: step.status }, data: { status: 'done', result: result as object } })
+    return claim.count === 1
+  }
+  return false
+}
+
 /** The signed-step callback from the JobCard: record evidence and advance
  *  inline so the next step offers without waiting a full cron tick. */
 export async function completeSignStep(
@@ -862,6 +911,17 @@ export async function completeSignStep(
   if (!job || job.wallet !== wallet.toLowerCase()) return { ok: false, error: 'job not found' }
   const step = job.steps.find((s) => s.seq === seq)
   if (!step || step.kind !== 'sign') return { ok: false, error: 'not a sign step' }
+  // The answer pack: the card's post is a nudge to look, never evidence. The step finishes only if the payment's
+  // row is there (settlePackStep), and no money row is booked for it: a pack is not a trade.
+  if (step.builder === PACK_STEP_BUILDER) {
+    if (step.status !== 'done') {
+      if (!(await settlePackStep(job, step))) return { ok: false, error: 'no settled payment for this pack yet' }
+      await prisma.job.update({ where: { id: jobId }, data: { currentStep: seq + 1, status: 'running' } })
+    }
+    const again = await getJobWithSteps(jobId)
+    if (again) await advanceJob(again).catch(() => {})
+    return { ok: true }
+  }
   // The fence (QA A2/F6, lib/job-step-money): only the keys the wire names, a well-formed hash,
   // a bounded body — refused rather than reshaped, and the step stays offered. One fence for both
   // doors (the REST route and the desk's broker_done post through here).

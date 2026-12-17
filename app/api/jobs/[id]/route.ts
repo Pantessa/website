@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthAddress } from '@/lib/api-key'
 import { jobTokenLooksValid, verifyJobToken } from '@/lib/job-token'
 import { advanceJob, cancelJob, getJobWithSteps, jobsEnv } from '@/lib/jobs-runner'
+import { PACK_STEP_BUILDER } from '@/lib/crypto-pay/pack-step'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -29,7 +30,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   // settled wait done and offer the next guarded artifact.
   // Same-env only — the originEnv fence says only the creating env's
   // runner advances a job (a preview poll must never drive a prod job).
-  if ((job.status === 'waiting_settlement' || job.status === 'running') && job.originEnv === jobsEnv()) {
+  // An offered answer-pack step is also looked at on each poll: it is finished by its payment's row
+  // (lib/jobs-runner settlePackStep), and the card must stop offering a pack that is already paid for even if the
+  // browser's own nudge after the signature never arrived.
+  const current = job.steps.find((s) => s.seq === job?.currentStep)
+  const packOffered = job.status === 'waiting_signature' && current?.builder === PACK_STEP_BUILDER
+  if ((job.status === 'waiting_settlement' || job.status === 'running' || packOffered) && job.originEnv === jobsEnv()) {
     await advanceJob(job).catch(() => {})
     job = (await getJobWithSteps(id)) ?? job
   }
