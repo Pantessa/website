@@ -85,7 +85,7 @@ import { buildSignableArtifact, isActionIntent, orderRequestOf, txRequestOf, txC
 import { resolveToken, COW_API_BASE, buildCowOrderTypedData, cowOrderAction, buildCowLimitOrder, buildCowSubmitBody, describeCowOrder, describeAmount, formatAtoms, tokenDecimals, tokenLabel, humanToAtoms, applySlippage, COW_APP_DATA_JSON, COW_APP_DATA_HASH, COW_CANONICAL_APP_DATA_HASHES, cowAppDataJson, cowAppDataHash, cowAppDataBpsOf, GPV2_SETTLEMENT, type CowQuoteResult } from '../lib/cow'
 import { ensureTokenList, primeTokenList } from '../lib/token-list'
 import { pairStockToken, stockChipLabel } from '../lib/stock-pairing'
-import { chartPairFor, changePct24h, aggregateCandles, parseChartAsk, isChartedStock, type Candle } from '../lib/charts'
+import { chartPairFor, changePct24h, aggregateCandles, parseChartAsk, isChartedStock, chartableSymbols, type Candle } from '../lib/charts'
 import { HERO_REEL } from '../lib/markets-copy'
 import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorPlaceholderFirst } from '../lib/ask-door'
 import {
@@ -101,7 +101,7 @@ import {
   isMarketsPath,
 } from '../lib/markets'
 import { composeAsk as composeTradeAsk, sidesFor as tradeSidesFor, tradeAsks } from '../lib/trade-asks'
-import { ROBINHOOD_CHAIN_COINS, ROBINHOOD_TICKER_SET } from '../lib/robinhood-tickers'
+import { ROBINHOOD_CHAIN_COINS, ROBINHOOD_COIN_PERPS, ROBINHOOD_TICKER_SET } from '../lib/robinhood-tickers'
 import { normalizeSpokenAsk } from '../lib/voice-ask'
 import { pureChecks, policyCheck, orderValueUsd, buildReport } from '../lib/cow-guardrails'
 import { policyCheckInflow, recipientCheck, validityCheck, MAX_VALID_SEC } from '../lib/tx-guardrails'
@@ -21983,16 +21983,25 @@ async function main() {
         chartPairFor('COIN')?.source === 'robinhood' &&
         chartPairFor('SPY')?.source === 'robinhood' &&
         chartPairFor('cbBTC')?.pair === 'BTC-USD' &&
-        ROBINHOOD_TICKER_SET.has('CASHCAT') && chartPairFor('CASHCAT') === null &&
+        // RE-PINNED 2026-12-17 (Nate: "add the robinhood assets to track like $PONS"): PONS and CASHCAT are COINS whose
+        // Hyperliquid main-book perp is the same asset, so they chart as that perp (lib/robinhood-tickers
+        // ROBINHOOD_COIN_PERPS), cold. SATS (EchoStar, a stock the feed has no quote for) stays chartless.
+        ROBINHOOD_TICKER_SET.has('CASHCAT') && chartPairFor('CASHCAT')?.source === 'hyperliquid' && chartPairFor('CASHCAT')?.pair === 'CASHCAT' &&
         ROBINHOOD_TICKER_SET.has('SATS') && chartPairFor('SATS') === null &&
-        ROBINHOOD_TICKER_SET.has('PONS') && chartPairFor('PONS') === null &&
+        ROBINHOOD_TICKER_SET.has('PONS') && chartPairFor('PONS')?.source === 'hyperliquid' && chartPairFor('PONS')?.pair === 'PONS' &&
+        !isChartedStock('PONS') && !isChartedStock('CASHCAT') && ROBINHOOD_CHAIN_COINS.has('PONS') && ROBINHOOD_CHAIN_COINS.has('CASHCAT') &&
+        [...ROBINHOOD_COIN_PERPS].sort().join(',') === 'CASHCAT,PONS' && [...ROBINHOOD_COIN_PERPS].every((c) => ROBINHOOD_CHAIN_COINS.has(c)) &&
+        !chartableSymbols().includes('PONS') && !chartableSymbols().includes('CASHCAT') &&
         chartPairFor('HOOD') === null &&
         // RE-PINNED 2026-11-19 (the Anthropic listing): 202 → 212. The live list
         // reads Robinhood's own registry behind the Uniswap list, and ten
         // equities only the registry carried joined the snapshot (ANT, BMNR,
         // DIS, GDX, JPM, MCD, PYPL, SKHY, UBER, V).
         ['ANT', 'BMNR', 'DIS', 'GDX', 'JPM', 'MCD', 'PYPL', 'SKHY', 'UBER', 'V'].every((t) => chartPairFor(t)?.source === 'robinhood') &&
-        ROBINHOOD_TICKER_SET.size === 212,
+        // RE-PINNED 2026-12-17: 212 → 224. Twelve more equities from the registry, each quoted on Robinhood's feed that
+        // day. DASH (DoorDash) takes its ticker from the venue's Dash coin perp, the ZETA rule; DKNG's xyz perp is its twin.
+        ['CMG', 'DASH', 'DKNG', 'DPZ', 'HAS', 'KO', 'MNST', 'PEP', 'SBUX', 'SONY', 'SPOT', 'TTEQ'].every((t) => chartPairFor(t)?.source === 'robinhood') &&
+        ROBINHOOD_TICKER_SET.size === 224,
       `size=${ROBINHOOD_TICKER_SET.size}`,
     )
     // Coins resolve FIRST: a stock ticker that collides with a Coinbase
@@ -22363,6 +22372,27 @@ async function main() {
       'live HL perps (pure): Coinbase first (ETH; MATIC → POL), stables never, and a Robinhood-Chain ticker never becomes a perp — xyz:NVDA leaves NVDA to the stock tape, SATS (feedless) stays chartless instead of charting the venue’s same-named coin; an empty universe is an empty table',
       !table.has('ETH') && !table.has('MATIC') && !table.has('POL') && !table.has('USDC') && !table.has('NVDA') && !table.has('SATS') && hlChartTableFrom([], []).size === 0,
     )
+    // 2026-12-17 (Nate: "add the robinhood assets to track like $PONS"): the one way through the stock fence.
+    const coinTable = hlChartTableFrom(['PONS', 'CASHCAT', 'SATS', 'ZETA'], ['xyz:SATS'])
+    check(
+      'live HL perps (pure): a Robinhood Chain COIN whose main-book perp is the same asset charts as that perp (PONS, CASHCAT), from the main book only (a builder dex market of that name never takes it), with no perp twin; SATS and ZETA stay behind the stock fence',
+      coinTable.get('PONS') === 'PONS' && coinTable.get('CASHCAT') === 'CASHCAT' && !coinTable.has('SATS') && !coinTable.has('ZETA') && !coinTable.has('PONSPERP') &&
+        !hlChartTableFrom([], ['xyz:PONS', 'xyz:CASHCAT']).has('PONS') && !hlChartTableFrom([], ['xyz:PONS', 'xyz:CASHCAT']).has('CASHCAT'),
+      JSON.stringify([...coinTable]),
+    )
+    {
+      // The chart must not be what lets a swap of the token build: a stock leg's tape is the stock feed's only.
+      const { stockTapeFor } = await import('../lib/stock-tape')
+      const [ponsTape, cashcatTape] = await Promise.all([stockTapeFor('PONS'), stockTapeFor('CASHCAT')])
+      const stockTapeSrc = readFileSync(pathJoin(process.cwd(), 'lib/stock-tape.ts'), 'utf8')
+      check(
+        'tape parity: a coin that charts as its Hyperliquid perp (PONS, CASHCAT) still has NO stock tape — the perp mark never prices a Robinhood Chain swap leg, so that swap builds nothing',
+        chartPairFor('PONS')?.source === 'hyperliquid' && ponsTape === null && cashcatTape === null &&
+          /if \(stock && pair\.source !== 'robinhood'\) return \{ miss: 'no-feed' \}/.test(stockTapeSrc) &&
+          /readTape\(leg\.symbol, now, leg\.kind === 'stock'\)/.test(stockTapeSrc),
+        `PONS=${JSON.stringify(ponsTape)} CASHCAT=${JSON.stringify(cashcatTape)}`,
+      )
+    }
 
     // A fixture prime (≥ 20 names, the universe-size floor) proves the resolver + the parsers' fence; the real table is put back after.
     // The caches are RESET around it: a fixture left as the "fresh" universe would be what every later in-process read answers from.
@@ -22438,7 +22468,9 @@ async function main() {
     const stableWord = (s: string) => ['USDC', 'USDT', 'DAI', 'USDG', 'GHO', 'USDE', 'PYUSD', 'USDS', 'USDBC'].includes(normalizeChartSymbol(s))
     // The stock fence: a main-book coin wearing a Robinhood-Chain ticker (the venue's CASHCAT perp, the feedless listing's
     // name) stays chartless BY DESIGN — exempt from "every coin resolves", asserted the other way as `fenceLeak`.
-    const stockWord = (s: string) => ROBINHOOD_TICKER_SET.has(normalizeChartSymbol(s))
+    // RE-PINNED 2026-12-17: a Robinhood Chain COIN whose main-book perp is the same asset (ROBINHOOD_COIN_PERPS:
+    // PONS, CASHCAT) is not behind the fence. It must resolve like every other coin, under the venue's own casing.
+    const stockWord = (s: string) => ROBINHOOD_TICKER_SET.has(normalizeChartSymbol(s)) && !ROBINHOOD_COIN_PERPS.has(normalizeChartSymbol(s))
     const mainMiss = main.filter((n) => !stableWord(n) && !stockWord(n) && normalizeChartSymbol(n).length <= 12 && normalizeChartSymbol(n) !== '' && chartPairFor(n) === null)
     const fenced = main.filter((n) => stockWord(n) && !isChartedStock(n))
     const fenceLeak = fenced.filter((n) => chartPairFor(n) !== null)
@@ -24539,8 +24571,8 @@ async function main() {
       /^HYPE perp: live price chart on Hyperliquid/.test(symbolPageSeo('HYPE').title) &&
         /^Ethereum \(ETH\) price and live chart/.test(symbolPageSeo('eth').title) &&
         (() => {
-          const l = listPageSeo({ slug: 'nates-247', name: 'Nate’s 24/7 stocks', symbols: ['AAPL', 'TSLA', 'CASHCAT', 'USDC'] })
-          return l.chartable.join(',') === 'AAPL,TSLA' && l.notYet.join(',') === 'CASHCAT,USDC' && /2 tradable 24\/7/.test(l.description) && /"ItemList"/.test(l.jsonLd)
+          const l = listPageSeo({ slug: 'nates-247', name: 'Nate’s 24/7 stocks', symbols: ['AAPL', 'TSLA', 'SATS', 'USDC'] })
+          return l.chartable.join(',') === 'AAPL,TSLA' && l.notYet.join(',') === 'SATS,USDC' && /2 tradable 24\/7/.test(l.description) && /"ItemList"/.test(l.jsonLd)
         })(),
     )
 
@@ -24665,7 +24697,8 @@ async function main() {
         eq.rows[0].symbol === 'AAPL' && eq.rows[0].name === 'Apple' &&
         cr.rows.length >= 30 && cr.rows[0].symbol === 'BTC' && cr.rows[0].name === 'Bitcoin' &&
         // RE-PINNED 2026-11-25: the Perps board lists 19 (3 + the 16 in lib/charts HYPERLIQUID_BOARD_PERPS), was 3.
-        pp.rows.length === 19 && pp.rows[0].symbol === 'HYPE',
+        // RE-PINNED 2026-12-17: 21, with the two Robinhood Chain coins the venue lists a perp for (PONS, CASHCAT).
+        pp.rows.length === 21 && pp.rows[0].symbol === 'HYPE' && pp.rows.some((r) => r.symbol === 'PONS' && r.name === 'Pons') && pp.rows.some((r) => r.symbol === 'CASHCAT' && r.name === 'Cash Cat'),
       `eq=${eq.rows.length} cr=${cr.rows.length} pp=${pp.rows.length}`,
     )
     // Search + the chat/voice door.
@@ -30342,10 +30375,13 @@ async function main() {
       !!aaplTurn?.turn.txChain && !!tapeRowOf(aaplTurn.turn) && (tapeRowOf(aaplTurn.turn)!.ok || tapeRowOf(aaplTurn.turn)!.level === 'warn'),
       aaplTurn ? `${aaplTurn.turn.buildPath} ${tapeRowOf(aaplTurn.turn)?.note ?? 'no tape row'}` : 'no quote wallet reached a venue',
     )
-    if (chartPairFor('CASHCAT') === null) {
+    // RE-PINNED 2026-12-17: CASHCAT charts now (a coin, as its Hyperliquid perp), and this refusal must hold all the
+    // same: the perp's mark is not a tape, so a swap of the token on Robinhood Chain still builds nothing
+    // (lib/stock-tape readTape, stock mode). The check runs whether or not the symbol charts.
+    {
       const cashcat = await stockTurn('Buy $5 of CASHCAT on robinhood chain')
       check(
-        'tape parity (chat): a listed stock with no price feed (CASHCAT) is refused by name — no tape, no build',
+        'tape parity (chat): a listing with no stock tape (CASHCAT, charted as a perp) is refused by name — no tape, no build',
         !!cashcat && cashcat.turn.blocked === true && cashcat.turn.buildPath === 'native-swap-off-tape' && !cashcat.turn.txChain && /no price for CASHCAT/.test(cashcat.turn.reply ?? ''),
         cashcat ? `${cashcat.turn.buildPath} ${(cashcat.turn.reply ?? '').slice(0, 160)}` : 'no quote wallet reached a venue',
       )

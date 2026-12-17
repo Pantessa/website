@@ -12,6 +12,12 @@
 // 2026-10-13 (squad polish, QA-X2): every 4663 listing that is a COIN (cbBTC, PONS —
 // CoinGecko `pons`; no Robinhood instrument, no Yahoo data) is named in
 // ROBINHOOD_CHAIN_COINS below and stays out of the stock set; the snapshot keeps it.
+// 2026-12-17: PONS and CASHCAT chart as their Hyperliquid perp (ROBINHOOD_COIN_PERPS below).
+// 2026-12-17: twelve more equities from Robinhood's registry, each with a quote on Robinhood's
+// feed that day: CMG, DASH, DKNG, DPZ, HAS, KO, MNST, PEP, SBUX, SONY, SPOT, TTEQ (224 entries).
+// DASH is DoorDash: the stock keeps the ticker, so the venue's Dash coin perp no longer charts
+// under it (lib/hl-guardian-fence HL_STOCK_TICKER_COLLISIONS, the ZETA rule). DKNG's xyz perp
+// becomes its perp twin, DKNGPERP.
 //
 // Why a static copy exists next to the live list (lib/token-list.ts): the
 // chart resolver (lib/charts.ts) is PURE and CLIENT-SAFE — it decides,
@@ -69,6 +75,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["CLOV", "Clover Health Investments Corp."],
   ["CLS", "Celestica Inc."],
   ["CLSK", "CleanSpark"],
+  ["CMG", "Chipotle"],
   ["COHR", "Coherent Corp."],
   ["COIN", "Coinbase"],
   ["COST", "Costco"],
@@ -80,11 +87,14 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["CSCO", "Cisco Systems Inc."],
   ["CTSH", "Cognizant Technology Solutions Class A"],
   ["CVNA", "Carvana Co."],
+  ["DASH", "DoorDash"],
   ["DDOG", "Datadog"],
   ["DELL", "Dell"],
   ["DIS", "Disney"],
   ["DJT", "Trump Media & Technology Group Corp."],
+  ["DKNG", "DraftKings"],
   ["DOCN", "DigitalOcean Holdings Inc."],
+  ["DPZ", "Domino's Pizza"],
   ["DRAM", "Roundhill Memory ETF"],
   ["ELF", "e.l.f. Beauty"],
   ["EWT", "iShares MSCI Taiwan ETF"],
@@ -106,6 +116,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["GLXY", "Galaxy Digital Inc."],
   ["GME", "GameStop"],
   ["GOOGL", "Alphabet Class A"],
+  ["HAS", "Hasbro"],
   ["HII", "Huntington Ingalls Industries Inc."],
   ["HIMS", "Hims & Hers Health Inc."],
   ["HPE", "Hewlett Packard Enterprise Company"],
@@ -124,6 +135,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["JOBY", "Joby Aviation Inc."],
   ["JPM", "JPMorgan Chase"],
   ["KLAC", "KLA Corporation"],
+  ["KO", "Coca-Cola"],
   ["KSS", "Kohl's Corporation"],
   ["KTOS", "Kratos Defense & Security Solutions Inc."],
   ["LHX", "L3Harris Technologies Inc."],
@@ -136,6 +148,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["MCD", "McDonald's"],
   ["MDB", "MongoDB"],
   ["META", "Meta Platforms"],
+  ["MNST", "Monster Beverage"],
   ["MOD", "Modine Manufacturing Co"],
   ["MPWR", "Monolithic Power Systems Inc."],
   ["MRNA", "Moderna Inc."],
@@ -165,6 +178,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["PANW", "Palo Alto Networks Inc."],
   ["PATH", "UiPath Inc."],
   ["PENG", "Penguin Solutions"],
+  ["PEP", "PepsiCo"],
   ["PFE", "Pfizer Inc."],
   ["PL", "Planet Labs PBC"],
   ["PLTR", "Palantir Technologies"],
@@ -189,6 +203,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["RUN", "Sunrun Inc."],
   ["RVI", "RVI"],
   ["SATS", "EchoStar"],
+  ["SBUX", "Starbucks"],
   ["SCHD", "Schwab US Dividend Equity ETF"],
   ["SGOV", "iShares 0-3 Month Treasury Bond ETF"],
   ["SHOP", "Shopify"],
@@ -204,10 +219,12 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["SNDK", "Sandisk Corporation"],
   ["SNOW", "Snowflake Inc."],
   ["SOFI", "SoFi Technologies"],
+  ["SONY", "Sony"],
   ["SOUN", "SoundHound AI Inc"],
   ["SOXX", "iShares Semiconductor ETF"],
   ["SPCX", "Space Exploration Technologies Corp"],
   ["SPMO", "Invesco S&P 500 Momentum ETF"],
+  ["SPOT", "Spotify"],
   ["SPY", "SPDR S&P 500 ETF Trust"],
   ["TE", "T1 Energy Inc."],
   ["TEAM", "Atlassian Corporation"],
@@ -217,6 +234,7 @@ export const ROBINHOOD_TICKERS: ReadonlyArray<readonly [string, string]> = [
   ["TSLA", "Tesla"],
   ["TSM", "Taiwan Semiconductor Manufacturing"],
   ["TTD", "The Trade Desk Inc."],
+  ["TTEQ", "T. Rowe Price Technology ETF"],
   ["TTWO", "Take-Two Interactive Software"],
   ["UBER", "Uber"],
   ["UMC", "United Microelectronics"],
@@ -262,4 +280,24 @@ export const ROBINHOOD_TICKER_SET: ReadonlySet<string> = new Set(ROBINHOOD_TICKE
  *  Add a symbol here when the live list gains a non-equity (the harness's
  *  "every live 4663 stock listing" checks go red until it is named). */
 // 2026-11-17 (harness-zero): the live list gained SFI ("Spice") and W0G ("Wrapped 0G") — coins, not equities.
-export const ROBINHOOD_CHAIN_COINS: ReadonlySet<string> = new Set(['cbBTC', 'PONS', 'SFI', 'W0G'])
+// 2026-12-17: CASHCAT ("Cash Cat") joins the set. It is a coin, not an equity: no Robinhood instrument, no Yahoo
+// data, listed by CoinGecko under the chain's meme coins at the address the Uniswap list carries.
+export const ROBINHOOD_CHAIN_COINS: ReadonlySet<string> = new Set(['cbBTC', 'CASHCAT', 'PONS', 'SFI', 'W0G'])
+
+/** Robinhood Chain coins that chart and trade as their Hyperliquid perp
+ *  (Nate, 2026-12-17: "add the robinhood assets to track like $PONS").
+ *  The venue's main book lists a perp under the same ticker and it is the
+ *  SAME asset: measured 2026-12-17, the perp's mark against the coin's
+ *  on-chain price was PONS 0.1429 vs 0.1402 and CASHCAT 0.04857 vs 0.04846.
+ *  That is what separates these from SATS and ZETA, where the venue's coin
+ *  only shares the letters with a stock and so never charts under its name.
+ *
+ *  Named one by one, never derived from ROBINHOOD_CHAIN_COINS: a coin joins
+ *  only after its perp's price has been compared with the coin's own, or a
+ *  different asset wearing the same letters would take the page.
+ *
+ *  What this opens: the chart, the quote and the perp order (lib/charts
+ *  hlChartTableFrom). What it does NOT open: a swap of the token on Robinhood
+ *  Chain. That path still reads the snapshot above, finds no tape for the
+ *  coin and builds nothing (lib/stock-tape). */
+export const ROBINHOOD_COIN_PERPS: ReadonlySet<string> = new Set(['CASHCAT', 'PONS'])
