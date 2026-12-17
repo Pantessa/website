@@ -1,18 +1,19 @@
 // THE TOUR — the landing's "everything it does" section (squad landing,
 // 2026-11-10, Nate: "make the landing page shine and show off all the things
 // we can do in a clean way that drives users into the app more from each
-// side of the system"). Eight sides of the product, each with a claim, a
-// live miniature and a door into that side of the app.
+// side of the system"). Nine sides of the product (eight until 2026-12-17,
+// when Intent Actions took the first seat), each with a claim, a live
+// miniature and a door into that side of the app.
 //
 // This file is the CONTRACT's vocabulary: the ids, the shape of a side's
 // words and the snapshot the server hands the panels. Pure and client-safe
 // (no registry imports here — a client bundle pulls this in).
 
-/** The eight sides, in the order a stranger should meet them: where you
- *  look, how you ask, how it spreads, what runs while you are away, who
+/** The nine sides, in the order a stranger should meet them: what happens
+ *  between a sentence and a signature, where you look, how you ask, how it spreads, what runs while you are away, who
  *  else is here, what idle money earns, where it all sits, how to build on
  *  it. The order is pinned (scripts/landing-coord-pins.ts). */
-export const TOUR_IDS = ['charts', 'ask', 'links', 'autopilots', 'community', 'earn', 'wallet', 'build'] as const
+export const TOUR_IDS = ['intents', 'charts', 'ask', 'links', 'autopilots', 'community', 'earn', 'wallet', 'build'] as const
 export type TourId = (typeof TOUR_IDS)[number]
 
 export interface TourDoor {
@@ -35,7 +36,7 @@ export interface TourAsk {
 
 export interface TourSideMeta {
   id: TourId
-  /** The tab's word: one or two words. */
+  /** The tab's word: one or two words (14 characters at most). */
   label: string
   /** The side's claim — its panel's heading. A full short sentence. */
   claim: string
@@ -80,7 +81,7 @@ export interface TourCommunityPost {
   href: string
 }
 
-/** A market's first frame for the Charts miniature: the last price, the day's
+/** A market's first frame for the Intent Actions and Charts miniatures: the last price, the day's
  *  change and a week of hourly closes, read on the server so the panel's first
  *  paint is complete (round 3). The panel refreshes it in the browser. */
 export interface TourQuote {
@@ -136,7 +137,7 @@ export interface TourSnapshot {
   /** Best live rate per asset, highest first. Empty until read. */
   earn: TourEarnRow[]
   community: { rooms: number; postsWeek: number; latest: TourCommunityPost[] }
-  /** First frames for the Charts miniature's markets. Empty until read: the panel then reads in the browser, as before. */
+  /** First frames for the Intent Actions and Charts miniatures' markets. Empty until read: the panel then reads in the browser, as before. */
   quotes: TourQuote[]
 }
 

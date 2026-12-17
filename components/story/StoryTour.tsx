@@ -2,14 +2,14 @@
 
 // THE TOUR, STACKED — /story's long form of the home's tour (squad landing,
 // 2026-11-10, lane STORY). The home shows one side at a time (the tabbed
-// stage, components/home/tour/Tour); the brochure shows all eight at once,
+// stage, components/home/tour/Tour); the brochure shows all nine at once,
 // one under another, so a visitor who asked "What is this?" reads the whole
 // product in order.
 //
 // What it reuses, and why nothing here is a second copy:
-//   • the eight panels come from TOUR_PANELS (each side's lane owns its own
+//   • the nine panels come from TOUR_PANELS (each side's lane owns its own
 //     file) in TOUR_SIDES order (lib/home-tour);
-//   • ONE TourProvider around all eight — one connect door for the section,
+//   • ONE TourProvider around all nine — one connect door for the section,
 //     and the server's two snapshots (the tour's + THE READ's) as props, so
 //     a panel's first paint is the server's;
 //   • the anchors are the home's: `id={tourAnchor(id)}` on each block, so
@@ -20,23 +20,25 @@
 // is an h2; each panel's claim is already an h3 (Panel.tsx), so a block's
 // own header (index · label · line) is plain text, never a heading.
 //
-// Eight panels are mounted at once here. That is fine only because a panel
+// Nine panels are mounted at once here. That is fine only because a panel
 // polls just while it is on screen (the panels' own rule; a panel that polls
 // off screen is reported to its lane, never patched from here).
 
-import { TOUR_ANCHOR, TOUR_SIDES, tourAnchor, tourJourney, type TourSnapshot } from '@/lib/home-tour'
+import { TOUR_ANCHOR, TOUR_SIDES, tourAnchor, tourCountWord, tourJourney, type TourSnapshot } from '@/lib/home-tour'
 import type { ReadSnapshot } from '@/lib/read'
 import { TourProvider } from '@/components/home/tour/context'
 import { TOUR_PANELS } from '@/components/home/tour/sides'
 import '@/components/markets/look.css'
 import './story-tour.css'
 
-/** The section's words. Plain text, no number (a count would come from the snapshot). */
+/** The section's words. Plain text; the one number is the tour's own count of
+ *  sides, in words, read from the table (lib/home-tour tourCountWord), never typed. */
+const COUNT = tourCountWord()
 export const STORY_TOUR_COPY = {
   eyebrow: 'Everything it does',
-  title: 'Eight ways in. One wallet signs them all.',
-  line: 'The whole product, in eight parts. Each one shows what it does with live data, offers a sentence you can run, and opens the door to that side of the app.',
-  index: 'The eight parts',
+  title: `${COUNT} ways in. One wallet signs them all.`,
+  line: `The whole product, in ${COUNT.toLowerCase()} parts. Each one shows what it does with live data, offers a sentence you can run, and opens the door to that side of the app.`,
+  index: `The ${COUNT.toLowerCase()} parts`,
 } as const
 
 /** The two-digit index a block wears: 1 → "01". */

@@ -2,7 +2,7 @@
 
 // THE TOUR's shared hands (squad landing, 2026-11-10; COORDINATOR-OWNED,
 // frozen after the contract — ask the coordinator for a change). One
-// provider around the whole tour so the eight panels share:
+// provider around the whole tour so the nine panels share:
 //
 //   • `data`  — the server's TourSnapshot (counts, fees, the yield ladder,
 //               the community's public posts) and `read`, THE READ's
@@ -26,7 +26,7 @@
 //               (lib/trade-venue-gate over the measured verdicts). A chip
 //               that cannot run is not offered.
 //
-// ONE connect door for all eight panels: the provider renders it.
+// ONE connect door for all nine panels: the provider renders it.
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { askAppSlugs } from '@/lib/ask-apps'

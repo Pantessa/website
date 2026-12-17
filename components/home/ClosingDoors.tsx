@@ -1,6 +1,6 @@
 // THE CLOSING DOORS — the last thing on the landing before the footer
 // (squad landing, 2026-11-10; lane CLOSE owns this file and closing.css).
-// Whoever read this far gets the eight sides once more, one door each, then
+// Whoever read this far gets the nine sides once more, one door each, then
 // one quiet row of the public pages. Nothing else.
 //
 // TABLE-DRIVEN: the grid is TOUR_SIDES in order — each side's label, its
@@ -13,7 +13,7 @@
 // Every link carries `data-journey="Closing: <label>"`.
 
 import LandingLink from '@/components/home/LandingLink'
-import { TOUR_SIDES, type TourDoor, type TourSnapshot } from '@/lib/home-tour'
+import { TOUR_SIDES, tourCountWord, type TourDoor, type TourSnapshot } from '@/lib/home-tour'
 import './closing.css'
 
 /** The quiet row under the grid: the public pages a reader may want last. */
@@ -35,7 +35,7 @@ export default function ClosingDoors(_props: { data?: TourSnapshot }) {
   return (
     <section className="closing" aria-labelledby="closing-title" data-closing>
       <header className="closing__head">
-        <p className="closing__eyebrow mono">Eight ways in</p>
+        <p className="closing__eyebrow mono">{tourCountWord(TOUR_SIDES.length)} ways in</p>
         <h2 id="closing-title" className="closing__title">
           Pick a way in.
         </h2>

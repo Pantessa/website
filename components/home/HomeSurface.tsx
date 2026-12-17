@@ -37,7 +37,7 @@ import { EMPTY_READ, type ReadSnapshot } from '@/lib/read'
 import { EMPTY_TOUR, type TourSnapshot } from '@/lib/home-tour'
 
 // THE LANDING (squad landing, 2026-11-10): three more seats. THE TOUR under
-// the read (components/home/tour — eight sides of the product, a door into
+// the read (components/home/tour — nine sides of the product, a door into
 // each), the trust section in the small "how" card's place
 // (components/home/HowItWorks) and the closing doors last
 // (components/home/ClosingDoors). `tour` is the server's TourSnapshot

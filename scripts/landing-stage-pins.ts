@@ -7,7 +7,7 @@
 //   BASE=http://localhost:PORT npx tsx scripts/landing-stage-pins.ts --served
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TOUR_IDS, TOUR_SIDES, tourAnchor, tourSide, type TourId } from '../lib/home-tour'
+import { TOUR_IDS, TOUR_SIDES, tourAnchor, tourCountWord, tourSide, type TourId } from '../lib/home-tour'
 import { parseTourLayout, tourIndexLabel, tourKeyTarget, tourNextId, tourNextLabel, tourOrientation, tourPosition, tourTitle } from '../components/home/tour/stage'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
@@ -78,7 +78,7 @@ export function landingStagePins(check: Check): void {
   let step: TourId = first
   for (let i = 0; i < TOUR_IDS.length; i++, step = tourNextId(step)) walk.push(step)
   check(
-    "tour foot: Next walks every side once in the table's order and then starts again; the place is counted from the table (`01 / 08`, spoken \"Side 1 of 8\"), and the button names the side it opens",
+    "tour foot: Next walks every side once in the table's order and then starts again; the place is counted from the table (`01 / 09`, spoken \"Side 1 of 9\"), and the button names the side it opens",
     walk.join() === TOUR_IDS.join() &&
       tourNextId(last) === first &&
       tourPosition(first).label === `01 / ${String(TOUR_IDS.length).padStart(2, '0')}` &&
@@ -92,8 +92,8 @@ export function landingStagePins(check: Check): void {
     `${tourPosition(first).label} · ${tourNextLabel(first, label)} · ${tourNextLabel(last, label)}`,
   )
   check(
-    "tour head: the heading counts the table's own sides in words (eight sides say \"Eight\"; a ninth would say \"Nine\"), so the number is never typed apart from the table",
-    tourTitle() === 'One wallet. Eight ways in.' && TOUR_SIDES.length === 8 && tourTitle(9) === 'One wallet. Nine ways in.' && tourTitle(40) === 'One wallet. 40 ways in.',
+    "tour head: the heading counts the table's own sides in words (nine sides say \"Nine\"; eight said \"Eight\"), so the number is never typed apart from the table; the closing doors and /story read the same word",
+    tourTitle() === 'One wallet. Nine ways in.' && TOUR_SIDES.length === 9 && tourTitle(8) === 'One wallet. Eight ways in.' && tourTitle(40) === 'One wallet. 40 ways in.' && tourCountWord() === 'Nine' && /tourCountWord\(TOUR_SIDES\.length\)\} ways in/.test(read('components/home/ClosingDoors.tsx')) && /const COUNT = tourCountWord\(\)/.test(read('components/story/StoryTour.tsx')),
     tourTitle(),
   )
 
@@ -178,7 +178,7 @@ export function landingStagePins(check: Check): void {
   )
   const door = tour.slice(tour.indexOf('function StripDoor'), tour.indexOf('export default function Tour'))
   check(
-    "tour strip: the returning visitor's eight doors come from the TABLE — each side's PRIMARY door (doors[0]), in the table's order — an on-page anchor as a plain link and every other door a LandingLink with no redirectTo; nothing on the strip is typed",
+    "tour strip: the returning visitor's nine doors come from the TABLE — each side's PRIMARY door (doors[0]), in the table's order — an on-page anchor as a plain link and every other door a LandingLink with no redirectTo; nothing on the strip is typed",
     /const door = side\.doors\[0\]/.test(door) &&
       /door\.href\.startsWith\('#'\) \? \(\s*<a href=\{door\.href\}/.test(door) &&
       /<LandingLink href=\{door\.href\} prefetch=\{false\}/.test(door) &&
@@ -192,11 +192,11 @@ export function landingStagePins(check: Check): void {
     /data-journey=\{tourJourney\(s\.id, 'tab'\)\}/.test(tour) && /data-journey=\{tourJourney\(nextId, 'next'\)\}/.test(tour) && /'data-journey': tourJourney\(side\.id, 'strip door'\)/.test(door) && /data-journey="Tour: hide the tour"/.test(tour) && /data-journey="Tour: show the tour"/.test(tour),
   )
   check(
-    "tour foot (a11y): the place is said in one visually hidden sentence (\"Side 3 of 8: Links\"); the mono digits and the repeated name are hidden from assistive tech, and no role-less span carries an aria-label",
+    "tour foot (a11y): the place is said in one visually hidden sentence (\"Side 4 of 9: Links\"); the mono digits and the repeated name are hidden from assistive tech, and no role-less span carries an aria-label",
     /<span className="tour__count mono" aria-hidden>/.test(tour) && /<span className="tour__here" aria-hidden>/.test(tour) && /<span className="sr-only">\{`\$\{pos\.spoken\}: \$\{side\.label\}`\}<\/span>/.test(tour) && !/<span[^>]*aria-label=/.test(tour),
   )
   const icons = code('components/home/tour/icons.ts')
-  check('tour icons: every side wears one icon, and the map names exactly the eight', TOUR_IDS.every((id) => new RegExp(`^\\s*${id}: [A-Z]\\w+,$`, 'm').test(icons)) && count(icons, /^\s*[a-z]+: [A-Z]\w+,$/gm) === TOUR_IDS.length)
+  check('tour icons: every side wears one icon, and the map names exactly the nine', TOUR_IDS.every((id) => new RegExp(`^\\s*${id}: [A-Z]\\w+,$`, 'm').test(icons)) && count(icons, /^\s*[a-z]+: [A-Z]\w+,$/gm) === TOUR_IDS.length)
 
   // ── The stylesheet (components/home/tour/tour.css) ──
   const css = read('components/home/tour/tour.css').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -214,7 +214,7 @@ export function landingStagePins(check: Check): void {
       /TOUR_LAYOUT_PROP = '--tour-layout'/.test(code('components/home/tour/stage.ts')),
   )
   check(
-    "tour phone: the eight rows stay a LIST (each a full row at least 56px tall, its line and its index shown), and once a side is open it sits under its own row — the list dissolves into the column and `order` seats the stage by the selected row's index",
+    "tour phone: the nine rows stay a LIST (each a full row at least 56px tall, its line and its index shown), and once a side is open it sits under its own row — the list dissolves into the column and `order` seats the stage by the selected row's index",
     /\.tour__list \{ display: contents; \}/.test(phone) &&
       /\.tour__tab \{ order: calc\(var\(--i, 0\) \* 2\);/.test(phone) &&
       /\.tour__stage \{ order: calc\(var\(--tour-at, 0\) \* 2 \+ 1\);/.test(phone) &&
@@ -278,7 +278,7 @@ export async function landingStagePinsServed(check: Check, base: string): Promis
   const tabs = tourHtml.match(/<button[^>]*data-tour-tab="[a-z]+"[^>]*>/g) ?? []
   const idOf = (tag: string) => /data-tour-tab="([a-z]+)"/.exec(tag)?.[1] ?? ''
   check(
-    "tour (served): the section is in the server HTML with all EIGHT rows in the table's order — each a real tab carrying its own anchor id, its label and its one line — inside one tablist, the first selected and the only one in the tab order",
+    "tour (served): the section is in the server HTML with all NINE rows in the table's order — each a real tab carrying its own anchor id, its label and its one line — inside one tablist, the first selected and the only one in the tab order",
     res.status === 200 &&
       from > 0 &&
       tabs.map(idOf).join() === TOUR_IDS.join() &&
@@ -305,7 +305,7 @@ export async function landingStagePinsServed(check: Check, base: string): Promis
   const doors = tourHtml.match(/<a[^>]*data-tour-door="[a-z]+"[^>]*>/g) ?? []
   const doorId = (tag: string) => /data-tour-door="([a-z]+)"/.exec(tag)?.[1] ?? ''
   check(
-    "tour (served): the returning visitor's strip is in the SAME HTML — eight doors in the table's order, each opening its side's primary door — with the controls that fold and unfold the tour, so the posture is a CSS fold and nothing jumps",
+    "tour (served): the returning visitor's strip is in the SAME HTML — nine doors in the table's order, each opening its side's primary door — with the controls that fold and unfold the tour, so the posture is a CSS fold and nothing jumps",
     /data-tour-strip/.test(tourHtml) &&
       doors.map(doorId).join() === TOUR_IDS.join() &&
       doors.every((d) => d.includes(`href="${esc(tourSide(doorId(d) as TourId).doors[0].href)}"`) && /data-journey="Tour [^"]+: strip door"/.test(d)) &&

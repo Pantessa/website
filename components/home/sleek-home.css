@@ -87,7 +87,7 @@
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .how__fold:has(.how__foldbox:checked) .how__foldmark::before { content: '\2212'; }
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .how:has(.how__foldbox:not(:checked)) .how__cols { display: none; }
 
-  /* the closing is ONE door (the tour above already holds all eight) and the quiet row */
+  /* the closing is ONE door (the first side's; the tour above already holds all nine) and the quiet row */
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) :is(.closing__eyebrow, .closing__lede, .closing__cell:nth-child(n + 2)) { display: none; }
   :root:not([data-home='return']) .mkt-frame__main:has(> .mk-claim) .closing__grid { grid-template-columns: minmax(0, 1fr); }
   /* small things that each cost a line: the sub-lines, the keyboard hints, the count under a door */

@@ -2,13 +2,13 @@
 // client-safe: which of the three layouts the tour is in, where a key moves
 // the selection, what the stage's foot says. Tour.tsx draws from these and
 // scripts/landing-stage-pins.ts pins them on tables of cases.
-import { TOUR_IDS, type TourId } from '@/lib/home-tour'
+import { TOUR_IDS, tourCountWord, type TourId } from '@/lib/home-tour'
 
 /** The tour answers to ITS OWN width (a container query in tour.css), never
  *  the viewport's:
- *    wide   a vertical list of the eight sides beside the stage;
+ *    wide   a vertical list of the sides beside the stage;
  *    mid    the list is a row of tabs above the stage;
- *    phone  the eight rows stay a list and the open side's panel sits under
+ *    phone  the rows stay a list and the open side's panel sits under
  *           its row (an accordion). */
 export type TourLayout = 'wide' | 'mid' | 'phone'
 
@@ -55,7 +55,7 @@ export function tourNextLabel(at: TourId, label: (id: TourId) => string): string
   return `${last ? 'Start again' : 'Next'}: ${label(tourNextId(at))}`
 }
 
-/** A side's place in the tour: `03 / 08` for the eye, "Side 3 of 8" for a
+/** A side's place in the tour: `03 / 09` for the eye, "Side 3 of 9" for a
  *  screen reader. Counted from the table, never typed. */
 export function tourPosition(at: TourId): { n: number; of: number; label: string; spoken: string } {
   const of = TOUR_IDS.length
@@ -64,18 +64,16 @@ export function tourPosition(at: TourId): { n: number; of: number; label: string
   return { n, of, label: `${pad(n)} / ${pad(of)}`, spoken: `Side ${n} of ${of}` }
 }
 
-const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
-
 /** The tour's heading. The count is the table's own length in words: a side
  *  added to lib/home-tour changes the heading with it. */
 export function tourTitle(sides: number = TOUR_IDS.length): string {
-  return `One wallet. ${COUNT_WORDS[sides] ?? String(sides)} ways in.`
+  return `One wallet. ${tourCountWord(sides)} ways in.`
 }
 
 /** The line under the heading. */
 export const TOUR_SUB = 'Pick a side to see how it works, then walk straight in.'
 
-/** Two-digit index for a row: `01` … `08`. */
+/** Two-digit index for a row: `01` … `09`. */
 export function tourIndexLabel(i: number): string {
   return String(i + 1).padStart(2, '0')
 }

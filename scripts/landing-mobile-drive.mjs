@@ -17,7 +17,7 @@
 //     ([data-splash-claim], [data-seat="Tour"|"How"|"Close"], /story's #tour);
 //   • inputs do not zoom (computed font-size ≥ 16 px);
 //   • no page error, no WebSocket.
-// On `/` as a stranger: every one of the eight sides opens on a tap with its
+// On `/` as a stranger: every one of the nine sides opens on a tap with its
 // panel fully inside the column; `/#tour-links` lands with Links open and in
 // view; "See everything it does" scrolls the tour into view inside the
 // phone's inner scroller. The returning posture: the slim strip, no stage.
@@ -48,7 +48,7 @@ fs.mkdirSync(OUT, { recursive: true })
 const PROFILE = path.join(os.tmpdir(), `claude-landing-mobile-${PORT}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const SIDES = ['charts', 'ask', 'links', 'autopilots', 'community', 'earn', 'wallet', 'build']
+const SIDES = ['intents', 'charts', 'ask', 'links', 'autopilots', 'community', 'earn', 'wallet', 'build']
 const HOME_SECTIONS = ['[data-splash-claim]', '[data-seat="Tour"]', '[data-seat="How"]', '[data-seat="Close"]']
 const STORY_SECTIONS = ['#tour']
 const TOUR_KEY = 'pantessa.home.tour.v1'
@@ -262,7 +262,7 @@ async function homeScreen({ w, h, theme, posture }) {
   if (posture === 'return') {
     const s = await ev(`({ strip: __mob.rect('[data-tour-strip]'), stage: !!document.querySelector('[data-tour-stage]'), doors: document.querySelectorAll('[data-tour-door]').length })`)
     check(`${tag}: the strip shows, the stage is not mounted`, !!s.strip && s.strip.h > 0 && !s.stage, JSON.stringify(s))
-    check(`${tag}: the strip carries eight doors`, s.doors === 8, `${s.doors}`)
+    check(`${tag}: the strip carries nine doors`, s.doors === 9, `${s.doors}`)
     row.strip = s.strip?.h
   }
 
@@ -341,7 +341,7 @@ async function storyScreen({ w, h, theme, posture }) {
   const tiny = await p.ev(`__mob.smallText(${JSON.stringify(STORY_SECTIONS)})`)
   check(`${tag}: no text under 12 px (11 px only for labels) in the tour`, tiny.length === 0, tiny.slice(0, 6).join(' · '))
   const blocks = await p.ev(`[...document.querySelectorAll('#tour [data-tour-panel]')].map((el) => { const r = __mob.rect(el); return { id: el.getAttribute('data-tour-panel'), x: r.x, r: r.r, h: r.h } })`)
-  check(`${tag}: eight panels, each inside the column`, blocks.length === 8 && blocks.every((b) => b.x >= 0 && b.r <= w + 1 && b.h > 0), blocks.map((b) => `${b.id} ${b.x}..${b.r} h${b.h}`).join(' · '))
+  check(`${tag}: nine panels, each inside the column`, blocks.length === 9 && blocks.every((b) => b.x >= 0 && b.r <= w + 1 && b.h > 0), blocks.map((b) => `${b.id} ${b.x}..${b.r} h${b.h}`).join(' · '))
   const tourH = await p.ev(`__mob.rect('#tour')?.h`)
   measures.push({ screen: tag, storyTour: tourH, panels: Object.fromEntries(blocks.map((b) => [b.id, b.h])) })
   if (SHOTS && (theme === 'dark' || w === 390) && posture === 'new') await p.shoot('#tour', `story-${w}-${theme}-tour`)

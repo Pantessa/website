@@ -1,4 +1,5 @@
-// THE TOUR · CHARTS — the scan, on a made-up wallet (2026-12-15). Nate: "on
+// THE TOUR · INTENT ACTIONS — the scan, on a made-up wallet (2026-12-15;
+// the Intent Actions side's since 2026-12-17, the Charts side's before). Nate: "on
 // the landing, let's show off our scanning system ... showing this animation
 // (for a made up wallet) as they won't be connected".
 //
