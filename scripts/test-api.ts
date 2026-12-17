@@ -24694,7 +24694,8 @@ async function main() {
         eq.rows[0].symbol === 'AAPL' && eq.rows[0].name === 'Apple' &&
         cr.rows.length >= 30 && cr.rows[0].symbol === 'BTC' && cr.rows[0].name === 'Bitcoin' &&
         // RE-PINNED 2026-11-25: the Perps board lists 19 (3 + the 16 in lib/charts HYPERLIQUID_BOARD_PERPS), was 3.
-        pp.rows.length === 19 && pp.rows[0].symbol === 'HYPE',
+        // RE-PINNED 2026-12-17: 21, with the two Robinhood Chain coins the venue lists a perp for (PONS, CASHCAT).
+        pp.rows.length === 21 && pp.rows[0].symbol === 'HYPE' && pp.rows.some((r) => r.symbol === 'PONS' && r.name === 'Pons') && pp.rows.some((r) => r.symbol === 'CASHCAT' && r.name === 'Cash Cat'),
       `eq=${eq.rows.length} cr=${cr.rows.length} pp=${pp.rows.length}`,
     )
     // Search + the chat/voice door.
