@@ -139,13 +139,14 @@ export const PLANS: Plan[] = [
     tagline: 'For people who ask more than they trade',
     priceUsd: 9,
     yearlyUsd: 79,
-    // 1,200 since 2026-12-17 (it was 600): three Called it scans at
-    // SCAN_ANSWER_PRICE, where 600 held one and a new subscriber met the scan
-    // limit again after a single scan. As chat answers the maxed-plan rule is
-    // now held at 0.75¢ an answer, five times the top of what inference_calls
-    // measured on 2026-09-18 ($0.0003 to $0.0014). A month spent wholly on
-    // scans of very active accounts can cost more in X fees than the plan's
-    // price: accepted, the paid fuse (PAID_DAILY_USD_CAP) bounds the day.
+    // 1,200 since 2026-12-17 (it was 600): six Called it scans at
+    // SCAN_ANSWER_PRICE (200 since the same day), where 600 at 400 held one
+    // and a new subscriber met the scan limit again after a single scan. As
+    // chat answers the maxed-plan rule is now held at 0.75¢ an answer, five
+    // times the top of what inference_calls measured on 2026-09-18 ($0.0003
+    // to $0.0014). A month spent wholly on scans costs about $6 in X fees at
+    // the measured typical scan, and can pass the plan's price on very active
+    // accounts: accepted, the paid fuse (PAID_DAILY_USD_CAP) bounds the day.
     credits: PLUS_CREDITS,
     popular: true,
     highlights: [
