@@ -342,7 +342,7 @@ function sourcePins(): void {
   check('look: the new blocks use flat fills and hard edges (no gradient, no shadow, no glow), and green or red never marks a price', !/gradient\(|box-shadow|text-shadow|--up\b|--down\b|#2AF598|#FF3B47/i.test(css.split('/* ── squad scan-gtm')[1] ?? 'gradient('))
 }
 
-/** "1 scan", "2 scans": the page's own plural (app/pricing/copy). At 400 answers a scan, Plus's month holds one. */
+/** "1 scan", "2 scans": the page's own plural (app/pricing/copy). At 200 answers a scan, Plus's month holds six. */
 function scansWords(count: number): string {
   return `${count.toLocaleString('en-US')} ${count === 1 ? 'scan' : 'scans'}`
 }
