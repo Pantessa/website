@@ -1222,21 +1222,24 @@ async function main() {
   // Growth/Scale are retired from sale but their ids must stay valid so a
   // subscription row carrying one can never strand.
   check(
-    'plans: Free (0) + Plus ($9 / $79 / 600) on sale; Growth + Scale retired but still valid ids',
+    'plans: Free (0) + Plus ($9 / $79 / 1,200) on sale; Growth + Scale retired but still valid ids',
     PLAN_BY_ID.free.credits === 0 && PLAN_BY_ID.free.priceUsd === 0 &&
-      PLAN_BY_ID.plus.priceUsd === 9 && PLAN_BY_ID.plus.yearlyUsd === 79 && PLAN_BY_ID.plus.credits === 600 &&
+      PLAN_BY_ID.plus.priceUsd === 9 && PLAN_BY_ID.plus.yearlyUsd === 79 && PLAN_BY_ID.plus.credits === 1200 &&
       PLAN_BY_ID.growth.legacy === true && PLAN_BY_ID.scale.legacy === true &&
       LISTED_PLANS.map((p) => p.id).join() === 'free,plus' &&
       PAID_PLANS.map((p) => p.id).join() === 'plus' &&
       planChargeUsd(PLAN_BY_ID.plus, 'month') === 9 && planChargeUsd(PLAN_BY_ID.plus, 'year') === 79,
   )
   // The maxed-plan rule (PRICING.md): an allowance may never cost more than
-  // its price. Held at 1.5¢ an answer — ten times what inference_calls
-  // measured on 2026-09-18 ($0.0003–0.0014) — so the rule survives a prompt
-  // that grows 10×. Raise the allowance only with a fresh measurement.
+  // its price. Held at 0.75¢ an answer since Plus went to 1,200 answers
+  // (2026-12-17; it was 1.5¢ at 600): five times the top of what
+  // inference_calls measured on 2026-09-18 ($0.0003–0.0014), so the rule
+  // survives a prompt that grows 5×. Raise the allowance only with a fresh
+  // measurement. The rule is about inference: a month spent on scans is
+  // bounded by the paid fuse, not by this.
   check(
-    'plans: a maxed Plus month never exceeds its price in inference (held at 1.5¢ an answer, 10× measured)',
-    PLAN_BY_ID.plus.credits * 0.015 <= PLAN_BY_ID.plus.priceUsd + 1e-9 && ANSWER_PACK.answers === 1000 && ANSWER_PACK.priceUsd === 10,
+    'plans: a maxed Plus month never exceeds its price in inference (held at 0.75¢ an answer, 5× measured)',
+    PLAN_BY_ID.plus.credits * 0.0075 <= PLAN_BY_ID.plus.priceUsd + 1e-9 && ANSWER_PACK.answers === 1000 && ANSWER_PACK.priceUsd === 10,
   )
   const preCutoff = new Date(ALLOWANCE_CUTOFF - 86_400_000)
   const postCutoff = new Date(ALLOWANCE_CUTOFF + 86_400_000)
@@ -1245,7 +1248,7 @@ async function main() {
     planCreditsFor(PLAN_BY_ID.growth, preCutoff) === 25000 &&
       planCreditsFor(PLAN_BY_ID.growth, postCutoff) === 8000 &&
       planCreditsFor(PLAN_BY_ID.scale, preCutoff) === 150000 &&
-      planCreditsFor(PLAN_BY_ID.plus, preCutoff) === 600 &&
+      planCreditsFor(PLAN_BY_ID.plus, preCutoff) === 1200 &&
       planCreditsFor(PLAN_BY_ID.free, null) === 0,
   )
   check(
