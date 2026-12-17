@@ -96,7 +96,8 @@ check('polls: only an authed session reads jobs/schedules/protections', sessionR
 {
   check('standing: charted symbols', ['AAPL', 'ETH', 'HYPE', 'weth'].every((s) => symbolStanding(s) === 'charted'))
   check('standing: a stable with no chart is listed, not unknown', chartPairFor('USDC') === null && symbolStanding('USDC') === 'listed' && symbolStanding('usdg') === 'listed')
-  check('standing: a feedless Robinhood listing is listed', symbolStanding('CASHCAT') === 'listed')
+  // RE-PINNED 2026-12-17: CASHCAT charts now (a coin, as its Hyperliquid perp); SATS is the listing with no feed.
+  check('standing: a feedless Robinhood listing is listed', symbolStanding('SATS') === 'listed' && symbolStanding('CASHCAT') === 'charted')
   check('standing: a typo is unknown', ['NOTREAL', 'AAPLL', 'zzzz', ''].every((s) => symbolStanding(s) === 'unknown'))
   const seo = symbolPageSeo('NOTREAL')
   check('standing: an unknown symbol never promises a trade in its title or description', /not listed/i.test(seo.title) && !/still trade|tradable/i.test(seo.description), `${seo.title} | ${seo.description}`)

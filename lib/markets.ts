@@ -91,6 +91,9 @@ export const COIN_NAMES: Readonly<Record<string, string>> = {
   WLFI: 'World Liberty Financial',
   XLM: 'Stellar',
   ASTER: 'Aster',
+  // Robinhood Chain coins charted as their Hyperliquid perp (2026-12-17).
+  PONS: 'Pons',
+  CASHCAT: 'Cash Cat',
 }
 
 /** The crypto board's order — majors first, then the DeFi names the wallet
@@ -111,6 +114,10 @@ const PERP_ORDER = [
   // the resolver cold.
   'XMR', 'VVV', 'LIT', 'MON', 'PUMP', 'XPL', 'TRUMP', 'PAXG', 'TAO',
   'TRX', 'ETHFI', 'PURR', 'LTC', 'WLFI', 'XLM', 'ASTER',
+  // 2026-12-17 (Nate: "add the robinhood assets to track like $PONS"): the
+  // Robinhood Chain coins the venue lists a perp for (lib/robinhood-tickers
+  // ROBINHOOD_COIN_PERPS).
+  'PONS', 'CASHCAT',
 ]
 
 /** The rows a section shows, each already cleared by the resolver. A listed

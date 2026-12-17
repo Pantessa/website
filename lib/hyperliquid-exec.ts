@@ -45,7 +45,7 @@ import {
   splitHlAssetId,
   type HlMarginMode,
 } from '@/lib/hl-dex'
-import { ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'
+import { ROBINHOOD_COIN_PERPS, ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'
 import { hlCancelAllAsk, hlCancelOrderAsk, hlLimitAsk, hlNum, hlStopOrderAsk, hlTargetOrderAsk } from '@/lib/hl-asks'
 
 // ── Venue constants (verified against official docs 2026-07-13) ────────────
@@ -384,7 +384,9 @@ export function parseHlIntent(message: string): HlIntent | null {
  *  PURE. */
 export function foldPerpTwins(lowered: string, dexOf: Map<string, string>): string {
   return lowered.replace(/(?<![\w$.:/-])([a-z0-9]{1,6})-?perp(?![\w:/-])/g, (all, stem: string) => {
-    if (!ROBINHOOD_TICKER_SET.has(stem.toUpperCase())) return all
+    // A Robinhood Chain coin's perp is on the main book under its own name
+    // (PONS): there is no twin dex to fold it onto.
+    if (!ROBINHOOD_TICKER_SET.has(stem.toUpperCase()) || ROBINHOOD_COIN_PERPS.has(stem.toUpperCase())) return all
     if (!dexOf.has(stem)) dexOf.set(stem, HL_PERP_TWIN_DEX)
     return stem
   })

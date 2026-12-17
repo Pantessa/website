@@ -54,7 +54,7 @@ export const CHART_FEED_LABELS: Record<ChartFeed, string> = {
   uniswap: 'Uniswap v3',
 }
 
-import { ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'
+import { ROBINHOOD_COIN_PERPS, ROBINHOOD_TICKER_SET } from '@/lib/robinhood-tickers'
 import { hlPerpUniverseCached, hlPerpUniverseFresh, hlUniverses, primeHlUniverse, type HlDex } from '@/lib/hl-universe'
 import { HL_PERP_TWIN_MAX, HL_PERP_TWIN_SUFFIX, hlDexOf, hlTickerOf, isOrderableHlCoin } from '@/lib/hl-dex'
 
@@ -158,6 +158,10 @@ const HYPERLIQUID_PERPS = new Set(['HYPE', 'SYRUP', 'FARTCOIN', 'BRETT', 'AIXBT'
 const HYPERLIQUID_BOARD_PERPS = new Set([
   'XMR', 'VVV', 'LIT', 'MON', 'PUMP', 'XPL', 'TRUMP', 'PAXG', 'TAO',
   'TRX', 'ETHFI', 'PURR', 'LTC', 'WLFI', 'XLM', 'ASTER',
+  // 2026-12-17: the Robinhood Chain coins whose perp is the same asset
+  // (lib/robinhood-tickers ROBINHOOD_COIN_PERPS). Named here so /t/PONS
+  // resolves on a cold table, like every other row the board lists.
+  'PONS', 'CASHCAT',
 ])
 
 // ── Look-only indexes ──────────────────────────────────────────────────────
@@ -261,7 +265,9 @@ export function chartUnitOf(pair: ChartPair | null | undefined): ChartUnit {
 //     (chartPairFor checks it before this table; the table skips it too).
 //   · Robinhood keeps its stocks — an xyz:NVDA perp never turns /t/NVDA into
 //     a perp chart, and a feedless listing (SATS) stays chartless rather than
-//     charting the venue's same-named coin. The xyz perp on a CHARTED stock
+//     charting the venue's same-named coin. (A Robinhood Chain COIN whose
+//     main-book perp is the same asset does chart as that perp: PONS,
+//     CASHCAT, named in ROBINHOOD_COIN_PERPS.) The xyz perp on a CHARTED stock
 //     gets its own symbol instead, the ticker + PERP (`NVDAPERP` →
 //     `xyz:NVDA`): the perp twin. Only the xyz dex names equities by their
 //     own ticker, so a main-book coin never grows one (SATS the coin is not
@@ -282,7 +288,11 @@ export function hlChartTableFrom(main: Iterable<string>, xyz: Iterable<string>):
     // The whole Robinhood-Chain listing set, feedless names included: SATS on
     // Robinhood Chain is not the venue's SATS perp — a ticker that names a
     // stock token never charts as a perp wearing the stock's name.
-    if (COINBASE_USD.has(symbol) || ROBINHOOD_TICKER_SET.has(symbol) || INDEX_BY_NAME.has(symbol) || out.has(symbol)) return
+    // The one way through: a Robinhood Chain COIN whose main-book perp is the
+    // same asset (ROBINHOOD_COIN_PERPS: PONS, CASHCAT). Main book only: a
+    // builder dex's market of that name is not the coin's perp.
+    const coinPerp = ROBINHOOD_COIN_PERPS.has(symbol) && !coin.includes(':')
+    if (COINBASE_USD.has(symbol) || (ROBINHOOD_TICKER_SET.has(symbol) && !coinPerp) || INDEX_BY_NAME.has(symbol) || out.has(symbol)) return
     out.set(symbol, coin)
   }
   for (const coin of main) {
@@ -495,8 +505,9 @@ export function primeHlPerps(names: { main: readonly string[]; xyz?: readonly st
  *  feed (probed 2026-09-10 across all 201 listings: a batch historicals call
  *  returns an empty instrument for exactly these two; PONS joined the list
  *  by 2026-10-13 — `missing_instruments` on Robinhood, "No data found" on
- *  Yahoo, a CoinGecko-imaged token, not an equity). They stay chartless BY
- *  NAME rather than growing a button over an empty chart. */
+ *  Yahoo, a CoinGecko-imaged token, not an equity). They are never a charted
+ *  STOCK. SATS stays chartless by name; PONS and CASHCAT are coins and chart
+ *  as their Hyperliquid perp since 2026-12-17 (ROBINHOOD_COIN_PERPS). */
 const ROBINHOOD_FEEDLESS = new Set(['CASHCAT', 'SATS', 'PONS'])
 
 /** A tokenized equity we hold a candle feed for. Coins are checked FIRST in
@@ -786,7 +797,9 @@ export function chartableSymbols(): string[] {
   }
   for (const s of COINBASE_USD) push(s)
   for (const s of HYPERLIQUID_PERPS) push(s)
-  for (const s of [...ROBINHOOD_TICKER_SET].sort()) push(s)
+  // Stocks only: a Robinhood Chain coin that charts as its perp (PONS) is a
+  // board perp, and those chart on demand without being indexed.
+  for (const s of [...ROBINHOOD_TICKER_SET].sort()) if (isChartedStock(s)) push(s)
   for (const ix of CHART_INDEXES) push(ix.symbol)
   return out
 }

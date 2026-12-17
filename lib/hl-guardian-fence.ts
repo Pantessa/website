@@ -39,7 +39,8 @@ export interface HlUniverse {
  *  pin caught it). The cold fence never refuses these — the live universe
  *  decides. The harness pins the live intersection ⊆ this set, so a new
  *  collision fails a gate instead of the cold fence walling a real market. */
-export const HL_STOCK_TICKER_COLLISIONS: ReadonlySet<string> = new Set(['CASHCAT', 'PONS', 'ZETA'])
+// 2026-12-17: DASH joins (DoorDash listed on Robinhood Chain; the venue's DASH is the Dash coin).
+export const HL_STOCK_TICKER_COLLISIONS: ReadonlySet<string> = new Set(['CASHCAT', 'DASH', 'PONS', 'ZETA'])
 
 export type GuardianCoinFence =
   | { ok: true; coin: string }

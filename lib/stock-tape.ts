@@ -255,9 +255,15 @@ export interface TapePrice {
 }
 
 /** A priced quote, or why there isn't one. Never throws. */
-async function readTape(symbol: string, now: number): Promise<TapePrice | { miss: TapeMissReason; asOf?: number }> {
+async function readTape(symbol: string, now: number, stock = false): Promise<TapePrice | { miss: TapeMissReason; asOf?: number }> {
   const pair = chartPairFor(symbol)
   if (!pair) return { miss: 'no-feed' }
+  // A stock's tape is the stock feed's and nothing else's. A Robinhood Chain
+  // coin that charts as its Hyperliquid perp (PONS, CASHCAT: lib/robinhood-
+  // tickers ROBINHOOD_COIN_PERPS) has a chart and still has no tape: a perp's
+  // mark is not Robinhood's price for the token, and giving the coin a chart
+  // must not be what lets a swap of it build (2026-12-17).
+  if (stock && pair.source !== 'robinhood') return { miss: 'no-feed' }
   const key = cleanQuoteSymbols([symbol]).symbols[0] ?? pair.symbol
   const read = await readQuotes([key]).catch(() => null)
   const q = read?.quotes[key]
@@ -268,7 +274,7 @@ async function readTape(symbol: string, now: number): Promise<TapePrice | { miss
 
 /** The tape for a stock ticker, or null (no feed, no answer, too old). Never throws. */
 export async function stockTapeFor(symbol: string, now = Date.now()): Promise<TapePrice | null> {
-  const t = await readTape(symbol.trim().toUpperCase(), now)
+  const t = await readTape(symbol.trim().toUpperCase(), now, true)
   return 'miss' in t ? null : t
 }
 
@@ -282,7 +288,7 @@ async function priceLeg(leg: SwapLeg, now: number): Promise<PricedLeg> {
       `no price for ${leg.symbol}`,
     )
   }
-  const t = await readTape(leg.symbol, now)
+  const t = await readTape(leg.symbol, now, leg.kind === 'stock')
   if ('miss' in t) {
     const detail = t.miss === 'no-feed' ? `no feed lists ${leg.symbol}` : t.miss === 'stale' ? `last ${leg.symbol} print is too old` : `no ${leg.symbol} quote from Robinhood or Yahoo`
     throw new TapeUnavailableError(tapeMissMessage(leg.symbol, t.miss, t.asOf), leg.symbol, t.miss, detail)
