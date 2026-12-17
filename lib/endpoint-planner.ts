@@ -13,6 +13,7 @@
 //  parameter schemas stay display-only (we can't construct a valid call).
 // ─────────────────────────────────────────────────────────────────────────
 
+import { otherFreeMcpHost, sameFreeMcpHost } from '@/lib/free-mcp-hosts'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { clarifyPromptLine } from '@/lib/clarify'
@@ -394,10 +395,12 @@ export async function loadPlannableEndpoints(slugs: string[]): Promise<Plannable
 const RELIABILITY_WINDOW_MS = 30 * 86_400_000
 const RECENT_MS = 7 * 86_400_000
 
-/** Normalize a URL or bare host to a hostname for matching against the ledger. */
+/** Normalize a URL or bare host to a hostname for matching against the ledger.
+ *  A free MCP has one name here whichever of its two hosts is written
+ *  (lib/free-mcp-hosts), so its record did not restart when it moved. */
 function hostnameOf(s: string): string {
   try {
-    return new URL(s.includes('://') ? s : `https://${s}`).hostname
+    return sameFreeMcpHost(new URL(s.includes('://') ? s : `https://${s}`).hostname)
   } catch {
     return s
   }
@@ -655,7 +658,9 @@ export function overrideFreeMcpBase(base: string): string {
   try {
     const map = JSON.parse(raw) as Record<string, string>
     const u = new URL(base)
-    const target = map[u.host]
+    // Keyed by either name of the host: an env written before the move still works.
+    const other = otherFreeMcpHost(u.host)
+    const target = map[u.host] ?? (other ? map[other] : undefined)
     return target ? `${target.replace(/\/$/, '')}${u.pathname}` : base
   } catch {
     return base

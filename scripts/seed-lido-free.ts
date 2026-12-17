@@ -33,7 +33,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const LIDO_BASE = process.env.FREE_LIDO_MCP_BASE ?? 'https://lido-mcp.yeetful.com/mcp'
+const LIDO_BASE = process.env.FREE_LIDO_MCP_BASE ?? 'https://lido-mcp.pantessa.com/mcp'
 
 const user = (role: string): Param =>
   p('user', 'string', `EVM address (0x…) of ${role} — pass "$USER_ADDRESS" for the connected user.`, true)

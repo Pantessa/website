@@ -33,7 +33,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const OPENSEA_BASE = process.env.FREE_OPENSEA_MCP_BASE ?? 'https://opensea-mcp.yeetful.com/mcp'
+const OPENSEA_BASE = process.env.FREE_OPENSEA_MCP_BASE ?? 'https://opensea-mcp.pantessa.com/mcp'
 
 const chain = (): Param => p('chain', 'string', 'Chain the NFT lives on: "ethereum" | "base" | "arbitrum".', true)
 const contract = (): Param => p('contract', 'string', 'The NFT contract address (0x…).', true)

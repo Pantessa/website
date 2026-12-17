@@ -34,7 +34,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const FUNDING_BASE = process.env.FREE_FUNDING_MCP_BASE ?? 'https://funding-mcp.yeetful.com/mcp'
+const FUNDING_BASE = process.env.FREE_FUNDING_MCP_BASE ?? 'https://funding-mcp.pantessa.com/mcp'
 
 const user = () =>
   p(

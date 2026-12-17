@@ -40,7 +40,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const COW_BASE = process.env.FREE_COW_MCP_BASE ?? 'https://cow-mcp.yeetful.com/mcp'
+const COW_BASE = process.env.FREE_COW_MCP_BASE ?? 'https://cow-mcp.pantessa.com/mcp'
 
 const chain = () =>
   p('chain', 'string', 'Chain: mainnet | gnosis | arbitrum | base | avalanche | polygon | bnb | sepolia (default mainnet).')

@@ -33,7 +33,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const WALLET_BASE = process.env.FREE_WALLET_MCP_BASE ?? 'https://wallet-mcp.yeetful.com/mcp'
+const WALLET_BASE = process.env.FREE_WALLET_MCP_BASE ?? 'https://wallet-mcp.pantessa.com/mcp'
 
 const owner = () =>
   p(

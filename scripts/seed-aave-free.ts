@@ -34,7 +34,7 @@ const p = (name: string, type: string, description: string, required = false): P
   required,
 })
 
-const AAVE_BASE = process.env.FREE_AAVE_MCP_BASE ?? 'https://aave-mcp.yeetful.com/mcp'
+const AAVE_BASE = process.env.FREE_AAVE_MCP_BASE ?? 'https://aave-mcp.pantessa.com/mcp'
 
 const user = (role: string): Param =>
   p('user', 'string', `EVM address (0x…) of ${role} — pass "$USER_ADDRESS" for the connected user.`, true)
