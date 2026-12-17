@@ -34,7 +34,8 @@ import { renderCalledCard, type CalledCardInput, type CalledCardKind } from './c
 //   a refusal                 the refusal's own words
 //   a handle alone            the account's card: its face, its whole tally,
 //     (`handle=`, no `sym`)     and each market's line with its calls on it
-//   no handle, or garbage     the feature's own card ("Whose calls?")
+//   no handle, or garbage     the feature's own card: the headline, the door,
+//                               the three steps and an example record
 // A render that throws, or runs past its budget (a post's emoji or script the
 // renderer has to fetch a glyph for), falls back to the feature's card; if
 // even that throws, the site's own card.
