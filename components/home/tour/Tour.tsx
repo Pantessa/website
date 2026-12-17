@@ -1,9 +1,9 @@
 'use client'
 
 // THE TOUR — "everything it does" on the landing (squad landing, 2026-11-10;
-// lane STAGE owns this file, tour.css, stage.ts and icons.ts). Eight sides of
+// lane STAGE owns this file, tour.css, stage.ts and icons.ts). Nine sides of
 // the product; each has a claim, a live miniature and a door into that side
-// of the app (lib/home-tour). This file is the SHELL: the list of the eight,
+// of the app (lib/home-tour). This file is the SHELL: the list of the nine,
 // the stage that shows the selected side's panel, the phone's accordion, the
 // keyboard, the hash, and the slim strip a returning visitor gets.
 //
@@ -19,9 +19,9 @@
 //
 //   • LAYOUT. The tour answers to its own width (container queries in
 //     tour.css): WIDE is a vertical list beside the stage, MID is a row of
-//     tabs above it, PHONE is the eight rows as a list with the open side's
+//     tabs above it, PHONE is the nine rows as a list with the open side's
 //     panel under its row. A PHONE STARTS FOLDED: the point of the section
-//     is the list, so all eight rows fit one screen and nothing is open
+//     is the list, so the rows read as one list and nothing is open
 //     until a tap (or a deep link). The fold is the stylesheet's, in the
 //     first paint: the phone query hides the stage until the shell marks a
 //     side open (`data-tour-open`), so hydration pulls nothing out from
@@ -33,7 +33,7 @@
 //     already drawn it (`order`), so focus order follows the eye.
 //
 //   • NOTHING CHANGES BY ITSELF. No timer selects a side. The stage's foot
-//     says where you are (`03 / 08`) and offers the next side.
+//     says where you are (`03 / 09`) and offers the next side.
 //
 //   • THE STAGE'S HEIGHT is the stylesheet's: a floor per layout (wide: the
 //     list's own height, the two share a bottom edge; mid: a fixed floor).
@@ -301,7 +301,7 @@ export default function Tour({ data, read }: { data?: TourSnapshot; read?: ReadS
   return (
     <TourProvider data={data} read={read}>
       <section className="tour" id={TOUR_ANCHOR} ref={sectionRef} data-tour data-tour-layout={layout} data-tour-forced={forced || undefined} aria-labelledby="tour-title">
-        {/* ── The returning visitor's strip: eight doors, one row ── */}
+        {/* ── The returning visitor's strip: nine doors, one row ── */}
         <nav className="tour__strip" aria-label="Jump into a side of the app" data-tour-strip>
           <div className="tour__striprow" ref={stripRowRef}>
             <span className="tour__striplab mono">Jump in</span>

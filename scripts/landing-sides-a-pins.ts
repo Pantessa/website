@@ -1,4 +1,5 @@
-// Pins for squad landing, lane SIDES-A (2026-11-10): the Charts, Ask, Links and Earn panels.
+// Pins for squad landing, lane SIDES-A (2026-11-10): the Charts, Ask, Links and Earn panels;
+// and, since 2026-12-17, the Intent Actions panel (the scan that sat under Charts is its miniature).
 // THE LANE OWNS THIS FILE. It is already wired into scripts/test-api.ts and
 // package.json by the contract commit — fill the two functions, never edit
 // the harness. Pure checks (rules, tables, source) go in the first; checks
@@ -18,7 +19,7 @@
 //     polls and when, what it shows with nothing read.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LINK_SWAP, MINI_DEFAULT_USD, MINI_LEVERAGE, MINI_SIZES, MINI_SYMBOLS, acceptMiniMarket, linkSwapAsk, miniMarketUrl, miniMarkets, miniMarketsOfQuotes, miniSideLabel, miniTicket, miniUnits, splitAtAmount } from '../components/home/tour/sides/a/mini-market'
+import { LINK_SWAP, MINI_DEFAULT_USD, MINI_LEVERAGE, MINI_SIZES, MINI_SYMBOLS, acceptMiniMarket, linkSwapAsk, miniIntentSide, miniMarketUrl, miniMarkets, miniMarketsOfQuotes, miniSideLabel, miniTicket, miniUnits, splitAtAmount } from '../components/home/tour/sides/a/mini-market'
 import { SAMPLE_HOLDINGS, sampleScan } from '../components/home/tour/sides/a/sample-scan'
 import { LADDER_AMOUNTS, LADDER_DEFAULT_USD, LADDER_ROWS, LADDER_URL, acceptLadder, fmtAsOfUtc, ladderBarPct, ladderFromLive, ladderFromSeed, yearlyUsd } from '../components/home/tour/sides/a/ladder'
 import { LINK_DEFAULT_READERS, LINK_READER_CHOICES, fmtRoundUsd, fmtSplitUsd, linkSplit, shareWords } from '../components/home/tour/sides/a/split'
@@ -32,6 +33,7 @@ import { EMPTY_TOUR, tourBody, tourFacts, type TourEarnRow } from '../lib/home-t
 import { meta as askMeta } from '../lib/home-tour/ask'
 import { meta as chartsMeta } from '../lib/home-tour/charts'
 import { meta as earnMeta } from '../lib/home-tour/earn'
+import { meta as intentsMeta } from '../lib/home-tour/intents'
 import { meta as linksMeta } from '../lib/home-tour/links'
 import { TOUR_EARN_ROWS, tourEarnOf } from '../lib/home-tour-live'
 import { tourFees } from '../lib/home-tour-server'
@@ -185,7 +187,7 @@ export function landingSidesAPins(check: Check): void {
       /lastOf\(m\.symbol\) == null \? '—'/.test(charts) &&
       /chgOf\(m\.symbol\) == null \? '—'/.test(charts),
   )
-  // We do the rest: the scan picture on a made-up wallet (2026-12-15).
+  // We do the rest: the scan picture on a made-up wallet (2026-12-15). RE-PINNED 2026-12-17: it is the Intent Actions side's miniature now, not a row under Charts.
   const scanOf = (symbol: string, kind: 'stock' | 'coin' | 'perp', side: 'buy' | 'long', usd: number) => sampleScan({ symbol, kind, side, usd, lastWord: '$60.90' })
   const stockScan = scanOf('AAPL', 'stock', 'buy', 25)
   const stockBig = scanOf('AAPL', 'stock', 'buy', 100)
@@ -194,7 +196,7 @@ export function landingSidesAPins(check: Check): void {
   const poorScan = scanOf('ETH', 'coin', 'buy', 5000)
   const wordOf = (scan: typeof stockScan, chainId: number) => scan.nodes.find((n) => n.chainId === chainId)?.word
   check(
-    'sides-a charts: the scan under the words is a SPECIMEN and says so — a stock buy is paid from the first chain of the made-up wallet that covers it and the line runs through Robinhood Chain, where the buy runs; a coin buy is paid where the money already is, with no bridge; a chain that holds too little says NOT ENOUGH at every size it cannot cover; a size no chain covers draws no line and promises nothing; a perp draws its venue with no wallet in it; no node is a button (the specimen has nothing to press)',
+    'sides-a intents: the scan is a SPECIMEN and says so — a stock buy is paid from the first chain of the made-up wallet that covers it and the line runs through Robinhood Chain, where the buy runs; a coin buy is paid where the money already is, with no bridge; a chain that holds too little says NOT ENOUGH at every size it cannot cover; a size no chain covers draws no line and promises nothing; a perp draws its venue with no wallet in it; no node is a button (the specimen has nothing to press)',
     stockScan.sample &&
       stockScan.canPay &&
       stockScan.path.join() === 'chain:8453,chain:4663' &&
@@ -228,14 +230,44 @@ export function landingSidesAPins(check: Check): void {
     `${stockScan.status} | ${coinScan.status} | ${perpScan.status}`,
   )
   const scanView = code(`${SIDES}/a/SampleScan.tsx`)
+  const intents = code(`${SIDES}/Intents.tsx`)
   check(
-    'sides-a charts (source): the scan block names the wallet as a sample wherever one is drawn (the tag and the line beside it ride `scan.sample`), draws with the symbol page\'s own radar, and the panel hands it the ticket\'s own market, side and size so a change of order replays it',
+    'sides-a intents (source): the scan block names the wallet as a sample wherever one is drawn (the tag and the line under it ride `scan.sample`), draws with the symbol page\'s own radar, and the Intent Actions panel hands it the picked intent\'s market, side and size so a change of intent replays it; the Charts panel no longer draws it',
     /\{scan\.sample && <span className="ta-tag mono">Sample wallet<\/span>\}/.test(scanView) &&
-      /scan\.sample \? ' This wallet is made up\./.test(scanView) &&
+      /\{scan\.sample && <p className="ti__scanwhy">This wallet is made up\. Connect yours and the scan reads your own\.<\/p>\}/.test(scanView) &&
       /import WaysRadar from '@\/components\/markets\/asset\/ways-radar'/.test(scanView) &&
       !/fetch\(|setInterval\(/.test(scanView) &&
-      /sampleScan\(\{ symbol: market\.symbol, kind: market\.kind, side, usd, /.test(charts) &&
-      /playKey=\{`\$\{market\.symbol\}\|\$\{side\}\|\$\{usd\}`\}/.test(charts),
+      /sampleScan\(\{ symbol: market\.symbol, kind: market\.kind, side, usd: USD, /.test(intents) &&
+      /playKey=\{`\$\{market\.symbol\}\|\$\{side\}\|\$\{USD\}`\}/.test(intents) &&
+      !/SampleScan|sampleScan|tpn__after/.test(charts),
+  )
+  // The Intent Actions panel (2026-12-17): three intents, one picked, the scan for it.
+  const picks = markets.map((m) => ({ m, side: miniIntentSide(m), t: miniTicket(m.pair, miniIntentSide(m), MINI_DEFAULT_USD, null) }))
+  check(
+    "sides-a intents: the three intents are one per kind of market (a stock buy, a coin buy, a perp long), each composed by the order ticket's own composer at its default size with no price, and the side's words-file sentences are exactly those, in the picker's order (the audit covers what the panel offers)",
+    picks.length === 3 &&
+      picks.map((p) => `${p.m.kind}:${p.side}`).join() === 'stock:buy,coin:buy,perp:long' &&
+      picks.every((p) => p.t.ok && produced.includes(p.t.ask)) &&
+      intentsMeta.asks.map((a) => a.ask).join('|') === picks.map((p) => (p.t.ok ? p.t.ask : '')).join('|'),
+    intentsMeta.asks.map((a) => a.ask).join(' | '),
+  )
+  check(
+    "sides-a intents (source): a sentence comes from miniTicket and nowhere else, the button runs the picked one through act() only when canAct says its venue can, the first state IS the snapshot (data.quotes) and nothing a server cannot know, and the one live read is the picked market's price, named by its market so a price read for one is never shown on another",
+    /miniTicket\(m\.pair, side, USD, lastOf\(m\.symbol\)\)/.test(intents) &&
+      /const runnable = ask !== null && canAct\(ask\)/.test(intents) &&
+      /onClick=\{\(\) => act\(ask\)\}/.test(intents) &&
+      /const first = useMemo\(\(\) => miniMarketsOfQuotes\(data\.quotes\), \[data\.quotes\]\)/.test(intents) &&
+      (intents.match(/usePolled\(miniMarketUrl\(/g) ?? []).length === 1 &&
+      /fresh\.data\?\.symbol === s \? fresh\.data\.last : null/.test(intents) &&
+      /useOnScreen<HTMLDivElement>\(\)/.test(intents) &&
+      !/`(?:Buy|Long|\d+x) \$/.test(intents) &&
+      !/['"`](?:Buy|Sell|Long|Short) \$\{?/.test(intents) &&
+      !/Date\.now\(|new Date\(|typeof window|\bwindow\.|\bdocument\.|localStorage|sessionStorage|Math\.random\(/.test(intents),
+  )
+  const intentsCss = read(`${SIDES}/intents.css`)
+  check(
+    "sides-a intents (source): the frame holds its size — an intent is a row at least 44px tall, the scan's sentence keeps three lines of room, and the layout answers to the miniature's own container, never the viewport",
+    /\.ti__ask \{[^}]*min-height: 44px/.test(intentsCss) && /\.ti__scansay \{[^}]*min-height: 4\.5em/.test(intentsCss) && /@container ta \(min-width: 620px\)/.test(intentsCss) && !/@media[^{]*(max|min)-width/.test(intentsCss),
   )
   // The first frame: the server snapshot's quotes (round 3).
   const frame = miniMarketsOfQuotes([
@@ -478,10 +510,10 @@ export function landingSidesAPins(check: Check): void {
       !/['"`](?:Stake|Supply|Lend) /.test(earn),
   )
 
-  // ── All four: nothing read, nothing broken ──
-  const metas = [chartsMeta, askMeta, linksMeta, earnMeta]
+  // ── All five: nothing read, nothing broken ──
+  const metas = [intentsMeta, chartsMeta, askMeta, linksMeta, earnMeta]
   const holes = metas.filter((m) => /[{}]/.test(tourBody(m, EMPTY_TOUR)) || tourFacts(m, EMPTY_TOUR).some((f) => /[{}]/.test(f)) || /\s{2,}/.test(tourBody(m, EMPTY_TOUR)))
-  const sources = ['Charts', 'Ask', 'Links', 'Earn'].map((n) => ({ n, c: code(`${SIDES}/${n}.tsx`) }))
+  const sources = ['Intents', 'Charts', 'Ask', 'Links', 'Earn'].map((n) => ({ n, c: code(`${SIDES}/${n}.tsx`) }))
   check(
     'sides-a panels: against a snapshot with nothing read, no side shows a brace or a hole in its words, the Links split is not computed (no fee line, no number), the Earn ladder is empty and says it is reading, and Charts composes its sentence with no price at all',
     holes.length === 0 && linkSplit({ usd: 50, readers: 100, linkBps: Number.NaN, creatorSplit: 0.5 }) === null && EMPTY_TOUR.fees === null && ladderFromSeed(EMPTY_TOUR.earn, 25).length === 0 && miniTicket(markets[0].pair, 'buy', MINI_DEFAULT_USD, null).ok,
@@ -491,7 +523,7 @@ export function landingSidesAPins(check: Check): void {
   check(
     "sides-a panels (source): each is the shared TourPanel around its own miniature, names its miniature for a drive (data-tour-mini), labels every control for the journey log through tourJourney, and reaches the wallet only through the tour's hands",
     wiringBad.length === 0,
-    wiringBad.map((s) => s.n).join(',') || 'all four',
+    wiringBad.map((s) => s.n).join(',') || 'all five',
   )
   const live2 = code(`${SIDES}/a/useLive.ts`)
   check(
@@ -502,12 +534,30 @@ export function landingSidesAPins(check: Check): void {
 
 export async function landingSidesAPinsServed(check: Check, base: string): Promise<void> {
   const HDR = { 'x-yf-internal-run': '1' }
-  // The first side is in the server HTML: a crawler and a first paint get the ticket and its sentence.
-  const html = await (await fetch(`${base}/`, { headers: HDR })).text()
+  // RE-PINNED 2026-12-17: the home's first side is Intent Actions, so ITS miniature is the one in the home's server HTML.
+  // The Charts miniature is read on /story, where every side is stacked and drawn by the server.
+  const home = await (await fetch(`${base}/`, { headers: HDR })).text()
+  const picked = miniMarkets()[0]
+  const leadTicket = miniTicket(picked.pair, miniIntentSide(picked), MINI_DEFAULT_USD, null)
+  const leadAsk = leadTicket.ok ? leadTicket.ask : ''
+  check(
+    "sides-a (served): the Intent Actions miniature is in the home's server HTML — three intents to pick from, the first one picked, the scan drawn for it on the sample wallet (and named a sample), and the button that runs it",
+    home.includes('data-tour-mini="intents"') &&
+      MINI_SYMBOLS.every((s) => home.includes(`data-intent="${s}"`)) &&
+      leadAsk.length > 0 &&
+      home.includes(`data-intent-ask="${leadAsk}"`) &&
+      home.includes(`data-ask="${leadAsk}"`) &&
+      home.includes('data-tour-scan="sample"') &&
+      />Sample wallet</.test(home) &&
+      /SAMPLE WALLET · \d+ CHAINS SCANNED · \d+ CAN PAY/.test(home) &&
+      !home.includes('data-tour-mini="charts"'),
+    leadAsk,
+  )
+  const html = await (await fetch(`${base}/story`, { headers: HDR })).text()
   const first = miniTicket(miniMarkets()[0].pair, miniMarkets()[0].sides[0], MINI_DEFAULT_USD, null)
   const want = first.ok ? first.ask : ''
   check(
-    "sides-a (served): the Charts miniature is in the home's server HTML — three market tiles, the default sentence composed with no price, and the button that runs it",
+    "sides-a (served): the Charts miniature is in /story's server HTML — three market tiles, the default sentence composed with no price, and the button that runs it",
     html.includes('data-tour-mini="charts"') && MINI_SYMBOLS.every((s) => html.includes(`data-mini-tile="${s}"`)) && want.length > 0 && html.includes(`data-mini-ask="${want}"`) && html.includes(`data-ask="${want}"`),
     want,
   )

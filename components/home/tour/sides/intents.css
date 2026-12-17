@@ -1,0 +1,56 @@
+/* THE TOUR · INTENT ACTIONS — a sentence, then the scan (2026-12-17). Three
+   intents to pick from and, under them, what Pantessa does with the picked
+   one on a sample wallet. Shared pieces: ./a/kit.css. Sized by its own
+   container (`ta`), tokens only. The only motion is the scan's one sweep,
+   which is the symbol page's own (components/markets/asset/ways-to-act.css,
+   prefix `wta-`) and rests on the still under reduced motion. */
+
+/* ── The three intents ────────────────────────────────────────────────── */
+.ti__pick { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ti__asks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.ti__ask { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-width: 0; min-height: 44px; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: transparent; color: var(--fg); font-family: var(--mk-font-ui); text-align: left; cursor: pointer; outline: none; transition: border-color var(--dur-1) ease, background var(--dur-1) ease; }
+.ti__ask:hover { border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
+.ti__ask:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.ti__ask.is-on { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ti__say { min-width: 0; font-family: var(--mk-font-display); font-weight: 600; font-size: var(--fs-base); line-height: 1.25; letter-spacing: -0.01em; color: var(--fg); overflow-wrap: anywhere; }
+.ti__say q { quotes: '“' '”'; }
+.ti__amt { font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.ti__kind { flex: 0 0 auto; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+
+/* ── We do the rest: the scan, on a sample wallet (./a/SampleScan) ────────
+   The picture, its tiles and its motion are the symbol page's own; only the
+   frame round it is drawn here. The sentence keeps three lines of room, so a
+   change of intent moves nothing under it. */
+.ti__scan { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'pic' 'end'; gap: var(--sp-3); min-width: 0; padding-top: var(--sp-3); border-top: 1px solid var(--line); font-family: var(--mk-font-ui); color: var(--fg); }
+.ti__scantop { grid-area: top; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ti__scanpic { grid-area: pic; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ti__scanend { grid-area: end; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); min-width: 0; }
+.ti__scanhead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); min-height: 18px; }
+.ti__scanlab { color: var(--accent); }
+.ti__scanwhy { margin: 0; max-width: 56ch; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.ti__scan .wta-radar { max-width: 360px; }
+/* The small capitals under a tile are drawn for the symbol page; the landing's floor for a label is the scale's smallest step. */
+.ti__scan .wta-node__word { font-size: var(--fs-xs); letter-spacing: 0.06em; }
+.ti__scanstatus { margin: 0; min-height: 1.4em; font-size: var(--fs-xs); letter-spacing: 0.06em; text-align: center; color: var(--muted); }
+.ti__scansay { margin: 0; min-height: 4.5em; max-width: 56ch; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
+.ti__scan .wta__steps { width: 100%; max-width: 420px; }
+.ti__scan .wta-step__label { font-size: var(--fs-xs); }
+
+/* A wide frame: the three intents sit in a row, the kind over the sentence. */
+@container ta (min-width: 620px) {
+  .ti__asks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ti__ask { flex-direction: column-reverse; align-items: flex-start; justify-content: flex-end; gap: 2px; min-height: 64px; }
+}
+/* Room for both: the picture beside its words. */
+@container ta (min-width: 620px) {
+  .ti__scan { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); grid-template-areas: 'pic top' 'pic end'; grid-template-rows: auto 1fr; column-gap: var(--sp-5); align-items: start; }
+  .ti__scantop { padding-top: var(--sp-2); }
+}
+@container ta (min-width: 760px) {
+  .ti__scan { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); column-gap: var(--sp-6); }
+  .ti__scan .wta-radar { max-width: 380px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ti__ask { transition: none; }
+}

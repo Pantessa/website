@@ -1,5 +1,5 @@
 // Pins for squad landing, the COORDINATOR's contract (2026-11-10): the
-// rules every lane builds inside, as checks. The tour's table (eight sides
+// rules every lane builds inside, as checks. The tour's table (nine sides
 // in order, a door into each, no typed number, no word the product cannot
 // keep), the seats on the home, the page staying a 60-second static page,
 // the posture flag before first paint, and the fences over the landing's
@@ -69,14 +69,15 @@ export function landingCoordPins(check: Check): void {
   // ── The table ──
   const ids = TOUR_SIDES.map((s) => s.id)
   check(
-    'tour table: eight sides in the order a stranger should meet them (where you look, how you ask, how it spreads, what runs while you are away, who else is here, what idle money earns, where it sits, how to build on it); the table follows TOUR_IDS; ids are unique and tourSide() finds each',
-    TOUR_IDS.join() === 'charts,ask,links,autopilots,community,earn,wallet,build' && ids.join() === TOUR_IDS.join() && new Set(ids).size === 8 && TOUR_IDS.every((id) => tourSide(id).id === id && isTourId(id)) && !isTourId('markets') && !isTourId(null),
+    // RE-PINNED 2026-12-17 (Nate: Intent Actions is the first tab, Charts the next): nine sides.
+    'tour table: nine sides in the order a stranger should meet them (what happens between a sentence and a signature, where you look, how you ask, how it spreads, what runs while you are away, who else is here, what idle money earns, where it sits, how to build on it); the table follows TOUR_IDS; ids are unique and tourSide() finds each',
+    TOUR_IDS.join() === 'intents,charts,ask,links,autopilots,community,earn,wallet,build' && ids.join() === TOUR_IDS.join() && new Set(ids).size === 9 && TOUR_IDS.every((id) => tourSide(id).id === id && isTourId(id)) && !isTourId('markets') && !isTourId(null),
     ids.join(','),
   )
   const shapeBad = TOUR_SIDES.filter(
     (s) =>
       !s.label ||
-      s.label.length > 12 ||
+      s.label.length > 14 ||
       !s.claim ||
       s.claim.length > 64 ||
       !/[.?!]$/.test(s.claim) ||
@@ -90,7 +91,7 @@ export function landingCoordPins(check: Check): void {
       s.asks.length > 5,
   )
   check(
-    "tour table: every side's words fit their seats — a label of one or two words (12 characters), a claim that is one short sentence (64), one line for the list (64), a body of three sentences at most (300), three facts at most (90 each), five sentences at most",
+    "tour table: every side's words fit their seats — a label of one or two words (14 characters: Intent Actions is the longest, and it is seen whole in the list, the tab row, the strip and the closing grid), a claim that is one short sentence (64), one line for the list (64), a body of three sentences at most (300), three facts at most (90 each), five sentences at most",
     shapeBad.length === 0,
     shapeBad.map((s) => s.id).join(',') || 'all fit',
   )
@@ -111,8 +112,8 @@ export function landingCoordPins(check: Check): void {
   const bare = hrefs.filter(({ href }) => href.startsWith('#'))
   check('tour table: no door is a BARE page anchor — the tour is also shown on /story, where `#earn` points at nothing; a door to a board on the home is written from the root (`/#earn`)', bare.length === 0, bare.map((h) => `${h.id}:${h.href}`).join(' ') || 'none bare')
   check(
-    'tour table: every side opens a different primary door (eight sides, eight ways in)',
-    new Set(TOUR_SIDES.map((s) => s.doors[0].href)).size === 8,
+    'tour table: every side opens a different primary door (as many ways in as sides)',
+    new Set(TOUR_SIDES.map((s) => s.doors[0].href)).size === TOUR_SIDES.length,
     TOUR_SIDES.map((s) => s.doors[0].href).join(' '),
   )
   // ── No typed number, no word the product cannot keep ──
@@ -290,7 +291,7 @@ export function landingCoordPins(check: Check): void {
   const panels = TOUR_IDS.map((id) => `components/home/tour/sides/${id[0].toUpperCase()}${id.slice(1)}.tsx`)
   const map = code('components/home/tour/sides/index.ts')
   check(
-    "landing panels: every side has its own file and the map names all eight; a side's file reads its words from lib/home-tour/<id>",
+    "landing panels: every side has its own file and the map names all nine; a side's file reads its words from lib/home-tour/<id>",
     panels.every((p) => existsSync(join(ROOT, p))) && TOUR_IDS.every((id) => new RegExp(`\\b${id}: \\w+Side\\b`).test(map)) && TOUR_IDS.every((id, i) => new RegExp(`from '@/lib/home-tour/${id}'`).test(code(panels[i]))),
   )
 
@@ -331,7 +332,7 @@ export async function landingCoordPinsServed(check: Check, base: string): Promis
   check(
     'landing (served): the tour is in the server HTML — the section at #tour and every side named with its own anchor — the page writes no `/chat?prompt=` link, and the tour never says the old brand',
     /id="tour"/.test(html) && TOUR_IDS.every((id) => html.includes(`id="${tourAnchor(id)}"`) || html.includes(`data-tour-tab="${id}"`) || html.includes(`data-tour-side="${id}"`)) && TOUR_SIDES.every((s) => tourHtml.includes(s.label)) && !/\/chat\?prompt=/.test(html) && !/yeetful/i.test(tourHtml),
-    TOUR_IDS.filter((id) => !html.includes(tourAnchor(id))).join(',') || 'all eight',
+    TOUR_IDS.filter((id) => !html.includes(tourAnchor(id))).join(',') || 'all nine',
   )
   const doors = [...new Set(TOUR_SIDES.flatMap((s) => s.doors.map((d) => d.href)).filter((h) => h.startsWith('/')))]
   const dead: string[] = []

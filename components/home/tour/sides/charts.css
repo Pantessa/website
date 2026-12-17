@@ -46,36 +46,6 @@
 .tc__est { min-height: 1.45em; }
 .tc__go { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 
-/* ── We do the rest: the scan, on a sample wallet (./a/SampleScan) ────────
-   The picture, its tiles and its motion are the symbol page's own
-   (components/markets/asset/ways-to-act.css, prefix `wta-`); only the frame
-   round it is drawn here. The sentence keeps three lines of room, so a
-   change of size or market moves nothing under it. */
-.tc__scan { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'top' 'pic' 'end'; gap: var(--sp-3); min-width: 0; padding-top: var(--sp-4); border-top: 1px solid var(--line); font-family: var(--mk-font-ui); color: var(--fg); }
-.tc__scantop { grid-area: top; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.tc__scanpic { grid-area: pic; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.tc__scanend { grid-area: end; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
-.tc__scanhead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); min-height: 18px; }
-.tc__scanlab { color: var(--accent); }
-.tc__scanwhy { margin: 0; max-width: 56ch; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
-.tc__scan .wta-radar { max-width: 400px; }
-/* The small capitals under a tile are drawn for the symbol page; the landing's floor for a label is the scale's smallest step. */
-.tc__scan .wta-node__word { font-size: var(--fs-xs); letter-spacing: 0.06em; }
-.tc__scanstatus { margin: 0; min-height: 1.4em; font-size: var(--fs-xs); letter-spacing: 0.1em; text-align: center; color: var(--muted); }
-.tc__scansay { margin: 0; min-height: 4.5em; max-width: 56ch; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); text-wrap: pretty; }
-.tc__scan .wta__steps { max-width: 420px; }
-.tc__scan .wta-step__label { font-size: var(--fs-xs); }
-/* Room for both: the picture beside its words, the words centred on it. */
-@container tpn (min-width: 600px) {
-  .tc__scan { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); grid-template-areas: 'pic top' 'pic end'; grid-template-rows: auto 1fr; column-gap: var(--sp-6); align-items: start; }
-  .tc__scantop { align-self: end; padding-top: var(--sp-3); }
-}
-/* A wide panel gives the picture more of the row. */
-@container tpn (min-width: 960px) {
-  .tc__scan { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); }
-  .tc__scan .wta-radar { max-width: 420px; }
-}
-
 /* The line under the sentence is two lines long in a frame this narrow once a
    price is in it: the room is held from the first paint, so nothing moves
    when the read lands. */

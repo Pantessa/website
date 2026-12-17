@@ -1,7 +1,8 @@
 // THE TOUR's table (squad landing, 2026-11-10; COORDINATOR-OWNED, frozen
 // after the contract commit — a lane edits its own side's file, never this
-// one). Assembles the eight sides in order and holds the small pure rules
+// one). Assembles the nine sides in order and holds the small pure rules
 // every surface shares: the anchor ids, the hash reader, the slot filler.
+import { meta as intents } from './intents'
 import { meta as charts } from './charts'
 import { meta as ask } from './ask'
 import { meta as links } from './links'
@@ -14,9 +15,9 @@ import { TOUR_IDS, type TourId, type TourSideMeta, type TourSnapshot } from './t
 
 export * from './types'
 
-const BY_ID: Record<TourId, TourSideMeta> = { charts, ask, links, autopilots, community, earn, wallet, build }
+const BY_ID: Record<TourId, TourSideMeta> = { intents, charts, ask, links, autopilots, community, earn, wallet, build }
 
-/** The eight sides, in TOUR_IDS order. */
+/** The nine sides, in TOUR_IDS order. */
 export const TOUR_SIDES: readonly TourSideMeta[] = TOUR_IDS.map((id) => BY_ID[id])
 
 export function tourSide(id: TourId): TourSideMeta {
@@ -25,6 +26,15 @@ export function tourSide(id: TourId): TourSideMeta {
 
 export function isTourId(v: unknown): v is TourId {
   return typeof v === 'string' && (TOUR_IDS as readonly string[]).includes(v)
+}
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
+
+/** How many sides the tour has, as a word ("Nine"). Counted from the table,
+ *  so no surface types the number: the tour's heading, the closing doors and
+ *  /story all read it here. */
+export function tourCountWord(sides: number = TOUR_IDS.length): string {
+  return COUNT_WORDS[sides] ?? String(sides)
 }
 
 /** The section's own anchor: the hero's "see everything" lands here. */

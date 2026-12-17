@@ -1,4 +1,4 @@
-/* THE TOUR, STACKED — /story's section of all eight sides (squad landing,
+/* THE TOUR, STACKED — /story's section of all nine sides (squad landing,
    2026-11-10, lane STORY). Tokens only (README rule 8): no literal colour,
    no px font size, no px radius; light mode comes from the tokens. Sized by
    the section's own container, never the viewport: the brochure's column
@@ -26,7 +26,7 @@
 .stour__title { margin: 0; font-family: var(--font-serif, var(--mk-font-display)); font-weight: 500; font-size: clamp(1.875rem, 4.2cqi, 3rem); line-height: 1.05; letter-spacing: -0.025em; color: var(--fg); text-wrap: balance; }
 .stour__line { margin: 0; max-width: 62ch; font-size: var(--fs-base); line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 
-/* ── The index: eight anchors, one skim ──────────────────────────────── */
+/* ── The index: nine anchors, one skim ───────────────────────────────── */
 .stour__index { min-width: 0; }
 .stour__indexlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .stour__indexitem { min-width: 0; }
@@ -42,7 +42,7 @@
   .stour__indexlist { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
-/* ── The eight blocks ────────────────────────────────────────────────── */
+/* ── The nine blocks ─────────────────────────────────────────────────── */
 .stour__sides { display: flex; flex-direction: column; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
 .stour__side {
   counter-increment: stour;
