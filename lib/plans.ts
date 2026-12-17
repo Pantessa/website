@@ -111,7 +111,7 @@ export function answersEarnedByFee(netFeeUsd: number): number {
 export const ANSWER_PACK = { answers: 1000, priceUsd: 10 } as const
 
 /** Plus's monthly answers. One name, so the card's words and the allowance can never differ. */
-const PLUS_CREDITS = 600
+const PLUS_CREDITS = 1200
 
 export const PLANS: Plan[] = [
   {
@@ -139,15 +139,18 @@ export const PLANS: Plan[] = [
     tagline: 'For people who ask more than they trade',
     priceUsd: 9,
     yearlyUsd: 79,
-    // 600, not 300: the first measured week (inference_calls, 2026-09-18) put
-    // a house answer at $0.0003–0.0014, far under the $0.03 estimate the
-    // fuses are sized on. The maxed-plan rule is held at 1.5¢ an answer — ten
-    // times the measured cost — so a maxed month still never exceeds its price.
+    // 1,200 since 2026-12-17 (it was 600): three Called it scans at
+    // SCAN_ANSWER_PRICE, where 600 held one and a new subscriber met the scan
+    // limit again after a single scan. As chat answers the maxed-plan rule is
+    // now held at 0.75¢ an answer, five times the top of what inference_calls
+    // measured on 2026-09-18 ($0.0003 to $0.0014). A month spent wholly on
+    // scans of very active accounts can cost more in X fees than the plan's
+    // price: accepted, the paid fuse (PAID_DAILY_USD_CAP) bounds the day.
     credits: PLUS_CREDITS,
     popular: true,
     highlights: [
       'Everything in Free',
-      `${PLUS_CREDITS} AI answers each month, on top of the daily free ones`,
+      `${PLUS_CREDITS.toLocaleString('en-US')} AI answers each month, on top of the daily free ones`,
       `Enough for ${Math.floor(PLUS_CREDITS / SCAN_ANSWER_PRICE)} extra Called it ${Math.floor(PLUS_CREDITS / SCAN_ANSWER_PRICE) === 1 ? 'scan' : 'scans'} a month`,
       'Market briefs and "explain this" without the hourly limit',
       'Earned and bought answers still stack, and never expire',

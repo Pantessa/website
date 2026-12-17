@@ -263,7 +263,7 @@ async function copyPins(): Promise<void> {
     const after = (copy as unknown as { afterPayCopy?: (what: string) => string | null }).afterPayCopy
     check(
       'after paying: the dashboard line names the pack’s answers or the plan’s monthly answers from the constants, says they can take a moment, and says nothing for anything else',
-      !!after && (after('pack') ?? '').includes(`${ANSWER_PACK.answers.toLocaleString('en-US')} answers`) && /take a moment/.test(after('pack') ?? '') && (after('plus') ?? '').includes(`${PLAN_BY_ID.plus.credits} answers`) && after('growth') === null && after('<b>') === null && broken(`${after('pack')} ${after('plus')}`).length === 0,
+      !!after && (after('pack') ?? '').includes(`${ANSWER_PACK.answers.toLocaleString('en-US')} answers`) && /take a moment/.test(after('pack') ?? '') && (after('plus') ?? '').includes(`${PLAN_BY_ID.plus.credits.toLocaleString('en-US')} answers`) && after('growth') === null && after('<b>') === null && broken(`${after('pack')} ${after('plus')}`).length === 0,
     )
     check(
       'after paying (review R2-M1): no line on Plan & usage claims a payment from the address alone (anyone can open ?pack=1 or ?upgraded=1): each says "If you just ..." and what happens then, never "Payment received" or "Thank you"',
@@ -277,7 +277,7 @@ async function copyPins(): Promise<void> {
   check('plans: no highlight or tagline breaks a copy rule', broken(highlights).length === 0, `${broken(highlights).join(', ')}`)
   check(
     'plans: Plus says its answers and its scans from the constants, and promises nothing the code does not do',
-    PLAN_BY_ID.plus.highlights.some((h) => h.includes(`${PLAN_BY_ID.plus.credits} `)) && PLAN_BY_ID.plus.highlights.some((h) => h.includes(`${plusScans} `) && /scan/.test(h)) && !/early access/i.test(highlights) && !/\b600\b/.test(code('lib/plans.ts').split('highlights: [')[2] ?? '600'),
+    PLAN_BY_ID.plus.highlights.some((h) => h.includes(`${PLAN_BY_ID.plus.credits.toLocaleString('en-US')} `)) && PLAN_BY_ID.plus.highlights.some((h) => h.includes(`${plusScans} `) && /scan/.test(h)) && !/early access/i.test(highlights) && !/\b600\b/.test(code('lib/plans.ts').split('highlights: [')[2] ?? '600'),
   )
   check(
     'plans: Free states the daily answers as a ceiling and the scan allowance from the constants; only swaps are said to earn',

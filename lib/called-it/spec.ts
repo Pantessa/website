@@ -366,7 +366,7 @@ export const GUEST_SCANS_PER_DAY = 0
 export const FREE_SCANS_PER_DAY = 1
 /**
  * What a new scan costs beyond the free one, in house answers (env XCALLS_SCAN_ANSWERS). 400 answers are $4 at the
- * pack's rate (lib/plans ANSWER_PACK: 1,000 for $10), so the pack holds two scans and Plus's month holds one. Nate
+ * pack's rate (lib/plans ANSWER_PACK: 1,000 for $10), so the pack holds two scans and Plus's month holds three (1,200 answers since 2026-12-17). Nate
  * set it to $4 on 2026-12-15 (it was 100, $1): since the cap went to 800 posts (2026-12-08) a scan costs the house up
  * to $4.01 in X fees, and the price now covers a scan of a very active account. The same price on the site and
  * through x402 (lib/crypto-pay). Drawn from the plan's month first, then the bank, for a wallet session only.
