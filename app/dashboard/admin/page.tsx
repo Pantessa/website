@@ -151,6 +151,21 @@ interface Growth {
   subscribers: { email: string; status: string; createdAt: string }[]
   alertEmails: { email: string; owner: string; alerts: number; lastAt: string }[]
   engagement: Record<string, number> | null
+  /** Older servers answer without it: the row hides. */
+  reach?: {
+    xScans: {
+      total: number
+      window: number
+      delta: number | null
+      handles: number
+      handlesWindow: number
+      requestersWindow: number
+      posts: number
+      calls: number
+      costWindowUsd: number
+    } | null
+    connectedWallets: { total: number; window: number; delta: number | null; traded: number }
+  }
   topWatched: { symbol: string; n: number }[]
   topTraded: { symbol: string; n: number; usd: number }[]
   failures: { kind: string; n: number; funded: number; fundsUsd: number }[]
@@ -524,6 +539,42 @@ export default function AdminPage() {
           sub={data.accounts.ok ? `${t.accountsAllTime} email + Google accounts ever` : 'Coinbase did not answer'}
         />
       </div>
+
+      {/* 1b — reach: Called it scans, and every wallet that ever connected */}
+      {data.reach && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+          <Stat
+            label={`X scans · ${w}`}
+            value={data.reach.xScans ? String(data.reach.xScans.window) : '—'}
+            delta={data.reach.xScans?.delta}
+            sub={
+              data.reach.xScans
+                ? `${data.reach.xScans.handlesWindow} accounts · ${data.reach.xScans.requestersWindow} people asked · ${usd(data.reach.xScans.costWindowUsd)} spent`
+                : 'the scans table did not answer'
+            }
+          />
+          <Stat
+            label="X scans · all time"
+            value={data.reach.xScans ? String(data.reach.xScans.total) : '—'}
+            sub={
+              data.reach.xScans
+                ? `${data.reach.xScans.handles} accounts · ${data.reach.xScans.posts.toLocaleString()} posts read · ${data.reach.xScans.calls.toLocaleString()} calls found`
+                : undefined
+            }
+          />
+          <Stat
+            label="Connected wallets · all time"
+            value={data.reach.connectedWallets.total.toLocaleString()}
+            sub={`${data.reach.connectedWallets.traded} of them signed a trade`}
+          />
+          <Stat
+            label={`New connected wallets · ${w}`}
+            value={String(data.reach.connectedWallets.window)}
+            delta={data.reach.connectedWallets.delta}
+            sub="first seen connected in the window"
+          />
+        </div>
+      )}
 
       {/* 2 — money, by where it came from */}
       <Card className="mt-3">

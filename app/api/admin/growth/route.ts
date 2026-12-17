@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import prisma from '@/lib/db'
 import { getAuthAddress } from '@/lib/api-key'
-import { isAdminAddress, isTestWallet, TEST_WALLETS } from '@/lib/admin'
+import { adminWallets, isAdminAddress, isTestWallet, TEST_WALLETS } from '@/lib/admin'
 import { REAL_TRAFFIC_SQL } from '@/lib/value-origin'
 import { COUNTED_EVENT_SQL } from '@/lib/link-receipt-verify'
 import { isCdpListingConfigured, listCdpEndUsers, type CdpEndUser } from '@/lib/cdp'
@@ -88,7 +88,11 @@ export async function GET(req: NextRequest) {
   const since = new Date(now - (days - 1) * 86_400_000)
   since.setUTCHours(0, 0, 0, 0)
 
-  const [turnRows, traderRows, weeklyRows, creatorRows, claimRows, engagement, topWatched, topTraded, linkFunnel, subscribers, alertEmails, failures, cdp, arrivals] =
+  const prevSince = new Date(since.getTime() - days * 86_400_000)
+  // Our own wallets as an X scan's requester id (`w:<wallet>`), for the strangers toggle.
+  const ourRequesters = [...new Set([...testers, ...adminWallets()])].map((w) => `w:${w}`)
+
+  const [turnRows, traderRows, weeklyRows, creatorRows, claimRows, engagement, topWatched, topTraded, linkFunnel, subscribers, alertEmails, failures, cdp, arrivals, xScanRows, connectedRows] =
     await Promise.all([
       // THE money query. `creator` = who is owed half the fee: the link's
       // creator, else (no link on the turn) whoever first referred the wallet.
@@ -269,6 +273,59 @@ export async function GET(req: NextRequest) {
            OR a.wallet IN (SELECT w FROM money)
            OR a.wallet IN (SELECT w FROM handles)
         ORDER BY a.last_at DESC LIMIT ${ARRIVAL_LIMIT}
+      `), []),
+      // Called it: X scans that read something. A 'finish' row is the second
+      // half of a scan already counted; harness and drill scans are internal.
+      soft('xScans', prisma.$queryRaw<XScanRow[]>(Prisma.sql`
+        SELECT count(*)::int AS total,
+               count(*) FILTER (WHERE started_at >= ${since})::int AS win,
+               count(*) FILTER (WHERE started_at >= ${prevSince} AND started_at < ${since})::int AS prev,
+               count(DISTINCT handle)::int AS handles,
+               count(DISTINCT handle) FILTER (WHERE started_at >= ${since})::int AS handles_win,
+               count(DISTINCT requested_by) FILTER (WHERE started_at >= ${since})::int AS requesters_win,
+               coalesce(sum(posts_read), 0)::int AS posts,
+               coalesce(sum(calls_found), 0)::int AS calls,
+               coalesce(sum(cost_usd) FILTER (WHERE started_at >= ${since}), 0)::float AS cost_win
+        FROM x_scans
+        WHERE NOT is_internal
+          AND (provider IS NULL OR provider <> 'finish')
+          AND (status IN ('running', 'done') OR (status = 'failed' AND posts_read > 0))
+          AND (NOT ${external} OR coalesce(requested_by, '') <> ALL(${ourRequesters}))
+      `), []),
+      // Every wallet ever seen connected, with when it was first seen: the
+      // browser's own connect beacon (visitor_events 'wallet_seen', fenced
+      // like the flows page: no team, no bots, no internal hosts; kept 120
+      // days) plus every table a wallet leaves a row in (the arrivals list's
+      // own union, uncapped). Accounts' embedded wallets join in below.
+      soft('connected', prisma.$queryRaw<{ wallet: string; first_at: Date }[]>(Prisma.sql`
+        WITH seen AS (
+          SELECT lower(wallet) AS w, min(created_at) AS f FROM visitor_events
+            WHERE kind = 'event' AND label = 'wallet_seen' AND wallet IS NOT NULL
+              AND NOT is_internal AND NOT is_team AND NOT team_claimed AND NOT is_bot GROUP BY 1
+          UNION ALL
+          SELECT lower(owner_address), min(created_at) FROM chats WHERE NOT is_internal AND owner_address <> '' GROUP BY 1
+          UNION ALL
+          SELECT lower(owner_address), min(created_at) FROM wallet_working_sets WHERE NOT is_internal GROUP BY 1
+          UNION ALL
+          SELECT lower(owner), min(created_at) FROM watchlists WHERE NOT is_internal GROUP BY 1
+          UNION ALL
+          SELECT lower(creator), min(created_at) FROM intent_links WHERE creator IS NOT NULL AND NOT is_internal GROUP BY 1
+          UNION ALL
+          SELECT lower(wallet_address), min(created_at) FROM embed_turns WHERE wallet_address IS NOT NULL AND ${REAL} GROUP BY 1
+          UNION ALL
+          SELECT lower(wallet), min(created_at) FROM ask_failures WHERE wallet IS NOT NULL AND NOT is_internal GROUP BY 1
+        ), money AS (
+          SELECT DISTINCT wallet_address AS w FROM (${SIGNED}) t WHERE t.wallet_address IS NOT NULL
+        ), handles AS (
+          SELECT DISTINCT creator AS w FROM creator_handles
+        )
+        SELECT w AS wallet, min(f) AS first_at FROM seen
+        WHERE w ~ '^0x[0-9a-f]{40}$'
+        GROUP BY 1
+        -- The arrivals list's legacy-harness fence: before the is_internal
+        -- stamp, only a wallet with real money or a claimed page counts.
+        HAVING min(f) >= ${new Date(INTERNAL_STAMP_SINCE)}
+            OR w IN (SELECT w FROM money) OR w IN (SELECT w FROM handles)
       `), []),
     ])
 
@@ -457,6 +514,21 @@ export async function GET(req: NextRequest) {
   const emailByWallet = new Map<string, string>()
   for (const u of cdp.users) if (u.email) for (const w of u.wallets) emailByWallet.set(w, u.email)
 
+  // ── Reach: X scans and connected wallets ─────────────────────────────────
+  const xs = xScanRows[0] ?? null
+  const firstSeen = new Map<string, number>()
+  const see = (w: string, at: number) => {
+    const k = w.toLowerCase()
+    if (external && (isTestWallet(k) || isAdminAddress(k))) return
+    const was = firstSeen.get(k)
+    if (was == null || at < was) firstSeen.set(k, at)
+  }
+  for (const r of connectedRows) see(r.wallet, r.first_at.getTime())
+  for (const u of cdp.users) for (const w of u.wallets) if (/^0x[0-9a-fA-F]{40}$/.test(w)) see(w, Date.parse(u.createdAt))
+  const seenAt = [...firstSeen.values()]
+  const connectedWin = seenAt.filter((at) => at >= winStart).length
+  const connectedPrev = seenAt.filter((at) => at >= prevStart && at < winStart).length
+
   const eng = engagement[0] ?? null
   const funnelOf = (k: string) => linkFunnel.find((f) => f.kind === k) ?? { n: 0, wallets: 0 }
 
@@ -542,6 +614,25 @@ export async function GET(req: NextRequest) {
     subscribers: subscribers.map((s) => ({ email: s.email, status: s.status, createdAt: s.created_at.toISOString() })),
     alertEmails: alertEmails.map((a) => ({ email: a.email, owner: a.owner, alerts: a.n, lastAt: a.last_at.toISOString() })),
     engagement: eng,
+    reach: {
+      xScans: xs && {
+        total: xs.total,
+        window: xs.win,
+        delta: deltaPct(xs.win, xs.prev),
+        handles: xs.handles,
+        handlesWindow: xs.handles_win,
+        requestersWindow: xs.requesters_win,
+        posts: xs.posts,
+        calls: xs.calls,
+        costWindowUsd: r2(xs.cost_win),
+      },
+      connectedWallets: {
+        total: firstSeen.size,
+        window: connectedWin,
+        delta: deltaPct(connectedWin, connectedPrev),
+        traded: traders.length,
+      },
+    },
     topWatched,
     topTraded: topTraded.map((t) => ({ ...t, usd: r2(t.usd) })),
     failures: failures.map((f) => ({ kind: f.kind, n: f.n, funded: f.funded, fundsUsd: r2(f.funds_usd) })),
@@ -639,6 +730,17 @@ interface CreatorRow {
   connects: number
   signs: number
   referred: number
+}
+interface XScanRow {
+  total: number
+  win: number
+  prev: number
+  handles: number
+  handles_win: number
+  requesters_win: number
+  posts: number
+  calls: number
+  cost_win: number
 }
 interface EngagementRow {
   [k: string]: number
