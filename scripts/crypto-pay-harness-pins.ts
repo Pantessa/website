@@ -116,6 +116,6 @@ export async function cryptoPayServedPins(check: Check, BASE: string): Promise<v
   const batch = await fetch(`${BASE}/api/x402/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }]) })
   check('crypto pay (served): the MCP door refuses a JSON-RPC batch', batch.status === 400, String(batch.status))
   const page = await (await fetch(`${BASE}/pricing`)).text()
-  check('crypto pay (served): /pricing sells the pack by card, and shows the USDC button to a visitor with no wallet exactly where the door is open', /Buy for \$10/.test(page) && /data-pay-usdc/.test(page) === open && (!open || /data-pay-wallet="none"/.test(page)))
+  check('crypto pay (served): /pricing sells the pack by card, and shows the USDC button to a visitor with no wallet exactly where the door is open', /Buy \$10<span[^>]*> by card</.test(page) && /data-pay-usdc/.test(page) === open && (!open || /data-pay-wallet="none"/.test(page)))
   check('crypto pay (served): the subscription button says how it is paid', />Pay by Card</.test(page))
 }

@@ -6,6 +6,9 @@
 //
 // Where the server also takes USDT (on Arbitrum, `usdtChain`), a second button pays the same price the same way.
 //
+// `marks` (the pack card in the plan row, 2026-12-17): each button reads "Buy $10" with the token's mark beside it,
+// to sit under the card button drawn the same way. The token's name stays in the label for a screen reader.
+//
 // Drawn wherever the server says the door is open, wallet or no wallet (Nate, 2026-12-15: a visitor should see that
 // USDC is taken before connecting anything). A press with no wallet goes through lib/use-connect-to-act: the
 // connect-only door opens, and the payment starts the moment a wallet lands. No sign-in is asked: the signature on
@@ -30,6 +33,7 @@ import { readStableBalances } from '@/lib/use-stable-balances'
 import FundFromWallet from '@/components/pay/FundFromWallet'
 import '@/components/pay/pay.css'
 import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '@/lib/wallet-refusal'
+import { BuyLabel, TokenMark } from '@/app/pricing/buy-label'
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
 
@@ -45,7 +49,7 @@ async function usdcOnBase(address: string): Promise<number | null> {
   return base.stable.balance
 }
 
-export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null, backHref = null, backLabel = 'Go back', onAsk }: { open: boolean; chainName?: string; usdtChain?: string | null; backHref?: string | null; backLabel?: string; /** Inside the chat: a suggested swap is sent in the same thread. */ onAsk?: (ask: string) => void }) {
+export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null, backHref = null, backLabel = 'Go back', marks = false, onAsk }: { open: boolean; chainName?: string; usdtChain?: string | null; backHref?: string | null; backLabel?: string; marks?: boolean; /** Inside the chat: a suggested swap is sent in the same thread. */ onAsk?: (ask: string) => void }) {
   const { address, isConnected, chainId: walletChainId, connector } = useAccount()
   const { address: sessionAddress } = useSession()
   const { signTypedDataAsync } = useSignTypedData()
@@ -160,16 +164,24 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
 
   const here = isConnected && address ? address : null
   const where = usdtChain ? `USDC on ${chainName} or USDT on ${usdtChain}` : `USDC on ${chainName}`
+  const label = (token: PaySymbol) =>
+    marks ? (
+      <BuyLabel usd={pack.usd} how={`in ${token}`}>
+        <TokenMark symbol={token} />
+      </BuyLabel>
+    ) : (
+      `Pay $${pack.usd} in ${token}`
+    )
   return (
     <div className="pricing__usdc" data-pay-usdc data-pay-wallet={here ? 'connected' : 'none'}>
       {!done && (
         <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDC" disabled={busy !== null} onClick={() => act('USDC')}>
-          {paying === 'USDC' && busy ? busy : `Pay $${pack.usd} in USDC`}
+          {paying === 'USDC' && busy ? busy : label('USDC')}
         </button>
       )}
       {!done && usdtChain ? (
         <button type="button" className="btn btn--ghost pricing__cta" data-pay-token="USDT" disabled={busy !== null} onClick={() => act('USDT')}>
-          {paying === 'USDT' && busy ? busy : `Pay $${pack.usd} in USDT`}
+          {paying === 'USDT' && busy ? busy : label('USDT')}
         </button>
       ) : null}
       {!done && !note && (

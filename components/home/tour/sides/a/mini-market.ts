@@ -47,6 +47,12 @@ export function miniSideLabel(side: MiniSide): string {
   return side === 'long' ? `Long ${MINI_LEVERAGE}x` : 'Buy'
 }
 
+/** The intent a market stands for on the Intent Actions side: a perp opens
+ *  long, everything else is bought (its ticket's first opening side). */
+export function miniIntentSide(market: Pick<MiniMarketMeta, 'kind' | 'sides'>): MiniSide {
+  return market.kind === 'perp' && market.sides.includes('long') ? 'long' : market.sides[0]
+}
+
 /** The three markets, each with the sides its own ticket offers. A symbol
  *  the chart table does not know, or one with no opening side, is left out. */
 export function miniMarkets(symbols: readonly string[] = MINI_SYMBOLS): MiniMarketMeta[] {

@@ -165,9 +165,9 @@ export default async function StoryPage() {
         {/* Their meters vs ours + the six lines they cannot sell */}
         <MarketsBand />
 
-        {/* THE TOUR, STACKED (squad landing, 2026-11-10): the home's eight
+        {/* THE TOUR, STACKED (squad landing, 2026-11-10): the home's nine
             sides all at once, one under another, live — the product's whole
-            story in eight parts. Both snapshots are read at render through
+            story in nine parts. Both snapshots are read at render through
             their cached readers, so the page stays ISR. */}
         <StoryTour data={tour} read={read} />
 

@@ -1,5 +1,5 @@
 /* THE TOUR's shell (squad landing, 2026-11-10; lane STAGE owns this file).
-   The list of the eight sides, the stage that shows the selected side, the
+   The list of the nine sides, the stage that shows the selected side, the
    phone's accordion and the returning visitor's strip. Rides the markets
    look (--mk-*) and the ONE SCALE (--sp-* / --fs-* / --r-* / --dur-*) the way
    components/home/read.css does: NO literal colour, NO px font size, NO px
@@ -23,7 +23,7 @@
 :root[data-home='return'] .tour:not([data-tour-forced]) .tour__full { display: none; }
 :root[data-home='return'] .tour:not([data-tour-forced]) { padding: 0; }
 
-/* ── The strip: eight doors, one row ──────────────────────────────────── */
+/* ── The strip: nine doors, one row ───────────────────────────────────── */
 .tour__strip { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surf-1); overflow: hidden; }
 .tour__striprow { display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .tour__striprow::-webkit-scrollbar { display: none; }
@@ -129,13 +129,13 @@
   .tour__idx, .tour__tabline { display: none; }
   .tour__icon { width: 16px; height: 16px; margin-top: 0; }
   .tour__tablabel { font-size: var(--fs-md); white-space: nowrap; }
-  /* Four of the eight panels stand within a few px of this at a 1280 window: they share one height. */
+  /* Four of the panels stand within a few px of this at a 1280 window: they share one height. */
   .tour__panel { --tour-floor-base: 32rem; }
 }
 
-/* ── PHONE: the eight rows stay a list; the open side sits under its row ──
+/* ── PHONE: the nine rows stay a list; the open side sits under its row ──
    FOLDED IN THE FIRST PAINT. The point of the section is the list, so on a
-   phone all eight rows fit one screen and nothing is open until a tap. The
+   phone the nine rows read as one list and nothing is open until a tap. The
    server's HTML is the same for every layout and carries the first side's
    stage (wide and mid show it); here the stage is hidden until the shell
    marks a side open (data-tour-open on the body), so the fold needs no
@@ -150,7 +150,7 @@
   .tour__body { --tour-layout: phone; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
   .tour__body:not([data-tour-open]) .tour__stage { display: none; }
   .tour__list { display: contents; }
-  /* Folded, the whole section fits one phone screen (the head and eight rows between the stuck tabs and the
+  /* Folded, the whole section fits one phone screen (the head and nine rows between the stuck tabs and the
      bottom bar): the hide control rides the eyebrow's line so the heading keeps the full width and one line. */
   .tour__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); row-gap: var(--sp-2); align-items: center; }
   .tour__headtext { display: contents; }

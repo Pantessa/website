@@ -1,4 +1,4 @@
-// Pins for squad landing, lane STORY (2026-11-10): /story carries the tour stacked — all eight sides, one provider, the page still static.
+// Pins for squad landing, lane STORY (2026-11-10): /story carries the tour stacked — all nine sides, one provider, the page still static.
 // THE LANE OWNS THIS FILE. It is already wired into scripts/test-api.ts and
 // package.json by the contract commit — fill the two functions, never edit
 // the harness. Pure checks (rules, tables, source) go in the first; checks
@@ -49,7 +49,7 @@ export function landingStoryPins(check: Check): void {
     page.indexOf('<MarketsBand />') > 0 && page.indexOf('<MarketsBand />') < page.indexOf('<StoryTour data={tour} read={read} />') && page.indexOf('<StoryTour') < page.indexOf('<ShareBand />'),
   )
 
-  // The section: one provider, all eight panels in table order, the home's anchors.
+  // The section: one provider, all nine panels in table order, the home's anchors.
   check(
     'story: StoryTour is a client component wrapping the section in ONE TourProvider (one connect door) fed the server snapshots',
     /^'use client'/.test(src('components/story/StoryTour.tsx')) &&
@@ -76,8 +76,8 @@ export function landingStoryPins(check: Check): void {
       !/next\/link|redirectTo|prompt=/.test(tour),
   )
   check(
-    'story: TOUR_PANELS covers exactly the eight tour ids (the stack shows all eight)',
-    TOUR_IDS.length === 8 && TOUR_IDS.every((id) => new RegExp(`\\b${id}:`).test(code('components/home/tour/sides/index.ts'))),
+    'story: TOUR_PANELS covers exactly the nine tour ids (the stack shows all nine)',
+    TOUR_IDS.length === 9 && TOUR_IDS.every((id) => new RegExp(`\\b${id}:`).test(code('components/home/tour/sides/index.ts'))),
   )
 
   // CSS: tokens only, container-sized, reduced motion, nothing sticky.
@@ -100,13 +100,13 @@ export async function landingStoryPinsServed(check: Check, base: string): Promis
   const ids = TOUR_IDS.map((id) => `id="tour-${id}"`)
   const at = ids.map((k) => html.indexOf(k))
   check(
-    'story (served): the section #tour and eight `id="tour-<id>"` blocks, once each, in table order',
+    'story (served): the section #tour and nine `id="tour-<id>"` blocks, once each, in table order',
     /<section class="stour" id="tour" data-story-tour="true"/.test(html) &&
       ids.every((k) => html.split(k).length === 2) && at.every((n, i) => n > 0 && (i === 0 || at[i - 1] < n)),
     at.join(','),
   )
   check(
-    'story (served): eight panels rendered (data-tour-panel), eight index anchors, one h1 on the page, the section title an h2',
+    'story (served): nine panels rendered (data-tour-panel), nine index anchors, one h1 on the page, the section title an h2',
     TOUR_IDS.every((id) => html.includes(`data-tour-panel="${id}"`) && html.includes(`href="#tour-${id}"`)) &&
       (html.match(/<h1[\s>]/g) ?? []).length === 1 && /<h2 class="stour__title" id="stour-title">/.test(html),
     `h1=${(html.match(/<h1[\s>]/g) ?? []).length}`,

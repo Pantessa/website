@@ -5,7 +5,7 @@
 // ask STAGE for a change). Every side's panel is the same two columns: the
 // words on the left (claim, body, facts, the sentences it can run, the
 // doors) and a live miniature on the right (`children` — the side's own
-// demo). One shape, so eight panels read as one product.
+// demo). One shape, so nine panels read as one product.
 //
 //   <TourPanel side={meta}> …the demo… </TourPanel>
 //
@@ -18,14 +18,12 @@ import { tourAnchor, tourBody, tourFacts, tourJourney, type TourAsk, type TourSi
 import { useTour } from './context'
 import './panel.css'
 
-export function TourPanel({ side, children, demoLabel, after }: { side: TourSideMeta; children?: ReactNode; demoLabel?: string; after?: ReactNode }) {
+export function TourPanel({ side, children, demoLabel }: { side: TourSideMeta; children?: ReactNode; demoLabel?: string }) {
   return (
     <div className="tpn-seat" data-tour-panel={side.id}>
-      <article className={`tpn${after != null ? ' tpn--after' : ''}`} aria-labelledby={`${tourAnchor(side.id)}-claim`}>
+      <article className="tpn" aria-labelledby={`${tourAnchor(side.id)}-claim`}>
         <TourCopy side={side} />
         {children != null && <TourDemo label={demoLabel ?? `${side.label}, live`}>{children}</TourDemo>}
-        {/* A third part (its root wears `tpn__after`): a row of its own under the words and the miniature. */}
-        {after}
       </article>
     </div>
   )

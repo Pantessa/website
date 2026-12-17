@@ -350,7 +350,7 @@ export default function MarketsIndex({
   stripLead?: ReactNode
   /** THE LANDING's seats (squad landing, 2026-11-10): `tour` renders under
    *  the lead and above the market data (components/home/tour/Tour — the
-   *  eight sides of the product); `how` REPLACES the small "How a chart
+   *  nine sides of the product); `how` REPLACES the small "How a chart
    *  executes" card under the boards (components/home/HowItWorks); `close`
    *  renders last in the data column (components/home/ClosingDoors). */
   tour?: ReactNode

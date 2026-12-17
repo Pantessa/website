@@ -5,7 +5,7 @@
  */
 
 /* ── The pay buttons' own lines (moved here from app/pricing/pricing-sleek.css) ── */
-.pricing__usdc { margin-top: 10px; display: grid; gap: 8px; }
+.pricing__usdc { margin-top: 8px; display: grid; gap: 8px; }
 .pricing__usdcfine { margin: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
 .pricing__usdcnote { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--gold); }
 .pricing__usdcnote--done { color: var(--fg); }

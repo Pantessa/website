@@ -117,7 +117,7 @@ export async function landingClosePinsServed(check: Check, base: string): Promis
   // The closing grid: the table's primary doors, in order, journey-labelled.
   const doors = [...close.matchAll(/<a\b[^>]*class="closing__door"[^>]*>/g)].map((m) => ({ href: /href="([^"]+)"/.exec(m[0])?.[1] ?? '', journey: /data-journey="([^"]+)"/.exec(m[0])?.[1] ?? '' }))
   const want = TOUR_SIDES.map((s) => ({ href: primaryOf(s.doors).href.replace(/&/g, '&amp;'), journey: `Closing: ${s.label}` }))
-  check('close (served): eight doors = each side’s primary door, in tour order', JSON.stringify(doors) === JSON.stringify(want), doors.map((d) => d.href).join(','))
+  check('close (served): nine doors = each side’s primary door, in tour order', JSON.stringify(doors) === JSON.stringify(want), doors.map((d) => d.href).join(','))
   const quiet = [...close.matchAll(/class="closing__quietlink"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*class="closing__quietlink"/g)].map((m) => m[1] ?? m[2])
   check('close (served): the quiet row is the six public pages', JSON.stringify(quiet) === JSON.stringify(QUIET), quiet.join(','))
 

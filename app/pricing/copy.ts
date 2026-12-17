@@ -120,6 +120,19 @@ export const FACTS = {
   ],
 } as const
 
+/** The pack's card in the plan row, beside Free and Plus. */
+export const PACK_CARD = {
+  name: 'Pack',
+  tagline: 'Answers you buy once, with no subscription',
+  per: 'once',
+  highlights: [
+    `${n(N.packAnswers)} AI answers, bought once`,
+    `Enough for ${plural(N.packScans, 'Called it scan')}`,
+    'They stay in your account until you use them, and never expire',
+    'No subscription, nothing to cancel',
+  ],
+} as const
+
 /** The last line of the "more answers" cell where the USDC door is open (app/pricing/page.tsx swaps it in). */
 export const PAY_LINE_USDC = 'Pay by card through Stripe, or pay for the pack in USDC from your wallet.'
 
