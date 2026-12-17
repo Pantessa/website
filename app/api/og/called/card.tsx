@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og'
 import { cutPMarkSvg } from '@/lib/og-marks'
 import { OG_DISPLAY, OG_MONO, brandOgFonts, ogTrack } from '@/lib/og-brand-fonts'
 import type { BoardCall, BoardEntry } from '@/lib/called-it/gtm'
-import { ADDED_MARK, VERDICT_WORDS, headlineScope, judgedLine, moveLine, pickCalls, sinceLine, type CalledCall, type CalledRecord, type CallVerdict } from '@/lib/called-it/spec'
+import { ADDED_MARK, JUDGE_DAYS, VERDICT_WORDS, fmtMove, headlineScope, judgedLine, moveLine, pickCalls, sinceLine, type CalledCall, type CalledRecord, type CallVerdict } from '@/lib/called-it/spec'
 import {
   OG_CALL,
   OG_COLUMN,
@@ -733,9 +733,165 @@ function ProfileCard({ input, address }: { input: CalledCardInput; address: stri
   )
 }
 
+// ── THE DOOR (2026-12-17, Nate: "a nicer more informed meta card on what the page does") ──
+// What pantessa.com/x unfurls as. It was "Whose calls?" beside three empty
+// outlines, which said nothing about what a visitor gets. Now, left: the page's
+// own headline, the door (a handle to type), and the three things that happen.
+// Right: an EXAMPLE record, labeled as one. Its price line is nobody's market
+// (a sum of sines), and its four calls are judged by the product's own rule on
+// that line: the close JUDGE_DAYS later. So the picture shows a hit beside a
+// miss, a bear beside a bull, and a call too recent to judge, and names
+// nobody. A sample post's words are grey bars: no quote is invented.
+
+const DOOR_COLUMN = { x: 48, y: 40, w: 392, h: 550 } as const
+const DOOR_PANEL = { x: 484, y: 40, w: 672, h: 550 } as const
+const DOOR_HEAD = 46
+const DOOR_CARD = { w: 236, h: 104 } as const
+/** The example line: 61 points, six days apart (about a year), so JUDGE_DAYS is five points on. */
+const DOOR_POINTS = 60
+const DOOR_STEP_DAYS = 6
+const doorWave = (i: number) => Math.sin(i / 6.2) * 46 + Math.sin(i / 2.3) * 12 - (i - 30) * 0.9
+const doorPrice = (i: number) => 100 - doorWave(i) * 0.5
+const doorX = (i: number) => DOOR_PANEL.x + 40 + ((DOOR_PANEL.w - 80) * i) / DOOR_POINTS
+const doorY = (i: number) => DOOR_PANEL.y + 318 + doorWave(i) * 1.2
+
+interface DoorSample {
+  /** Where on the line the post was made. */
+  i: number
+  stance: 'bull' | 'bear'
+  /** Its card sits above the line, or below it. */
+  top: boolean
+  /** The card's left edge, from the panel's. */
+  left: number
+}
+const DOOR_SAMPLES: readonly DoorSample[] = [
+  { i: 16, stance: 'bull', top: true, left: 80 },
+  { i: 27, stance: 'bull', top: false, left: 104 },
+  { i: 40, stance: 'bear', top: false, left: 356 },
+  { i: 57, stance: 'bull', top: true, left: 412 },
+]
+
+/** One sample, judged the way a real call is: the close JUDGE_DAYS later, in the direction it called. */
+function doorJudge(s: DoorSample): { verdict: CallVerdict; move: string } {
+  const ahead = Math.round(JUDGE_DAYS / DOOR_STEP_DAYS)
+  const open = s.i + ahead > DOOR_POINTS
+  const pct = doorPrice(Math.min(DOOR_POINTS, s.i + ahead)) / doorPrice(s.i) - 1
+  if (open) return { verdict: 'open', move: `${fmtMove(pct)} so far` }
+  return { verdict: (s.stance === 'bull' ? pct > 0 : pct < 0) ? 'right' : 'wrong', move: `${fmtMove(pct)} in ${JUDGE_DAYS} days` }
+}
+
+const doorCardBox = (s: DoorSample) => ({ x: DOOR_PANEL.x + s.left, y: s.top ? DOOR_PANEL.y + DOOR_HEAD + 24 : DOOR_PANEL.y + DOOR_PANEL.h - 26 - DOOR_CARD.h, w: DOOR_CARD.w, h: DOOR_CARD.h })
+
+function doorSvg(): string {
+  const P = DOOR_PANEL
+  const pts: string[] = []
+  for (let i = 0; i <= DOOR_POINTS; i++) pts.push(`${doorX(i).toFixed(1)} ${doorY(i).toFixed(1)}`)
+  const parts: string[] = [
+    `<rect x="${P.x + 0.5}" y="${P.y + 0.5}" width="${P.w - 1}" height="${P.h - 1}" fill="none" stroke="${LINE}" stroke-width="1"/>`,
+    `<line x1="${P.x}" y1="${P.y + DOOR_HEAD + 0.5}" x2="${P.x + P.w}" y2="${P.y + DOOR_HEAD + 0.5}" stroke="${LINE}" stroke-width="1"/>`,
+    `<path d="M${pts.join('L')}" fill="none" stroke="${INK}" stroke-width="2.25" stroke-linejoin="miter" stroke-linecap="butt"/>`,
+  ]
+  const pin = 24
+  for (const s of DOOR_SAMPLES) {
+    const { verdict } = doorJudge(s)
+    const box = doorCardBox(s)
+    const x = n2(doorX(s.i))
+    const y = n2(doorY(s.i))
+    parts.push(
+      `<line x1="${x}" y1="${s.top ? box.y + box.h : box.y}" x2="${x}" y2="${y}" stroke="${TONE[verdict]}" stroke-width="1.5"/>`,
+      `<path d="${cutBox(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, CARD_CUT)}" fill="${CARD_BG}" stroke="${TONE[verdict]}" stroke-opacity="0.7" stroke-width="1.25"/>`,
+      // The post's words, as two grey bars.
+      `<rect x="${box.x + 16}" y="${box.y + 46}" width="${box.w - 32}" height="7" fill="rgba(255,255,255,0.16)"/>`,
+      `<rect x="${box.x + 16}" y="${box.y + 60}" width="${Math.round((box.w - 32) * 0.62)}" height="7" fill="rgba(255,255,255,0.16)"/>`,
+      `<rect x="${n2(x - pin / 2 - 2)}" y="${n2(y - pin / 2 - 2)}" width="${pin + 4}" height="${pin + 4}" fill="${BG}"/>`,
+      tileSvg(x - pin / 2, y - pin / 2, pin, verdict),
+    )
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_SIZE.w}" height="${OG_SIZE.h}" viewBox="0 0 ${OG_SIZE.w} ${OG_SIZE.h}">${parts.join('')}</svg>`
+}
+
+const DOOR_STEPS = ['A year of their posts is read', 'Each market call is pinned to its day', `Judged on the price ${JUDGE_DAYS} days later`] as const
+const DOOR_LEGEND: readonly CallVerdict[] = ['right', 'wrong', 'open']
+
+function DoorCard({ address }: { address: string }) {
+  const C = DOOR_COLUMN
+  const P = DOOR_PANEL
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', position: 'relative', background: BG, fontFamily: 'Geist' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={toDataUri(doorSvg())} width={OG_SIZE.w} height={OG_SIZE.h} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
+
+      {/* The panel's head: what the drawing is, and what its colours mean. */}
+      <div style={{ position: 'absolute', left: P.x, top: P.y, width: P.w, height: DOOR_HEAD, display: 'flex', alignItems: 'center', padding: '0 22px' }}>
+        <span style={{ color: SOFT, fontFamily: MONO, fontSize: 12.5, letterSpacing: track(12.5), whiteSpace: 'nowrap' }}>EXAMPLE RECORD</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginLeft: 'auto' }}>
+          {DOOR_LEGEND.map((v) => (
+            <div key={v} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <div style={{ display: 'flex', width: 9, height: 9, background: TONE[v], flexShrink: 0 }} />
+              <span style={{ color: MUTED, fontFamily: MONO, fontSize: 11.5, letterSpacing: track(11.5), whiteSpace: 'nowrap' }}>{VERDICT_WORDS[v].toUpperCase()}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {DOOR_SAMPLES.map((s) => {
+        const { verdict, move } = doorJudge(s)
+        const box = doorCardBox(s)
+        return (
+          <div key={s.i} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, display: 'flex', flexDirection: 'column', padding: '12px 16px 0 16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 24 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={tileUri(20, verdict)} width={20} height={20} alt="" />
+              <span style={{ color: TONE[verdict], fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap' }}>{sentenceCase(VERDICT_WORDS[verdict])}</span>
+              <span style={{ color: MUTED, fontFamily: MONO, fontSize: 11, letterSpacing: track(11), marginLeft: 'auto', whiteSpace: 'nowrap' }}>{s.stance === 'bull' ? 'BULL' : 'BEAR'}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', marginTop: 38, height: 20 }}>
+              <span style={{ color: TONE[verdict], fontFamily: MONO, fontSize: 13.5, fontWeight: 600, letterSpacing: 0.2, whiteSpace: 'nowrap' }}>{move}</span>
+            </div>
+          </div>
+        )
+      })}
+
+      <div style={{ position: 'absolute', left: C.x, top: C.y, width: C.w, height: C.h, display: 'flex', flexDirection: 'column' }}>
+        <Lockup size={30} label="CALLED IT" />
+
+        {/* The page's own headline, a line per row. */}
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 36, color: INK, fontFamily: DISPLAY, fontWeight: 600, fontSize: 62, letterSpacing: -1.6, lineHeight: 1.02 }}>
+          <span>See who</span>
+          <span>actually</span>
+          <span>called it.</span>
+        </div>
+
+        {/* The door: a handle to type. */}
+        <div style={{ display: 'flex', alignItems: 'center', marginTop: 28, width: C.w, height: 54, border: `1.5px solid ${VIOLET}` }}>
+          <span style={{ color: VIOLET, fontFamily: MONO, fontSize: 21, fontWeight: 600, marginLeft: 18 }}>@</span>
+          <span style={{ color: SOFT, fontSize: 20, marginLeft: 8, whiteSpace: 'nowrap' }}>any X handle</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginLeft: 'auto', width: 96, height: '100%', background: VIOLET }}>
+            <span style={{ color: BG, fontFamily: MONO, fontSize: 14, fontWeight: 600, letterSpacing: track(14) }}>PLOT</span>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', marginTop: 24 }}>
+          {DOOR_STEPS.map((words, i) => (
+            <div key={words} style={{ display: 'flex', alignItems: 'center', gap: 14, height: 32 }}>
+              <span style={{ color: VIOLET, fontFamily: MONO, fontSize: 13, fontWeight: 600, letterSpacing: track(13) }}>{`0${i + 1}`}</span>
+              <span style={{ color: INK, fontSize: 19, whiteSpace: 'nowrap' }}>{words}</span>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', marginTop: 'auto', width: C.w }}>
+          <span style={{ color: SOFT, fontSize: 15, whiteSpace: 'nowrap' }}>Hits and misses both count.</span>
+          <span style={{ color: VIOLET, fontFamily: MONO, fontSize: 13.5, marginLeft: 'auto', whiteSpace: 'nowrap' }}>{address}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Paint one card to the end (so a throw is the caller's to catch, never a broken stream). */
 export async function renderCalledCard(input: CalledCardInput, address: string): Promise<ArrayBuffer> {
-  const res = new ImageResponse(input.kind === 'profile' && input.handle && input.profile?.entries.length ? <ProfileCard input={input} address={address} /> : input.kind === 'call' && input.record && input.call ? <OneCallCard input={input} address={address} /> : <CalledCard input={input} address={address} />, {
+  const res = new ImageResponse(input.kind === 'generic' ? <DoorCard address={address} /> : input.kind === 'profile' && input.handle && input.profile?.entries.length ? <ProfileCard input={input} address={address} /> : input.kind === 'call' && input.record && input.call ? <OneCallCard input={input} address={address} /> : <CalledCard input={input} address={address} />, {
     width: OG_SIZE.w,
     height: OG_SIZE.h,
     fonts: await brandOgFonts(),
