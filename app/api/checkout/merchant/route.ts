@@ -5,6 +5,8 @@
 //   PATCH  change name, payoutAddress, webhookUrl, quoteUrl (where a pay link's price is asked) or paused; { rotateSecret: true } mints a new secret, shown once.
 //          A new payout address needs a fresh signature from the owner's wallet over spec payoutChangeMessage, and
 //          applies to orders made from now on. Existing orders keep the address they snapshotted.
+//          A new quote URL needs one too (quoteSignature + quoteIssuedAt over spec quoteUrlChangeMessage): whoever
+//          answers there prices this merchant's links. The 403 names the normalized URL to sign (sign.quoteUrl).
 import type { NextRequest } from 'next/server'
 import prisma from '@/lib/db'
 import { getSessionAddress, publicClient } from '@/lib/auth'
@@ -14,7 +16,7 @@ import { bodyOf, json } from '@/lib/crypto-pay/http'
 import { checkoutChoice } from '@/lib/checkout/door'
 import { sameOrigin } from '@/lib/checkout/auth'
 import { merchantOf, type MerchantRow } from '@/lib/checkout/pay'
-import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, suggestedPayoutFor, usdcOn, type OrderRow } from '@/lib/checkout/spec'
+import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, quoteUrlChangeMessage, suggestedPayoutFor, usdcOn, type OrderRow } from '@/lib/checkout/spec'
 import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
 
 export const runtime = 'nodejs'
@@ -91,10 +93,22 @@ export async function PATCH(req: NextRequest) {
     data.webhookUrl = hook.url
   }
   if (body.quoteUrl !== undefined) {
-    // Session only, like the webhook URL: this is the address a pay link's price is asked from.
     const quote = webhookUrlOf(body.quoteUrl)
     if (!quote.ok) return json({ error: quote.reason.replace('webhook URL', 'quote URL') }, 400)
-    data.quoteUrl = quote.url
+    if (quote.url !== (merchant.quoteUrl ?? null)) {
+      if (quote.url !== null) {
+        // WHO SETS THE PRICE of this merchant's links changes only with a fresh signature from the owner's wallet,
+        // like the payout address. Taking the address away needs none: links with no amount then refuse to open.
+        const issuedAt = Number(body.quoteIssuedAt)
+        const signature = typeof body.quoteSignature === 'string' && /^0x[0-9a-fA-F]+$/.test(body.quoteSignature) ? (body.quoteSignature as `0x${string}`) : null
+        const message = quoteUrlChangeMessage(merchant.id, quote.url, issuedAt)
+        if (!message) return json({ error: 'The quote URL must be written in plain ASCII characters.' }, 400)
+        if (!signature || !Number.isInteger(issuedAt) || Math.abs(Date.now() / 1000 - issuedAt) > PAYOUT_CHANGE_WINDOW_SECONDS) return json({ error: 'Changing the quote URL needs a fresh signature from the wallet that owns this merchant.', needsSignature: true, sign: { quoteUrl: quote.url } }, 403)
+        const signed = await publicClient.verifyMessage({ address: owner as `0x${string}`, message, signature }).catch(() => false)
+        if (!signed) return json({ error: 'That signature is not from the wallet that owns this merchant. The quote URL was not changed.', needsSignature: true, sign: { quoteUrl: quote.url } }, 403)
+      }
+      data.quoteUrl = quote.url
+    }
   }
   if (typeof body.paused === 'boolean') data.paused = body.paused
   let webhookSecret: string | undefined
