@@ -1,23 +1,32 @@
 'use client'
 
-// Dashboard panel for headless-agent API keys (the `yf_…` Bearer credentials
-// accepted on /api/grants*). Mint shows the plaintext secret exactly ONCE —
-// the server stores only its sha256 — so the reveal block stays up until the
-// owner confirms they've saved it. Revocation is immediate (every Bearer
-// request re-resolves the hash).
+// The account's ONE secret API key (`yf_`), squad simplify 2026-12-18.
+//
+// No key yet: "Create secret key". A key: its prefix, when it was made and
+// last used, and "Roll key" (a new secret over the same row, the old one stops
+// at once) behind a plain confirm. The secret shows exactly once: the server
+// keeps only its sha256.
+//
+// Accounts that made several keys before this change keep them: the newest is
+// the key, the rest sit under "Older keys" with their last use and Revoke only.
+// They still authenticate until revoked. Per-key budgets and pauses are no
+// longer shown (the API still accepts them); the account Freeze on the
+// overview is the one switch.
 
 import { analytics } from '@/lib/analytics'
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Check, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { Copy, Check, KeyRound, RefreshCw, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { EmptyState } from '@/lib/dashboard-ui'
 import { useToast } from '@/lib/toast'
+import { splitKeys } from '@/lib/api-keys-rules'
 import Button from '@/components/Button'
 
 interface ApiKeyRow {
   id: string
   label: string
   prefix: string
+  paused?: boolean
+  perDayUsd?: number | null
   lastUsedAt: string | null
   createdAt: string
 }
@@ -28,73 +37,76 @@ function fmtDate(iso: string | null): string {
   return isNaN(d.getTime()) ? 'never' : d.toLocaleDateString()
 }
 
+/** What the key does, in the order the page says it. */
+export const KEY_USES = [
+  'Make Checkout orders and pay links.',
+  'Read your account.',
+  'Let your agents record what they spend.',
+] as const
+
 export default function ApiKeysPanel({
-  onKeysChange,
   orgId,
 }: {
-  /** Notifies the parent how many keys exist (drives the connect-agent card). */
-  onKeysChange?: (count: number) => void
-  /** Org scope: list/mint the org's shared keys (mint is admin+, server-checked). */
+  /** Org scope: the org's key (create and roll are admin only, checked by the server). */
   orgId?: string | null
 }) {
   const { toast } = useToast()
   const [keys, setKeys] = useState<ApiKeyRow[] | null>(null)
-  const [label, setLabel] = useState('')
-  const [minting, setMinting] = useState(false)
-  const [minted, setMinted] = useState<{ secret: string; label: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [revealed, setRevealed] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [confirmRoll, setConfirmRoll] = useState(false)
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/keys${orgId ? `?org=${orgId}` : ''}`, { cache: 'no-store' })
-      const rows: ApiKeyRow[] = res.ok ? await res.json() : []
-      setKeys(rows)
-      onKeysChange?.(rows.length)
+      setKeys(res.ok ? await res.json() : [])
     } catch {
       setKeys([])
-      onKeysChange?.(0)
     }
-  }, [onKeysChange, orgId])
+  }, [orgId])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const mint = async () => {
-    setMinting(true)
+  const { current, older } = splitKeys(keys ?? [])
+
+  const make = async (rotate: boolean) => {
+    setBusy(true)
     setError('')
+    setConfirmRoll(false)
     try {
       const res = await fetch('/api/keys', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ label: label.trim() || undefined, orgId: orgId || undefined }),
+        body: JSON.stringify({ orgId: orgId || undefined, rotate: rotate || undefined }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Mint failed.')
-      setMinted({ secret: data.secret, label: data.label })
-      analytics.apiKeyMinted()
+      if (!res.ok) throw new Error(data.error || 'Could not make the key.')
+      setRevealed(data.secret)
       setCopied(false)
-      setLabel('')
+      if (!rotate) analytics.apiKeyMinted()
       await load()
-      toast(`“${data.label}” minted — copy the secret now.`, 'success')
+      toast(rotate ? 'Key rolled. Copy the new secret now.' : 'Key created. Copy the secret now.', 'success')
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Mint failed.'
+      const msg = e instanceof Error ? e.message : 'Could not make the key.'
       setError(msg)
       toast(msg, 'error')
     } finally {
-      setMinting(false)
+      setBusy(false)
     }
   }
 
   const copySecret = async () => {
-    if (!minted) return
+    if (!revealed) return
     try {
-      await navigator.clipboard.writeText(minted.secret)
+      await navigator.clipboard.writeText(revealed)
       setCopied(true)
     } catch {
-      /* clipboard unavailable — the secret is selectable below */
+      /* clipboard unavailable: the secret is selectable below */
     }
   }
 
@@ -107,33 +119,33 @@ export default function ApiKeysPanel({
     setKeys((prev) => prev?.filter((k) => k.id !== id) ?? prev) // optimistic
     try {
       const res = await fetch(`/api/keys/${id}`, { method: 'DELETE' })
-      toast(res.ok ? 'API key revoked.' : `Couldn’t revoke the key (${res.status}).`, res.ok ? 'success' : 'error')
+      toast(res.ok ? 'Older key revoked.' : `Could not revoke the key (${res.status}).`, res.ok ? 'success' : 'error')
     } catch {
-      toast('Couldn’t revoke the key — network error.', 'error')
+      toast('Could not revoke the key. Network error.', 'error')
     } finally {
       void load()
     }
   }
 
   return (
-    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surf-1)] p-4 mb-6">
-      <h2 className="text-sm font-semibold text-[color:var(--fg)] mb-1">
-        API keys
-        <span className="font-normal text-[color:var(--muted-2)]">
-          {' '}
-          — track your agents&apos; x402 payment usage (receipts synced by the pantessa SDK)
-        </span>
-      </h2>
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surf-1)] p-4 mb-6" data-api-key-card>
+      <h2 className="text-sm font-semibold text-[color:var(--fg)]">Your secret key</h2>
+      <p className="text-xs text-[color:var(--muted)] mt-1">One key for this account. It lets you:</p>
+      <ol className="mt-2 mb-3 space-y-1 text-xs text-[color:var(--muted)] list-decimal list-inside">
+        {KEY_USES.map((u) => (
+          <li key={u}>{u}</li>
+        ))}
+      </ol>
 
-      {/* Show-once secret reveal */}
-      {minted && (
-        <div className="my-3 rounded-xl border border-emerald-500/40 bg-emerald-500/[0.07] p-3">
-          <p className="text-xs text-emerald-300 font-medium">
-            “{minted.label}” minted — copy it now, you won&apos;t see it again.
+      {/* The new secret, shown once */}
+      {revealed && (
+        <div className="my-3 rounded-xl border tint-border-accent-40 tint-bg-accent-8 p-3" data-key-reveal>
+          <p className="text-xs text-[color:var(--fg)] font-medium">
+            Copy it now. You won&apos;t see it again.
           </p>
           <div className="flex items-center gap-2 mt-2">
             <code className="flex-1 min-w-0 text-[length:var(--fs-xs)] mono text-[color:var(--fg)] bg-black/40 rounded-lg px-2.5 py-2 break-all select-all">
-              {minted.secret}
+              {revealed}
             </code>
             <button
               onClick={copySecret}
@@ -144,85 +156,94 @@ export default function ApiKeysPanel({
             </button>
           </div>
           <button
-            onClick={() => setMinted(null)}
+            onClick={() => setRevealed(null)}
             className="mt-2 text-[length:var(--fs-xs)] text-[color:var(--muted)] hover:text-[color:var(--fg)] transition-colors underline underline-offset-2 decoration-dotted"
           >
-            I&apos;ve saved it — dismiss
+            I&apos;ve saved it
           </button>
         </div>
       )}
 
-      {/* Mint */}
-      <div className="flex items-center gap-2 mt-2">
-        <input
-          type="text"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !minting) void mint()
-          }}
-          placeholder="Label (e.g. travel-agent prod)"
-          aria-label="API key label"
-          aria-invalid={!!error}
-          className={cn(
-            'flex-1 min-w-0 px-3 py-2 max-lg:min-h-10 max-lg:text-base rounded-lg bg-black/30 border text-[color:var(--fg)] placeholder-[color:var(--muted)] text-xs focus:outline-none transition-colors',
-            error
-              ? 'border-[#ff5d5d] focus:border-[#ff5d5d]'
-              : 'border-[var(--line)] focus:border-[var(--accent)]',
+      {!keys ? (
+        <p className="text-xs text-[color:var(--muted-2)] py-4">Loading your key…</p>
+      ) : !current ? (
+        <div className="flex flex-wrap items-center gap-3 mt-2">
+          <Button variant="primary" onClick={() => void make(false)} loading={busy} icon={KeyRound}>
+            Create secret key
+          </Button>
+          <span className="text-[length:var(--fs-xs)] text-[color:var(--muted-2)]">
+            The secret shows once. Keep it on your server, never in a browser.
+          </span>
+        </div>
+      ) : (
+        <div className="mt-2 rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="mono text-[length:var(--fs-xs)] text-[color:var(--fg)]">{current.prefix}…</span>
+            <span className="text-[length:var(--fs-xs)] text-[color:var(--muted-2)] flex-1 min-w-0">
+              Made {fmtDate(current.createdAt)} · Last used {fmtDate(current.lastUsedAt)}
+            </span>
+            {!confirmRoll && (
+              <Button variant="secondary" size="sm" onClick={() => setConfirmRoll(true)} loading={busy} icon={RefreshCw}>
+                Roll key
+              </Button>
+            )}
+          </div>
+          {(current.paused || current.perDayUsd != null) && (
+            <p className="mt-2 text-[length:var(--fs-xs)] text-[color:var(--muted)]">
+              {current.paused ? 'This key was paused on an older page, so it does not work right now.' : 'This key carries a daily budget set on an older page.'}{' '}
+              Rolling the key clears it.
+            </p>
           )}
-        />
-        <Button
-          variant="primary"
-          onClick={() => void mint()}
-          loading={minting}
-          icon={Plus}
-          className="flex-shrink-0"
-        >
-          Mint key
-        </Button>
-      </div>
+          {confirmRoll && (
+            <div className="mt-3 flex flex-wrap items-center gap-2" data-roll-confirm>
+              <p className="text-xs text-[color:var(--fg)] w-full">
+                Rolling makes a new key and stops this one now. Anything that uses it will need the new key.
+              </p>
+              <Button variant="primary" size="sm" onClick={() => void make(true)} loading={busy}>
+                Roll key
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setConfirmRoll(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       {error && <p className="text-[length:var(--fs-xs)] text-red-400 mt-2" role="alert">{error}</p>}
 
-      {/* List */}
-      {!keys ? (
-        <p className="text-xs text-[color:var(--muted-2)] py-4">Loading keys…</p>
-      ) : keys.length === 0 ? (
-        <EmptyState
-          icon={KeyRound}
-          title="No keys yet"
-          description="A key lets a headless agent authenticate as your wallet on the grants API — every x402 receipt it makes syncs here. Mint one above; the secret shows once."
-          cta={{ href: '/docs', label: 'Docs →' }}
-        />
-      ) : (
-        <ul className="mt-4 space-y-1.5">
-          {keys.map((k) => (
-            <li
-              key={k.id}
-              className="flex items-center gap-3 px-3 py-2 rounded-xl border border-[var(--line)] bg-black/20"
-            >
-              <span className="mono text-[length:var(--fs-xs)] text-[color:var(--fg)] flex-shrink-0">{k.prefix}…</span>
-              <span className="text-xs text-[color:var(--muted)] truncate flex-1 min-w-0">
-                {k.label}
-              </span>
-              <span className="text-[10px] text-[color:var(--muted-2)] mono flex-shrink-0 hidden sm:inline">
-                used {fmtDate(k.lastUsedAt)} · created {fmtDate(k.createdAt)}
-              </span>
-              <button
-                onClick={() => void revoke(k.id)}
-                onBlur={() => setConfirmRevoke((c) => (c === k.id ? null : c))}
-                className={cn(
-                  'flex-shrink-0 flex items-center gap-1 text-[length:var(--fs-xs)] px-2 py-1 max-lg:min-h-10 rounded-md transition-colors',
-                  confirmRevoke === k.id
-                    ? 'bg-red-500/15 text-red-400 border border-red-500/30'
-                    : 'text-[color:var(--muted-2)] hover:text-red-400',
-                )}
+      {older.length > 0 && (
+        <div className="mt-5" data-older-keys>
+          <h3 className="text-xs font-semibold text-[color:var(--fg)]">Older keys</h3>
+          <p className="text-[length:var(--fs-xs)] text-[color:var(--muted-2)] mt-0.5">
+            Made before one key per account. They still work until you revoke them.
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {older.map((k) => (
+              <li
+                key={k.id}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl border border-[var(--line)] bg-black/20"
               >
-                <Trash2 className="w-3 h-3" />
-                {confirmRevoke === k.id ? 'Confirm revoke' : 'Revoke'}
-              </button>
-            </li>
-          ))}
-        </ul>
+                <span className="mono text-[length:var(--fs-xs)] text-[color:var(--fg)] flex-shrink-0">{k.prefix}…</span>
+                <span className="text-[length:var(--fs-xs)] text-[color:var(--muted-2)] truncate flex-1 min-w-0">
+                  Last used {fmtDate(k.lastUsedAt)}
+                </span>
+                <button
+                  onClick={() => void revoke(k.id)}
+                  onBlur={() => setConfirmRevoke((c) => (c === k.id ? null : c))}
+                  className={cn(
+                    'flex-shrink-0 flex items-center gap-1 text-[length:var(--fs-xs)] px-2 py-1 max-lg:min-h-10 rounded-md transition-colors',
+                    confirmRevoke === k.id
+                      ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                      : 'text-[color:var(--muted-2)] hover:text-red-400',
+                  )}
+                >
+                  <Trash2 className="w-3 h-3" />
+                  {confirmRevoke === k.id ? 'Confirm revoke' : 'Revoke'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   )

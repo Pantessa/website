@@ -7621,9 +7621,11 @@ async function main() {
   // Bearer→engine end to end. RE-PINNED 2026-11-17 (harness-zero): the allowlist
   // that used to refuse it is retired (2026-10-30); the same streamer as the chat
   // answers, so the same house-paid pin applies (housePaidReplyOk, auto-router block).
-  const routeKey = await (
-    await fetch(`${BASE}/api/keys`, { method: 'POST', headers: CJ, body: JSON.stringify({ label: 'route harness' }) })
-  ).json()
+  // RE-PINNED 2026-12-18 (squad simplify): one secret key per account, so the
+  // owner's second create is 409. The same key with its budget cleared is the
+  // no-budget key (the API still accepts perDayUsd: null).
+  await fetch(`${BASE}/api/keys/${minted.id}`, { method: 'PATCH', headers: CJ, body: JSON.stringify({ perDayUsd: null }) })
+  const routeKey = { secret: minted.secret as string }
   const routeStream = await fetch(`${BASE}/api/route`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${routeKey.secret}` },
@@ -7641,7 +7643,6 @@ async function main() {
     housePaidReplyOk(routeReply),
     JSON.stringify({ content: routeReply?.content?.slice(0, 80), receipts: routeReply?.receipts, spent: routeReply?.routeReport?.spentUsd }),
   )
-  await fetch(`${BASE}/api/keys/${routeKey.id}`, { method: 'DELETE', headers: C })
 
   // ── Key revocation (after Bearer use, before cleanup) ─────────────────────
   console.log('— revocation')
@@ -8190,9 +8191,11 @@ async function main() {
     check('admin ?drafts=1 lists the draft', adminDrafts.some((q: { slug: string }) => q.slug === draft.slug))
 
     // Headless publish via Bearer key (the Claude-publishes path).
-    const adminKey = await (
-      await fetch(`${BASE}/api/keys`, { method: 'POST', headers: AJ, body: JSON.stringify({ label: 'blog harness' }) })
-    ).json()
+    // RE-PINNED 2026-12-18 (squad simplify): one secret key per account. The admin
+    // wallet is shared, so it may already hold its key (409): roll it then.
+    let adminKeyRes = await fetch(`${BASE}/api/keys`, { method: 'POST', headers: AJ, body: JSON.stringify({ label: 'blog harness' }) })
+    if (adminKeyRes.status === 409) adminKeyRes = await fetch(`${BASE}/api/keys`, { method: 'POST', headers: AJ, body: JSON.stringify({ rotate: true }) })
+    const adminKey = await adminKeyRes.json()
     const pub = await fetch(`${BASE}/api/blog/${draft.slug}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${adminKey.secret}` },
@@ -9057,7 +9060,10 @@ async function main() {
       )
       check('flows: an ask from the embedded chat on another site is recorded on neither half', !withOurs.some((f) => f.items.some((i) => i.title.includes(`BTC chart ${ufTag}`))))
       // The admin read answers a SESSION, never a bearer key (it carries emails).
-      const adminKey = (await fetch(`${BASE}/api/keys`, { method: 'POST', headers: { cookie: ufSession, 'content-type': 'application/json' }, body: JSON.stringify({ label: 'test:api flows (admin key)' }) })
+      // RE-PINNED 2026-12-18 (squad simplify): one key per account; the burner may hold its key already (409), so roll it.
+      const ufKeyPost = (body: unknown) => fetch(`${BASE}/api/keys`, { method: 'POST', headers: { cookie: ufSession, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const adminKey = (await ufKeyPost({ label: 'test:api flows (admin key)' })
+        .then((r) => (r.status === 409 ? ufKeyPost({ rotate: true }) : r))
         .then((r) => r.json())
         .catch(() => null)) as { secret?: string; id?: string } | null
       if (adminKey?.secret) {

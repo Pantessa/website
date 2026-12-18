@@ -48,11 +48,11 @@ async function apiKey(): Promise<string> {
   })
   const session = (verify.headers.getSetCookie?.() ?? []).map((c) => c.match(/^yf_session=[^;]+/)?.[0]).find(Boolean)
   if (!session) throw new Error(`SIWE failed (${verify.status})`)
-  const mint = await fetch(`${BASE}/api/keys`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: session },
-    body: JSON.stringify({ label: 'x402-payer-demo' }),
-  })
+  // One secret key per account (2026-12-18): a second create is 409, so roll the key then.
+  const keyPost = (body: unknown) =>
+    fetch(`${BASE}/api/keys`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: session }, body: JSON.stringify(body) })
+  let mint = await keyPost({ label: 'x402-payer-demo' })
+  if (mint.status === 409) mint = await keyPost({ rotate: true })
   const minted = (await mint.json()) as { secret?: string }
   if (!minted.secret) throw new Error(`key mint failed (${mint.status})`)
   console.log('(minted a demo yf_ key via SIWE — it lives on /dashboard/keys)')
