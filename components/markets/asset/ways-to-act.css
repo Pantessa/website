@@ -1,13 +1,13 @@
 /* The Ways picture and its one decision (squad asset-page, lane `ways`,
  * 2026-12-08). Prefix `wta-`. SLEEK: black ground, hairlines, flat fills,
- * hard edges, the cut tile. Violet is the scan and the chrome; green is only
- * "can pay" and the buy button; red is only a sell or a short.
+ * hard edges. Violet is a venue's quote and the chrome; green is only the
+ * holding that pays and the buy button; red is only a sell or a short.
  *
  * The STILL is the plain rules below. Motion is added by two classes the
  * component sets after mount, and only for a visitor who has not asked for
  * less motion: `wta--wait` (not seen yet: the picture is held back) and
- * `wta--play` (seen: the sweep runs once and rests on the still). Nothing
- * loops. The radar keeps its box by aspect-ratio, so nothing shifts.
+ * `wta--play` (seen: the arm turns once and rests on the still). Nothing
+ * loops. The dial keeps its box by aspect-ratio, so nothing shifts.
  *
  * The section follows the Overview's seat contract (overview-page.css): the
  * seat draws the hairline and the air, so the root has no box, no ground and
@@ -28,50 +28,52 @@
 .wta__picture { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .wta__status { margin: 0; text-align: center; min-height: 1.4em; color: var(--muted); }
 
-/* ── The radar ───────────────────────────────────────────────────────── */
+/* ── The dial (ways-radar; 2026-12-18, it was a radar of colour tiles) ── */
+/* One hairline circle. An arc per place the money could come from, as long as
+   the share of the order it covers. White can pay, grey cannot, and the one
+   that pays is the only green. No tile, no badge, no fill. */
 
-.wta-radar { display: block; width: 100%; max-width: 540px; height: auto; aspect-ratio: 360 / 320; margin: 0 auto; overflow: hidden; }
+.wta-radar { display: block; width: 100%; max-width: 540px; height: auto; aspect-ratio: 360 / 272; margin: 0 auto; overflow: hidden; }
 .wta-ring { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.wta-ring--in { opacity: 0.55; }
-.wta-core { fill: var(--fg); }
-.wta-core__sym { fill: var(--bg); font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; }
+.wta-core__sym { fill: var(--fg); font-family: var(--sk-display, 'Fraunces', Georgia, serif); font-weight: 500; letter-spacing: -0.02em; }
+.wta-core__out { fill: var(--muted); font-family: var(--font-mono); font-size: 10px; font-weight: 400; font-variant-numeric: tabular-nums; }
 
-.wta-core__out { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-.wta-node text { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
-.wta-node__title { fill: var(--fg); font-family: var(--font-sans); font-size: 11.5px; font-weight: 600; }
-.wta-node__value { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.wta-node__word { fill: var(--muted-2); font-family: var(--font-mono); font-size: 8.5px; font-weight: 500; letter-spacing: 0.1em; }
-.wta-node[data-tone='pays'] .wta-node__word { fill: var(--up); }
+.wta-node__title { fill: var(--fg); font-family: var(--font-sans); font-size: 11.5px; font-weight: 400; }
+.wta-node[data-lead] .wta-node__title { font-weight: 500; }
+.wta-node__value { fill: var(--fg); font-family: var(--font-mono); font-size: 10.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.wta-node__word { fill: var(--muted-2); font-family: var(--font-mono); font-size: 8.5px; font-weight: 400; letter-spacing: 0.1em; }
+.wta-node[data-pay] .wta-node__word { fill: var(--up); }
 .wta-node[data-tone='venue'][data-lead] .wta-node__word { fill: var(--accent); }
-.wta-node[data-tone='nothing'] .wta-node__value,
-.wta-node[data-tone='unread'] .wta-node__value { fill: var(--muted); }
-.wta-tile-ground { fill: var(--bg); }
-.wta-tile-flat { fill: var(--line); }
-.wta-tile-flat--unread { fill: none; stroke: var(--muted-2); stroke-width: 1; stroke-dasharray: 3 3; }
-.wta-node[data-quiet] .wta-node__in { opacity: 0.6; }
+.wta-node[data-tone='short'] .wta-node__title, .wta-node[data-tone='short'] .wta-node__value,
+.wta-node[data-tone='idle'] .wta-node__title, .wta-node[data-tone='idle'] .wta-node__value,
+.wta-node[data-tone='stuck'] .wta-node__title, .wta-node[data-tone='stuck'] .wta-node__value,
+.wta-node[data-tone='nothing'] .wta-node__title, .wta-node[data-tone='nothing'] .wta-node__value,
+.wta-node[data-tone='unread'] .wta-node__title, .wta-node[data-tone='unread'] .wta-node__value { fill: var(--muted); }
+.wta-node[data-quiet][data-tone='venue'] .wta-node__in { opacity: 0.6; }
 
-/* A node the story can start from is a button (ways-radar). The press takes the
-   tile and its words. A hairline seat round the tile says so without a hover
+.wta-arc { fill: none; stroke: var(--muted-2); stroke-width: 2; stroke-linecap: butt; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.wta-node[data-tone='pays'] .wta-arc, .wta-node[data-tone='venue'] .wta-arc { stroke: var(--fg); }
+.wta-node[data-lead] .wta-arc { stroke: var(--accent); stroke-width: 3; }
+.wta-node[data-pay] .wta-arc { stroke: var(--up); }
+.wta-arc.wta-arc--dashed { stroke: var(--muted-2); stroke-dasharray: 2 4; }
+
+/* A node the story can start from is a button (ways-radar). The press takes
+   its words and its arc. A hairline outside its slot says so without a hover
    (a finger has none); it lights for the pointer and the keyboard, and the
-   chosen one wears the tick instead. */
+   chosen one wears the green instead. */
 .wta-hit { fill: transparent; stroke: none; pointer-events: all; }
-.wta-seat { fill: none; stroke: var(--muted-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wta-seat { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .wta-node[data-pick] { outline: 0; -webkit-tap-highlight-color: transparent; }
 .wta-node[data-pick]:not([data-lead]) { cursor: pointer; }
 .wta-node[data-pick][data-lead] .wta-seat { stroke: none; }
 .wta-node[data-pick]:not([data-lead]):hover .wta-seat { stroke: var(--fg); }
 .wta-node[data-pick]:focus-visible .wta-seat { stroke: var(--fg); stroke-width: 2; }
 
-.wta-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.wta-line { fill: none; stroke: var(--accent); stroke-width: 1.25; stroke-linecap: butt; stroke-linejoin: miter; stroke-dasharray: 1; stroke-dashoffset: 0; }
 .wta-line--pay { stroke: var(--up); }
-.wta-check { transform-box: fill-box; transform-origin: center; }
-.wta-check polygon { fill: var(--up); }
-.wta-check polyline { fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: square; }
 
 .wta-arm { opacity: 0; }
-.wta-arm__wedge { fill: var(--accent); opacity: 0.16; }
-.wta-arm__line { stroke: var(--accent); stroke-width: 2; }
-.wta-ping { fill: none; stroke: var(--fg); stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.wta-arm__line { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
 
 /* ── The decision ────────────────────────────────────────────────────── */
 
@@ -165,23 +167,19 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .wta--wait .wta-node { opacity: 0.16; }
-  .wta--wait .wta-line { stroke-dashoffset: 1; }
-  .wta--wait .wta-check, .wta--wait .wta-core__out { opacity: 0; }
+  .wta--wait .wta-line, .wta--wait .wta-arc:not(.wta-arc--dashed) { stroke-dashoffset: 1; }
+  .wta--wait .wta-core__out { opacity: 0; }
   .wta--wait .wta-step__fill { transform: scaleX(0); }
 
-  .wta--play .wta-arm { animation: wta-turn var(--wta-sweep) linear both, wta-arm var(--wta-sweep) linear both; }
-  .wta--play .wta-node { animation: wta-hit 0.24s var(--wta-d) ease-out both; }
-  .wta--play .wta-ping { animation: wta-ping 0.5s var(--wta-d) ease-out both; }
-  .wta--play .wta-node[data-quiet] .wta-node__in { animation: wta-quiet 0.4s calc(var(--wta-sweep) + 0.2s) ease-out both; }
+  .wta--play .wta-arm { animation: wta-turn var(--wta-sweep) cubic-bezier(0.45, 0, 0.25, 1) both, wta-arm var(--wta-sweep) linear both; }
+  .wta--play .wta-node { animation: wta-hit 0.3s var(--wta-d) ease-out both; }
+  .wta--play .wta-arc:not(.wta-arc--dashed) { animation: wta-draw 0.4s var(--wta-d) cubic-bezier(0.6, 0, 0.2, 1) both; }
   .wta--play .wta-line { animation: wta-draw 0.55s calc(var(--wta-sweep) + 0.1s) cubic-bezier(0.6, 0, 0.2, 1) both; }
   .wta--play .wta-core__out { animation: wta-show 0.3s calc(var(--wta-sweep) + 0.65s) ease-out both; }
-  .wta--play .wta-check { animation: wta-pop 0.22s calc(var(--wta-sweep) + 0.6s) ease-out both; }
   .wta--play .wta-step__fill { animation: wta-fill 0.3s calc(var(--wta-sweep) + 0.45s + var(--wta-i) * 0.14s) ease-out both; }
 
   /* After a press in the picture nothing waits for a sweep: the line leaves the pressed node at once. */
   .wta--play.wta--quick .wta-line { animation-delay: 0s; }
-  .wta--play.wta--quick .wta-check { animation-delay: 0.1s; }
-  .wta--play.wta--quick .wta-node[data-quiet] .wta-node__in { animation-delay: 0s; }
   .wta--play.wta--quick .wta-step__fill { animation-delay: calc(0.2s + var(--wta-i) * 0.1s); }
 }
 
@@ -189,8 +187,5 @@
 @keyframes wta-arm { 0% { opacity: 0; } 6% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes wta-hit { from { opacity: 0.16; } to { opacity: 1; } }
 @keyframes wta-show { from { opacity: 0; } to { opacity: 1; } }
-@keyframes wta-ping { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
-@keyframes wta-quiet { from { opacity: 1; } to { opacity: 0.6; } }
 @keyframes wta-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes wta-pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
 @keyframes wta-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
