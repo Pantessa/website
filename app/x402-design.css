@@ -381,6 +381,8 @@
   .navacct__item:hover { background: var(--surf-2); }
   .navacct__item:hover svg { color: var(--fg); }
   .navacct__item:disabled { opacity: .55; cursor: default; }
+  /* The answers a signed-in wallet can spend: the count sits at the row's right edge, in mono like every number. */
+  .navacct__count { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
   .navacct__item--accent { color: var(--accent); }
   .navacct__item--accent svg { color: var(--accent); }
   .navacct__item--accent:hover { background: color-mix(in oklch, var(--accent) 12%, transparent); }

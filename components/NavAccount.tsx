@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  MessageSquareText,
   ShieldCheck,
   Wallet,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ import Sheet from '@/components/mobile/Sheet'
 import { cn } from '@/lib/utils'
 import { signInLandingHere, useSession } from '@/lib/session'
 import { isPhoneViewport } from '@/lib/phone-shell'
+import { useAnswersBalance } from '@/lib/answers-balance'
 
 /**
  * Consolidated account control for the brochure (non-chat) surface.
@@ -49,6 +51,9 @@ export default function NavAccount() {
   const wrapRef = useRef<HTMLDivElement>(null)
 
   const authed = !!sessionAddress
+  // How many answers the signed-in wallet can spend (2026-12-18). Read once per sign-in and again when a purchase
+  // lands or the menu opens; nothing is drawn until it is known, and nothing for a wallet that is only connected.
+  const answers = useAnswersBalance(sessionAddress ?? null, open)
   const closeNow = useCallback(() => setOpen(false), [])
   const toggle = () => {
     setAsSheet(isPhoneViewport())
@@ -131,6 +136,14 @@ export default function NavAccount() {
                 <LogIn width={15} height={15} strokeWidth={2.25} />
                 {signingIn ? 'Signing in…' : 'Sign in with wallet'}
               </button>
+            )}
+
+            {authed && answers !== null && (
+              <Link href="/dashboard/plan" role="menuitem" className="navacct__item navacct__item--answers" onClick={closeNow} data-nav-answers={answers}>
+                <MessageSquareText width={15} height={15} strokeWidth={2.25} />
+                Answers
+                <span className="navacct__count mono">{answers.toLocaleString('en-US')}</span>
+              </Link>
             )}
 
             <Link href="/dashboard" role="menuitem" className="navacct__item" onClick={closeNow}>

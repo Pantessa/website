@@ -344,3 +344,40 @@ export async function bumpAndCheckSubscribe(ip: string | null, email: string, op
     return false
   }
 }
+
+/** Mailing a receipt (POST /api/receipt/[id]/email) is open to whoever holds the receipt's link and SENDS MAIL to an
+ *  address they type, so it is fenced twice: a receipt is mailed a few times in its whole life (its window never
+ *  rolls over: the key's window_start is the epoch), and one connection asks for a handful an hour. */
+export const RECEIPT_EMAIL_LIFETIME_CAP = 3
+export const RECEIPT_EMAIL_IP_HOURLY_CAP = 6
+
+/** Pure: which cap this request is over, if any. `null` = that window was not counted. */
+export function receiptEmailOver(counts: { receipt: number | null; ip: number | null }): 'receipt' | 'ip' | null {
+  if ((counts.ip ?? 0) > RECEIPT_EMAIL_IP_HOURLY_CAP) return 'ip'
+  if ((counts.receipt ?? 0) > RECEIPT_EMAIL_LIFETIME_CAP) return 'receipt'
+  return null
+}
+
+/** Bump this request's windows and say which cap it is over. The connection is counted first, and a connection over
+ *  its cap does not use up one of the receipt's sends. FAILS CLOSED on a store hiccup: unlike a chat turn, a mail
+ *  nobody counted is one a stranger can repeat. */
+export async function bumpAndCheckReceiptEmail(ip: string | null, receiptId: string): Promise<'receipt' | 'ip' | 'unknown' | null> {
+  try {
+    const { default: prisma } = await import('@/lib/db')
+    const bump = async (key: string, windowStart: Date) => {
+      const rows = await prisma.$queryRaw<{ count: number }[]>`
+        INSERT INTO unsigned_turn_windows (key, window_start, count)
+        VALUES (${key}, ${windowStart}, 1)
+        ON CONFLICT (key, window_start)
+        DO UPDATE SET count = unsigned_turn_windows.count + 1
+        RETURNING count
+      `
+      return Number(rows[0]?.count ?? 0)
+    }
+    const ipCount = ip ? await bump(`ri:${hashIp(ip)}`, hourStartUTC()) : null
+    if (receiptEmailOver({ receipt: null, ip: ipCount })) return 'ip'
+    return receiptEmailOver({ receipt: await bump(`rm:${receiptId}`, new Date(0)), ip: ipCount })
+  } catch {
+    return 'unknown'
+  }
+}

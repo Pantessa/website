@@ -12,7 +12,7 @@
 //
 // Scenes:
 //   A  the wallet says no  → "You did not sign, so nothing was charged." and nothing is sent to settle
-//   B  the wallet signs    → the pack lands on the wallet, the button gives way to the confirmation
+//   B  the wallet signs    → the pack lands on the wallet and the page opens the payment's receipt (2026-12-18)
 //   C  the USDT button     → the wallet is moved to Arbitrum and signs under Tether's own domain; a second pack lands
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -180,6 +180,8 @@ const shot = async (name) => {
 const BTN = `document.querySelector('[data-pay-usdc] button[data-pay-token="USDC"]')`
 const BTN_T = `document.querySelector('[data-pay-usdc] button[data-pay-token="USDT"]')`
 const NOTE = `document.querySelector('[data-pay-usdc] .pricing__usdcnote')?.textContent ?? ''`
+// The receipt page the buy button opens once a payment settles: its words, the balance it was left, and its robots tag.
+const SLIP = `(() => { if (!/^\\/receipt\\/[A-Za-z0-9_-]{8,32}$/.test(location.pathname)) return null; const s = document.querySelector('.receipt'); const h = document.querySelector('[data-receipt-holds]'); return s && h ? JSON.stringify({ text: s.innerText, holds: h.getAttribute('data-receipt-holds'), robots: document.querySelector('meta[name=robots]')?.content ?? '' }) : null })()`
 
 try {
   console.log(`   wallet ${account.address} (fresh, unfunded)`)
@@ -206,12 +208,14 @@ try {
   mode = 'sign'
   calls.length = 0
   await ev(`${BTN}.click()`)
-  const done = await until(`(() => { const t = ${NOTE}; return /answers were added/.test(t) ? t : null })()`, 30000)
+  const done = JSON.parse((await until(SLIP, 30000)) ?? 'null')
   const now = Math.floor(Date.now() / 1000)
   check('the wallet was asked for exactly one signature: the pack, in USDC', signedTyped.length === 1 && signedTyped[0].value === PACK_ATOMIC && signedTyped[0].validBefore > now && signedTyped[0].validBefore <= now + 900, JSON.stringify(signedTyped))
   check('the server asked for payment, then took it', JSON.stringify(calls) === '[402,200]', JSON.stringify(calls))
-  check('the confirmation names the answers, the wallet and its balance', new RegExp(`^1,000 answers were added to ${account.address.slice(0, 6)}…${account.address.slice(-4)}\\. It now holds 1,000\\.`).test(done ?? ''), String(done ?? (await ev(NOTE))))
-  check('the button is gone once paid: one press, one pack', (await ev(`${BTN} ? 'still' : 'gone'`)) === 'gone')
+  const shortAddr = `${account.address.slice(0, 6)}…${account.address.slice(-4)}`
+  check('the page opens the receipt, which names the answers, the wallet, what was paid and the new balance', !!done && /Payment received/.test(done.text) && done.text.includes(`1,000 answers were added to ${shortAddr}`) && /\$10\.00 in USDC on Base Sepolia/.test(done.text) && done.text.includes(account.address.toLowerCase()) && done.holds === '1000', JSON.stringify(done ?? (await ev(NOTE))))
+  check('the receipt is not indexed, says the double moved no money, and offers the copy by email', !!done && /noindex/.test(done.robots) && /test payment/.test(done.text) && /Want a copy by email/.test(done.text))
+  check('the buy button is left behind once paid: one press, one pack', (await ev(`${BTN} ? 'still' : 'gone'`)) === 'gone')
   await shot('pay-usdc-B-paid.png')
 
   // ── C: the USDT button, on a fresh load of the page ────────────────────
@@ -222,11 +226,13 @@ try {
   check('the USDT button is offered again on a fresh page', labelT === 'Buy $10 in USDT', String(labelT))
   await ev(`document.querySelector('[data-pay-usdc]').scrollIntoView({ block: 'center' })`)
   await ev(`${BTN_T}.click()`)
-  const doneT = await until(`(() => { const t = ${NOTE}; return /answers were added/.test(t) ? t : null })()`, 30000)
-  check('the wallet was moved to Arbitrum before it was asked to sign', (await ev(`window.__cwChain ?? null`)) === '0xa4b1', String(await ev(`window.__cwChain ?? null`)))
+  await until(`window.__cwChain === '0xa4b1' ? 1 : null`, 30000)
+  const chainT = await ev(`window.__cwChain ?? null`)
+  const doneT = JSON.parse((await until(SLIP, 30000)) ?? 'null')
+  check('the wallet was moved to Arbitrum before it was asked to sign', chainT === '0xa4b1', String(chainT))
   check('it was asked for exactly one signature: the pack, in Tether on Arbitrum', signedTyped.length === 1 && signedTyped[0].token === 'USDT' && signedTyped[0].chainId === 42161 && signedTyped[0].value === PACK_ATOMIC, JSON.stringify(signedTyped))
   check('the server asked for payment, then took it', JSON.stringify(calls) === '[402,200]', JSON.stringify(calls))
-  check('the confirmation names the second pack and the new balance', new RegExp(`^1,000 answers were added to ${account.address.slice(0, 6)}…${account.address.slice(-4)}\\. It now holds 2,000\\.`).test(doneT ?? ''), String(doneT ?? (await ev(NOTE))))
+  check('the receipt names the second pack, paid in USDT on Arbitrum, and the new balance', !!doneT && doneT.text.includes(`1,000 answers were added to ${shortAddr}`) && /\$10\.00 in USDT on Arbitrum/.test(doneT.text) && doneT.holds === '2000', JSON.stringify(doneT ?? (await ev(NOTE))))
   await shot('pay-usdc-C-usdt-paid.png')
   check('no page exceptions', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
 } finally {
