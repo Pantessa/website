@@ -1,13 +1,12 @@
 'use client'
 
-// THE TOUR · BUILD (squad landing, 2026-11-10; lane SIDES-B).
+// THE TOUR · BUILD (squad landing, 2026-11-10; lane SIDES-B; Checkout since squad simplify, 2026-12-18).
 //
-// "Real code." Three tabs — Embed, Agent desk, SDK — each showing a block
-// COPIED from the page a builder lands on next (./b/snippets.ts names the
-// source of every block; the lane's pins read both and fail on drift), with
-// a copy button. Under the code: what that door gives you, in the docs' own
-// terms. The foot links the published venue manifest, with its counts from
-// the snapshot (dropped when they are not there).
+// "Real code." Three tabs (Order, Pay page, Webhook), the Pantessa Checkout flow end to end, each
+// block read from the code that serves it (./b/snippets.ts names the source of every block;
+// scripts/simplify-scan-pins.ts reads both and fails on drift), with a copy button. Under the code: what that step
+// gives you. The foot links the published venue manifest, with its counts from the snapshot (dropped when they are
+// not there).
 //
 // The tabs are a real tablist: roving tabindex, Left/Right/Home/End, the
 // panel labelled by its tab. Nothing types itself, nothing animates.
@@ -76,9 +75,9 @@ export default function BuildSide() {
   }
 
   return (
-    <TourPanel side={meta} demoLabel="Real code: embed, agent desk, SDK">
+    <TourPanel side={meta} demoLabel="Real code: make an order, the pay page, the webhook">
       <div className="sb-bd" data-bd>
-        <div className="sb-bd__tabs" role="tablist" aria-label="Ways to build on Pantessa" onKeyDown={onKey}>
+        <div className="sb-bd__tabs" role="tablist" aria-label="Take a payment with Pantessa Checkout" onKeyDown={onKey}>
           {BUILD_TABS.map((t) => (
             <button
               key={t.id}

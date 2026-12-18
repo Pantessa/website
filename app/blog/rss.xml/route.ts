@@ -45,7 +45,7 @@ export async function GET() {
   <channel>
     <title>Pantessa Blog</title>
     <link>${SITE}/blog</link>
-    <description>Notes from the agent-payments control plane: spend-controlled x402, agent expense accounts, and what our autopilot ships.</description>
+    <description>Notes from Pantessa: what shipped, how it works, and why.</description>
     <language>en</language>
     <atom:link href="${SITE}/blog/rss.xml" rel="self" type="application/rss+xml"/>
 ${items}

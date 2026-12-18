@@ -62,10 +62,12 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
     ],
   },
   {
-    title: 'Devs / Claude Wizards',
+    // Checkout and the one secret key lead (squad simplify, 2026-12-18). The agent desk left the footer; /desk
+    // still answers by URL.
+    title: 'Developers',
     links: [
       { label: 'Docs', href: '/docs' },
-      { label: 'Agent Desk', href: '/desk' },
+      { label: 'Take a payment', href: '/docs/checkout' },
       { label: 'Embed Anywhere', href: '/docs/embed' },
       { label: 'Creator Earnings', href: '/docs/creator-earnings' },
       { label: 'SDK on npm', href: 'https://www.npmjs.com/package/pantessa', ext: true },

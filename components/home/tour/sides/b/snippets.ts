@@ -1,24 +1,23 @@
-// THE TOUR · BUILD — the code the panel shows (lane SIDES-B). Every block is
-// COPIED from a page a builder would land on next, and pinned equal to it
-// (scripts/landing-sides-b-pins.ts reads this file and the source and fails
-// when they drift). Nothing here is invented: no option, no tool, no flag.
+// THE TOUR · BUILD — the code the panel shows (squad simplify, lane scan, 2026-12-18; was the embed, the agent
+// desk and the desk SDK). The developer side is Pantessa Checkout: one order call, the pay page, the paid webhook.
+// Nothing here is invented: every field, path, header and answer key is read from the code that serves it, and
+// scripts/simplify-scan-pins.ts reads this file and that code and fails when they drift.
 //
-//   embed  — components/EmbedAssemble.tsx LINES ("the real install"); each
-//            option is documented on app/docs/embed/page.tsx (mode, mcps,
-//            wallet: 'auto').
-//   desk   — app/docs/desk/page.tsx "Connect in five minutes", the desk MCP
-//            line; the three tools named under it are that page's loop
-//            (broker_open, broker_handoff, broker_status).
-//   sdk    — app/docs/desk/page.tsx "The agent-signed path" (entry point
-//            `pantessa/desk`); the install line is the SDK README's
-//            (`npm install pantessa viem`, also app/docs/desk and app/docs/embed).
+//   order   — app/api/checkout/orders/route.ts POST (Bearer yf_… via lib/checkout/auth merchantCaller); the body's
+//             fields are the ones lib/checkout/pay createOrder reads (amount, currency, reference, successUrl,
+//             cancelUrl); the answer's keys are the ones that route returns.
+//   pay     — the answer's `url` is lib/checkout/spec merchantOrder's `${origin}/pay/${id}`; the success address gets
+//             `order=<id>` (successRedirect).
+//   webhook — lib/checkout/webhook buildDelivery: `x-pantessa-signature: t=<unix seconds>,v1=<hex>`, v1 =
+//             HMAC-SHA256(secret, "<t>.<raw body>"); the event is spec's WEBHOOK_EVENT, its id `evt_<order id>`.
+//             The pins run VERIFY_SNIPPET against a real buildDelivery.
 //
 // Pure and client-safe.
 
-export type BuildTabId = 'embed' | 'desk' | 'sdk'
+export type BuildTabId = 'order' | 'pay' | 'webhook'
 
 export interface BuildBlock {
-  /** What the block is, above it ("your page", "terminal"). */
+  /** What the block is, above it ("your server", "answer"). */
   where: string
   code: string
 }
@@ -33,63 +32,62 @@ export interface BuildTab {
   points: string[]
 }
 
-export const EMBED_SNIPPET = `import { mountPantessaChat } from 'pantessa/embed'
+export const ORDER_SNIPPET = `curl https://www.pantessa.com/api/checkout/orders \\
+  -H "Authorization: Bearer $PANTESSA_KEY" \\
+  -H "content-type: application/json" \\
+  -d '{
+    "amount": "120.50",
+    "currency": "USD",
+    "reference": "order-1042",
+    "successUrl": "https://shop.example/thanks",
+    "cancelUrl": "https://shop.example/cart"
+  }'`
 
-mountPantessaChat({
-  mode: 'bubble',
-  mcps: ['uniswap-free', 'snapshot-free'],
-  wallet: 'auto', // the host page's wallet signs
-})`
+export const ORDER_ANSWER_SNIPPET = `{
+  "id": "co_…",
+  "url": "https://www.pantessa.com/pay/co_…",
+  "amountUsdc": "120.50",
+  "expiresAt": "…",
+  "status": "open",
+  "livemode": true
+}`
 
-export const DESK_MCP_SNIPPET = 'claude mcp add --transport http pantessa-desk https://www.pantessa.com/api/broker/mcp'
+export const VERIFY_SNIPPET = `import { createHmac, timingSafeEqual } from 'node:crypto'
 
-export const SDK_INSTALL_SNIPPET = 'npm install pantessa viem'
+// x-pantessa-signature: t=<unix seconds>,v1=<hex>
+export function verify(rawBody, header, secret) {
+  const { t, v1 } = Object.fromEntries(header.split(',').map((p) => p.split('=')))
+  if (!t || !v1 || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false
+  const want = createHmac('sha256', secret).update(\`\${t}.\${rawBody}\`).digest('hex')
+  return v1.length === want.length && timingSafeEqual(Buffer.from(v1), Buffer.from(want))
+}`
 
-export const SDK_SNIPPET = `import { openAndExecute, driveJob } from 'pantessa/desk'
-import { privateKeyToAccount } from 'viem/accounts'
+/** The keys of the order call's answer, in the order the route returns them. */
+export const ORDER_ANSWER_KEYS = ['id', 'url', 'amountUsdc', 'expiresAt', 'status', 'livemode'] as const
 
-const signer = privateKeyToAccount(process.env.AGENT_KEY as \`0x\${string}\`)
-const base = 'https://www.pantessa.com'
-
-const { jobId, token } = await openAndExecute({
-  base,
-  ask: '2x Long $12 of HYPE on Hyperliquid, then protect my HYPE long with a 5% stop',
-  signer,
-  agentKey: process.env.DESK_KEY!,
-})
-
-await driveJob({
-  base, jobId, token, signer,
-  rpc: { 42161: process.env.ARBITRUM_RPC! },
-  onLeg: (leg) => console.log(\`leg \${leg.seq} · \${leg.kind} · \${leg.summary}\`),
-})`
-
-/** The desk tools the panel names, in the order the docs' loop uses them. */
-export const DESK_TOOLS = ['broker_open', 'broker_handoff', 'broker_status'] as const
+/** The body fields the order snippet sends. Each is one createOrder reads. */
+export const ORDER_FIELDS = ['amount', 'currency', 'reference', 'successUrl', 'cancelUrl'] as const
 
 export const BUILD_TABS: readonly BuildTab[] = [
   {
-    id: 'embed',
-    label: 'Embed',
-    says: 'The chat on your page, as a bubble or inline.',
-    blocks: [{ where: 'your page', code: EMBED_SNIPPET }],
-    points: ['Signatures open in the wallet your page already has, never inside the frame.', 'Scope it to the apps you choose with mcps.'],
+    id: 'order',
+    label: 'Order',
+    says: 'Your server makes an order with your secret API key.',
+    blocks: [{ where: 'your server', code: ORDER_SNIPPET }],
+    points: ['One secret key per account, made on your dashboard.', 'Price it in USD or EUR. The buyer always pays in USDC on Base.', 'There is no field for where the money goes: every order pays your own payout address.'],
   },
   {
-    id: 'desk',
-    label: 'Agent desk',
-    says: 'Connect an agent over MCP. It plans in sentences; it never gets calldata.',
-    blocks: [{ where: 'terminal', code: DESK_MCP_SNIPPET }],
-    points: ['broker_open: the agent states an intent as one plain sentence.', 'broker_handoff: a sign link for its human, rebuilt and guard-checked when opened.', 'broker_status: the agent hears back whether it was signed and settled.'],
+    id: 'pay',
+    label: 'Pay page',
+    says: 'Send the buyer to the url in the answer.',
+    blocks: [{ where: 'answer', code: ORDER_ANSWER_SNIPPET }],
+    points: ['The buyer pays from their own wallet: USDC, or other things they hold, converted for them first.', 'The money goes straight to you. Pantessa never holds it.', 'A paid buyer lands on your successUrl with the order id added.'],
   },
   {
-    id: 'sdk',
-    label: 'SDK',
-    says: 'Hand it a signer and one call drives every leg of a job.',
-    blocks: [
-      { where: 'terminal', code: SDK_INSTALL_SNIPPET },
-      { where: 'your agent', code: SDK_SNIPPET },
-    ],
-    points: ['Each leg is built and guard-checked when it is offered; the key stays with you.'],
+    id: 'webhook',
+    label: 'Webhook',
+    says: 'Hear checkout.order.paid, signed with your webhook secret.',
+    blocks: [{ where: 'your server', code: VERIFY_SNIPPET }],
+    points: ['The event id is the same on every retry, so handle it once.', 'Missed one? Reading the order is the record.'],
   },
 ]

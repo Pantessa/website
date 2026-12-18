@@ -15,17 +15,17 @@ import { SITE_CARD } from '@/lib/og-defaults'
 export const metadata: Metadata = {
   title: 'Blog — Pantessa',
   description:
-    'Notes from the agent-payments control plane: spend-controlled x402, agent expense accounts, and what our autopilot ships.',
+    'Notes from Pantessa: what shipped, how it works, and why.',
   alternates: { canonical: `${SITE}/blog` },
   openGraph: {
     images: SITE_CARD,
     type: 'website',
     title: 'Blog — Pantessa',
-    description: 'Notes from the agent-payments control plane.',
+    description: 'Notes from Pantessa: what shipped, how it works, and why.',
     url: `${SITE}/blog`,
     siteName: 'Pantessa',
   },
-  twitter: { card: 'summary_large_image', title: 'Blog — Pantessa', description: 'Notes from the agent-payments control plane.', images: SITE_CARD },
+  twitter: { card: 'summary_large_image', title: 'Blog — Pantessa', description: 'Notes from Pantessa: what shipped, how it works, and why.', images: SITE_CARD },
 }
 
 async function getPosts() {
@@ -95,12 +95,11 @@ export default async function BlogIndexPage() {
           <header className="blog__head">
             <span className="hero__eyebrow mono">
               <span className="blog__livedot" aria-hidden="true" />
-              NOTES FROM THE CONTROL PLANE
+              NOTES FROM PANTESSA
             </span>
             <h1 className="hero__h1 hero__h1--sm">Blog</h1>
             <p className="hero__sub">
-              Agent expense accounts, x402 payments, and what shipped — written by the people (and
-              agents) building it.
+              What shipped, how it works, and why, written by the people building it.
             </p>
             {/* Thin route rail under the head: one accent packet travelling the
                 line, echoing the hero's settlement motif. Pure CSS. */}
