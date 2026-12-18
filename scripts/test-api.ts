@@ -388,6 +388,7 @@ import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
 import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
 import { checkoutFundingDbPins, checkoutFundingPins } from './checkout-funding-pins'
+import { linkPayDbPins, linkPayPins } from './link-pay-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
@@ -37624,6 +37625,12 @@ async function main() {
   checkoutFundingPins(check)
   await checkoutFundingDbPins(check)
   await checkoutServedPins(check, BASE)
+
+  // THE WAYS TO PAY ON A LINK LANDING (2026-12-18, lib/link-pay): Checkout's list for a link that is a dollar buy on
+  // Base. Which links get it, the plan and its sentences, the gas leg, the fences (an outbound link gets no plan, the
+  // page's numbers change nothing), and that Checkout's own plans did not change.
+  linkPayPins(check)
+  await linkPayDbPins(check)
 
   console.log(`\n${pass} passed, ${fail} failed\n`)
   process.exit(fail ? 1 : 0)

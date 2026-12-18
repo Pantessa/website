@@ -41,11 +41,26 @@ export interface FundingLeg {
   amount: string
   usd: number
   sentence: string
+  /** This leg delivers gas (ETH) to the chain the plan ends on, not the pay token. Only a plan given `homeGasUsd`. */
+  gas?: true
+}
+
+/**
+ * What a plan ends in (2026-12-18, the link landing's list): the last segment of the sentence and what that step
+ * costs the buyer. Checkout's is "pay order co_…", one signature and no gas. A link's dollar buy is a swap the wallet
+ * sends itself, so it may also say `homeGasUsd`: the dollars of ETH the wallet is short of on the chain the plan ends
+ * on, which the first leg then delivers from a holding on another chain.
+ */
+export interface PlanEnd {
+  segment: string
+  signatures: number
+  minutes: number
+  homeGasUsd?: number
 }
 
 export type FundingPlan =
   | { kind: 'direct'; heldUsd: number }
-  | { kind: 'legs'; heldUsd: number; shortUsd: number; targetUsd: number; coveredUsd: number; legs: FundingLeg[]; signatures: number; minutes: number }
+  | { kind: 'legs'; heldUsd: number; shortUsd: number; targetUsd: number; coveredUsd: number; legs: FundingLeg[]; signatures: number; minutes: number; gasUsd?: number }
   | { kind: 'short'; heldUsd: number; shortUsd: number; targetUsd: number; coveredUsd: number; missingUsd: number }
 
 export const STOCK_CHAIN_KEY = 'robinhood'
@@ -78,6 +93,8 @@ export interface SourceRules {
   stocks: boolean
   /** Is this symbol a stock on the stock chain, by the chain's own list. */
   isStock: (symbol: string) => boolean
+  /** A holding never offered, whatever it is worth (a link's buy never sells the token it buys). Checkout sets none. */
+  skip?: (chainKey: string, symbol: string) => boolean
 }
 
 /**
@@ -98,6 +115,7 @@ export function sourcesOf(chains: readonly FundChain[], target: FundTarget, rule
       const address = (h.address ?? '').toLowerCase()
       const balance = num(h.balance)
       if (!(balance > 0)) continue
+      if (rules.skip?.(chain.key, symbol)) continue
       let kind: SourceKind
       if (stockChain) {
         if (native || !rules.isStock(symbol) || rules.contractOf(chain.key, symbol) !== address) continue
@@ -138,11 +156,17 @@ const SIGNATURES: Record<Exclude<SourceKind, 'direct'>, (native: boolean) => num
 }
 const MINUTES = (s: PaySource): number => (s.kind === 'swap' ? 1 : s.chainKey === 'ethereum' ? 5 : 3)
 
-/** What one way costs the buyer on its own, the payment's signature included: for the page's list of ways. */
-export function wayCost(s: PaySource): { signatures: number; minutes: number } {
-  if (s.kind === 'direct') return { signatures: 1, minutes: 1 }
-  return { signatures: 1 + SIGNATURES[s.kind](s.native), minutes: 1 + MINUTES(s) }
+/** What one way costs the buyer on its own, the last step's signatures included: for the page's list of ways. */
+export function wayCost(s: PaySource, end: Pick<PlanEnd, 'signatures' | 'minutes'> = ORDER_END_COST): { signatures: number; minutes: number } {
+  if (s.kind === 'direct') return { signatures: end.signatures, minutes: end.minutes }
+  return { signatures: end.signatures + SIGNATURES[s.kind](s.native), minutes: end.minutes + MINUTES(s) }
 }
+/** A Checkout order's last step: one signature (the payment), about a minute. */
+const ORDER_END_COST = { signatures: 1, minutes: 1 } as const
+/** What a gas leg adds to a way that needs one. */
+export const GAS_LEG_COST = (s: PaySource): { signatures: number; minutes: number } => ({ signatures: SIGNATURES.bridge(s.native), minutes: MINUTES(s) })
+/** Can this holding deliver gas to the chain the plan ends on: one on another chain that the bridge carries. */
+export const canCarryGas = (s: PaySource, gasUsd: number): boolean => s.kind === 'bridge' && !s.unavailable && s.spendableUsd >= gasUsd
 /** What converting must bring in: everything when the USDC held would have covered it (the buyer chose another way), else the rest; plus the buffer. */
 export function neededUsd(amountUsd: number, heldUsd: number): number {
   const short = heldUsd >= amountUsd ? amountUsd : amountUsd - heldUsd
@@ -161,7 +185,17 @@ function sentenceFor(s: PaySource, amount: string, target: FundTarget): string {
  * slippage; what is left over stays in the buyer's wallet as USDC.
  */
 export function planFunding(amountUsd: number, sources: readonly PaySource[], target: FundTarget, orderId: string, select: readonly string[] | null = null): FundingPlan & { ask: string | null } {
+  return planWays(amountUsd, sources, target, { segment: orderSegment(orderId), ...ORDER_END_COST }, select)
+}
+
+/**
+ * The same plan with its last step named by the caller (a Checkout order's payment, a link's dollar buy). The rules
+ * are planFunding's. With `end.homeGasUsd` the plan first sends that many dollars of ETH to the chain it ends on,
+ * from a picked holding on another chain; a pick that cannot carry it is short, never a plan that strands the buy.
+ */
+export function planWays(amountUsd: number, sources: readonly PaySource[], target: FundTarget, end: PlanEnd, select: readonly string[] | null = null): FundingPlan & { ask: string | null } {
   const heldUsd = cents(sources.filter((s) => s.kind === 'direct').reduce((n, s) => n + s.balance, 0))
+  const gasUsd = cents(Math.max(0, end.homeGasUsd ?? 0))
   // The buyer may choose another way even when the USDC on Base would cover it ("pay with my AAPL"): ticks that name
   // a usable holding then fund the WHOLE amount, and the USDC already held is left alone.
   const chose = !!select && sources.some((s) => s.kind !== 'direct' && !s.unavailable && select.includes(s.id))
@@ -176,13 +210,19 @@ export function planFunding(amountUsd: number, sources: readonly PaySource[], ta
   } else {
     // `usable` is in preference order already. One holding that covers it alone, the most preferred such; else the
     // largest holdings until it is covered.
-    const one = usable.find((s) => s.spendableUsd >= targetUsd)
+    const one = usable.find((s) => (gasUsd > 0 ? canCarryGas(s, gasUsd) && s.spendableUsd >= targetUsd + gasUsd : s.spendableUsd >= targetUsd))
     if (one) picked = [one]
     else {
       picked = []
       let sum = 0
+      const carrier = gasUsd > 0 ? [...usable].sort((a, b) => b.spendableUsd - a.spendableUsd).find((s) => canCarryGas(s, gasUsd)) : undefined
+      if (carrier) {
+        picked.push(carrier)
+        sum += carrier.spendableUsd
+      }
       for (const s of [...usable].sort((a, b) => b.spendableUsd - a.spendableUsd)) {
-        if (sum >= targetUsd || picked.length >= MAX_LEGS) break
+        if (sum >= targetUsd + gasUsd || picked.length >= MAX_LEGS) break
+        if (picked.includes(s)) continue
         picked.push(s)
         sum += s.spendableUsd
       }
@@ -193,17 +233,35 @@ export function planFunding(amountUsd: number, sources: readonly PaySource[], ta
 
   const legs: FundingLeg[] = []
   let covered = 0
-  let signatures = 1 // the payment itself
-  let minutes = 1
+  let signatures = end.signatures
+  let minutes = end.minutes
+  const dpOf = (s: PaySource) => (STABLES.has(s.symbol) ? 2 : s.kind === 'stock' ? 6 : 5)
+  // Dollars of a holding already promised to the gas leg.
+  const spoken = new Map<string, number>()
+  if (gasUsd > 0) {
+    const carrier = picked.find((s) => canCarryGas(s, gasUsd))
+    if (!carrier) return { kind: 'short', heldUsd, shortUsd, targetUsd: cents(targetUsd + gasUsd), coveredUsd: 0, missingUsd: cents(targetUsd + gasUsd), ask: null }
+    const dp = dpOf(carrier)
+    const units = Math.min(Number(ceilUnits(gasUsd / carrier.priceUsd, dp)), floorUnits(carrier.spendableUsd / carrier.priceUsd, dp), floorUnits(carrier.balance, dp))
+    if (!(units > 0)) return { kind: 'short', heldUsd, shortUsd, targetUsd: cents(targetUsd + gasUsd), coveredUsd: 0, missingUsd: cents(targetUsd + gasUsd), ask: null }
+    const amount = ceilUnits(units, dp)
+    const usd = cents(units * carrier.priceUsd)
+    legs.push({ sourceId: carrier.id, kind: 'bridge', symbol: carrier.symbol, chainName: carrier.chainName, amount, usd, sentence: `Swap ${amount} ${carrier.symbol} on ${carrier.chainName} to ETH on ${target.chainName}`, gas: true })
+    spoken.set(carrier.id, usd)
+    signatures += SIGNATURES.bridge(carrier.native)
+    minutes += MINUTES(carrier)
+  }
   for (const s of picked) {
     const remaining = cents(targetUsd - covered)
     if (remaining <= 0) break
     const kind = s.kind as Exclude<SourceKind, 'direct'>
+    const free = cents(s.spendableUsd - (spoken.get(s.id) ?? 0))
+    if (spoken.has(s.id) && free < MIN_LEG_USD[kind]) continue
     // Never under the leg's floor (a venue refuses it), never over what may be spent.
-    const sellUsd = Math.min(s.spendableUsd, Math.max(remaining, MIN_LEG_USD[kind]))
-    const dp = STABLES.has(s.symbol) ? 2 : s.kind === 'stock' ? 6 : 5
-    const most = floorUnits(s.spendableUsd / s.priceUsd, dp)
-    const units = Math.min(Number(ceilUnits(sellUsd / s.priceUsd, dp)), most, floorUnits(s.balance, dp))
+    const sellUsd = Math.min(free, Math.max(remaining, MIN_LEG_USD[kind]))
+    const dp = dpOf(s)
+    const most = floorUnits(free / s.priceUsd, dp)
+    const units = Math.min(Number(ceilUnits(sellUsd / s.priceUsd, dp)), most, floorUnits(s.balance - (spoken.get(s.id) ?? 0) / s.priceUsd, dp))
     if (!(units > 0)) continue
     const amount = ceilUnits(units, dp)
     const usd = cents(units * s.priceUsd)
@@ -212,10 +270,10 @@ export function planFunding(amountUsd: number, sources: readonly PaySource[], ta
     signatures += SIGNATURES[kind](s.native)
     minutes += MINUTES(s)
   }
-  if (!legs.length || covered + 0.005 < targetUsd) {
-    return { kind: 'short', heldUsd, shortUsd, targetUsd, coveredUsd: covered, missingUsd: cents(targetUsd - covered), ask: null }
+  if (!legs.some((l) => !l.gas) || covered + 0.005 < targetUsd) {
+    return { kind: 'short', heldUsd, shortUsd, targetUsd: cents(targetUsd + gasUsd), coveredUsd: covered, missingUsd: cents(targetUsd - covered), ask: null }
   }
-  return { kind: 'legs', heldUsd, shortUsd, targetUsd, coveredUsd: covered, legs, signatures, minutes, ask: [...legs.map((l) => l.sentence), orderSegment(orderId)].join(', then ') }
+  return { kind: 'legs', heldUsd, shortUsd, targetUsd, coveredUsd: covered, legs, signatures, minutes, ...(gasUsd > 0 ? { gasUsd: legs.find((l) => l.gas)?.usd ?? gasUsd } : {}), ask: [...legs.map((l) => l.sentence), end.segment].join(', then ') }
 }
 
 /** The plain words shown before a stock is sold. Every one of the three sentences is required by the spec. */

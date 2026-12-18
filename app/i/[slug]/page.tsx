@@ -14,6 +14,7 @@ import { MANDATE_KIND_LABELS, type MandateKind } from '@/lib/roster-client'
 import IntentRuntime from '@/components/IntentRuntime'
 import { getSessionAddress } from '@/lib/auth'
 import { inAppBrowserOf } from '@/lib/inapp-browser'
+import { linkBuyOf } from '@/lib/link-pay/buy'
 
 // /i/<slug> — an intent link's runtime. The link row carries the ASK (a
 // sentence, sanitized at mint) + the composed MCP set + an optional
@@ -177,6 +178,9 @@ export default async function IntentLinkPage({ params }: Params) {
       slug={link.id}
       ask={phrasings[variant]}
       prefillOnly={prefillOnly}
+      // A dollar buy on Base, by the stored row (lib/link-pay/buy): a connected wallet is shown the ways it can pay.
+      // Only the verdict crosses to the page; the plan is the server's (POST /api/intent-links/<slug>/ways).
+      waysToPay={!prefillOnly && linkBuyOf(link) !== null}
       holdCopy={holdCopy}
       variant={variant}
       mcps={link.mcps ?? ''}

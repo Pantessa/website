@@ -22,6 +22,7 @@ import Link from 'next/link'
 import SpineLink from '@/components/SpineLink'
 import { linksStudioHref } from '@/lib/links-href'
 import ShareActions from '@/components/ShareActions'
+import LinkWays from '@/components/link-pay/LinkWays'
 import { intentLinkPost } from '@/lib/share-posts'
 import { useAccount, useSignMessage } from 'wagmi'
 import { declineCard } from '@/lib/decline-client'
@@ -101,6 +102,7 @@ export default function IntentRuntime({
   recipient = null,
   ownLink = false,
   prefillOnly = false,
+  waysToPay = false,
   holdCopy = '',
   browser = null,
 }: {
@@ -146,6 +148,9 @@ export default function IntentRuntime({
    *  the row + the phrasing shown: this ask names an outside party, so it
    *  PREFILLS and a human presses send. `holdCopy` is the one-line why. */
   prefillOnly?: boolean
+  /** The link is a dollar buy on Base (the server's reading of its stored ask: lib/link-pay/buy): a connected
+   *  wallet is shown the ways it can pay before anything runs. */
+  waysToPay?: boolean
   holdCopy?: string
   /** The browser this link opened in, read by the server from the request
    *  UA (lib/inapp-browser): inside X / LinkedIn / a bare WebView a wallet
@@ -243,6 +248,13 @@ export default function IntentRuntime({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [prompt, setPrompt] = useState<{ text: string; send: boolean; at: number } | null>(null)
+  // THE WAYS TO PAY (lib/link-pay, 2026-12-18): for a dollar buy on Base a connected wallet first sees every holding
+  // that can pay for it (components/link-pay/LinkWays). 'ask' holds the auto-start until the visitor picks; 'skip' is
+  // the landing as it always was, and is where the list sends every case it has nothing to add to. A restricted
+  // link keeps its own probe-then-run order. `runAsk` is the SERVER's sentence for a way other than USDC on Base
+  // (the conversions, then this link's buy): it runs here, in the link's own thread, in place of the bare ask.
+  const [ways, setWays] = useState<'ask' | 'skip'>(waysToPay && !restricted && !prefillOnly ? 'ask' : 'skip')
+  const [runAsk, setRunAsk] = useState<string | null>(null)
   // THE WAY BACK (mobile-onboarding squad, 2026-09-23): on a phone the page
   // usually RELOADS when the visitor returns from the wallet app, and a
   // reload used to re-run the ask into a fresh thread — a second sign card
@@ -341,6 +353,8 @@ export default function IntentRuntime({
     // used to count as two opens and two connects).
     const early = returnVerdict(readLinkRun(runStore(), slug, Date.now()), null, Date.now())
     for (const k of beaconsAlreadyPosted(early)) posted.current.add(k)
+    // A return to a run already under way goes back to that run, never to a list of ways to start another.
+    if (early.kind !== 'fresh') setWays('skip')
     postEvent('open')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -378,10 +392,12 @@ export default function IntentRuntime({
   const [autoStarting, setAutoStarting] = useState(false)
   useEffect(() => {
     if (!isConnected || started || !mcpsReady) return
+    // The ways to pay are on screen (or being read): the visitor's pick starts the run, not the connection.
+    if (ways !== 'skip') return
     setAutoStarting(true)
     const t = setTimeout(() => setStarted(true), 900)
     return () => clearTimeout(t)
-  }, [isConnected, started, mcpsReady])
+  }, [isConnected, started, mcpsReady, ways])
 
   // The start side-effects run once, whichever path flipped `started`.
   // Restricted links insert the allowlist probe between connect and run —
@@ -449,7 +465,7 @@ export default function IntentRuntime({
     if (status === 'loading') return
     // A held return never auto-fires: its chips are the only way to run.
     if (returned || returnClosed) return
-    setPrompt({ text: ask, send: !transferShaped, at: Date.now() })
+    setPrompt({ text: runAsk ?? ask, send: !transferShaped, at: Date.now() })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, blocked, allowCleared, prompt, status, returned, returnClosed])
 
@@ -658,6 +674,19 @@ export default function IntentRuntime({
               <ChatLoader compact lines={['wallet connected — building your path']} />
             ) : walletResolving ? (
               <ChatLoader compact lines={['checking for a connected wallet']} />
+            ) : isConnected && address && ways === 'ask' ? (
+              <LinkWays
+                slug={slug}
+                payer={address}
+                ctaClassName={ctaClass}
+                ctaStyle={ctaStyle}
+                onSkip={() => setWays('skip')}
+                onDirect={() => setStarted(true)}
+                onAsk={(text) => {
+                  setRunAsk(text)
+                  setStarted(true)
+                }}
+              />
             ) : isConnected ? (
               <button type="button" onClick={() => setStarted(true)} className={ctaClass} style={ctaStyle}>
                 {ctaLabel}
@@ -994,7 +1023,7 @@ export default function IntentRuntime({
           }}
           onAgain={() => {
             rememberRun('started')
-            setPrompt({ text: ask, send: !transferShaped, at: Date.now() })
+            setPrompt({ text: runAsk ?? ask, send: !transferShaped, at: Date.now() })
             setReturned(null)
           }}
           chipClass={chipClass}
