@@ -328,7 +328,7 @@ export default function CheckoutDocsPage() {
         <p>
           <code>GET /api/checkout/orders/:id</code> is the record when a webhook is lost.{' '}
           <code>GET /api/checkout/orders</code> lists your orders, newest first, and takes <code>status</code>,{' '}
-          <code>since</code> (a date) and <code>limit</code> (up to 500, default 100). Another merchant&rsquo;s order
+          <code>since</code> (a date) and <code>limit</code>{' '}(up to 500, default 100). Another merchant&rsquo;s order
           answers 404, like one that does not exist.
         </p>
         <DocsFacts
@@ -352,17 +352,17 @@ export default function CheckoutDocsPage() {
         </p>
         <ul>
           <li>
-            <strong>USDC on Base.</strong> The buyer signs one authorization for exactly the order&rsquo;s amount, to
+            <strong>USDC on Base.</strong>{' '}The buyer signs one authorization for exactly the order&rsquo;s amount, to
             your address. There is no gas to pay. Pantessa marks the order paid only once the chain shows the transfer.
           </li>
           <li>
-            <strong>Whatever they hold.</strong> A buyer short of USDC on Base ticks what they hold (ETH, USDC or USDT on
+            <strong>Whatever they hold.</strong>{' '}A buyer short of USDC on Base ticks what they hold (ETH, USDC or USDT on
             Base, Arbitrum, Optimism or Ethereum). The page plans just enough swaps or bridges into USDC on Base in the
             buyer&rsquo;s own wallet, then asks for the same one payment. When they start, the order is held once, until{' '}
             {FUND_MINUTES} minutes after it was made.
           </li>
           <li>
-            <strong>Tokenized stocks.</strong> Paying by selling a tokenized stock is built and switched off for now.
+            <strong>Tokenized stocks.</strong>{' '}Paying by selling a tokenized stock is built and switched off for now.
           </li>
         </ul>
 
@@ -425,12 +425,12 @@ export default function CheckoutDocsPage() {
         </p>
         <ol>
           <li>
-            <strong>The signed request.</strong> A POST of{' '}
+            <strong>The signed request.</strong>{' '}A POST of{' '}
             <code>{`{ "id": "cq_…", "type": "${QUOTE_EVENT}", "created", "livemode", "data": { "link", "params" } }`}</code>
             , signed exactly like the webhook (<code>X-Pantessa-Signature</code>, your webhook secret).
           </li>
           <li>
-            <strong>The signed answer.</strong> JSON with <code>amount</code> and <code>currency</code>, and if you
+            <strong>The signed answer.</strong>{' '}JSON with <code>amount</code> and <code>currency</code>, and if you
             like <code>reference</code>, <code>description</code> (one line the visitor reads), <code>metadata</code>,{' '}
             <code>successUrl</code>, <code>cancelUrl</code> and <code>expiresInSeconds</code>. Sign it with an{' '}
             <code>X-Pantessa-Signature</code> header whose v1 is HMAC-SHA256 of{' '}
@@ -458,20 +458,20 @@ export default function CheckoutDocsPage() {
         <h2>What Pantessa never does</h2>
         <ul>
           <li>
-            <strong>Hold the money.</strong> The buyer&rsquo;s one signature pays your address. Nothing passes through a
+            <strong>Hold the money.</strong>{' '}The buyer&rsquo;s one signature pays your address. Nothing passes through a
             Pantessa account on the way.
           </li>
           <li>
-            <strong>Take the payee from a request.</strong> No order body, link or quote answer has a field for the
+            <strong>Take the payee from a request.</strong>{' '}No order body, link or quote answer has a field for the
             address to be paid. The payout address is set from your signed-in session, changed only with a fresh
             signature from your wallet, and copied onto each order when it is made.
           </li>
           <li>
-            <strong>Call an order paid on someone&rsquo;s word.</strong> An order is paid when the chain shows the
+            <strong>Call an order paid on someone&rsquo;s word.</strong>{' '}An order is paid when the chain shows the
             transfer, and only then does your webhook go out.
           </li>
           <li>
-            <strong>Show the buyer your details.</strong> The pay page never shows metadata, references, params or your
+            <strong>Show the buyer your details.</strong>{' '}The pay page never shows metadata, references, params or your
             payout address.
           </li>
         </ul>
