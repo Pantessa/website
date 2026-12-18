@@ -1,37 +1,45 @@
-// The Ways picture: a radar (squad asset-page, lane `ways`, 2026-12-08).
+// The Ways picture: a dial (2026-12-18; it was a radar of colour tiles, squad
+// asset-page lane `ways`, 2026-12-08. Nate: "a bit too cartoonish, looking for
+// sleek and elegant", and picked the dial).
 //
-// The asset is a cut tile in the centre. The places the money could come from
-// sit on a thin ring, each a two-tone cut tile with its number beside it. A
-// violet arm sweeps the ring once, each tile answers as the arm meets it, and
-// a hard line then runs from the one that pays to the asset (through the chain
-// the buy settles on when the money has to move). SVG and CSS only: the still
-// is the markup, the motion is ways-to-act.css, and prefers-reduced-motion
-// gets the still.
+// One hairline circle with the asset set in the middle. Each place the money
+// could come from owns a slot on the circle and draws an ARC in it: the arc's
+// length is how much of the order that holding covers (`cover`, from the plan),
+// so "not enough" is a short arc and "can pay" is a full one. A node with no
+// balance to compare (a venue's quote, the card) draws its whole slot. The one
+// that pays is the only green thing; a thin spoke runs from it to the asset
+// (along an inner track to the chain the buy settles on when the money has to
+// move). A hairline arm turns once and each arc draws as the arm meets it.
+// SVG and CSS only: the still is the markup, the motion is ways-to-act.css,
+// and prefers-reduced-motion gets the still.
 //
 // It draws what ways-plan hands it and nothing else: no number is made here.
 //
 // A node the plan marks with `pick` is a button: pressing it (mouse, touch,
 // Enter or Space) hands its key to `onPick`, and the plan is made again from
-// that chain. The node keeps its seat and its focus; only the line, the tick
+// that chain. The node keeps its seat and its focus; only the spoke, the green
 // and the words move.
 
-import { useId } from 'react'
 import type { WayNode } from './ways-plan'
 
 const W = 360
-const H = 320
+const H = 272
 const CX = 180
-const CY = 150
-const RX = 124
-const RY = 102
-const TILE = 30
-const CORE = 62
+const CY = 136
+/** The dial. */
+const R = 68
+/** The inner track the money rides to the chain the buy runs on. */
+const TRACK = R - 9
+/** Where the spoke stops, clear of the words in the middle. */
+const HUB = 38
+/** Where a node's words start, outside the dial. */
+const LABEL = R + 14
 
-/** Where N nodes sit on the ring, in degrees (0 = right, -90 = top). No layout puts a
- *  node straight above the centre: its words sit under its tile, where the line would run. */
+/** Where N nodes sit on the dial, in degrees (0 = right, -90 = top). The words
+ *  sit outside the circle and the spoke inside it, so any seat is free. */
 const ANGLES: Record<number, number[]> = {
-  1: [180],
-  2: [180, 0],
+  1: [-90],
+  2: [-142, -38],
   3: [-150, -30, 90],
   4: [-146, -34, 34, 146],
   5: [-126, -54, 18, 90, 162],
@@ -41,39 +49,20 @@ const ANGLES: Record<number, number[]> = {
 }
 export const RADAR_MAX_NODES = 7
 
-/** The brand tile's two tones, by chain (the film's set; green and red stay the market's). */
-const TONES: Record<number, [string, string]> = {
-  8453: ['#9466FF', '#5A31CC'],
-  1: ['#5B8CFF', '#2A52D8'],
-  42161: ['#2AD4FF', '#0B8CC6'],
-  10: ['#FF5C93', '#C72A62'],
-  4663: ['#FF48C4', '#BD1C8E'],
-  1337: ['#2AD4FF', '#0B8CC6'],
-  0: ['#E6E9F2', '#7C8499'],
-}
-const tonesOf = (chainId: number): [string, string] => TONES[chainId] ?? ['#9466FF', '#5A31CC']
-
 const rad = (d: number) => (d * Math.PI) / 180
-const pt = (n: number[]) => n.map((v) => v.toFixed(1)).join(',')
-
-/** A square with the top-left and bottom-right corners cut, centred on (x, y). */
-const cutSquare = (x: number, y: number, s: number, cut = s * 0.22): string => {
-  const l = x - s / 2
-  const t = y - s / 2
-  return [pt([l + cut, t]), pt([l + s, t]), pt([l + s, t + s - cut]), pt([l + s - cut, t + s]), pt([l, t + s]), pt([l, t + cut])].join(' ')
+const at = (a: number, r: number) => ({ x: CX + r * Math.cos(rad(a)), y: CY + r * Math.sin(rad(a)) })
+const f = (n: number) => n.toFixed(1)
+/** An arc of radius r from a0 to a1 degrees, clockwise unless told otherwise. */
+const arcPath = (a0: number, a1: number, r: number, clockwise = true): string => {
+  const p0 = at(a0, r)
+  const p1 = at(a1, r)
+  const span = clockwise ? a1 - a0 : a0 - a1
+  return `M ${f(p0.x)} ${f(p0.y)} A ${r} ${r} 0 ${((span % 360) + 360) % 360 > 180 ? 1 : 0} ${clockwise ? 1 : 0} ${f(p1.x)} ${f(p1.y)}`
 }
 
-/** The brand tile's two halves (brand-kit tiles): a lit half and a shaded half, split on the diagonal. */
-function tileHalves(x: number, y: number, s: number): [string, string] {
-  const l = x - s / 2
-  const t = y - s / 2
-  const c = (s * 16) / 72
-  const h = s * 0.045
-  return [
-    [pt([l + c, t]), pt([l + s - h, t]), pt([l, t + s - h]), pt([l, t + c])].join(' '),
-    [pt([l + s, t + h]), pt([l + s, t + s - c]), pt([l + s - c, t + s]), pt([l + h, t + s])].join(' '),
-  ]
-}
+/** A line of words is squeezed to its room instead of running off the picture (the widths are estimates, per character). */
+const fit = (text: string, perChar: number, room: number): { textLength?: number; lengthAdjust?: 'spacingAndGlyphs' } =>
+  text.length * perChar > room ? { textLength: Math.max(24, Math.floor(room)), lengthAdjust: 'spacingAndGlyphs' } : {}
 
 export interface RadarProps {
   symbol: string
@@ -94,13 +83,11 @@ export interface RadarProps {
 }
 
 export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playKey, sweep = 1.5, onPick, quick = false }: RadarProps) {
-  const clipId = `wta-clip-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const nodes = all.slice(0, RADAR_MAX_NODES)
   const angles = ANGLES[nodes.length] ?? []
-  const placed = nodes.map((n, i) => {
-    const a = angles[i] ?? 0
-    return { ...n, a, x: CX + RX * Math.cos(rad(a)), y: CY + RY * Math.sin(rad(a)) }
-  })
+  // Each node's slot on the dial: a full arc fills it, and a gap is left to the next.
+  const slot = Math.min(56, 360 / Math.max(nodes.length, 1) - 14)
+  const placed = nodes.map((n, i) => ({ ...n, a: angles[i] ?? 0 }))
   const lead = placed.find((p) => p.key === path[0]) ?? null
   // The arm starts just past the lead and ends on it, so the one that pays answers last.
   const from = lead ? lead.a : -90
@@ -109,73 +96,63 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
     return ((turn === 0 ? 360 : turn) / 360) * sweep
   }
   const stops = path.map((k) => placed.find((p) => p.key === k)).filter((p): p is (typeof placed)[number] => !!p)
-  // The line stops at the centre tile's edge, not under it.
-  const edge = (p: { x: number; y: number }) => {
-    const dx = CX - p.x
-    const dy = CY - p.y
-    const k = 1 - (CORE / 2 + 5) / Math.max(Math.abs(dx), Math.abs(dy), 1)
-    return { x: p.x + dx * k, y: p.y + dy * k }
-  }
-  // One stop: a straight line to the asset. Two: the money first rides the ring
-  // to the chain the buy runs on (the shorter way round), then drops in.
-  // When another node sits on that stretch of ring (a pressed chain keeps its
-  // seat, so it may not be a neighbour), the line goes straight in instead:
-  // it never runs through a third chain's tile.
+  // One stop: a spoke from its arc to the asset. Two: the money first rides the
+  // inner track to the chain the buy runs on (the shorter way round), then goes in.
+  // The track is inside every arc and outside the words, so it crosses nothing.
   const last = stops[stops.length - 1]
   let line: string | null = null
   if (last) {
     const first = stops[0]
-    const arc = (a: number) => (((a - first.a) % 360) + 360) % 360
-    const turn = arc(last.a)
-    const clockwise = turn <= 180
-    const crossed = placed.some((p) => p.key !== first.key && p.key !== last.key && (clockwise ? arc(p.a) > 0 && arc(p.a) < turn : arc(p.a) > turn))
-    if (stops.length > 1 && !crossed) {
-      const e = edge(last)
-      line = `M ${pt([first.x, first.y])} A ${RX} ${RY} 0 0 ${clockwise ? 1 : 0} ${pt([last.x, last.y])} L ${pt([e.x, e.y])}`
+    const hub = at(last.a, HUB)
+    if (stops.length > 1) {
+      const turn = (((last.a - first.a) % 360) + 360) % 360
+      const start = at(first.a, R - 3)
+      line = `M ${f(start.x)} ${f(start.y)} L ${arcPath(first.a, last.a, TRACK, turn <= 180).slice(2)} L ${f(hub.x)} ${f(hub.y)}`
     } else {
-      const e = edge(first)
-      line = `M ${pt([first.x, first.y])} L ${pt([e.x, e.y])}`
+      const start = at(first.a, R - 3)
+      line = `M ${f(start.x)} ${f(start.y)} L ${f(hub.x)} ${f(hub.y)}`
     }
   }
   const canPick = !!onPick && nodes.some((n) => n.pick)
-  const symSize = symbol.length <= 3 ? 20 : symbol.length === 4 ? 16 : symbol.length === 5 ? 13 : 10.5
+  const symSize = symbol.length <= 3 ? 26 : symbol.length === 4 ? 22 : symbol.length === 5 ? 18 : 15
+  const arm = at(0, R + 10)
 
   return (
     // With a node to press, the picture is a group of buttons, not one image: a screen reader must reach them.
     <svg className="wta-radar" viewBox={`0 0 ${W} ${H}`} role={canPick ? 'group' : 'img'} aria-label={describe(symbol, nodes, path)} data-nodes={nodes.length} data-pay={canPay ? '1' : undefined}>
-      <ellipse className="wta-ring" cx={CX} cy={CY} rx={RX} ry={RY} />
-      <ellipse className="wta-ring wta-ring--in" cx={CX} cy={CY} rx={RX * 0.56} ry={RY * 0.56} />
-      <clipPath id={clipId}>
-        <ellipse cx={CX} cy={CY} rx={RX + 16} ry={RY + 16} />
-      </clipPath>
+      <circle className="wta-ring" cx={CX} cy={CY} r={R} />
       <g key={playKey} style={{ ['--wta-sweep' as string]: `${sweep}s` }}>
-        <g clipPath={`url(#${clipId})`} aria-hidden="true">
-          <g className="wta-arm" style={{ ['--wta-from' as string]: `${from}deg`, transformOrigin: `${CX}px ${CY}px` }}>
-            <polygon className="wta-arm__wedge" points={wedge()} />
-            <line className="wta-arm__line" x1={CX} y1={CY} x2={CX + 210} y2={CY} />
-          </g>
+        <g className="wta-arm" aria-hidden="true" style={{ ['--wta-from' as string]: `${from}deg`, transformOrigin: `${CX}px ${CY}px` }}>
+          <line className="wta-arm__line" x1={CX + R - 10} y1={CY} x2={arm.x} y2={arm.y} />
         </g>
         {/* After a press the line is a new element, so it draws again from the pressed node. */}
         {line && <path key={quick ? line : 'line'} className={`wta-line ${canPay ? 'wta-line--pay' : ''}`} d={line} pathLength={1} />}
         {placed.map((p) => {
-          const [lit, shade] = tileHalves(p.x, p.y, TILE)
-          const [c0, c1] = tonesOf(p.chainId)
-          const onPath = path.includes(p.key)
           const isLead = lead?.key === p.key
-          const flat = p.tone === 'nothing' || p.tone === 'unread'
-          // The words sit on the tile's outer side, so a line to the centre never runs through them.
-          const above = p.y < CY - 8
-          const ty = above ? p.y - TILE / 2 - (p.word ? 32 : 20) : p.y + TILE / 2 + 14
-          // The tick sits on the corner away from both the words and the line.
-          const by = above ? p.y + TILE / 2 + 1 : p.y - TILE / 2 - 1
-          const bx = p.x < CX ? p.x - TILE / 2 - 1 : p.x + TILE / 2 + 1
+          const onPath = path.includes(p.key)
+          // How much of its slot the arc fills: the share of the order the holding covers; a node with no balance to compare fills it.
+          const share = p.tone === 'nothing' ? 0 : p.cover == null ? 1 : Math.max(0, Math.min(1, p.cover))
+          const a0 = p.a - slot / 2
+          const a1 = a0 + Math.max(3, slot * share)
+          // The card and a chain that could not be read are dashed: no balance stands behind the arc.
+          const dashed = p.tone === 'unread' || (p.chainId === 0 && !isLead)
           const quiet = !onPath && p.tone !== 'pays' && (p.tone !== 'venue' || path.length > 0)
+          // The words sit outside the dial, on the node's own side.
+          const cos = Math.cos(rad(p.a))
+          const sin = Math.sin(rad(p.a))
+          const mid = Math.abs(cos) < 0.2
+          const anchor = mid ? 'middle' : cos < 0 ? 'end' : 'start'
+          const lx = CX + LABEL * cos
+          const lines = p.word ? 3 : 2
+          const block = (lines - 1) * 13
+          const ly = mid ? (sin < 0 ? CY - LABEL - block + 2 : CY + LABEL + 8) : CY + LABEL * sin - block / 2 + 4
+          const room = mid ? 2 * Math.min(lx, W - lx) - 8 : (cos < 0 ? lx : W - lx) - 4
           // A node the story can start from is a button; the one it starts from now is the pressed one.
           const pick = onPick && p.pick ? p.pick : null
           const press = pick && !isLead ? () => onPick?.(p.key) : undefined
-          // The press takes the tile and its words, a finger's width at any size.
-          const hitTop = above ? ty - 13 : p.y - TILE / 2 - 6
-          const hitBottom = above ? p.y + TILE / 2 + 6 : ty + (p.word ? 31 : 19)
+          // The press takes the words and the arc beside them, a finger's width at any size.
+          const hitW = Math.min(room + 4, 112)
+          const hitX = mid ? lx - hitW / 2 : cos < 0 ? lx - hitW : lx - 18
           return (
             <g
               key={p.key}
@@ -184,6 +161,7 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
               data-lead={isLead ? '1' : undefined}
               data-quiet={quiet ? '1' : undefined}
               data-pick={pick ? p.key : undefined}
+              data-pay={isLead && canPay ? '1' : undefined}
               role={pick ? 'button' : undefined}
               tabIndex={pick ? 0 : undefined}
               aria-pressed={pick ? isLead : undefined}
@@ -201,35 +179,19 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
               style={{ ['--wta-d' as string]: `${delayOf(p.a).toFixed(2)}s` }}
             >
               {pick && !isLead && <title>{pick}</title>}
-              {pick && <rect className="wta-hit" x={p.x - 52} y={hitTop} width={104} height={hitBottom - hitTop} />}
+              {pick && <rect className="wta-hit" x={hitX} y={ly - 16} width={hitW + (mid ? 0 : 18)} height={block + 28} />}
               <g className="wta-node__in">
-                <rect className="wta-ping" x={p.x - TILE / 2 - 3} y={p.y - TILE / 2 - 3} width={TILE + 6} height={TILE + 6} aria-hidden="true" />
-                {/* The ground under the tile, so the line meets its edge and never shows through the split. */}
-                <polygon className="wta-tile-ground" points={cutSquare(p.x, p.y, TILE + 3)} />
-                {/* A hairline seat round a tile that can be pressed: it is there for a finger, which has no hover. */}
-                {pick && <polygon className="wta-seat" points={cutSquare(p.x, p.y, TILE + 7)} aria-hidden="true" />}
-                {flat ? (
-                  <polygon className={`wta-tile-flat ${p.tone === 'unread' ? 'wta-tile-flat--unread' : ''}`} points={cutSquare(p.x, p.y, TILE)} />
-                ) : (
-                  <>
-                    <polygon points={lit} fill={c0} />
-                    <polygon points={shade} fill={c1} />
-                  </>
-                )}
-                {isLead && canPay && (
-                  <g className="wta-check" aria-hidden="true">
-                    <polygon points={cutSquare(bx, by, 15, 3.4)} />
-                    <polyline points={`${pt([bx - 4, by + 0.4])} ${pt([bx - 1.2, by + 3.2])} ${pt([bx + 4, by - 3])}`} />
-                  </g>
-                )}
-                <text className="wta-node__title" x={p.x} y={ty} textAnchor="middle">
+                {/* A hairline outside the slot of a node that can be pressed: it is there for a finger, which has no hover. */}
+                {pick && <path className="wta-seat" d={arcPath(a0, p.a + slot / 2, R + 5)} aria-hidden="true" />}
+                <path className={`wta-arc ${dashed ? 'wta-arc--dashed' : ''}`} d={arcPath(a0, a1, R)} pathLength={dashed ? undefined : 1} />
+                <text className="wta-node__title" x={lx} y={ly} textAnchor={anchor} {...fit(p.title, 6.4, room)}>
                   {p.title}
                 </text>
-                <text className="wta-node__value" x={p.x} y={ty + 13} textAnchor="middle">
+                <text className="wta-node__value" x={lx} y={ly + 13} textAnchor={anchor} {...fit(p.value, 6.4, room)}>
                   {p.value}
                 </text>
                 {p.word && (
-                  <text className="wta-node__word" x={p.x} y={ty + 25} textAnchor="middle">
+                  <text className="wta-node__word" x={lx} y={ly + 26} textAnchor={anchor} {...fit(p.word, 6, room)}>
                     {p.word}
                   </text>
                 )}
@@ -238,24 +200,16 @@ export default function WaysRadar({ symbol, nodes: all, path, canPay, out, playK
           )
         })}
       </g>
-      <polygon className="wta-core" points={cutSquare(CX, CY, CORE, 13)} />
-      <text className="wta-core__sym" x={CX} y={CY} textAnchor="middle" dominantBaseline="central" style={{ fontSize: symSize }}>
+      <text className="wta-core__sym" x={CX} y={out ? CY - 4 : CY + 1} textAnchor="middle" dominantBaseline="central" style={{ fontSize: symSize }}>
         {symbol}
       </text>
       {out && (
-        <text key={`out:${playKey}`} className="wta-core__out" x={CX} y={CY + CORE / 2 + 15} textAnchor="middle">
+        <text key={`out:${playKey}`} className="wta-core__out" x={CX} y={CY + 22} textAnchor="middle" {...fit(out, 6.1, 96)}>
           {out}
         </text>
       )}
     </svg>
   )
-}
-
-/** A flat wedge trailing the arm (the arm points right at 0 degrees and turns clockwise). */
-function wedge(): string {
-  const pts = [pt([CX, CY])]
-  for (let d = -42; d <= 0; d += 6) pts.push(pt([CX + 210 * Math.cos(rad(d)), CY + 210 * Math.sin(rad(d))]))
-  return pts.join(' ')
 }
 
 /** The picture in words, for a screen reader. */
