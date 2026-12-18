@@ -456,6 +456,8 @@ export interface JobSegmentCompiled {
 
 export interface JobSegmentParser {
   id: string
+  /** Set when the parser reads nothing unless this env var is '1' (the audit skips it while it is off). */
+  flag?: string
   /** Plural noun phrase for the self-listing refusal copy ("token sends").
    *  Omit to keep an entry out of the copy (context-gated parsers). */
   label?: string
@@ -520,6 +522,7 @@ export const JOB_SEGMENT_PARSERS: JobSegmentParser[] = [
     // A tokenized stock sold for USDC on Base, to the seller's own wallet (lib/checkout/stock-exit). The builder
     // refuses unless CHECKOUT_STOCK_SOURCES=1; the sentence is only ever written by the pay page's plan.
     id: 'stock-exit',
+    flag: 'CHECKOUT_STOCK_SOURCES',
     parse: (seg) => {
       // Off unless CHECKOUT_STOCK_SOURCES=1: with it unset the sentence is nobody's, from any source.
       if (process.env.CHECKOUT_STOCK_SOURCES !== '1') return null

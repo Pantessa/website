@@ -358,6 +358,10 @@ try {
   const convertAndPay = async (o, tag) => {
     const signsBefore = signs()
     const hooksBefore = hooks.length
+    // The job's pay step builds only for the wallet that started the plan on this order, so the start the press is
+    // about to make is made here first (the press then finds the hold already extended: once is once).
+    const pre = await fetch(`${BASE}/api/checkout/orders/${o.id}/fund`, { method: 'POST', headers: { 'content-type': 'application/json', ...HDR }, body: JSON.stringify({ payer: ME, start: true }) })
+    if (pre.status !== 200) throw new Error(`the start was refused: ${pre.status}`)
     const job = seedRun('--job', account.address, o.id)
     jobIds.push(job.jobId)
     chatReply = { reply: 'Job compiled: convert, then pay the order.', jobId: job.jobId, jobToken: job.jobToken, buildPath: 'native-job' }

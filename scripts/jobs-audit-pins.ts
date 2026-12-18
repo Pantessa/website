@@ -89,6 +89,8 @@ export function jobsAuditPins(check: Check) {
   // 5. Every segment parser has a builder map entry and a sentence that
   //    compiles to one of its builders.
   for (const p of JOB_SEGMENT_PARSERS) {
+    // A parser behind a flag that is off reads nothing here (lib/jobs JobSegmentParser.flag): nothing to exercise.
+    if (p.flag && process.env[p.flag] !== '1') continue
     const builders = PARSER_BUILDERS[p.id]
     check(`jobs audit: parser "${p.id}" has a builder entry in the drive`, !!builders, 'add it to PARSER_BUILDERS + one sentence to INVENTORY')
     if (!builders) continue
