@@ -1023,7 +1023,8 @@ export default function IntentRuntime({
           }}
           onAgain={() => {
             rememberRun('started')
-            setPrompt({ text: runAsk ?? ask, send: !transferShaped, at: Date.now() })
+            // "Build it again" is the link's own ask, never a plan's sentence: a way to pay is picked afresh.
+            setPrompt({ text: ask, send: !transferShaped, at: Date.now() })
             setReturned(null)
           }}
           chipClass={chipClass}
