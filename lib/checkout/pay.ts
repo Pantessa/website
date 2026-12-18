@@ -144,7 +144,7 @@ export async function sweepOrders(limit = 20): Promise<{ looked: number }> {
 
 export type Made = { ok: true; order: OrderRow } | { ok: false; http: number; error: string }
 
-export async function createOrder(merchant: MerchantRow, body: Record<string, unknown>, internalRun: boolean, from: { payLinkId?: string } = {}): Promise<Made> {
+export async function createOrder(merchant: MerchantRow, body: Record<string, unknown>, internalRun: boolean, from: { payLinkId?: string; db?: Pick<typeof prisma, 'checkoutOrder'> } = {}): Promise<Made> {
   const bad = (error: string, http = 400): Made => ({ ok: false, http, error })
   const choice = checkoutChoice()
   if (choice.kind === 'none') return bad(choice.reason, 503)
@@ -183,7 +183,8 @@ export async function createOrder(merchant: MerchantRow, body: Record<string, un
   const lifetime = lifetimeOf(body.expiresInSeconds)
   if (lifetime === null) return bad('expiresInSeconds must be a whole number from 60 to 1800.')
 
-  const order = await prisma.checkoutOrder.create({
+  // A pay link makes its order on the connection that holds the link's lock (./links).
+  const order = await (from.db ?? prisma).checkoutOrder.create({
     data: {
       id: `co_${mintSlug(24)}`,
       merchantId: merchant.id,

@@ -53,7 +53,9 @@ export interface PayLinkRow {
 /** One line of plain text: no control characters, no markup, whitespace collapsed. Null when empty or too long. */
 export function plainLine(raw: unknown, max: number, min = 1): string | null {
   if (typeof raw !== 'string') return null
-  const s = raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2066-\u2069]/g, ' ').replace(/<[^<>]{0,200}>/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').replace(/ ([.,;:!?])/g, '$1').trim()
+  // Compatibility forms folded, then every control, format (direction marks, joiners, tag characters) and private-use
+  // character gone, like a merchant's name (spec merchantNameOf).
+  const s = raw.normalize('NFKC').replace(/[\p{Cc}\p{Cf}\p{Co}\u2028\u2029]/gu, ' ').replace(/<[^<>]{0,200}>/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').replace(/ ([.,;:!?])/g, '$1').trim()
   return s.length >= min && s.length <= max ? s : null
 }
 export const TITLE_MAX = 120
@@ -156,6 +158,8 @@ export function readQuote(status: number, body: string, env: Env = process.env):
   if (!reference.ok) return { ok: false, why: 'malformed', detail: 'reference is not text of at most 200 characters' }
   const metadata = metadataOf(a.metadata)
   if (!metadata.ok) return { ok: false, why: 'malformed', detail: metadata.reason }
+  // One key is the link's own id on the order: a quote that would lose a key says so here, not silently later.
+  if (metadata.value && Object.keys(metadata.value).filter((k) => k !== 'payLink').length > METADATA_MAX_KEYS - 1) return { ok: false, why: 'malformed', detail: `metadata takes at most ${METADATA_MAX_KEYS - 1} keys on a pay link` }
   let successUrl: string | null = null
   if (a.successUrl !== undefined && a.successUrl !== null && a.successUrl !== '') {
     const s = returnUrlOf(a.successUrl, env)
