@@ -87,8 +87,19 @@ export async function checkoutLinkPins(check: Check): Promise<void> {
     !/openLink|askQuote|createOrder/.test(page) && /fetch\(`\/api\/checkout\/links\/\$\{link\.id\}\/open`, \{ method: 'POST', cache: 'no-store' \}\)/.test(island) && !/body:/.test(island) && /\^\\\/pay\\\/co_\[a-z0-9\]\{24\}\$/.test(island) && !/wagmi|signTypedData|useAccount/.test(island),
   )
   check(
-    'pay link (sources): the quote call sits behind the webhook\'s fence (a public https name, every resolved address public, no redirects, a time limit), reads nothing unsigned, and the quote address is set from a signed-in session only',
+    'pay link (sources): the quote call sits behind the webhook\'s fence (a public https name, every resolved address public, no redirects, a time limit), reads nothing unsigned, and the quote address is set from a signed-in session only (never a key)',
     /webhookUrlOf\(merchant\.quoteUrl, \{\}\)/.test(links) && /resolvesPublic\(target\.hostname\)/.test(links) && /redirect: 'error'/.test(links) && /AbortSignal\.timeout\(QUOTE_TIMEOUT_MS\)/.test(links) && /readCapped\(res, QUOTE_MAX_CHARS \* 4\)/.test(links) && !/res\.text\(\)|res\.json\(\)/.test(links) && links.indexOf('quoteAnswerSigned(') < links.indexOf('readQuote(status') && links.indexOf('quoteAnswerSigned(') > 0 && !/body\.quoteUrl|quoteUrl:\s*(body|d)\./.test(src('app/api/checkout/links/route.ts') + src('app/api/checkout/links/[id]/route.ts')) && /getSessionAddress\(\)/.test(src('app/api/checkout/merchant/route.ts')) && !/merchantCaller|getBearerKey/.test(src('app/api/checkout/merchant/route.ts')),
+  )
+  const S = await import('../lib/checkout/spec')
+  const qm = S.quoteUrlChangeMessage('cm_abc', 'https://stays.example/api/quote', 1_800_000_000)
+  const merchantRoute = src('app/api/checkout/merchant/route.ts')
+  const quoteBranch = merchantRoute.slice(merchantRoute.indexOf('if (body.quoteUrl !== undefined)'), merchantRoute.indexOf("if (typeof body.paused === 'boolean')"))
+  check(
+    'pay link (quote address): a new quote address is signed by the owner\'s wallet over the merchant, the address as the server writes it and the time, in pure ASCII (an address that is not plain ASCII has no message); the route checks that signature against the session\'s own wallet before it stores a new address, and asks for none to take the address away or keep it',
+    // eslint-disable-next-line no-control-regex
+    !!qm && /^[\x00-\x7f]+$/.test(qm) && qm.includes('merchant cm_abc') && qm.includes(' https://stays.example/api/quote\n') && qm.endsWith('Issued at: 1800000000') && qm !== S.quoteUrlChangeMessage('cm_abd', 'https://stays.example/api/quote', 1_800_000_000) && qm !== S.quoteUrlChangeMessage('cm_abc', 'https://stays.example/api/quote', 1_800_000_001) && qm !== S.quoteUrlChangeMessage('cm_abc', 'https://stays.example/api/quotf', 1_800_000_000) && qm !== S.payoutChangeMessage('cm_abc', 'https://stays.example/api/quote', 1_800_000_000) &&
+      S.quoteUrlChangeMessage('cm_abc', 'https://stays.example/\u2014', 1) === null && S.quoteUrlChangeMessage('cm_abc', 'https://stays.example/a b', 1) === null && S.quoteUrlChangeMessage('cm_abc', 'https://stays.example/a\nb', 1) === null &&
+      /quote\.url !== \(merchant\.quoteUrl \?\? null\)/.test(quoteBranch) && /if \(quote\.url !== null\) \{/.test(quoteBranch) && /verifyMessage\(\{ address: owner as `0x\$\{string\}`, message, signature \}\)/.test(quoteBranch) && /PAYOUT_CHANGE_WINDOW_SECONDS/.test(quoteBranch) && (quoteBranch.match(/data\.quoteUrl = /g) ?? []).length === 1 && quoteBranch.indexOf('data.quoteUrl = ') > quoteBranch.indexOf("if (!signed) return json(") && (merchantRoute.match(/data\.quoteUrl = /g) ?? []).length === 1,
   )
   const css = src('components/checkout/checkout.css')
   check('pay link (styles): the new classes keep the pay page\'s own prefix', /\.cko__what \{/.test(css) && /\.cko__says \{/.test(css))
@@ -255,6 +266,59 @@ export async function checkoutLinkServedPins(check: Check, BASE: string): Promis
   check('pay link (served): an address with no link has its own plain screen, not indexed, and offers nothing to press', page.status === 200 && /There is no pay link at this address/.test(html) && /There is no pay link at this address/.test(html2) && /data-cko-link="unknown"/.test(html) && !/data-cko-link-open/.test(html) && /noindex/.test(html), `${page.status} ${pageBad.status}`)
 }
 
+/**
+ * The quote address and the owner's wallet, against a running server: a session for a throwaway wallet (minted here
+ * with the server's own SESSION_SECRET) and a merchant row for it. Nothing here moves money.
+ */
+export async function checkoutQuoteSignPins(check: Check, BASE: string): Promise<void> {
+  const NAME = 'pay link (quote address, served): a session alone cannot point a merchant\'s quote address somewhere new (403, nothing stored); neither can another wallet\'s signature, the owner\'s signature over a different address, or a stale one; the owner\'s fresh signature can; keeping the address or taking it away needs none'
+  let sessionSecret = process.env.SESSION_SECRET ?? ''
+  if (!sessionSecret && existsSync('.env.local')) sessionSecret = (/^SESSION_SECRET=(.*)$/m.exec(readFileSync('.env.local', 'utf8'))?.[1] ?? '').trim().replace(/^"|"$/g, '')
+  if (!sessionSecret) return check(NAME, false, 'no SESSION_SECRET to mint a session with')
+  const { SignJWT } = await import('jose')
+  const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts')
+  const S = await import('../lib/checkout/spec')
+  const prisma = (await import('../lib/db')).default
+  const owner = privateKeyToAccount(generatePrivateKey())
+  const other = privateKeyToAccount(generatePrivateKey())
+  const merchantId = `cm_pinq${randomBytes(6).toString('hex')}`
+  const token = await new SignJWT({ address: owner.address.toLowerCase() }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('10m').sign(new TextEncoder().encode(sessionSecret))
+  const patch = async (body: unknown) => {
+    const res = await fetch(`${BASE}/api/checkout/merchant`, { method: 'PATCH', headers: { 'content-type': 'application/json', cookie: `yf_session=${token}`, 'x-yf-internal-run': '1' }, body: JSON.stringify(body) })
+    return { status: res.status, data: (await res.json().catch(() => ({}))) as { needsSignature?: boolean; sign?: { quoteUrl?: string }; merchant?: { quoteUrl?: string | null } } }
+  }
+  const stored = async () => (await prisma.checkoutMerchant.findUnique({ where: { id: merchantId }, select: { quoteUrl: true } }))?.quoteUrl ?? null
+  const A = 'https://stays.example/api/quote'
+  const B = 'https://elsewhere.example/api/quote'
+  const now = Math.floor(Date.now() / 1000)
+  const sig = (who: typeof owner, url: string, at: number) => who.signMessage({ message: S.quoteUrlChangeMessage(merchantId, url, at)! })
+  try {
+    await prisma.checkoutMerchant.create({ data: { id: merchantId, owner: owner.address.toLowerCase(), name: 'Pin Quotes', payoutAddress: addr(), webhookUrl: null, quoteUrl: null, webhookSecret: 'whsec_pinq' } })
+    const bare = await patch({ quoteUrl: A })
+    const s1 = await stored()
+    const wrongWallet = await patch({ quoteUrl: A, quoteSignature: await sig(other, A, now), quoteIssuedAt: now })
+    const wrongUrl = await patch({ quoteUrl: A, quoteSignature: await sig(owner, B, now), quoteIssuedAt: now })
+    const stale = await patch({ quoteUrl: A, quoteSignature: await sig(owner, A, now - 3600), quoteIssuedAt: now - 3600 })
+    const payoutSigOnly = await patch({ quoteUrl: A, signature: await sig(owner, A, now), issuedAt: now })
+    const s2 = await stored()
+    const good = await patch({ quoteUrl: A, quoteSignature: await sig(owner, A, now), quoteIssuedAt: now })
+    const s3 = await stored()
+    const same = await patch({ quoteUrl: A, name: 'Pin Quotes Two' })
+    const moved = await patch({ quoteUrl: B })
+    const s4 = await stored()
+    const cleared = await patch({ quoteUrl: '' })
+    const s5 = await stored()
+    const refused = [bare, wrongWallet, wrongUrl, stale, payoutSigOnly, moved]
+    check(
+      NAME,
+      refused.every((r) => r.status === 403 && r.data.needsSignature === true) && bare.data.sign?.quoteUrl === A && s1 === null && s2 === null && good.status === 200 && good.data.merchant?.quoteUrl === A && s3 === A && same.status === 200 && s4 === A && cleared.status === 200 && s5 === null,
+      `${refused.map((r) => r.status).join()} good ${good.status} same ${same.status} cleared ${cleared.status} stored ${[s1, s2, s3, s4, s5].map((x) => (x ? 'set' : 'none')).join()}`,
+    )
+  } finally {
+    await prisma.checkoutMerchant.deleteMany({ where: { id: merchantId } }).catch(() => {})
+  }
+}
+
 // ── On its own ──
 if (process.argv[1]?.endsWith('checkout-link-pins.ts')) {
   if (!process.env.DATABASE_URL && existsSync('.env.local')) {
@@ -275,6 +339,7 @@ if (process.argv[1]?.endsWith('checkout-link-pins.ts')) {
     await checkoutLinkDbPins(check)
     const BASE = (process.env.BASE ?? '').replace(/\/+$/, '')
     if (BASE) await checkoutLinkServedPins(check, BASE)
+    if (BASE) await checkoutQuoteSignPins(check, BASE)
     console.log(`\ncheckout link pins: ${pass} passed, ${fail} failed${BASE ? '' : ' (served routes not walked: no BASE)'}\n`)
     process.exit(fail ? 1 : 0)
   })().catch((e) => {

@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAccount, useSignMessage } from 'wagmi'
-import { payoutChangeMessage } from '@/lib/checkout/spec'
+import { payoutChangeMessage, quoteUrlChangeMessage } from '@/lib/checkout/spec'
 
 interface Merchant {
   id: string
@@ -159,26 +159,68 @@ export default function DashboardCheckoutPage() {
     }
   }
 
-  // Where the money goes changes only with a fresh signature from the owner's wallet (the session is not enough).
-  const savePayout = async (merchant: Merchant) => {
+  // Where the money goes, and where a link's price is asked, change only with a fresh signature from the owner's
+  // wallet (the session is not enough). One signature each, asked only for the one that changed.
+  const saveSigned = async (merchant: Merchant, payoutIsNew: boolean) => {
+    const body: Record<string, unknown> = { name, webhookUrl: hook }
     const to = payout.trim()
-    if (!/^0x[0-9a-fA-F]{40}$/.test(to)) {
-      setNote('The payout address is not a full address.')
-      return
-    }
-    if (!wallet) {
-      setNote('Connect the wallet you signed in with: changing the payout address needs its signature.')
-      return
-    }
     const issuedAt = Math.floor(Date.now() / 1000)
-    let signature: string
-    try {
-      signature = await signMessageAsync({ message: payoutChangeMessage(merchant.id, to, issuedAt) })
-    } catch {
-      setNote('You did not sign, so the payout address was not changed.')
-      return
+    if (payoutIsNew) {
+      if (!/^0x[0-9a-fA-F]{40}$/.test(to)) {
+        setNote('The payout address is not a full address.')
+        return
+      }
+      if (!wallet) {
+        setNote('Connect the wallet you signed in with: changing the payout address needs its signature.')
+        return
+      }
+      try {
+        body.signature = await signMessageAsync({ message: payoutChangeMessage(merchant.id, to, issuedAt) })
+      } catch {
+        setNote('You did not sign, so nothing was changed.')
+        return
+      }
+      body.payoutAddress = to
+      body.issuedAt = issuedAt
     }
-    await send('PATCH', { name, payoutAddress: to, webhookUrl: hook, quoteUrl, signature, issuedAt }, 'Saved. Orders made from now on are paid to the new address; orders already made keep the old one.')
+    // The server signs for the address as IT writes it (a trailing slash, lower-case host), so it is asked first:
+    // an unsigned change is refused with the exact address to sign, and changes nothing.
+    setBusy(true)
+    let toSign: string | null = null
+    try {
+      const res = await fetch('/api/checkout/merchant', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ quoteUrl }) })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; sign?: { quoteUrl?: string } }
+      if (res.status === 403 && typeof data.sign?.quoteUrl === 'string') toSign = data.sign.quoteUrl
+      else if (!res.ok) {
+        setNote(data.error ?? 'That did not save. Nothing changed.')
+        return
+      }
+    } catch {
+      setNote('That did not save. Check your connection and try again.')
+      return
+    } finally {
+      setBusy(false)
+    }
+    if (toSign) {
+      if (!wallet) {
+        setNote('Connect the wallet you signed in with: changing the quote URL needs its signature.')
+        return
+      }
+      const message = quoteUrlChangeMessage(merchant.id, toSign, issuedAt)
+      if (!message) {
+        setNote('The quote URL must be written in plain ASCII characters.')
+        return
+      }
+      try {
+        body.quoteSignature = await signMessageAsync({ message })
+      } catch {
+        setNote('You did not sign, so nothing was changed.')
+        return
+      }
+      body.quoteUrl = toSign
+      body.quoteIssuedAt = issuedAt
+    }
+    await send('PATCH', body, payoutIsNew ? 'Saved. Orders made from now on are paid to the new address; orders already made keep the old one.' : 'Saved.')
   }
   const payoutChanged = !!m && payout.trim().toLowerCase() !== m.payoutAddress.toLowerCase()
 
@@ -198,8 +240,7 @@ export default function DashboardCheckoutPage() {
           data-checkout-merchant={m ? 'exists' : 'new'}
           onSubmit={(e) => {
             e.preventDefault()
-            if (m && payoutChanged) void savePayout(m)
-            else if (m) void send('PATCH', { name, webhookUrl: hook, quoteUrl }, 'Saved.')
+            if (m) void saveSigned(m, payoutChanged)
             else void send('POST', { name, payoutAddress: payout, webhookUrl: hook, quoteUrl }, 'Merchant created. Copy the webhook secret below now: it is not shown again.')
           }}
         >
@@ -215,7 +256,7 @@ export default function DashboardCheckoutPage() {
           <input id="cko-hook" className={field} value={hook} onChange={(e) => setHook(e.target.value)} placeholder="https://yoursite.com/api/pantessa/webhook" spellCheck={false} autoComplete="off" />
           <label className={label} htmlFor="cko-quote">Quote URL (optional, https)</label>
           <input id="cko-quote" className={field} value={quoteUrl} onChange={(e) => setQuoteUrl(e.target.value)} placeholder="https://yoursite.com/api/pantessa/quote" spellCheck={false} autoComplete="off" />
-          <p className="text-xs text-[color:var(--muted)] mt-1">Only for pay links with no fixed amount. When someone opens one, Pantessa asks this address for the price, signed with your webhook secret, and your answer must be signed with it too. It never decides where the money goes.</p>
+          <p className="text-xs text-[color:var(--muted)] mt-1">Only for pay links with no fixed amount. When someone opens one, Pantessa asks this address for the price, signed with your webhook secret, and your answer must be signed with it too. It never decides where the money goes. Changing it asks your wallet for a signature.</p>
           <div className="flex gap-2 mt-5 flex-wrap">
             <button type="submit" className="btn btn--solid" disabled={busy}>{m ? 'Save' : 'Create merchant'}</button>
             {m ? (

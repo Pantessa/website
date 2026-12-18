@@ -125,6 +125,16 @@ export function payoutChangeMessage(merchantId: string, address: string, issuedA
   return `Pantessa Checkout\n\nSet the payout address of merchant ${merchantId} to ${address.toLowerCase()}.\nOrders made from now on are paid to it.\n\nIssued at: ${issuedAt}`
 }
 
+/**
+ * What the owner's wallet signs to change where a merchant's pay links ask their price (2026-12-18, Nate: a session
+ * cookie alone must not be able to repoint it, because whoever answers there sets prices and return addresses for
+ * that merchant's links). Pure ASCII, or null: an address that is not plain ASCII is never put before a wallet.
+ */
+export function quoteUrlChangeMessage(merchantId: string, url: string, issuedAt: number): string | null {
+  if (!/^[\x21-\x7e]+$/.test(url)) return null
+  return `Pantessa Checkout\n\nSet the quote URL of merchant ${merchantId} to ${url}\nPay links with no amount ask their price there from now on.\n\nIssued at: ${issuedAt}`
+}
+
 export function merchantNameOf(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   // Printable, one line: the name is drawn on the pay page beside the amount. No control or invisible format
