@@ -66,6 +66,9 @@ export function outboundToThirdParty(ask: string): OutboundVerdict {
   // sentences: "withdraw 5 USDC to 0x…") is held the same way.
   if (sendShaped(a)) reasons.push('transfer-target')
   if (NFT_SELL_VERB_RE.test(a) && NFT_MARKER_RE.test(a)) reasons.push('nft-sale')
+  // A Checkout order's id is a counterparty's handle (review 2026-12-18): "..., then pay order co_..." pays whoever made
+  // that order. From a link, an embed, the inbox or the desk it is held to a prefill like any other payment to someone else.
+  if (/\bpay\b[^,]*\border\s+co_/i.test(a)) reasons.push('transfer-target')
   return { outbound: reasons.length > 0, reasons: [...new Set(reasons)] }
 }
 

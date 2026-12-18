@@ -521,6 +521,8 @@ export const JOB_SEGMENT_PARSERS: JobSegmentParser[] = [
     // refuses unless CHECKOUT_STOCK_SOURCES=1; the sentence is only ever written by the pay page's plan.
     id: 'stock-exit',
     parse: (seg) => {
+      // Off unless CHECKOUT_STOCK_SOURCES=1: with it unset the sentence is nobody's, from any source.
+      if (process.env.CHECKOUT_STOCK_SOURCES !== '1') return null
       const sale = parseStockExitSegment(seg)
       if (!sale) return null
       const title = `Sell ${sale.amount} ${sale.symbol} on Robinhood Chain for USDC on Base`

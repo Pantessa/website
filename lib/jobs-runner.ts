@@ -537,7 +537,12 @@ export async function buildSignArtifact(
     const status = orderStatusOf(row)
     if (status === 'paid') throw new Error('This order is already paid. Nothing more was charged.')
     if (status === 'expired') throw new Error('This order ran out of time before it was paid. Nothing was charged: the USDC is still in your wallet. Go back to the shop and start again.')
+    // A payment for it is being confirmed (this wallet's own, pressed on the pay page, or another's): wait, do not fail.
+    if (status === 'processing') throw new StepShortError('A payment for this order is being confirmed. Nothing more is asked of you yet.')
     if (status !== 'open') throw new Error('This order cannot be paid just now. Nothing was charged.')
+    // The step exists only as the end of a plan THIS wallet started on the order's pay page (review 2026-12-18): a
+    // sentence that merely names somebody's order, from a link or typed, builds no pay button here.
+    if (!row.fundingAt || (row.fundingPayer ?? '').toLowerCase() !== wallet.toLowerCase()) throw new Error('This order was not started from its pay page by this wallet. Nothing was charged. Open the order\'s pay page to pay it.')
     const pay = orderStepArtifact(row)
     if (!pay) throw new Error('This order cannot be paid on this server. Nothing was charged.')
     return {
@@ -962,6 +967,8 @@ export async function completeSignStep(
   // row is there (settlePackStep), and no money row is booked for it: a pack is not a trade.
   if (step.builder === PACK_STEP_BUILDER || step.builder === ORDER_STEP_BUILDER) {
     if (step.status !== 'done') {
+      // The order's step is finished only in its turn: a nudge never moves a job past conversions not yet signed.
+      if (step.builder === ORDER_STEP_BUILDER && job.currentStep !== seq) return { ok: false, error: 'this step is not the current one' }
       const settled = step.builder === ORDER_STEP_BUILDER ? await settleOrderStep(job, step) : await settlePackStep(job, step)
       if (!settled) return { ok: false, error: step.builder === ORDER_STEP_BUILDER ? 'this order is not paid yet' : 'no settled payment for this pack yet' }
       await prisma.job.update({ where: { id: jobId }, data: { currentStep: seq + 1, status: 'running' } })

@@ -147,6 +147,9 @@ export function definiteRefusal(reason: string | undefined | null): boolean {
 
 /** One connection's hourly allowance on the public checkout calls. Their own buckets, never the credits door's. */
 export const PAY_CALLS_IP_HOURLY = 120
+/** Plans a connection may ask for in an hour (each can read a wallet on every chain), and one order's own cap. */
+export const FUND_CALLS_IP_HOURLY = 90
+export const FUND_CALLS_ORDER_HOURLY = 60
 export const PUBLIC_READS_IP_HOURLY = 2000
 
 // ── An address a buyer is sent back to ──────────────────────────────────

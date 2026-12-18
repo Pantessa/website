@@ -14,6 +14,7 @@ import { encodeFunctionData, erc20Abi } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { compileJobAsk } from '../lib/jobs'
 import { arrivalAllowed, arrivalTextProblem } from '../lib/arrival-fence'
+import { outboundToThirdParty } from '../lib/content-origin'
 import { FUND_PAD, type FundChain, type FundTarget } from '../lib/crypto-pay/fund-ask'
 import { MAX_LEGS, STOCK_NOTICE, planFunding, selectionOf, sourcesOf, type SourceRules } from '../lib/checkout/funding'
 import { ORDER_STEP_BUILDER, STOCK_EXIT_BUILDER, checkoutOrderOf, orderSegment, orderStepArtifact, parseOrderSegment, parseStockExitSegment } from '../lib/checkout/order-step'
@@ -128,22 +129,27 @@ export function checkoutFundingPins(check: Check): void {
   // ── No leg names a recipient; the pay step names no payee ──
   const stockPlan = planFunding(100, sourcesOf([chain('base', 'Base', 2, [eth(0.0006)]), chain('robinhood', 'Robinhood Chain', 2, [tok('AAPL', AAPL, 2, 250)])], TARGET, rules(true)), TARGET, ORDER)
   const everyAsk = [a.ask, b.ask, stockPlan.ask].filter((x): x is string => !!x)
+  process.env.CHECKOUT_STOCK_SOURCES = '1'
   const everyStep = everyAsk.flatMap((x) => stepsOf(x) ?? [])
+  const last = everyAsk.map((x) => (stepsOf(x) ?? []).at(-1))
+  delete process.env.CHECKOUT_STOCK_SOURCES
   const naming = /recipient|payto|pay_to|payout|payee|receiver|toaddress|destinationaddress/i
   check(
     'checkout (funding): no sentence of any plan holds an address, and no compiled step carries a recipient, a payee or an address of any kind: every leg is delivered to the wallet that signs it',
     everyAsk.length === 3 && everyAsk.every((x) => !/0x[0-9a-f]/i.test(x) && /^[\x20-\x7e]+$/.test(x)) && everyStep.length >= 8 && everyStep.every((s) => !naming.test(JSON.stringify(s.params)) && !/0x[0-9a-fA-F]{40}/.test(JSON.stringify(s.params))),
   )
-  const last = everyAsk.map((x) => (stepsOf(x) ?? []).at(-1))
   check(
     'checkout (funding): the last step of every plan is the order\'s pay step, and its only parameter is the order id',
     last.every((s) => s?.builder === ORDER_STEP_BUILDER && s.kind === 'sign' && JSON.stringify(s.params) === JSON.stringify({ orderId: ORDER })),
   )
+  const stockOffSteps = stockPlan.ask ? stepsOf(stockPlan.ask) : null
+  process.env.CHECKOUT_STOCK_SOURCES = '1'
   const stockSteps = stockPlan.ask ? stepsOf(stockPlan.ask) : null
+  delete process.env.CHECKOUT_STOCK_SOURCES
   check(
-    'checkout (funding): a stock is sold with its own sentence, which compiles to the guarded stock sale, a wait for the USDC on Base, then the pay step; the plain-words notice names the sale, the tax and what the shop receives',
+    'checkout (funding): a stock is sold with its own sentence, which compiles to the guarded stock sale, a wait for the USDC on Base, then the pay step, and compiles to no stock sale at all with the flag unset; the plain-words notice names the sale, the tax and what the shop receives',
     stockPlan.kind === 'legs' && stockPlan.legs[0].kind === 'stock' && Number(stockPlan.legs[0].amount) <= 2 && !!stockSteps && stockSteps.map((s) => s.builder).join(' ') === `${STOCK_EXIT_BUILDER} wait ${ORDER_STEP_BUILDER}` &&
-      /sells some of your shares/i.test(STOCK_NOTICE) && /taxable event/i.test(STOCK_NOTICE) && /receives dollars, not shares/i.test(STOCK_NOTICE),
+      (stockOffSteps ?? []).every((x) => x.builder !== STOCK_EXIT_BUILDER) && /sells some of your shares/i.test(STOCK_NOTICE) && /taxable event/i.test(STOCK_NOTICE) && /receives dollars, not shares/i.test(STOCK_NOTICE),
     stockPlan.ask ?? stockPlan.kind,
   )
 
@@ -153,6 +159,11 @@ export function checkoutFundingPins(check: Check): void {
     'checkout (funding): every plan\'s sentence may run on arrival from the pay page, and the fence sets aside only the exact ", then pay order co_..." tail: a bare pay, a pay with an amount or a name, a send before the tail, an address or a second pay are all still refused',
     everyAsk.every((x) => arrives(x) && x.length <= 280) && !arrives(`pay order ${ORDER}`) && !arrives(`Swap 1 ETH to USDC on Base, then pay bob 5 USDC, then pay order ${ORDER}`) && !arrives(`Send 1 ETH to vitalik, then pay order ${ORDER}`) &&
       !arrives(`Swap 1 ETH to USDC on Base, then pay order ${ORDER} to 0x${'11'.repeat(20)}`) && !arrives(`Swap 1 ETH to USDC on Base, then pay order ${ORDER} and tip 5 USDC`) && !arrives(`Swap 1 ETH to USDC on Base, then pay order co_short`) && arrivalTextProblem('Pay 5 USDC') !== null,
+  )
+
+  check(
+    'checkout (funding): from a link, an embed, the inbox or the desk a sentence that pays an order is outbound (held to a prefill), like any payment to someone else; a plain swap is not',
+    everyAsk.every((x) => outboundToThirdParty(x).outbound) && outboundToThirdParty(`pay order ${ORDER}`).outbound && !outboundToThirdParty('Swap 0.01 ETH to USDC on Base').outbound,
   )
 
   // ── The grammar is narrow ──
@@ -311,6 +322,19 @@ export async function checkoutFundingDbPins(check: Check): Promise<void> {
     const nudged = await completeSignStep(offered.id, A, 0, { txHash: `0x${'ab'.repeat(32)}`, status: 'paid', paid: true }).catch((e: Error) => ({ ok: false, error: e.message }))
     const afterNudge = await fresh(j1.id)
     check('checkout (order step): nothing a browser posts finishes the step: the order is not paid, so the step stays offered', (nudged as { ok: boolean }).ok === false && afterNudge.steps[0].status === 'offered' && (await row(o1.id)).status === 'open')
+
+    const oCold = await make()
+    const jCold = await jobFor(A, oCold.id)
+    await advanceJob(jCold, { balanceReader: holding(60) })
+    const jOther = await jobFor(B, o1.id)
+    await advanceJob(jOther, { balanceReader: holding(60) })
+    const cold = await fresh(jCold.id)
+    const otherW = await fresh(jOther.id)
+    check(
+      'checkout (order step): the pay step is built only for the wallet that started the plan on the order\'s pay page: an order nobody started, and an order another wallet started, offer no pay button in a job',
+      cold.steps[0].status !== 'offered' && cold.steps[0].artifact == null && otherW.steps[0].status !== 'offered' && otherW.steps[0].artifact == null && /pay page/.test(JSON.stringify(cold.steps[0].result ?? cold)),
+      `${cold.steps[0].status} ${otherW.steps[0].status}`,
+    )
 
     // Another wallet pays the order: the order is paid, and THIS wallet's job step is not finished by it.
     const o2 = await make()

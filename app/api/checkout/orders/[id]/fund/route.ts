@@ -17,10 +17,10 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  if (await overPublicRate(connectionKey(clientIpFrom(req.headers)), 'pay')) return json({ status: 'refused', reason: 'Too many calls from this connection in the last hour. Nothing was charged. Try again later.' }, 429)
   const { id } = await ctx.params
   const order = await findOrder(id)
   if (!order) return json({ status: 'unknown' }, 404)
+  if (await overPublicRate(connectionKey(clientIpFrom(req.headers)), 'fund', order.id)) return json({ status: 'refused', reason: 'Too many plans were asked for in the last hour. Nothing was charged. You can still pay with USDC on Base.' }, 429)
   const raw = (await req.json().catch(() => null)) as Record<string, unknown> | null
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return json({ status: 'refused', reason: 'Send a JSON body with the wallet address.' }, 400)
   try {

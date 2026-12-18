@@ -10,6 +10,9 @@
 // paid, and nothing here names the merchant's address.
 import fs from 'node:fs'
 import prisma from '@/lib/db'
+import { ARRIVAL_MAX_TEXT } from '@/lib/arrival-fence'
+import { checkoutServer } from './door'
+import { findMerchant } from './pay'
 import { chainByKey } from '@/lib/chains'
 import { fundTargetFor, type FundChain } from '@/lib/crypto-pay/fund-ask'
 import { fakePayOn } from '@/lib/crypto-pay/spec'
@@ -75,6 +78,12 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
   if (status !== 'open') return refuse(409, status, status === 'expired' ? 'This order ran out of time. Nothing was charged, and nothing was sold.' : 'This order is not waiting for a payment.')
   const payer = typeof raw.payer === 'string' && /^0x[0-9a-fA-F]{40}$/.test(raw.payer) ? (raw.payer.toLowerCase() as `0x${string}`) : null
   if (!payer) return refuse(400, 'refused', 'Connect a wallet first.')
+  // The same three refusals the pay door gives, BEFORE anything is planned: nobody converts holdings for an order
+  // that cannot then be paid (review 2026-12-18).
+  const merchant = await findMerchant(order.merchantId)
+  if (!merchant || merchant.paused) return refuse(403, 'refused', 'This shop is not taking payments just now. Nothing was charged, and nothing was sold.')
+  const server = await checkoutServer()
+  if (!server.open || server.network !== order.network) return refuse(503, 'refused', 'This order cannot be paid on this server just now. Nothing was charged, and nothing was sold.')
   const token = usdcOn(order.network)
   const target = token ? fundTargetFor('USDC', token.chainName) : null
   // Base mainnet only: there is nothing to swap into on a test network.
@@ -85,7 +94,8 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
   if (fake) chains = fake
   else {
     try {
-      chains = (await getWalletViewCached(payer, { fresh: true })).view.chains as unknown as FundChain[]
+      // A fresh read to open the panel and to start; a tick in between re-plans from the read just made.
+      chains = (await getWalletViewCached(payer, { fresh: raw.start === true || !Array.isArray(raw.select) })).view.chains as unknown as FundChain[]
     } catch {
       return refuse(503, 'unread', 'This wallet could not be read just now. Nothing was charged. Try again in a moment.')
     }
@@ -113,6 +123,8 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
     expiresAt: order.expiresAt.toISOString(),
   }
   if (raw.start !== true) return { http: 200, body }
+  // The sentence must fit the hand-off to the chat: a longer one would start the hold and then arrive by a worse road.
+  if (plan.kind === 'legs' && plan.ask && plan.ask.length > ARRIVAL_MAX_TEXT) return { http: 409, body: { ...body, reason: 'That is too many conversions for one go. Tick fewer holdings. Nothing was sold.' } }
   if (plan.kind !== 'legs' || !plan.ask) return { http: 409, body: { ...body, reason: plan.kind === 'direct' ? 'This wallet already holds the USDC. Press Pay.' : 'What is ticked does not cover this order. Nothing was sold.' } }
   // A plan that sells shares starts only with the notice acknowledged in this same request.
   if (usesStock && raw.stockNoticeSeen !== true) return { http: 409, body: { ...body, reason: STOCK_NOTICE } }

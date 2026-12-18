@@ -23,6 +23,8 @@ interface Order {
   id: string
   url: string
   status: string
+  /** The buyer is converting other holdings into USDC to pay this (step 3). */
+  funding?: boolean
   amountUsdc: string
   displayAmount: string
   displayCurrency: string
@@ -184,7 +186,7 @@ export default function DashboardCheckoutPage() {
                 {state?.orders.map((o) => (
                   <tr key={o.id} className="border-t border-[color:var(--line)]">
                     <td className="py-2 pr-3 whitespace-nowrap">{new Date(o.createdAt).toISOString().slice(0, 16).replace('T', ' ')}</td>
-                    <td className="py-2 pr-3">{o.status}{o.livemode ? '' : ' (test)'}</td>
+                    <td className="py-2 pr-3">{o.status}{o.funding ? ', buyer converting' : ''}{o.livemode ? '' : ' (test)'}</td>
                     <td className="py-2 pr-3 whitespace-nowrap">{o.amountUsdc} USDC{o.displayCurrency === 'EUR' ? ` (EUR ${o.displayAmount})` : ''}</td>
                     <td className="py-2 pr-3">{o.reference ?? ''}</td>
                     <td className="py-2 whitespace-nowrap">{o.txHash ? `${o.txHash.slice(0, 10)}...` : ''}</td>
