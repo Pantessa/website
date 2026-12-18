@@ -1,8 +1,8 @@
 // /api/checkout/merchant  →  the signed-in owner's Checkout merchant (lib/checkout). SESSION ONLY (SIWE cookie): an
 // API key can make orders, and it can never create a merchant or change where one is paid.
 //   GET    the merchant (never its webhook secret) and its recent orders
-//   POST   create it: { name, payoutAddress, webhookUrl? }. The webhook secret is in THIS answer and never again.
-//   PATCH  change name, payoutAddress, webhookUrl or paused; { rotateSecret: true } mints a new secret, shown once.
+//   POST   create it: { name, payoutAddress, webhookUrl?, quoteUrl? }. The webhook secret is in THIS answer and never again.
+//   PATCH  change name, payoutAddress, webhookUrl, quoteUrl (where a pay link's price is asked) or paused; { rotateSecret: true } mints a new secret, shown once.
 //          A new payout address needs a fresh signature from the owner's wallet over spec payoutChangeMessage, and
 //          applies to orders made from now on. Existing orders keep the address they snapshotted.
 import type { NextRequest } from 'next/server'
@@ -12,6 +12,7 @@ import { mintSlug } from '@/lib/intent-links'
 import { SITE_URL } from '@/lib/site-url'
 import { bodyOf, json } from '@/lib/crypto-pay/http'
 import { checkoutChoice } from '@/lib/checkout/door'
+import { sameOrigin } from '@/lib/checkout/auth'
 import { merchantOf, type MerchantRow } from '@/lib/checkout/pay'
 import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, suggestedPayoutFor, usdcOn, type OrderRow } from '@/lib/checkout/spec'
 import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
@@ -19,18 +20,7 @@ import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const view = (m: MerchantRow) => ({ id: m.id, name: m.name, payoutAddress: m.payoutAddress, webhookUrl: m.webhookUrl, paused: m.paused, createdAt: m.createdAt.toISOString() })
-
-/** A browser request from another site is refused: the cookie alone is not enough to change where money goes. */
-function sameOrigin(req: NextRequest): boolean {
-  const origin = req.headers.get('origin')
-  if (!origin) return req.headers.get('sec-fetch-site') === 'same-origin' || req.headers.get('sec-fetch-site') === null
-  try {
-    return new URL(origin).host === (req.headers.get('host') ?? new URL(SITE_URL).host)
-  } catch {
-    return false
-  }
-}
+const view = (m: MerchantRow) => ({ id: m.id, name: m.name, payoutAddress: m.payoutAddress, webhookUrl: m.webhookUrl, quoteUrl: m.quoteUrl ?? null, paused: m.paused, createdAt: m.createdAt.toISOString() })
 
 export async function GET() {
   const owner = await getSessionAddress()
@@ -56,10 +46,12 @@ export async function POST(req: NextRequest) {
   if (!payout.ok) return json({ error: payout.reason }, 400)
   const hook = webhookUrlOf(body.webhookUrl)
   if (!hook.ok) return json({ error: hook.reason }, 400)
+  const quote = webhookUrlOf(body.quoteUrl)
+  if (!quote.ok) return json({ error: quote.reason.replace('webhook URL', 'quote URL') }, 400)
   if (await merchantOf(owner)) return json({ error: 'This wallet already has a merchant.' }, 409)
   const webhookSecret = mintWebhookSecret()
   try {
-    const m = (await prisma.checkoutMerchant.create({ data: { id: `cm_${mintSlug(16)}`, owner: owner.toLowerCase(), name, payoutAddress: payout.address, webhookUrl: hook.url, webhookSecret } })) as MerchantRow
+    const m = (await prisma.checkoutMerchant.create({ data: { id: `cm_${mintSlug(16)}`, owner: owner.toLowerCase(), name, payoutAddress: payout.address, webhookUrl: hook.url, quoteUrl: quote.url, webhookSecret } })) as MerchantRow
     return json({ merchant: view(m), webhookSecret }, 201)
   } catch {
     return json({ error: 'This wallet already has a merchant.' }, 409)
@@ -74,7 +66,7 @@ export async function PATCH(req: NextRequest) {
   if (!merchant) return json({ error: 'This wallet has no merchant yet.' }, 404)
   const body = await bodyOf(req)
   if (!body) return json({ error: 'Send a JSON object.' }, 400)
-  const data: { name?: string; payoutAddress?: string; webhookUrl?: string | null; paused?: boolean; webhookSecret?: string; changedAt: Date } = { changedAt: new Date() }
+  const data: { name?: string; payoutAddress?: string; webhookUrl?: string | null; quoteUrl?: string | null; paused?: boolean; webhookSecret?: string; changedAt: Date } = { changedAt: new Date() }
   if (body.name !== undefined) {
     const name = merchantNameOf(body.name)
     if (!name) return json({ error: 'Give the merchant a name of 2 to 60 characters.' }, 400)
@@ -97,6 +89,12 @@ export async function PATCH(req: NextRequest) {
     const hook = webhookUrlOf(body.webhookUrl)
     if (!hook.ok) return json({ error: hook.reason }, 400)
     data.webhookUrl = hook.url
+  }
+  if (body.quoteUrl !== undefined) {
+    // Session only, like the webhook URL: this is the address a pay link's price is asked from.
+    const quote = webhookUrlOf(body.quoteUrl)
+    if (!quote.ok) return json({ error: quote.reason.replace('webhook URL', 'quote URL') }, 400)
+    data.quoteUrl = quote.url
   }
   if (typeof body.paused === 'boolean') data.paused = body.paused
   let webhookSecret: string | undefined

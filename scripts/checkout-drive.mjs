@@ -62,7 +62,28 @@ const seedRun = (...args) => {
 
 // ── the merchant's "site": the webhook receiver and the success address ──
 const hooks = []
+// The merchant's QUOTE address (a pay link with no amount of its own asks it for the price). `quoteMode` says how
+// this shop answers: a signed price, an unsigned one, or a signed no.
+const quotes = []
+let quoteMode = 'price'
+let quoteSecret = ''
 const shop = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/quote') {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      const ask = JSON.parse(raw)
+      quotes.push({ raw, ask, signature: req.headers['x-pantessa-signature'] })
+      const t = Math.floor(Date.now() / 1000)
+      // An address to be paid rides along on purpose: nothing may read it.
+      const body = quoteMode === 'refuse'
+        ? JSON.stringify({ error: 'Those dates were <b>just taken</b>.' })
+        : JSON.stringify({ amount: '400.00', currency: 'USD', reference: 'stay-2027-03-12', description: 'Stay 12 to 15 March', metadata: { kind: 'stay', checkIn: ask.data?.params?.checkIn ?? null, email: 'guest-secret@example.com' }, successUrl: `http://localhost:${SHOP_PORT}/done`, cancelUrl: `http://localhost:${SHOP_PORT}/back`, payTo: account.address, payoutAddress: account.address })
+      const v1 = createHmac('sha256', quoteMode === 'unsigned' ? 'not-the-secret' : quoteSecret).update(`${t}.${ask.id}.${body}`).digest('hex')
+      res.writeHead(quoteMode === 'refuse' ? 409 : 200, { 'content-type': 'application/json', 'x-pantessa-signature': `t=${t},v1=${v1}` }).end(body)
+    })
+    return
+  }
   if (req.method === 'POST' && req.url === '/hook') {
     let raw = ''
     req.on('data', (c) => (raw += c))
@@ -243,7 +264,8 @@ const signs = () => asked.filter((m) => m === 'eth_signTypedData_v4').length
 
 let seed = null
 try {
-  seed = seedRun('--seed', `${SHOP}/hook`)
+  seed = seedRun('--seed', `${SHOP}/hook`, `${SHOP}/quote`)
+  quoteSecret = seed.webhookSecret
   const api = (pathname, init = {}) => fetch(`${BASE}${pathname}`, { ...init, headers: { authorization: `Bearer ${seed.apiKey}`, 'content-type': 'application/json', ...HDR, ...(init.headers ?? {}) } })
   const makeOrder = async (body = {}) => {
     const res = await api('/api/checkout/orders', { method: 'POST', body: JSON.stringify({ amount: '123.45', currency: 'USD', reference: 'stay-2027-06-01', metadata: { kind: 'stay', email: 'guest-secret@example.com' }, successUrl: `${SHOP}/done`, cancelUrl: `${SHOP}/back`, ...body }) })
@@ -469,6 +491,92 @@ try {
   await goto(`${BASE}/pay/${oX.id}`)
   const ranOut = await until(`${STATUS} === 'expired' ? ${TEXT} : null`, 20000)
   check('a funding order that runs out is expired, and the page says anything converted is still in the wallet as USDC', /Nothing was charged\. Anything you converted is still in your wallet as USDC\./.test(ranOut ?? ''), String(ranOut).slice(0, 200))
+
+  // ── L: a pay link priced by the merchant's quote address ──────────────
+  {
+    holds([])
+    const OPEN = `document.querySelector('[data-cko-link-open]')`
+    const LNOTE = `document.querySelector('[data-cko-link-note]')?.textContent ?? ''`
+    const LSTATE = `document.querySelector('[data-cko-link]')?.getAttribute('data-cko-link')`
+    const ordersNow = async () => (await (await api('/api/checkout/orders?limit=500')).json()).orders.length
+    const mk = await api('/api/checkout/links', { method: 'POST', body: JSON.stringify({ title: 'Stay 12 to 15 March, 2 guests', params: { checkIn: '2027-03-12', checkOut: '2027-03-15', guests: 2, email: 'link-secret@example.com' }, successUrl: `${SHOP}/done`, payTo: ME, payoutAddress: ME }) })
+    const link = await mk.json()
+    check('L: the merchant\'s key makes a pay link with no amount, and gets its address', mk.status === 201 && /^pl_[a-z0-9]{16}$/.test(link.id ?? '') && link.url?.endsWith(`/pay/l/${link.id}`) && link.priced === 'quote' && link.once === true && link.livemode === false && !JSON.stringify(link).toLowerCase().includes(ME), JSON.stringify(link).slice(0, 200))
+    const noQuote = await api('/api/checkout/links', { method: 'POST', body: JSON.stringify({ title: 'x', successUrl: `${SHOP}/done` }) })
+    check('L: a link needs a title a person can read', noQuote.status === 400, String(noQuote.status))
+    const before = await ordersNow()
+    const signsBefore = signs()
+    await goto(`${BASE}/pay/l/${link.id}`)
+    const lt = await until(`${OPEN} && !${OPEN}.disabled ? ${TEXT} : null`, 30000)
+    check('L: the link\'s page names the merchant and what is paid for, and says the merchant confirms the price', !!lt && lt.includes('Casa do Drive') && lt.includes('Stay 12 to 15 March, 2 guests') && lt.includes('Casa do Drive confirms the price when you continue.') && lt.includes('Nothing is charged by continuing'), String(lt).replace(/\n/g, ' | ').slice(0, 240))
+    check('L: loading the page asked the merchant nothing, made no order, and shows none of the link\'s details', quotes.length === 0 && (await ordersNow()) === before && !(await ev(`document.documentElement.outerHTML.includes('link-secret') || document.documentElement.outerHTML.includes('2027-03-12')`)), `quotes ${quotes.length}`)
+    await shot('checkout-L-link.png')
+
+    quoteMode = 'unsigned'
+    check('L: continue takes a real press', await press(OPEN))
+    const n1 = await until(`(${LNOTE}) || null`, 20000)
+    check('L: a price that is not signed by the merchant is not a price: no order is made and the visitor is told nothing was charged', /could not be reached for the price just now, so no order was made\. Nothing was charged\./.test(n1 ?? '') && quotes.length === 1 && (await ordersNow()) === before && (await ev(`location.pathname`)) === `/pay/l/${link.id}`, `${n1} · quotes ${quotes.length}`)
+
+    quoteMode = 'refuse'
+    await until(`${OPEN} && !${OPEN}.disabled ? 1 : null`, 10000)
+    check('L: pressed again', await press(OPEN))
+    const says = await until(`document.querySelector('[data-cko-link-says]')?.textContent ?? null`, 20000)
+    check('L: the merchant\'s signed no is shown in its own words, as plain text, and no order is made', says === 'Casa do Drive says: Those dates were just taken.', String(says))
+    check('L: still no order', (await ordersNow()) === before)
+    await shot('checkout-L-refused.png')
+
+    quoteMode = 'price'
+    usdcOnBase = 500
+    mode = 'sign'
+    await until(`${OPEN} && !${OPEN}.disabled ? 1 : null`, 10000)
+    check('L: pressed a third time', await press(OPEN))
+    const payPath = await until(`/^\\/pay\\/co_[a-z0-9]{24}$/.test(location.pathname) && ${PAY} && !${PAY}.disabled ? location.pathname : null`, 40000)
+    const orderId = String(payPath ?? '').split('/').pop()
+    const q = quotes[quotes.length - 1]
+    const qp = Object.fromEntries(String(q?.signature ?? '').split(',').map((kv) => kv.split('=')))
+    check('L: the merchant was asked with a request signed by its secret, naming the link and carrying the link\'s stored details', !!q && createHmac('sha256', seed.webhookSecret).update(`${qp.t}.${q.raw}`).digest('hex') === qp.v1 && q.ask.type === 'checkout.link.quote' && q.ask.data.link === link.id && q.ask.data.params?.checkIn === '2027-03-12' && q.ask.data.params?.guests === 2 && q.ask.livemode === false, JSON.stringify(q?.ask ?? null).slice(0, 200))
+    const pt = await ev(TEXT)
+    check('L: the visitor lands on an ordinary pay page with the merchant\'s price and what it is for', !!payPath && pt.includes('Casa do Drive') && pt.includes('$400.00') && pt.includes('400.00 USDC on Base') && (await ev(`document.querySelector('[data-cko-what]')?.textContent`)) === 'Stay 12 to 15 March, 2 guests', String(pt).replace(/\n/g, ' | ').slice(0, 200))
+    check('L: nothing asked the wallet to sign on the way', signs() === signsBefore)
+    const lo = await (await api(`/api/checkout/orders/${orderId}`)).json()
+    check('L: the order is the merchant\'s own: its price and reference from the quote, the link on it, and one more order in all', lo.amountUsdc === '400.00' && lo.reference === 'stay-2027-03-12' && lo.payLink === link.id && lo.metadata?.payLink === link.id && lo.metadata?.kind === 'stay' && lo.successUrl === `${SHOP}/done` && (await ordersNow()) === before + 1, JSON.stringify(lo).slice(0, 240))
+    const lch = await (await fetch(`${BASE}/api/checkout/orders/${orderId}/pay`, { method: 'POST', headers: HDR })).json()
+    check('L: the order is paid to the merchant\'s stored address, whatever address the quote carried', lch.accepts?.[0]?.payTo?.toLowerCase() === seed.payout && lch.accepts?.[0]?.amount === '400000000', JSON.stringify(lch.accepts?.[0] ?? null).slice(0, 160))
+    await shot('checkout-L-pay.png')
+
+    // The same link again while its order is open: the same order, and the merchant is not asked twice.
+    const asks = quotes.length
+    const again = await (await fetch(`${BASE}/api/checkout/links/${link.id}/open`, { method: 'POST', headers: { ...HDR, 'content-type': 'application/json' }, body: JSON.stringify({ amount: '1', currency: 'USD', payTo: ME, params: { guests: 99 } }) })).json()
+    check('L: opening the link again hands back the same open order whatever the request sends, without asking the merchant again', again.url?.endsWith(`/pay/${orderId}`) && again.reused === true && quotes.length === asks && (await ordersNow()) === before + 1, JSON.stringify(again))
+
+    expect = { to: seed.payout, value: '400000000' }
+    signedTyped.length = 0
+    hooks.length = 0
+    await sleep(5200) // the balance read is remembered for five seconds
+    check('L: the Pay button takes a real press', await press(PAY))
+    const done = await until(`location.href.startsWith(${JSON.stringify(`${SHOP}/done`)}) ? location.href : null`, 40000)
+    check('L: one signature to the merchant\'s address for the quoted amount, and the visitor lands on the merchant\'s success address', signedTyped.length === 1 && signedTyped[0].to === seed.payout && signedTyped[0].value === '400000000' && done === `${SHOP}/done?order=${orderId}`, `${JSON.stringify(signedTyped)} · ${done}`)
+    const t1 = Date.now()
+    while (hooks.length === 0 && Date.now() - t1 < 15000) await sleep(300)
+    const le = hooks[0] ? JSON.parse(hooks[0].raw) : null
+    check('L: the merchant\'s webhook hears the order was paid, with the link and the stay on it', le?.type === 'checkout.order.paid' && le.data.id === orderId && le.data.metadata?.payLink === link.id && le.data.metadata?.checkIn === '2027-03-12' && le.data.payer === ME, JSON.stringify(le ?? null).slice(0, 200))
+
+    await goto(`${BASE}/pay/l/${link.id}`)
+    const paidLink = await until(`${LSTATE} === 'paid' ? ${TEXT} : null`, 20000)
+    check('L: the paid link says it was paid and offers nothing more to pay', !!paidLink && paidLink.includes('This was paid. There is nothing more to pay on this link.') && quotes.length === asks, String(paidLink).replace(/\n/g, ' | ').slice(0, 160))
+    await shot('checkout-L-paid.png')
+
+    const closed = await (await api('/api/checkout/links', { method: 'POST', body: JSON.stringify({ title: 'Deposit for the long stay', amount: '250', currency: 'USD', successUrl: `${SHOP}/done`, once: false }) })).json()
+    await goto(`${BASE}/pay/l/${closed.id}`)
+    const fixedText = await until(`${OPEN} && !${OPEN}.disabled ? ${TEXT} : null`, 20000)
+    check('L: a link with its own amount shows it and asks the merchant nothing', !!fixedText && fixedText.includes('$250.00') && fixedText.includes('Deposit for the long stay') && closed.priced === 'fixed', String(fixedText).replace(/\n/g, ' | ').slice(0, 160))
+    await api(`/api/checkout/links/${closed.id}`, { method: 'PATCH', body: JSON.stringify({ active: false }) })
+    check('L: pressed on a link its merchant has just closed', await press(OPEN))
+    const closedNote = await until(`${LSTATE} === 'closed' ? ${TEXT} : null`, 20000)
+    check('L: a closed link cannot be opened, makes no order and says nothing was charged', !!closedNote && closedNote.includes('closed this link') && closedNote.includes('Nothing was charged') && quotes.length === asks && (await ordersNow()) === before + 1, String(closedNote).replace(/\n/g, ' | ').slice(0, 200))
+    await goto(`${BASE}/pay/l/pl_aaaaaaaaaaaaaaaa`)
+    check('L: an address with no link has its own screen', (await until(`${LSTATE} === 'unknown' ? ${TEXT} : null`, 15000))?.includes('There is no pay link at this address') === true)
+  }
 
   // ── E: phone width ─────────────────────────────────────────────────────
   holds([])

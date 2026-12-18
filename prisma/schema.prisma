@@ -2391,6 +2391,8 @@ model CheckoutMerchant {
   webhookUrl    String?  @map("webhook_url")
   /// Shown once to the owner; stored because every webhook is signed with it.
   webhookSecret String   @map("webhook_secret")
+  /// Where a pay link's price is asked, server to server (lib/checkout/links). Set only from a signed-in session.
+  quoteUrl      String?  @map("quote_url")
   paused        Boolean  @default(false)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
@@ -2431,10 +2433,36 @@ model CheckoutOrder {
   /// Step 3: when the buyer started converting holdings into USDC. Set once; the hold was extended then.
   fundingAt          DateTime? @map("funding_at") @db.Timestamptz(6)
   fundingPayer       String?   @map("funding_payer")
+  /// The pay link this order was opened from (lib/checkout/links), when there was one.
+  payLinkId          String?   @map("pay_link_id")
   isInternal         Boolean   @default(false) @map("is_internal")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([merchantId, createdAt])
   @@index([status, createdAt])
+  @@index([payLinkId, createdAt])
   @@map("checkout_orders")
+}
+
+/// A merchant's pay link (lib/checkout/links). What is paid for, and a fixed amount or none: with none the price is
+/// asked from the merchant's quote address each time. Never a receiving address.
+model CheckoutPayLink {
+  id         String   @id
+  merchantId String   @map("merchant_id")
+  /// Shown to the visitor.
+  title      String
+  /// The merchant's own parameters, sent to its quote address. Never shown to a visitor.
+  params     Json?
+  amount     String?
+  currency   String?
+  successUrl String   @map("success_url")
+  cancelUrl  String?  @map("cancel_url")
+  /// One payment and the link is done; its open order is reused, so a second press holds nothing new.
+  once       Boolean  @default(true)
+  active     Boolean  @default(true)
+  isInternal Boolean  @default(false) @map("is_internal")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([merchantId, createdAt])
+  @@map("checkout_pay_links")
 }

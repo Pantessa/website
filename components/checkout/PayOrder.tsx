@@ -68,7 +68,7 @@ function payFailure(reason: string | undefined, usdc: string, chain: string): st
   return 'The payment did not go through. Nothing was charged. You can try again.'
 }
 
-export default function PayOrder({ order: first, step }: { order: PublicOrder; step?: { onPaid: () => void } }) {
+export default function PayOrder({ order: first, step, what }: { order: PublicOrder; step?: { onPaid: () => void }; /** What is being paid for: the title of the pay link the order was opened from, read by the server. */ what?: string | null }) {
   const { address, isConnected, chainId: walletChainId, connector } = useAccount()
   const { signTypedDataAsync } = useSignTypedData()
   const { switchChainAsync } = useSwitchChain()
@@ -230,7 +230,8 @@ export default function PayOrder({ order: first, step }: { order: PublicOrder; s
   return (
     <section className={step ? 'cko cko--step' : 'cko'} data-cko-status={order.status} data-cko-wallet={here ? 'connected' : 'none'}>
       <p className="cko__to mono">Pay</p>
-      <h1 className="cko__merchant">{order.merchant}</h1>
+      <h1 className={what ? 'cko__merchant cko__merchant--what' : 'cko__merchant'}>{order.merchant}</h1>
+      {what ? <p className="cko__what" data-cko-what>{what}</p> : null}
       <p className="cko__amount">{fiat}</p>
       <p className="cko__usdc mono">
         {order.amountUsdc} USDC on {order.chain}

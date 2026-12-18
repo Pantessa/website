@@ -27,6 +27,7 @@ import { findPayment } from '@/lib/crypto-pay/store'
 import { checkoutChoice, checkoutServer, payDoorFor } from './door'
 import { confirmOnChain, fateOfNonce, type Expect, type Proof } from './chain'
 import { deliver } from './webhook'
+import { LINK_OPENS_IP_HOURLY, LINK_OPENS_LINK_HOURLY } from './link-spec'
 import {
   MAX_ORDER_CENTS,
   MIN_ORDER_CENTS,
@@ -63,6 +64,8 @@ export interface MerchantRow {
   payoutAddress: string
   webhookUrl: string | null
   webhookSecret: string
+  /** Where a pay link's price is asked (./links). Absent on rows read before the column existed. */
+  quoteUrl?: string | null
   paused: boolean
   createdAt: Date
 }
@@ -108,7 +111,9 @@ async function overWindow(key: string | null, cap: number): Promise<boolean> {
   }
 }
 
-export async function overPublicRate(ip: string | null, call: 'pay' | 'read' | 'fund', orderId?: string): Promise<boolean> {
+export async function overPublicRate(ip: string | null, call: 'pay' | 'read' | 'fund' | 'link', orderId?: string): Promise<boolean> {
+  // Opening a pay link makes an order and may call the merchant: its own meter, a connection and a link each.
+  if (call === 'link') return (await overWindow(ip ? `col:${hashIp(ip)}` : null, LINK_OPENS_IP_HOURLY)) || (await overWindow(orderId ? `colo:${orderId}` : null, LINK_OPENS_LINK_HOURLY))
   // Funding plans have their own meter, apart from the pay door's (a buyer who ticks many boxes can still pay), and
   // a cap per order that needs no IP.
   if (call === 'fund') return (await overWindow(ip ? `cof:${hashIp(ip)}` : null, FUND_CALLS_IP_HOURLY)) || (await overWindow(orderId ? `cofo:${orderId}` : null, FUND_CALLS_ORDER_HOURLY))
@@ -139,7 +144,7 @@ export async function sweepOrders(limit = 20): Promise<{ looked: number }> {
 
 export type Made = { ok: true; order: OrderRow } | { ok: false; http: number; error: string }
 
-export async function createOrder(merchant: MerchantRow, body: Record<string, unknown>, internalRun: boolean): Promise<Made> {
+export async function createOrder(merchant: MerchantRow, body: Record<string, unknown>, internalRun: boolean, from: { payLinkId?: string } = {}): Promise<Made> {
   const bad = (error: string, http = 400): Made => ({ ok: false, http, error })
   const choice = checkoutChoice()
   if (choice.kind === 'none') return bad(choice.reason, 503)
@@ -197,6 +202,8 @@ export async function createOrder(merchant: MerchantRow, body: Record<string, un
       status: 'open',
       expiresAt: new Date(Date.now() + lifetime * 1000),
       isInternal: orderIsInternal({ internalRun, fake: choice.kind === 'fake', network: choice.network }),
+      // The pay link it was opened from (./links), set by this server and never by a body.
+      ...(from.payLinkId ? { payLinkId: from.payLinkId } : {}),
     },
   })
   return { ok: true, order: order as OrderRow }

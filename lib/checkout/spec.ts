@@ -298,6 +298,8 @@ export interface OrderRow {
   createdAt: Date
   /** Step 3: set once, when the buyer started converting holdings. Absent on rows read before the column existed. */
   fundingAt?: Date | null
+  /** The pay link this order was opened from (./link-spec), when there was one. */
+  payLinkId?: string | null
   fundingPayer?: string | null
 }
 
@@ -367,6 +369,8 @@ export function merchantOrder(o: OrderRow, origin: string, now: number = Date.no
     network: o.network,
     reference: o.reference,
     metadata: o.metadata ?? null,
+    // The pay link it was opened from. Absent on an order a server made directly.
+    ...(o.payLinkId ? { payLink: o.payLinkId } : {}),
     successUrl: o.successUrl,
     cancelUrl: o.cancelUrl,
     payer: o.payer && (o.status === 'paid' || o.status === 'settling') ? o.payer : null,

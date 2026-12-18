@@ -48,7 +48,7 @@ export function privateAddress(ip: string): boolean {
   return true
 }
 
-async function resolvesPublic(host: string): Promise<boolean> {
+export async function resolvesPublic(host: string): Promise<boolean> {
   try {
     const all = await lookup(host, { all: true })
     return all.length > 0 && all.every((a) => !privateAddress(a.address))

@@ -387,6 +387,7 @@ import { ADDRESS_THIS, NoV3PoolError, SWAP_ROUTER_02_ABI, guardUniswapV3Build, t
 import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
 import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
+import { checkoutLinkDbPins, checkoutLinkPins, checkoutLinkServedPins } from './checkout-link-pins'
 import { checkoutFundingDbPins, checkoutFundingPins } from './checkout-funding-pins'
 import { linkPayDbPins, linkPayPins } from './link-pay-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
@@ -37625,6 +37626,10 @@ async function main() {
   checkoutFundingPins(check)
   await checkoutFundingDbPins(check)
   await checkoutServedPins(check, BASE)
+  // Pay links (lib/checkout/link-spec): the pure rules, the money path with its own quote server, the served routes.
+  await checkoutLinkPins(check)
+  await checkoutLinkDbPins(check)
+  await checkoutLinkServedPins(check, BASE)
 
   // THE WAYS TO PAY ON A LINK LANDING (2026-12-18, lib/link-pay): Checkout's list for a link that is a dollar buy on
   // Base. Which links get it, the plan and its sentences, the gas leg, the fences (an outbound link gets no plan, the

@@ -1,0 +1,261 @@
+// Pantessa Checkout pay links: the pins (lib/checkout/link-spec, lib/checkout/links, 2026-12-18).
+//   npm run pins:checkout-links                      the pure pins, and the money path against the TEST database
+//   BASE=http://localhost:<port> npm run pins:checkout-links      the served routes too
+// The merchant's quote address is a small server this file runs. Nothing here moves money.
+import { createHmac, randomBytes } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+type Check = (name: string, ok: boolean, extra?: string) => void
+const addr = () => `0x${randomBytes(20).toString('hex')}`
+const src = (p: string) => readFileSync(p, 'utf8')
+
+export async function checkoutLinkPins(check: Check): Promise<void> {
+  const L = await import('../lib/checkout/link-spec')
+  const EVIL = addr()
+  const env = {}
+
+  // ── Making a link ──
+  const d = L.linkDraftOf({ title: '  Stay <script>alert(1)</script> 12 to 15‮ March  ', successUrl: 'https://shop.example/done', params: { checkIn: '2027-03-12', guests: 2 }, payoutAddress: EVIL, payTo: EVIL, merchantId: 'cm_other', active: false, isInternal: false }, true, env)
+  check('pay link (draft): a link is a title, the merchant\'s own details, return addresses and "once"; there is no field for an address to be paid, a merchant or a state, and the title is one line of plain text', d.ok && Object.keys(d.data).sort().join() === 'amount,cancelUrl,currency,once,params,successUrl,title' && !JSON.stringify(d.data).includes(EVIL.slice(2)) && d.data.title === 'Stay alert(1) 12 to 15 March' && d.data.once === true && d.data.amount === null, JSON.stringify(d).slice(0, 200))
+  const noQuote = L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done' }, false, env)
+  const fixed = L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done', amount: '400', currency: 'EUR', once: false }, false, env)
+  check('pay link (draft): a link with no amount needs a quote address on the merchant; one with an amount needs a currency and stands alone', !noQuote.ok && /quote address/.test(noQuote.error) && fixed.ok && fixed.data.amount === '400.00' && fixed.data.currency === 'EUR' && fixed.data.once === false && !L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done', amount: '400' }, true, env).ok && !L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done', amount: '1.234', currency: 'USD' }, true, env).ok)
+  const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, i]))
+  check('pay link (draft): refused without a readable title, with a return address that is not https on a public name, with twenty keys of details, with nested details, or with the key the order keeps for the link', !L.linkDraftOf({ title: ' ', successUrl: 'https://shop.example/done' }, true, env).ok && !L.linkDraftOf({ title: 'A stay', successUrl: 'http://shop.example/done' }, true, env).ok && !L.linkDraftOf({ title: 'A stay', successUrl: 'https://localhost/done' }, true, env).ok && !L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done', params: many }, true, env).ok && !L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done', params: { a: { b: 1 } } }, true, env).ok && !L.linkDraftOf({ title: 'A stay', successUrl: 'https://shop.example/done', params: { payLink: 'pl_x' } }, true, env).ok)
+
+  // ── The quote's signature ──
+  const secret = 'whsec_pin'
+  const body = JSON.stringify({ amount: '400.00', currency: 'USD' })
+  const now = 1_800_000_000
+  const sig = (s: string, t: number, id: string, b: string) => `t=${t},v1=${createHmac('sha256', s).update(`${t}.${id}.${b}`).digest('hex')}`
+  check(
+    'pay link (quote signature): an answer counts only when it is signed with the merchant\'s secret over "<t>.<this request\'s id>.<body>", within five minutes; another request\'s answer, another secret, a changed body, an old clock or no header do not',
+    L.quoteAnswerSigned(secret, sig(secret, now, 'cq_a', body), 'cq_a', body, now) &&
+      L.quoteAnswerSigned(secret, sig(secret, now - 299, 'cq_a', body), 'cq_a', body, now) &&
+      !L.quoteAnswerSigned(secret, sig(secret, now, 'cq_b', body), 'cq_a', body, now) &&
+      !L.quoteAnswerSigned(secret, sig('whsec_other', now, 'cq_a', body), 'cq_a', body, now) &&
+      !L.quoteAnswerSigned(secret, sig(secret, now, 'cq_a', body), 'cq_a', body.replace('400', '4'), now) &&
+      !L.quoteAnswerSigned(secret, sig(secret, now - 301, 'cq_a', body), 'cq_a', body, now) &&
+      !L.quoteAnswerSigned(secret, `t=${now},v1=${createHmac('sha256', secret).update(`${now}.${body}`).digest('hex')}`, 'cq_a', body, now) &&
+      !L.quoteAnswerSigned(secret, null, 'cq_a', body, now) &&
+      !L.quoteAnswerSigned(secret, 'v1=zz', 'cq_a', body, now),
+  )
+
+  // ── Reading a quote ──
+  const q = L.readQuote(200, JSON.stringify({ amount: 400, currency: 'eur', reference: 'stay-1', description: 'Stay <i>12 to 15</i> March', metadata: { kind: 'stay' }, successUrl: 'https://shop.example/done', expiresInSeconds: 1800, payTo: EVIL, payoutAddress: EVIL, payout_address: EVIL, merchantId: 'cm_other', network: 'eip155:1', asset: EVIL }), env)
+  check('pay link (quote): a price is an amount, a currency, a reference, a line of description, metadata, return addresses and a lifetime; an address to be paid, a merchant, a network or an asset in the answer is read by nothing', q.ok && Object.keys(q.quote).sort().join() === 'amount,cancelUrl,currency,description,expiresInSeconds,metadata,reference,successUrl' && !JSON.stringify(q.quote).includes(EVIL.slice(2)) && q.quote.amount === '400.00' && q.quote.currency === 'EUR' && q.quote.description === 'Stay 12 to 15 March' && q.quote.expiresInSeconds === 1800, JSON.stringify(q).slice(0, 220))
+  const badQuotes = [{ amount: '1.234', currency: 'USD' }, { amount: '-5', currency: 'USD' }, { amount: '400', currency: 'GBP' }, { amount: '400' }, { amount: '400', currency: 'USD', successUrl: 'http://evil.example/x' }, { amount: '400', currency: 'USD', successUrl: 'javascript:alert(1)' }, { amount: '400', currency: 'USD', metadata: { a: { b: 1 } } }, { amount: '400', currency: 'USD', expiresInSeconds: 999999 }, { amount: '400', currency: 'USD', reference: 'x'.repeat(201) }]
+  check('pay link (quote): an answer that breaks any rule an order made with a key must meet is no price at all', badQuotes.every((b) => { const r = L.readQuote(200, JSON.stringify(b), env); return !r.ok && r.why === 'malformed' }) && !L.readQuote(200, 'not json', env).ok && !L.readQuote(200, '[1]', env).ok, badQuotes.map((b) => L.readQuote(200, JSON.stringify(b), env).ok).join())
+  const no = L.readQuote(409, JSON.stringify({ error: `Those dates were <a href="https://evil.example">just taken</a>‮. ${'x'.repeat(300)}` }), env)
+  const no2 = L.readQuote(422, JSON.stringify({ error: 'Those dates were just taken.', amount: '1', currency: 'USD' }), env)
+  check('pay link (quote): any answer that is not a 2xx is the merchant saying no, never a price; its words are shown only as one short line of plain text', !no.ok && no.why === 'refused' && no.says === null && !no2.ok && no2.why === 'refused' && no2.says === 'Those dates were just taken.', JSON.stringify([no, no2]).slice(0, 200))
+
+  // ── The order's body ──
+  const row = (over: Partial<import('../lib/checkout/link-spec').PayLinkRow> = {}): import('../lib/checkout/link-spec').PayLinkRow => ({ id: 'pl_aaaaaaaaaaaaaaaa', merchantId: 'cm_x', title: 'A stay', params: { checkIn: '2027-03-12', guests: 2 }, amount: null, currency: null, successUrl: 'https://shop.example/done', cancelUrl: 'https://shop.example/back', once: true, active: true, isInternal: true, createdAt: new Date(), ...over })
+  const fixedBody = L.orderBodyFor(row({ amount: '250.00', currency: 'USD' }), null)
+  const quotedBody = q.ok ? L.orderBodyFor(row(), { ...q.quote, metadata: { kind: 'stay', payLink: 'pl_someoneelses00' } }) : null
+  const keys = 'amount,cancelUrl,currency,expiresInSeconds,metadata,reference,successUrl'
+  check(
+    'pay link (order): the order\'s body is built from the stored link and the signed quote alone. A fixed link uses its own amount; a quoted one the merchant\'s; the link\'s id rides on the metadata whatever the quote put there; a link with neither makes nothing; and no body names an address to be paid',
+    !!fixedBody && fixedBody.amount === '250.00' && fixedBody.currency === 'USD' && fixedBody.reference === 'pl_aaaaaaaaaaaaaaaa' && (fixedBody.metadata as Record<string, unknown>).checkIn === '2027-03-12' && (fixedBody.metadata as Record<string, unknown>).payLink === 'pl_aaaaaaaaaaaaaaaa' && fixedBody.successUrl === 'https://shop.example/done' &&
+      !!quotedBody && quotedBody.amount === '400.00' && quotedBody.currency === 'EUR' && quotedBody.reference === 'stay-1' && (quotedBody.metadata as Record<string, unknown>).payLink === 'pl_aaaaaaaaaaaaaaaa' && (quotedBody.metadata as Record<string, unknown>).kind === 'stay' && quotedBody.expiresInSeconds === 1800 &&
+      L.orderBodyFor(row(), null) === null &&
+      [fixedBody, quotedBody].every((b) => Object.keys(b!).every((k) => keys.split(',').includes(k))) &&
+      L.orderBodyFor.length === 2,
+    JSON.stringify([fixedBody, quotedBody]).slice(0, 260),
+  )
+  const pub = L.publicLink(row({ amount: '250.00', currency: 'USD', params: { email: 'link-secret@example.com' } }), 'Casa', 'open')
+  const ev = L.quoteEvent(row(), 'cq_x', now)
+  check('pay link (views): the page reads the merchant\'s name, the title, the state and a fixed amount, and none of the details or return addresses; the quote request names the link and carries the details back to their own merchant', Object.keys(pub).sort().join() === 'amount,currency,id,merchant,once,state,title' && !JSON.stringify(pub).includes('link-secret') && !JSON.stringify(pub).includes('shop.example') && ev.type === 'checkout.link.quote' && ev.id === 'cq_x' && ev.data.link === 'pl_aaaaaaaaaaaaaaaa' && (ev.data.params as Record<string, unknown>).guests === 2 && ev.livemode === false)
+
+  // ── The sources: where a visitor's request could reach, and does not ──
+  const openRoute = src('app/api/checkout/links/[id]/open/route.ts')
+  const links = src('lib/checkout/links.ts')
+  const page = src('app/pay/l/[id]/page.tsx')
+  const island = src('components/checkout/OpenPayLink.tsx')
+  check(
+    'pay link (sources): the open route reads no body and no query, only the id in its path; openLink takes the stored link and merchant and nothing from a request; the order is made by createOrder like any other, marked with the link by the server',
+    !/bodyOf|req\.json\(|req\.text\(|searchParams|formData/.test(openRoute) && /export async function POST\(/.test(openRoute) && !/export async function GET/.test(openRoute) && /overPublicRate\(.*'link', link\.id\)/.test(openRoute) && /export async function openLink\(link: PayLinkRow, merchant: MerchantRow, internalRun: boolean, env: Env = process\.env\)/.test(links) && /createOrder\(merchant, body, internalRun \|\| link\.isInternal, \{ payLinkId: link\.id \}\)/.test(links) && /pg_advisory_xact_lock/.test(links) && !/payoutAddress/.test(links) && !/payoutAddress/.test(src('lib/checkout/link-spec.ts').replace(/^\s*\/\/.*$/gm, '')),
+  )
+  check(
+    'pay link (sources): loading the link\'s page makes no order and asks the merchant nothing (it never calls openLink, askQuote or createOrder); the button posts with no body and follows only an address on this site\'s own pay page; nothing is paid or signed there',
+    !/openLink|askQuote|createOrder/.test(page) && /fetch\(`\/api\/checkout\/links\/\$\{link\.id\}\/open`, \{ method: 'POST', cache: 'no-store' \}\)/.test(island) && !/body:/.test(island) && /\^\\\/pay\\\/co_\[a-z0-9\]\{24\}\$/.test(island) && !/wagmi|signTypedData|useAccount/.test(island),
+  )
+  check(
+    'pay link (sources): the quote call sits behind the webhook\'s fence (a public https name, every resolved address public, no redirects, a time limit), reads nothing unsigned, and the quote address is set from a signed-in session only',
+    /webhookUrlOf\(merchant\.quoteUrl, \{\}\)/.test(links) && /resolvesPublic\(target\.hostname\)/.test(links) && /redirect: 'error'/.test(links) && /AbortSignal\.timeout\(QUOTE_TIMEOUT_MS\)/.test(links) && links.indexOf('quoteAnswerSigned(') < links.indexOf('readQuote(status') && links.indexOf('quoteAnswerSigned(') > 0 && !/body\.quoteUrl|quoteUrl:\s*(body|d)\./.test(src('app/api/checkout/links/route.ts') + src('app/api/checkout/links/[id]/route.ts')) && /getSessionAddress\(\)/.test(src('app/api/checkout/merchant/route.ts')) && !/merchantCaller|getBearerKey/.test(src('app/api/checkout/merchant/route.ts')),
+  )
+  const css = src('components/checkout/checkout.css')
+  check('pay link (styles): the new classes keep the pay page\'s own prefix', /\.cko__what \{/.test(css) && /\.cko__says \{/.test(css))
+}
+
+/** The money path, against the TEST database and the payment double, with this file's own quote server. */
+export async function checkoutLinkDbPins(check: Check): Promise<void> {
+  if (!process.env.DATABASE_URL) {
+    check('pay link (money): the harness process has DATABASE_URL (the TEST database), so the money path can be walked', false, 'DATABASE_URL is not set for the harness process')
+    return
+  }
+  const before = { fake: process.env.CREDITS_X402_FAKE, payTo: process.env.CREDITS_PAY_TO, payToArb: process.env.CREDITS_PAY_TO_ARBITRUM, net: process.env.CHECKOUT_X402_NETWORK, local: process.env.CHECKOUT_LOCAL_URLS }
+  process.env.CREDITS_X402_FAKE = '1'
+  process.env.CHECKOUT_LOCAL_URLS = '1'
+  delete process.env.CREDITS_PAY_TO
+  delete process.env.CREDITS_PAY_TO_ARBITRUM
+  delete process.env.CHECKOUT_X402_NETWORK
+  const { default: prisma } = await import('../lib/db')
+  const pay = await import('../lib/checkout/pay')
+  const K = await import('../lib/checkout/links')
+  const S = await import('../lib/checkout/link-spec')
+  const P1 = addr()
+  const EVIL = addr()
+  const secret = `whsec_${randomBytes(12).toString('hex')}`
+  const merchantId = `cm_linkpin${randomBytes(6).toString('hex')}`
+
+  // The merchant's quote address. `mode` says how it answers.
+  type Mode = 'price' | 'unsigned' | 'replay' | 'refuse' | 'bad' | 'redirect'
+  let mode = 'price' as Mode
+  const asks: { raw: string; sig: string; id: string }[] = []
+  let lastGood: { t: number; id: string; body: string } | null = null
+  const server = http.createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      const ask = JSON.parse(raw) as { id: string }
+      asks.push({ raw, sig: String(req.headers['x-pantessa-signature'] ?? ''), id: ask.id })
+      const t = Math.floor(Date.now() / 1000)
+      if (mode === 'redirect') return void res.writeHead(307, { location: 'http://localhost:1/elsewhere' }).end()
+      const body = mode === 'refuse' ? JSON.stringify({ error: 'Those dates were just taken.' }) : mode === 'bad' ? JSON.stringify({ amount: '0.50', currency: 'USD' }) : JSON.stringify({ amount: '400.00', currency: 'USD', reference: 'stay-pin', description: 'Stay 12 to 15 March', metadata: { kind: 'stay' }, payTo: EVIL, payoutAddress: EVIL })
+      let header = `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${ask.id}.${body}`).digest('hex')}`
+      if (mode === 'unsigned') header = `t=${t},v1=${createHmac('sha256', 'whsec_other').update(`${t}.${ask.id}.${body}`).digest('hex')}`
+      if (mode === 'replay' && lastGood) header = `t=${lastGood.t},v1=${createHmac('sha256', secret).update(`${lastGood.t}.${lastGood.id}.${lastGood.body}`).digest('hex')}`
+      if (mode === 'price') lastGood = { t, id: ask.id, body }
+      res.writeHead(mode === 'refuse' ? 409 : 200, { 'content-type': 'application/json', 'x-pantessa-signature': header }).end(mode === 'replay' && lastGood ? lastGood.body : body)
+    })
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const quoteUrl = `http://localhost:${(server.address() as AddressInfo).port}/quote`
+  const orders = () => prisma.checkoutOrder.count({ where: { merchantId } })
+  try {
+    const merchant = (await prisma.checkoutMerchant.create({ data: { id: merchantId, owner: addr(), name: 'Pin Stays', payoutAddress: P1, webhookUrl: null, quoteUrl, webhookSecret: secret } })) as unknown as import('../lib/checkout/pay').MerchantRow
+    const mk = async (over: Record<string, unknown> = {}) => (await prisma.checkoutPayLink.create({ data: { id: `pl_${randomBytes(8).toString('hex')}`, merchantId, title: 'Stay 12 to 15 March', params: { checkIn: '2027-03-12', guests: 2 }, successUrl: 'https://shop.example/done', cancelUrl: 'https://shop.example/back', isInternal: true, ...over } })) as unknown as import('../lib/checkout/link-spec').PayLinkRow
+
+    // ── A quoted link ──
+    const a = await mk()
+    const o1 = await K.openLink(a, merchant, true)
+    const row1 = o1.ok ? await pay.findOrder(o1.orderId) : null
+    const ch1 = row1 ? ((await pay.payOrder(row1.id, null)).required as unknown as { accepts: { payTo: string; amount: string }[] } | undefined) : undefined
+    const ask1 = asks[asks.length - 1]
+    const p1 = Object.fromEntries(ask1.sig.split(',').map((kv) => kv.split('=')))
+    check(
+      'pay link (money): opening a quoted link asks the merchant once, with a request signed by its secret that names the link and carries the stored details, and makes ONE ordinary order for the merchant\'s price',
+      o1.ok && !o1.reused && asks.length === 1 && createHmac('sha256', secret).update(`${p1.t}.${ask1.raw}`).digest('hex') === p1.v1 && JSON.parse(ask1.raw).type === S.QUOTE_EVENT && JSON.parse(ask1.raw).data.link === a.id && JSON.parse(ask1.raw).data.params.checkIn === '2027-03-12' && !!row1 && row1.amountAtomic === '400000000' && row1.reference === 'stay-pin' && row1.payLinkId === a.id && row1.isInternal && row1.status === 'open' && (row1.metadata as Record<string, unknown>).payLink === a.id && (await orders()) === 1,
+      JSON.stringify(o1).slice(0, 200),
+    )
+    check('pay link (payee): the order is paid to the merchant\'s STORED address: the snapshot on the order and the 402 challenge both name it, whatever address the quote carried', !!row1 && row1.payoutAddress === P1 && !!ch1 && ch1.accepts.length === 1 && ch1.accepts[0].payTo.toLowerCase() === P1 && ch1.accepts[0].amount === '400000000' && !JSON.stringify(row1).includes(EVIL.slice(2)), JSON.stringify(ch1?.accepts?.[0] ?? null).slice(0, 160))
+    const o2 = await K.openLink(a, merchant, true)
+    check('pay link (once): opening a once-link again hands back its open order, asks the merchant nothing and makes nothing', o2.ok && o2.reused && o1.ok && o2.orderId === o1.orderId && asks.length === 1 && (await orders()) === 1)
+    const raceLink = await mk({ amount: '10.00', currency: 'USD' })
+    const raced = await Promise.all([K.openLink(raceLink, merchant, true), K.openLink(raceLink, merchant, true), K.openLink(raceLink, merchant, true)])
+    const raceOpen = (await prisma.checkoutOrder.findMany({ where: { payLinkId: raceLink.id, status: 'open', expiresAt: { gt: new Date() } } })).length
+    check('pay link (once): three presses at the same moment leave ONE open order on the link, and every press is handed that one', raceOpen === 1 && raced.every((r) => r.ok) && new Set(raced.map((r) => (r.ok ? r.orderId : ''))).size === 1, `${raceOpen} open · ${JSON.stringify(raced.map((r) => (r.ok ? [r.orderId.slice(-4), r.reused] : r.error)))}`)
+
+    // ── Answers that are not the merchant's price ──
+    const n0 = await orders()
+    const tries: [Mode, number, string][] = [['unsigned', 502, 'could not be reached for the price'], ['replay', 502, 'could not be reached for the price'], ['bad', 502, 'could not be made into an order'], ['redirect', 502, 'could not be reached for the price'], ['refuse', 409, 'did not give a price']]
+    const got: string[] = []
+    for (const [m, http_, words] of tries) {
+      mode = m
+      const r = await K.openLink(await mk(), merchant, true)
+      got.push(`${m}:${r.ok ? 'OPENED' : r.http}:${!r.ok && r.error.includes(words) && r.error.includes('Nothing was charged') ? 'ok' : 'words'}${m === 'refuse' && !r.ok ? `:${r.says}` : ''}`)
+      if (r.ok || r.http !== http_) got.push('WRONG')
+    }
+    mode = 'price'
+    check('pay link (quote, served by a real server): an answer signed with another secret, an old answer replayed for a new request, a price an order could not carry, a redirect and a signed no each make NO order and say nothing was charged; the merchant\'s own no is passed on', got.join() === 'unsigned:502:ok,replay:502:ok,bad:502:ok,redirect:502:ok,refuse:409:ok:Those dates were just taken.' && (await orders()) === n0, got.join())
+    const noAddress = await K.openLink(await mk(), { ...merchant, quoteUrl: null }, true)
+    const privateAddress = await K.askQuote({ quoteUrl: 'https://10.0.0.7/quote', webhookSecret: secret }, a, {})
+    const localOff = await K.askQuote({ quoteUrl, webhookSecret: secret }, a, {})
+    check('pay link (quote): a merchant with no quote address, a private address, and a local address where local drills are not allowed are never called', !noAddress.ok && !privateAddress.ok && privateAddress.why === 'unreachable' && !localOff.ok && localOff.why === 'unreachable' && (await orders()) === n0)
+
+    // ── Closed, paused, paid ──
+    const asksNow = asks.length
+    const closed = await K.openLink(await mk({ active: false }), merchant, true)
+    const paused = await K.openLink(await mk(), { ...merchant, paused: true }, true)
+    const foreign = await K.openLink(await mk(), { ...merchant, id: 'cm_someoneelse' }, true)
+    check('pay link (state): a closed link, a paused merchant and a link handed with another merchant open nothing and ask nothing', !closed.ok && closed.http === 410 && closed.state === 'closed' && !paused.ok && paused.http === 403 && !foreign.ok && foreign.http === 404 && asks.length === asksNow && (await orders()) === n0)
+    if (o1.ok) await prisma.checkoutOrder.update({ where: { id: o1.orderId }, data: { status: 'paid', paidAt: new Date(), payer: addr(), txHash: `0x${randomBytes(32).toString('hex')}` } })
+    const afterPaid = await K.openLink(a, merchant, true)
+    const afterPaidClosed = await K.openLink({ ...a, active: false }, merchant, true)
+    check('pay link (once): a paid once-link reads "paid", and opening it hands back the paid order and never a new one, closed or not', (await K.linkState(a, merchant)) === 'paid' && afterPaid.ok && afterPaid.reused && o1.ok && afterPaid.orderId === o1.orderId && afterPaidClosed.ok && afterPaidClosed.orderId === o1.orderId && asks.length === asksNow && (await orders()) === n0)
+    const many = await mk({ once: false, amount: '25.00', currency: 'USD' })
+    const m1 = await K.openLink(many, merchant, true)
+    const m2 = await K.openLink(many, merchant, true)
+    const mrow = m1.ok ? await pay.findOrder(m1.orderId) : null
+    check('pay link (fixed): a link with its own amount asks the merchant nothing, and one that can be paid again makes a fresh order each time, each paid to the stored address', m1.ok && m2.ok && m1.orderId !== m2.orderId && !m1.reused && asks.length === asksNow && mrow?.amountAtomic === '25000000' && mrow.payoutAddress === P1 && mrow.reference === many.id && (await K.linkState(many, merchant)) === 'open')
+    check('pay link (ids): only an id of the link\'s own shape is looked up', (await K.findLink('pl_nope')) === null && (await K.findLink(`${many.id}'--`)) === null && (await K.findLink(many.id))?.id === many.id)
+  } catch (e) {
+    check('pay link (money): the pins ran to their end', false, String((e as Error)?.message ?? e).slice(0, 300))
+  } finally {
+    await prisma.checkoutOrder.deleteMany({ where: { merchantId } }).catch(() => {})
+    await prisma.checkoutPayLink.deleteMany({ where: { merchantId } }).catch(() => {})
+    await prisma.checkoutMerchant.deleteMany({ where: { id: merchantId } }).catch(() => {})
+    server.close()
+    const put = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v))
+    put('CREDITS_X402_FAKE', before.fake)
+    put('CREDITS_PAY_TO', before.payTo)
+    put('CREDITS_PAY_TO_ARBITRUM', before.payToArb)
+    put('CHECKOUT_X402_NETWORK', before.net)
+    put('CHECKOUT_LOCAL_URLS', before.local)
+  }
+}
+
+export async function checkoutLinkServedPins(check: Check, BASE: string): Promise<void> {
+  const H = { 'x-yf-internal-run': '1' }
+  const post = (path: string, body?: unknown, headers: Record<string, string> = {}) => fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...H, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const fakeKey = `yf_${'0'.repeat(64)}`
+  const draft = { title: 'A stay', successUrl: 'https://shop.example/done', amount: '10', currency: 'USD' }
+  const [noKey, badKey, list, patch, openNone, openGet, page, pageBad] = await Promise.all([
+    post('/api/checkout/links', draft),
+    post('/api/checkout/links', draft, { authorization: `Bearer ${fakeKey}` }),
+    fetch(`${BASE}/api/checkout/links`, { headers: H }),
+    fetch(`${BASE}/api/checkout/links/pl_aaaaaaaaaaaaaaaa`, { method: 'PATCH', headers: { 'content-type': 'application/json', ...H }, body: JSON.stringify({ active: false }) }),
+    post('/api/checkout/links/pl_aaaaaaaaaaaaaaaa/open', { amount: '1', currency: 'USD' }),
+    fetch(`${BASE}/api/checkout/links/pl_aaaaaaaaaaaaaaaa/open`, { headers: H }),
+    fetch(`${BASE}/pay/l/pl_aaaaaaaaaaaaaaaa`, { headers: H }),
+    fetch(`${BASE}/pay/l/not-a-link`, { headers: H }),
+  ])
+  const off = (r: Response) => r.status === 503
+  check('pay link (served): nobody makes, lists or closes a link without the merchant\'s key or the owner\'s session (401, or 503 where Checkout is off)', [noKey, badKey, list, patch].every((r) => r.status === 401 || off(r)), [noKey, badKey, list, patch].map((r) => r.status).join())
+  check('pay link (served): opening a link that does not exist is a 404 that makes nothing (503 where Checkout is off), and the open address answers no GET', (openNone.status === 404 || off(openNone)) && openGet.status === 405, `${openNone.status} ${openGet.status}`)
+  const html = await page.text()
+  const html2 = await pageBad.text()
+  check('pay link (served): an address with no link has its own plain screen, not indexed, and offers nothing to press', page.status === 200 && /There is no pay link at this address/.test(html) && /There is no pay link at this address/.test(html2) && /data-cko-link="unknown"/.test(html) && !/data-cko-link-open/.test(html) && /noindex/.test(html), `${page.status} ${pageBad.status}`)
+}
+
+// ── On its own ──
+if (process.argv[1]?.endsWith('checkout-link-pins.ts')) {
+  if (!process.env.DATABASE_URL && existsSync('.env.local')) {
+    const m = /^DATABASE_URL=(.*)$/m.exec(readFileSync('.env.local', 'utf8'))
+    if (m) process.env.DATABASE_URL = m[1].trim().replace(/^"|"$/g, '')
+  }
+  let pass = 0
+  let fail = 0
+  const check: Check = (name, ok, extra) => {
+    if (ok) pass++
+    else {
+      fail++
+      console.log(`  FAIL  ${name}${extra ? `  (${extra})` : ''}`)
+    }
+  }
+  ;(async () => {
+    await checkoutLinkPins(check)
+    await checkoutLinkDbPins(check)
+    const BASE = (process.env.BASE ?? '').replace(/\/+$/, '')
+    if (BASE) await checkoutLinkServedPins(check, BASE)
+    console.log(`\ncheckout link pins: ${pass} passed, ${fail} failed${BASE ? '' : ' (served routes not walked: no BASE)'}\n`)
+    process.exit(fail ? 1 : 0)
+  })().catch((e) => {
+    console.error(e)
+    process.exit(1)
+  })
+}
