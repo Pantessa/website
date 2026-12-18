@@ -74,7 +74,7 @@ export async function simplifyDocsPins(check: Check): Promise<void> {
   check('simplify docs (sweep): no live guide page names "Connect agent", the API Keys page, /dashboard/agents, an expense account, per-agent budgets, the roster, the agent desk, several keys, or a retired docs page', oldHits.length === 0, oldHits.join(' | '))
   check(
     'simplify docs (sweep): the embed page sends embed keys (yfe_) to /dashboard/embeds and says they are not the secret key; the Jobs page makes the one secret key on /dashboard/keys',
-    /yfe_<\/code> embed key on\{' '\}\s*<SpineLink href="\/dashboard\/embeds">/.test(src('app/docs/embed/page.tsx')) && /not your secret API key/.test(src('app/docs/embed/page.tsx')) && !/href="\/dashboard\/keys"/.test(src('app/docs/embed/page.tsx')) &&
+    /yfe_<\/code> embed key on\{' '\}\s*<SpineLink href="\/dashboard\/embeds#embed-keys">/.test(src('app/docs/embed/page.tsx')) && /not your secret API key/.test(src('app/docs/embed/page.tsx')) && !/href="\/dashboard\/keys"/.test(src('app/docs/embed/page.tsx')) &&
       /one secret key \(<code>yf_<\/code>\)/.test(src('app/docs/jobs/page.tsx')) && /href="\/dashboard\/keys"/.test(src('app/docs/jobs/page.tsx')),
   )
 

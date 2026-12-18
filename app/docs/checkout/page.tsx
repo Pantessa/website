@@ -398,7 +398,7 @@ export default function CheckoutDocsPage() {
         <pre>{CURL_LINK}</pre>
         <ul>
           <li>
-            <code>title</code> is what the visitor reads (2 to {TITLE_MAX} characters). <code>params</code> are your own
+            <code>title</code> is what the visitor reads (2 to {TITLE_MAX} characters). <code>params</code>{' '}are your own
             details, kept on the link and copied onto each order&rsquo;s metadata (on a link your server prices, the
             answer&rsquo;s own metadata takes their place when it has some). <code>successUrl</code> and{' '}
             <code>cancelUrl</code> are as on an order.
