@@ -19,7 +19,7 @@ import { fakePayOn } from '@/lib/crypto-pay/spec'
 import { isRobinhoodStockSymbol } from '@/lib/stock-list'
 import { getWalletViewCached, robinhoodStockTokens } from '@/lib/wallet-view'
 import { FUND_PAD } from '@/lib/crypto-pay/fund-ask'
-import { planFunding, selectionOf, sourcesOf, STOCK_CHAIN_KEY, STOCK_NOTICE, type FundingPlan, type PaySource, type SourceRules } from './funding'
+import { neededUsd, planFunding, selectionOf, sourcesOf, wayCost, STOCK_CHAIN_KEY, STOCK_NOTICE, type FundingPlan, type PaySource, type SourceRules } from './funding'
 import { fundingDeadline, statusOf, stockSourcesOn, usdcOn, type OrderRow } from './spec'
 
 type Env = Record<string, string | undefined>
@@ -61,7 +61,7 @@ export interface FundAnswer {
 
 const refuse = (http: number, status: string, reason: string): FundAnswer => ({ http, body: { status, reason } })
 
-const publicSource = (s: PaySource) => ({ id: s.id, chain: s.chainName, symbol: s.symbol, kind: s.kind, balance: s.balance, valueUsd: s.valueUsd, spendableUsd: s.spendableUsd, ...(s.unavailable ? { unavailable: s.unavailable } : {}) })
+const publicSource = (s: PaySource, needed: number, heldCovers: boolean) => ({ ...wayCost(s), alone: s.kind === 'direct' ? heldCovers : !s.unavailable && s.spendableUsd >= needed, id: s.id, chain: s.chainName, symbol: s.symbol, kind: s.kind, balance: s.balance, valueUsd: s.valueUsd, spendableUsd: s.spendableUsd, ...(s.unavailable ? { unavailable: s.unavailable } : {}) })
 
 function publicPlan(p: FundingPlan) {
   if (p.kind === 'direct') return { kind: p.kind, heldUsd: p.heldUsd }
@@ -107,13 +107,16 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
   const plan = planFunding(amountUsd, sources, target, order.id, select)
   // Could everything usable, together, cover it at all? Said to the page so a wallet with nothing sufficient is told plainly.
   const best = select ? planFunding(amountUsd, sources, target, order.id, null) : plan
+  const heldUsd = sources.filter((s) => s.kind === 'direct').reduce((n, s) => n + s.balance, 0)
+  const needed = neededUsd(amountUsd, heldUsd)
   const usesStock = plan.kind === 'legs' && plan.legs.some((l) => l.kind === 'stock')
   const body: Record<string, unknown> = {
     status: order.fundingAt ? 'funding' : 'open',
     available: true,
     amountUsdc: amountUsd.toFixed(2),
     buffer: { pct: FUND_PAD.pct, minUsd: FUND_PAD.minUsd },
-    sources: sources.map(publicSource),
+    sources: sources.map((s) => publicSource(s, needed, heldUsd >= amountUsd)),
+    neededUsd: needed,
     selected: plan.kind === 'legs' ? plan.legs.map((l) => l.sourceId) : (select ?? []),
     plan: publicPlan(plan),
     coverable: best.kind !== 'short',

@@ -138,6 +138,17 @@ const SIGNATURES: Record<Exclude<SourceKind, 'direct'>, (native: boolean) => num
 }
 const MINUTES = (s: PaySource): number => (s.kind === 'swap' ? 1 : s.chainKey === 'ethereum' ? 5 : 3)
 
+/** What one way costs the buyer on its own, the payment's signature included: for the page's list of ways. */
+export function wayCost(s: PaySource): { signatures: number; minutes: number } {
+  if (s.kind === 'direct') return { signatures: 1, minutes: 1 }
+  return { signatures: 1 + SIGNATURES[s.kind](s.native), minutes: 1 + MINUTES(s) }
+}
+/** What converting must bring in: everything when the USDC held would have covered it (the buyer chose another way), else the rest; plus the buffer. */
+export function neededUsd(amountUsd: number, heldUsd: number): number {
+  const short = heldUsd >= amountUsd ? amountUsd : amountUsd - heldUsd
+  return cents(short + Math.max(FUND_PAD.minUsd, short * FUND_PAD.pct))
+}
+
 function sentenceFor(s: PaySource, amount: string, target: FundTarget): string {
   if (s.kind === 'stock') return `Sell ${amount} ${s.symbol} on ${STOCK_CHAIN_NAME} for ${target.symbol} on ${target.chainName}`
   return fundSentence(amount, s.symbol, { key: s.chainKey, name: s.chainName }, target)
@@ -151,7 +162,10 @@ function sentenceFor(s: PaySource, amount: string, target: FundTarget): string {
  */
 export function planFunding(amountUsd: number, sources: readonly PaySource[], target: FundTarget, orderId: string, select: readonly string[] | null = null): FundingPlan & { ask: string | null } {
   const heldUsd = cents(sources.filter((s) => s.kind === 'direct').reduce((n, s) => n + s.balance, 0))
-  const shortUsd = Math.max(0, cents(amountUsd - heldUsd))
+  // The buyer may choose another way even when the USDC on Base would cover it ("pay with my AAPL"): ticks that name
+  // a usable holding then fund the WHOLE amount, and the USDC already held is left alone.
+  const chose = !!select && sources.some((s) => s.kind !== 'direct' && !s.unavailable && select.includes(s.id))
+  const shortUsd = heldUsd >= amountUsd ? (chose ? cents(amountUsd) : 0) : cents(amountUsd - heldUsd)
   if (shortUsd <= 0) return { kind: 'direct', heldUsd, ask: null }
   const targetUsd = cents(shortUsd + Math.max(FUND_PAD.minUsd, shortUsd * FUND_PAD.pct))
   const usable = sources.filter((s) => s.kind !== 'direct' && !s.unavailable)

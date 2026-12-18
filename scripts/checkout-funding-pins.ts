@@ -16,7 +16,7 @@ import { compileJobAsk } from '../lib/jobs'
 import { arrivalAllowed, arrivalTextProblem } from '../lib/arrival-fence'
 import { outboundToThirdParty } from '../lib/content-origin'
 import { FUND_PAD, type FundChain, type FundTarget } from '../lib/crypto-pay/fund-ask'
-import { MAX_LEGS, STOCK_NOTICE, planFunding, selectionOf, sourcesOf, type SourceRules } from '../lib/checkout/funding'
+import { MAX_LEGS, STOCK_NOTICE, neededUsd, planFunding, selectionOf, sourcesOf, wayCost, type SourceRules } from '../lib/checkout/funding'
 import { ORDER_STEP_BUILDER, STOCK_EXIT_BUILDER, checkoutOrderOf, orderSegment, orderStepArtifact, parseOrderSegment, parseStockExitSegment } from '../lib/checkout/order-step'
 import { STOCK_EXIT_OFF, buildStockExit, judgeStockExit } from '../lib/checkout/stock-exit'
 import * as spec from '../lib/checkout/spec'
@@ -100,6 +100,22 @@ export function checkoutFundingPins(check: Check): void {
   check('checkout (funding): a wallet that cannot cover the order is told how much is missing and is given no sentence to sign', c.kind === 'short' && c.ask === null && c.missingUsd > 0 && c.heldUsd === 2, JSON.stringify(c).slice(0, 160))
   const d = planFunding(49, sourcesOf([chain('base', 'Base', 3, [eth(0.001), tok('USDC', USDC_BASE, 49)])], TARGET, rules(false)), TARGET, ORDER)
   check('checkout (funding): a wallet that already holds the USDC gets no plan at all: it just pays', d.kind === 'direct' && d.ask === null)
+  // The buyer may pick another way although the USDC would cover it (the list of ways, 2026-12-18).
+  const richSrc = sourcesOf([chain('base', 'Base', 150, [eth(0.05), tok('USDC', USDC_BASE, 60)])], TARGET, rules(false))
+  const chosen = planFunding(49, richSrc, TARGET, ORDER, ['base:ETH'])
+  const unchosen = planFunding(49, richSrc, TARGET, ORDER, [])
+  const bogus = planFunding(49, richSrc, TARGET, ORDER, ['base:NOPE', 'base:USDC'])
+  check(
+    'checkout (funding): a wallet holding the USDC that picks ETH instead gets one conversion for the WHOLE order (plus the buffer), never more than it holds; picking nothing, or only ids that are no usable holding, is the plain payment',
+    chosen.kind === 'legs' && chosen.legs.length === 1 && chosen.legs[0].sourceId === 'base:ETH' && chosen.shortUsd === 49 && chosen.targetUsd === neededUsd(49, 60) && chosen.targetUsd === 50.47 && chosen.legs[0].usd <= 150 && /, then pay order co_/.test(chosen.ask ?? '') &&
+      unchosen.kind === 'direct' && bogus.kind === 'direct',
+    JSON.stringify(chosen).slice(0, 240),
+  )
+  check(
+    'checkout (funding): what one way costs alone counts the payment (USDC on Base is one signature), and the amount converting must bring in is the rest when short, the whole order when not',
+    wayCost(richSrc.find((s) => s.kind === 'direct')!).signatures === 1 && wayCost(richSrc.find((s) => s.id === 'base:ETH')!).signatures >= 2 && neededUsd(49, 2) === 48.41 && neededUsd(49, 49) === 50.47,
+    `${neededUsd(49, 2)} ${neededUsd(49, 49)}`,
+  )
 
   // ── The plan never sells more than is held, and never more than it needs ──
   let over = ''
