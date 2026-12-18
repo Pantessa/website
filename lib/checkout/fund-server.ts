@@ -29,7 +29,7 @@ type Env = Record<string, string | undefined>
  * CHECKOUT_FUND_FAKE_FILE and read only while the payment double is on (never on a Vercel deployment). The request
  * cannot supply holdings by any path.
  */
-function fakeHoldings(address: string, env: Env): FundChain[] | null {
+export function fakeHoldings(address: string, env: Env): FundChain[] | null {
   const file = env.CHECKOUT_FUND_FAKE_FILE
   if (!file || !fakePayOn(env)) return null
   try {
@@ -41,7 +41,7 @@ function fakeHoldings(address: string, env: Env): FundChain[] | null {
   }
 }
 
-function rulesFor(env: Env): SourceRules {
+export function rulesFor(env: Env): SourceRules {
   const stocks = stockSourcesOn(env)
   const stockBySymbol = stocks ? new Map(robinhoodStockTokens().map((t) => [t.symbol.toUpperCase(), t.address.toLowerCase()])) : new Map<string, string>()
   return {
@@ -54,6 +54,21 @@ function rulesFor(env: Env): SourceRules {
   }
 }
 
+/**
+ * What a wallet holds on every chain, read HERE for the address given: the drive's double when it is on, else the
+ * same read /wallet draws. Null when the wallet could not be read. Shared with the link landing's list
+ * (lib/link-pay/server): one read, one set of rules, whoever asks.
+ */
+export async function readHoldings(address: `0x${string}`, fresh: boolean, env: Env = process.env): Promise<FundChain[] | null> {
+  const fake = fakeHoldings(address, env)
+  if (fake) return fake
+  try {
+    return (await getWalletViewCached(address, { fresh })).view.chains as unknown as FundChain[]
+  } catch {
+    return null
+  }
+}
+
 export interface FundAnswer {
   http: number
   body: Record<string, unknown>
@@ -61,12 +76,12 @@ export interface FundAnswer {
 
 const refuse = (http: number, status: string, reason: string): FundAnswer => ({ http, body: { status, reason } })
 
-const publicSource = (s: PaySource, needed: number, heldCovers: boolean) => ({ ...wayCost(s), alone: s.kind === 'direct' ? heldCovers : !s.unavailable && s.spendableUsd >= needed, id: s.id, chain: s.chainName, symbol: s.symbol, kind: s.kind, balance: s.balance, valueUsd: s.valueUsd, spendableUsd: s.spendableUsd, ...(s.unavailable ? { unavailable: s.unavailable } : {}) })
+export const publicSource = (s: PaySource, needed: number, heldCovers: boolean) => ({ ...wayCost(s), alone: s.kind === 'direct' ? heldCovers : !s.unavailable && s.spendableUsd >= needed, id: s.id, chain: s.chainName, symbol: s.symbol, kind: s.kind, balance: s.balance, valueUsd: s.valueUsd, spendableUsd: s.spendableUsd, ...(s.unavailable ? { unavailable: s.unavailable } : {}) })
 
-function publicPlan(p: FundingPlan) {
+export function publicPlan(p: FundingPlan) {
   if (p.kind === 'direct') return { kind: p.kind, heldUsd: p.heldUsd }
   if (p.kind === 'short') return { kind: p.kind, heldUsd: p.heldUsd, shortUsd: p.shortUsd, targetUsd: p.targetUsd, coveredUsd: p.coveredUsd, missingUsd: p.missingUsd }
-  return { kind: p.kind, heldUsd: p.heldUsd, shortUsd: p.shortUsd, targetUsd: p.targetUsd, coveredUsd: p.coveredUsd, signatures: p.signatures, minutes: p.minutes, legs: p.legs.map((l) => ({ sourceId: l.sourceId, kind: l.kind, symbol: l.symbol, chain: l.chainName, amount: l.amount, usd: l.usd, sentence: l.sentence })) }
+  return { kind: p.kind, heldUsd: p.heldUsd, shortUsd: p.shortUsd, targetUsd: p.targetUsd, coveredUsd: p.coveredUsd, signatures: p.signatures, minutes: p.minutes, ...(p.gasUsd ? { gasUsd: p.gasUsd } : {}), legs: p.legs.map((l) => ({ sourceId: l.sourceId, kind: l.kind, symbol: l.symbol, chain: l.chainName, amount: l.amount, usd: l.usd, sentence: l.sentence, ...(l.gas ? { gas: true } : {}) })) }
 }
 
 /**
@@ -89,17 +104,9 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
   // Base mainnet only: there is nothing to swap into on a test network.
   if (!token || !target || token.address.toLowerCase() !== order.asset.toLowerCase()) return { http: 200, body: { status: 'open', available: false, reason: 'Converting other holdings is not offered for this order.' } }
 
-  let chains: FundChain[]
-  const fake = fakeHoldings(payer, env)
-  if (fake) chains = fake
-  else {
-    try {
-      // A fresh read to open the panel and to start; a tick in between re-plans from the read just made.
-      chains = (await getWalletViewCached(payer, { fresh: raw.start === true || !Array.isArray(raw.select) })).view.chains as unknown as FundChain[]
-    } catch {
-      return refuse(503, 'unread', 'This wallet could not be read just now. Nothing was charged. Try again in a moment.')
-    }
-  }
+  // A fresh read to open the panel and to start; a tick in between re-plans from the read just made.
+  const chains = await readHoldings(payer, raw.start === true || !Array.isArray(raw.select), env)
+  if (!chains) return refuse(503, 'unread', 'This wallet could not be read just now. Nothing was charged. Try again in a moment.')
   const rules = rulesFor(env)
   const sources = sourcesOf(chains, target, rules)
   const amountUsd = Number(order.amountAtomic) / 1_000_000
