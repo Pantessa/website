@@ -4,6 +4,7 @@ import { getSessionAddress } from '@/lib/auth'
 import { agentSpentTodayByKey, orgSpentTodayUsd, spentTodayUsd, spentTotalUsd } from '@/lib/grant-store'
 import { ensureGrant } from '@/lib/approvals'
 import { orgScopeKey, requireRole } from '@/lib/org'
+import { answersBlock, earnBlock, keysBlock } from './overview'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,6 +15,12 @@ export const dynamic = 'force-dynamic'
  * ledger of ALL the scope's grants (current + past): KPIs, a 30-day daily
  * spend series, per-agent totals, and the recent activity feed. Org scope
  * adds an `org` block — the org level of the two-level budget.
+ *
+ * The overview's two sides (squad simplify, 2026-12-18; additive fields):
+ * `earn` (servers, Checkout merchant, links; wallet only, null in org scope),
+ * `keys` (the scope's secret key), `answers` (the wallet's balance and plan;
+ * null in org scope). See ./overview.ts. A block that could not be read is
+ * null and the page draws a dash.
  */
 export async function GET(req: NextRequest) {
   const addr = await getSessionAddress()
@@ -69,6 +76,13 @@ export async function GET(req: NextRequest) {
     topToday: topKey && topKey.spentTodayUsd > 0 ? topKey : null,
   }
 
+  const [earn, keyInfo, answers] = await Promise.all([
+    orgId ? Promise.resolve(null) : earnBlock(addr),
+    keysBlock(orgId ? { orgId } : { owner: addr }),
+    orgId ? Promise.resolve(null) : answersBlock(addr),
+  ])
+  const sides = { earn, keys: keyInfo, answers }
+
   if (grantIds.length === 0) {
     return NextResponse.json({
       grant: null,
@@ -78,6 +92,7 @@ export async function GET(req: NextRequest) {
       daily: [],
       perAgent: [],
       recent: [],
+      ...sides,
     })
   }
 
@@ -143,5 +158,6 @@ export async function GET(req: NextRequest) {
     daily: daily.map((d) => ({ day: d.day, spent: d.spent, calls: Number(d.calls) })),
     perAgent: perAgent.map((p) => ({ service: p.service, spent: p.spent, calls: Number(p.calls) })),
     recent,
+    ...sides,
   })
 }
