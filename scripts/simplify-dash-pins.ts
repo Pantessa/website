@@ -208,12 +208,13 @@ export async function simplifyDashDbPins(check: Check): Promise<{ owner: string;
 export async function simplifyDashServedPins(check: Check, BASE: string, owner: string | null): Promise<void> {
   let sessionSecret = process.env.SESSION_SECRET ?? ''
   if (!sessionSecret && existsSync('.env.local')) sessionSecret = (/^SESSION_SECRET=(.*)$/m.exec(readFileSync('.env.local', 'utf8'))?.[1] ?? '').trim().replace(/^"|"$/g, '')
-  const routing = await fetch(`${BASE}/dashboard/routing`, { redirect: 'manual' })
-  const servers = await fetch(`${BASE}/dashboard/servers`, { redirect: 'manual' })
+  // The dashboard's shell is a client layout, so Next streams the page and the redirect rides in its payload
+  // (the browser's router follows it), the same as /dashboard/users has always done. Not an HTTP 307.
+  const routing = await (await fetch(`${BASE}/dashboard/routing`)).text()
+  const servers = await (await fetch(`${BASE}/dashboard/servers`)).text()
   check(
-    'served: /dashboard/routing and /dashboard/servers answer with a redirect to their job\'s page',
-    [307, 308].includes(routing.status) && (routing.headers.get('location') ?? '').endsWith('/dashboard/activity') && [307, 308].includes(servers.status) && (servers.headers.get('location') ?? '').endsWith('/servers'),
-    `${routing.status} ${routing.headers.get('location')} · ${servers.status} ${servers.headers.get('location')}`,
+    'served: /dashboard/routing and /dashboard/servers carry a redirect to their job\'s page (/dashboard/activity, /servers)',
+    routing.includes('NEXT_REDIRECT;replace;/dashboard/activity;307') && servers.includes('NEXT_REDIRECT;replace;/servers;307'),
   )
   check('served: the stats route still refuses without a session', (await fetch(`${BASE}/api/dashboard/stats`)).status === 401)
   if (!sessionSecret || !owner) return check('served: stats with a session (needs SESSION_SECRET and the db fixture)', false)
