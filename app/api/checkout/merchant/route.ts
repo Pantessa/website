@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   if (!owner) return json({ error: 'Not signed in.' }, 401)
   if (!sameOrigin(req)) return json({ error: 'This request did not come from Pantessa.' }, 403)
   if (!checkoutOn()) return json({ error: NOT_ON }, 503)
-  if (!mayCreateMerchant(owner, checkoutChoice().kind === 'cdp')) return json({ error: 'Checkout is invite-only for now. Write to hello@pantessa.com to be added.' }, 403)
+  if (!mayCreateMerchant(owner, checkoutChoice().kind === 'cdp')) return json({ error: 'Checkout is limited to invited wallets on this server. Write to hello@pantessa.com to be added.' }, 403)
   const body = await bodyOf(req)
   if (!body) return json({ error: 'Send a JSON object.' }, 400)
   const name = merchantNameOf(body.name)
