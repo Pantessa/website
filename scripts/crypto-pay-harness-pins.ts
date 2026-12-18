@@ -9,6 +9,8 @@ import fs from 'node:fs'
 import { USDC_DOMAIN, prepareBrowserPayment } from '../lib/crypto-pay/browser'
 import { facilitatorChoice, usdtRail } from '../lib/crypto-pay/facilitator'
 import * as spec from '../lib/crypto-pay/spec'
+import { receiptEmail, receiptHref, receiptLines, receiptOf, type ReceiptRow } from '../lib/crypto-pay/receipt'
+import { RECEIPT_EMAIL_IP_HOURLY_CAP, RECEIPT_EMAIL_LIFETIME_CAP, receiptEmailOver } from '../lib/turn-limits'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -91,6 +93,53 @@ export function cryptoPayPins(check: Check): void {
     'crypto pay (sources): the scan door records a proof of wallet before the scan runs and refuses a payment already taken; no door or route reads a session or a cookie',
     doors.indexOf('await recordProof(v') > 0 && doors.indexOf('await recordProof(v') < doors.indexOf('outcome = await runScan(') && /if \(paid\.replay\) return refusal\(409/.test(doors) && ![doors, accept, ...['answers/route.ts', 'scan/route.ts', '[transport]/route.ts'].map((f) => fs.readFileSync(`app/api/x402/${f}`, 'utf8'))].some((src) => /getSession|cookies\(\)|sessionAddress/.test(src)),
   )
+
+  // ── The receipt (2026-12-18) ──
+  const TX = `0x${'cd'.repeat(32)}`
+  const row = (over: Partial<ReceiptRow> = {}): ReceiptRow => ({ id: 'AbCdEfGh123456', kind: 'x402-usdc', product: 'pack', payer: WALLET, network: 'eip155:8453', asset: USDC_DOMAIN[8453].address.toLowerCase(), amountAtomic: '10000000', answers: 1000, status: 'granted', txHash: TX, createdAt: new Date('2026-12-18T14:00:00Z'), settledAt: new Date('2026-12-18T14:31:00Z'), ...over })
+  const slip = receiptOf(row())
+  check(
+    'crypto pay (receipt): a settled pack reads as 1,000 answers for $10.00 in USDC on Base, with its transaction on the chain\'s own explorer and the time it settled',
+    !!slip && slip.item === '1,000 answers' && slip.usd === 10 && slip.token === 'USDC' && slip.chainName === 'Base' && slip.txUrl === `https://basescan.org/tx/${TX}` && slip.paidAt === '2026-12-18T14:31:00.000Z' && !slip.test && receiptHref(slip.id) === '/receipt/AbCdEfGh123456',
+    JSON.stringify(slip),
+  )
+  check(
+    'crypto pay (receipt): only a payment whose money moved has one: a proof, a failed or an unsettled row, a row with no transaction and a token this door does not take have none',
+    receiptOf(row({ status: 'proof', amountAtomic: '0', txHash: null })) === null && receiptOf(row({ status: 'failed' })) === null && receiptOf(row({ status: 'verified' })) === null && receiptOf(row({ txHash: null })) === null && receiptOf(row({ asset: `0x${'12'.repeat(20)}` })) === null && receiptOf(null) === null,
+  )
+  const usdt = receiptOf(row({ kind: 'x402-usdt', network: 'eip155:42161', asset: spec.USDT_TOKEN.address.toLowerCase(), status: 'settled' }))
+  const fake = receiptOf(row({ kind: 'x402-fake' }))
+  check(
+    'crypto pay (receipt): a USDT payment says USDT on Arbitrum and opens on Arbiscan; the local double says it was a test and links to no explorer',
+    usdt?.token === 'USDT' && usdt.chainName === 'Arbitrum' && usdt.txUrl === `https://arbiscan.io/tx/${TX}` && fake?.test === true && fake.txUrl === null,
+  )
+  if (slip) {
+    const mail = receiptEmail(slip, 'https://www.pantessa.com')
+    const lines = receiptLines(slip)
+    check(
+      'crypto pay (receipt mail): the mail says what the page says (every line, in text and in HTML), links to the receipt and the transaction, and promises nothing',
+      mail.subject === 'Your Pantessa receipt: 1,000 answers' && lines.every((l) => mail.text.includes(`${l.label}: ${l.value}`)) && lines.every((l) => mail.html.includes(`>${l.label}<`)) && mail.html.includes('href="https://www.pantessa.com/receipt/AbCdEfGh123456"') && mail.html.includes(`href="https://basescan.org/tx/${TX}"`) && mail.text.includes('https://www.pantessa.com/receipt/AbCdEfGh123456') && !/profit|guarantee|earn/i.test(mail.text),
+      mail.subject,
+    )
+    check(
+      'crypto pay (receipt mail): it wears the white-paper palette (violet links, green for paid), with no gradient, and says the address was not kept',
+      mail.html.includes('#5B2FD6') && mail.html.includes('#0A7350') && !/gradient|box-shadow/i.test(mail.html) && /did not keep it/.test(mail.html) && /did not keep it/.test(mail.text),
+    )
+    const hostile = receiptEmail({ ...slip, item: '<script>alert(1)</script>', payer: '"><img src=x>' + WALLET }, 'https://www.pantessa.com')
+    check('crypto pay (receipt mail): every value is escaped in the HTML', !hostile.html.includes('<script>') && !hostile.html.includes('<img src=x>'))
+  }
+  check(
+    'crypto pay (receipt mail): a receipt is mailed three times in its life and a connection asks six times an hour; one past either is refused, the connection first',
+    RECEIPT_EMAIL_LIFETIME_CAP === 3 && RECEIPT_EMAIL_IP_HOURLY_CAP === 6 && receiptEmailOver({ receipt: 3, ip: 6 }) === null && receiptEmailOver({ receipt: 4, ip: 1 }) === 'receipt' && receiptEmailOver({ receipt: 1, ip: 7 }) === 'ip' && receiptEmailOver({ receipt: 4, ip: 7 }) === 'ip' && receiptEmailOver({ receipt: null, ip: null }) === null,
+  )
+  const mailRoute = fs.readFileSync('app/api/receipt/[id]/email/route.ts', 'utf8')
+  const receiptLib = fs.readFileSync('lib/crypto-pay/receipt.ts', 'utf8')
+  check(
+    'crypto pay (sources): the receipt mail route counts before it sends, and neither it nor the receipt library writes the address anywhere',
+    mailRoute.indexOf('await bumpAndCheckReceiptEmail(') > 0 && mailRoute.indexOf('await bumpAndCheckReceiptEmail(') < mailRoute.indexOf('await sendEmail(') && !/prisma\.|\.create\(|\.update\(|\.upsert\(/.test(mailRoute) && !/\.create\(|\.update\(|\.upsert\(|createMany/.test(receiptLib),
+  )
+  const payButton = fs.readFileSync('components/PayWithUsdc.tsx', 'utf8')
+  check('crypto pay (sources): the buy button opens only a receipt path of our own shape, whatever the answer names', /\/\^\\\/receipt\\\/\[A-Za-z0-9_-\]\{8,32\}\$\/\.test\(data\.payment\?\.receipt/.test(payButton) && /router\.push\(slip\)/.test(payButton))
 }
 
 export async function cryptoPayServedPins(check: Check, BASE: string): Promise<void> {
@@ -118,4 +167,14 @@ export async function cryptoPayServedPins(check: Check, BASE: string): Promise<v
   const page = await (await fetch(`${BASE}/pricing`)).text()
   check('crypto pay (served): /pricing sells the pack by card, and shows the USDC button to a visitor with no wallet exactly where the door is open', /Buy \$10<span[^>]*> by card</.test(page) && /data-pay-usdc/.test(page) === open && (!open || /data-pay-wallet="none"/.test(page)))
   check('crypto pay (served): the subscription button says how it is paid', />Pay by Card</.test(page))
+
+  // ── The receipt (2026-12-18) ──
+  const noSlip = await fetch(`${BASE}/receipt/NoSuchReceipt1`)
+  const badSlip = await fetch(`${BASE}/receipt/not%20a%20receipt`)
+  check('receipt (served): an address with no payment behind it is a 404, never a 500', noSlip.status === 404 && badSlip.status === 404, `${noSlip.status} ${badSlip.status}`)
+  const post = (id: string, email: unknown) => fetch(`${BASE}/api/receipt/${id}/email`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) })
+  const [badEmail, testEmail, badId] = await Promise.all([post('NoSuchReceipt1', 'not an email'), post('NoSuchReceipt1', 'someone@example.com'), post('x', 'a@pantessa.com')])
+  check('receipt (served): the mail route refuses a bad address, a reserved test address and a bad id in words, before it reads anything', badEmail.status === 400 && testEmail.status === 400 && badId.status === 404 && ((await badEmail.json().catch(() => ({}))) as { status?: string }).status === 'refused', `${badEmail.status} ${testEmail.status} ${badId.status}`)
+  const balance = await fetch(`${BASE}/api/billing/answers`)
+  check('answers balance (served): the balance is read out only to a signed-in wallet', balance.status === 401, String(balance.status))
 }

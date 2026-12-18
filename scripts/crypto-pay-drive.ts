@@ -83,6 +83,11 @@ async function main() {
   const paidRes = await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packPayment })
   const paid = (await paidRes.json()) as Paid
   check('a signed payment buys the pack for the wallet that signed', paidRes.status === 200 && paid.status === 'paid' && paid.answers === 1000 && paid.payment?.wallet === packWallet.address.toLowerCase() && paid.payment.answers_left === 1000 && paid.payment.charged_usd === 10, JSON.stringify(paid))
+  // The receipt (2026-12-18): the answer names its page, and the page says what was paid.
+  const slipPath = (paid.payment as { receipt?: string } | undefined)?.receipt ?? ''
+  const slipPage = /^\/receipt\/[A-Za-z0-9_-]{8,32}$/.test(slipPath) ? await fetch(`${BASE}${slipPath}`) : null
+  const slipHtml = slipPage ? await slipPage.text() : ''
+  check('the paid answer names a receipt page, which says what was bought, by which wallet, and that the double moved no money', slipPage?.status === 200 && /Payment received/.test(slipHtml) && /1,000 answers/.test(slipHtml) && slipHtml.includes(packWallet.address.toLowerCase()) && /test payment/.test(slipHtml) && /noindex/.test(slipHtml), `${slipPath} ${slipPage?.status}`)
   const receipt = paidRes.headers.get('payment-response')
   check('the paid answer carries PAYMENT-RESPONSE with the settlement', !!receipt && JSON.parse(Buffer.from(receipt, 'base64').toString('utf8')).success === true)
   const replay = (await (await post('/api/x402/answers', undefined, { 'PAYMENT-SIGNATURE': packPayment })).json()) as Paid

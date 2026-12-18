@@ -389,6 +389,13 @@ export async function answersLeft(owner: string): Promise<{ allowance: number; p
   }
 }
 
+/** The same reading as answersLeft, for a caller that SHOWS the number: it throws when the store does not answer, so an unreadable ledger is never drawn as zero. */
+export async function answersLeftStrict(owner: string): Promise<{ allowance: number; planLeft: number; bank: number }> {
+  const { plan, row } = await getEffectivePlan(owner)
+  const allowance = planCreditsFor(plan, row?.createdAt ?? null)
+  return { allowance, ...(await ledgerAnswers(prisma, owner, allowance)) }
+}
+
 /** How a spend of `price` answers splits: the plan's month first (it resets), then the bank (it never expires). Null when the two together do not cover it. Pure. */
 export function splitAnswerDebit(price: number, planLeft: number, bank: number): { plan: number; bank: number } | null {
   if (!Number.isInteger(price) || price <= 0) return null

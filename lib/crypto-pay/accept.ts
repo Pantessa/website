@@ -71,7 +71,7 @@ export type VerifyStep =
    * settled again: the caller makes sure its answers are there (store grantOwed) and says so. It is how a payer whose
    * answer was lost on the way (a timeout, a failed ledger write) gets it by sending the same payment again.
    */
-  | { kind: 'taken'; payer: string; txHash: string; token: PayToken }
+  | { kind: 'taken'; payer: string; txHash: string; token: PayToken; id: string }
   | { kind: 'verified'; v: Verified }
 
 /** How long a payer has to answer the challenge. Long enough for a person to read a wallet prompt. */
@@ -141,7 +141,7 @@ export async function verifyPay(i: { product: CryptoProduct; resource: Resource;
     const prior = await findPayment(payKey)
     if (prior && prior.payer === claimed && (prior.status === 'settled' || prior.status === 'granted') && prior.txHash) {
       const signed = await checkAuthorization(given, match, undefined, { anyTime: true })
-      if (signed.isValid) return { kind: 'taken', payer: claimed, txHash: prior.txHash, token }
+      if (signed.isValid) return { kind: 'taken', payer: claimed, txHash: prior.txHash, token, id: prior.id }
     }
   } catch {
     // Falls through to the facilitator, which has the last word.
@@ -193,8 +193,8 @@ export async function recordProof(v: Verified, o: { product: CryptoProduct; inte
 }
 
 export type Settled =
-  /** `answers`: granted by THIS call. A replay of a payment already taken grants nothing more and says `replay`. */
-  | { ok: true; txHash: string; answers: number; replay: boolean; settle?: SettleResponse }
+  /** `id`: the payment's row, which its receipt page opens by (lib/crypto-pay/receipt). `answers`: granted by THIS call. A replay of a payment already taken grants nothing more and says `replay`. */
+  | { ok: true; id: string; txHash: string; answers: number; replay: boolean; settle?: SettleResponse }
   | { ok: false; http: number; reason: string; settle?: SettleResponse }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -211,7 +211,7 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
     if ((row.status === 'settled' || row.status === 'granted') && row.txHash) {
       // Already taken. Make sure its answers are there, and say so; never settle or grant it twice.
       await grantOwed(v.payer)
-      return { ok: true, txHash: row.txHash, answers: 0, replay: true }
+      return { ok: true, id: row.id, txHash: row.txHash, answers: 0, replay: true }
     }
     if (row.status === 'proof') return { ok: false, http: 409, reason: 'This payment authorization was already used once, as proof of the wallet, and was not charged. Ask again for the price and sign a new one.' }
     if (row.status === 'failed') return { ok: false, http: 409, reason: 'This payment authorization already failed once. Nothing was charged. Ask again for the price and sign a new one.' }
@@ -253,7 +253,7 @@ export async function settlePay(v: Verified, o: { product: CryptoProduct; intern
     try {
       const answers = await grantAnswers(v.payer, o.product.answers, grantReason(o.product.id, v.payKey), payGrantKey(v.payKey), { strict: true })
       await markGranted(id).catch(() => undefined)
-      return { ok: true, txHash, answers, replay: answers === 0, settle }
+      return { ok: true, id, txHash, answers, replay: answers === 0, settle }
     } catch {
       if (attempt < 2) await sleep(150 * (attempt + 1))
     }

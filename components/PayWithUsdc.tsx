@@ -25,8 +25,13 @@
 // (lib/crypto-pay/pack-step). components/pay/PackStepPay draws this under that step with `only` (the one token the
 // step pays in), `fund={false}` (a job that is short does not offer a second job) and `onPaid`, which tells the card
 // to look again. The payment itself is unchanged: the same two calls, the same signature.
+//
+// The receipt (2026-12-18): a payment that settled names its receipt page (lib/crypto-pay/receipt). On a page of its
+// own (/pricing) the payer is taken there, with the new balance and the way back left for it; inside a job the card stays where it is and
+// a "View receipt" link is drawn under the note. Either way the account menu is told the balance changed.
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useAccount, useSignTypedData, useSwitchChain } from 'wagmi'
 import { useSession } from '@/lib/session'
 import { useConnectToAct } from '@/lib/use-connect-to-act'
@@ -39,6 +44,8 @@ import FundFromWallet from '@/components/pay/FundFromWallet'
 import '@/components/pay/pay.css'
 import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '@/lib/wallet-refusal'
 import { BuyLabel, TokenMark } from '@/app/pricing/buy-label'
+import { leaveForReceipt } from '@/components/pay/ReceiptActions'
+import { ANSWERS_CHANGED_EVENT } from '@/lib/answers-balance'
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
 
@@ -63,6 +70,8 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
   const [paying, setPaying] = useState<PaySymbol | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  const [receipt, setReceipt] = useState<string | null>(null)
+  const router = useRouter()
   // The wallet does not hold the price in this token on this chain: the panel under the buttons offers the swap.
   const [lacking, setLacking] = useState<{ token: PaySymbol; chainName: string; address: `0x${string}` } | null>(null)
   // The token a visitor pressed before a wallet was here. It is paid once the wallet's address is known.
@@ -127,7 +136,7 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
       setBusy('Settling the payment…')
       setPayPhase('settle')
       const res = await fetch('/api/x402/answers', { method: 'POST', headers: { 'PAYMENT-SIGNATURE': prepared.header(signature) } })
-      const data = (await res.json().catch(() => ({}))) as { status?: string; answers?: number; reason?: string; error?: string; payment?: { answers_left?: number | null; note?: string } }
+      const data = (await res.json().catch(() => ({}))) as { status?: string; answers?: number; reason?: string; error?: string; payment?: { answers_left?: number | null; note?: string; receipt?: string } }
       if (res.status === 402) {
         const why = data.error ?? data.reason
         if ((why ?? '').toLowerCase().includes('insufficient')) {
@@ -148,6 +157,14 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
       setDone(true)
       onPaid?.()
       setNote(`${landed}${balance}${other}`)
+      window.dispatchEvent(new Event(ANSWERS_CHANGED_EVENT))
+      // Only our own receipt path is ever opened, whatever the answer says.
+      const slip = /^\/receipt\/[A-Za-z0-9_-]{8,32}$/.test(data.payment?.receipt ?? '') ? (data.payment!.receipt as string) : null
+      setReceipt(slip)
+      if (slip && !onPaid) {
+        leaveForReceipt(slip.slice('/receipt/'.length), { left: data.payment?.answers_left, backHref, backLabel })
+        router.push(slip)
+      }
     } catch {
       setNote(`The payment did not finish. If your wallet shows ${token} sent, write to hello@pantessa.com. Otherwise nothing was charged.`)
     } finally {
@@ -204,6 +221,11 @@ export default function PayWithUsdc({ open, chainName = 'Base', usdtChain = null
         </p>
       )}
       {lacking && !done && fund ? <FundFromWallet address={lacking.address} token={lacking.token} chainName={lacking.chainName} priceUsd={pack.usd} onAsk={onAsk} backHref={backHref} backLabel={backLabel} /> : null}
+      {done && receipt ? (
+        <a className="pricing__backlink" href={receipt} data-pay-receipt>
+          View receipt
+        </a>
+      ) : null}
       {done && backHref ? (
         <a className="pricing__backlink" href={backHref}>
           {backLabel}

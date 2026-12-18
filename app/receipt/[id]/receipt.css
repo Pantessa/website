@@ -1,0 +1,43 @@
+/* /receipt/<id> (2026-12-18). One column, hairlines, no boxes: the page reads as the slip it is. "Paid" is the
+   market's green (--up: done), never the brand's violet. */
+.receipt { max-width: 640px; padding: 72px 0 90px; }
+.receipt__eyebrow { font-size: var(--fs-sm); letter-spacing: 0.18em; color: var(--up); }
+.receipt__h1 { margin-top: 14px; font-family: var(--sk-display, var(--font-serif)); font-weight: 600; letter-spacing: -0.015em; line-height: 1.05; font-size: clamp(2.2rem, 5vw, 3.4rem); color: var(--fg); text-wrap: balance; }
+.receipt__lead { margin-top: 18px; font-size: var(--fs-lg, 17px); line-height: 1.5; color: var(--fg); }
+.receipt__sub { margin-top: 6px; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.receipt__test { margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line); font-size: var(--fs-md); color: var(--fg); }
+
+.receipt__rows { margin-top: 32px; border-bottom: 1px solid var(--line); }
+.receipt__row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 16px; padding: 13px 0; border-top: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.45; }
+.receipt__row dt { color: var(--muted); }
+.receipt__row dd { margin: 0; color: var(--fg); text-align: right; overflow-wrap: anywhere; }
+.receipt__row dd a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.receipt__row dd a:hover { color: var(--fg); }
+
+.receipt__holds { margin-top: 24px; font-size: var(--fs-md); color: var(--fg); }
+.receipt__mail { margin-top: 32px; }
+.receipt__maillabel { display: block; font-size: var(--fs-md); font-weight: 600; color: var(--fg); }
+.receipt__mailrow { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.receipt__input { width: 100%; min-width: 0; min-height: 48px; padding: 0 14px; border: 1px solid var(--line-2, var(--line)); border-radius: var(--r-sm); background: transparent; color: var(--fg); font-size: var(--fs-base, 15px); outline: none; }
+.receipt__input::placeholder { color: var(--muted-2, var(--muted)); }
+.receipt__input:focus { border-color: var(--accent); }
+.receipt__mailrow .btn { min-height: 48px; padding-block: 0; justify-content: center; }
+.receipt__mailrow .btn:disabled { opacity: .55; cursor: default; }
+.receipt__mailfine { margin-top: 8px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.receipt__note { margin-top: 10px; font-size: var(--fs-md); line-height: 1.5; color: var(--gold, var(--muted)); }
+.receipt__note--sent { color: var(--up); }
+
+.receipt__next { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 10px; }
+.receipt__next .btn { min-height: 48px; padding-block: 0; justify-content: center; }
+.receipt__fine { margin-top: 36px; font-size: var(--fs-sm); line-height: 1.6; color: var(--muted); }
+.receipt__fine a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.receipt__fine a:hover { color: var(--fg); }
+
+@media (max-width: 720px) {
+  .receipt { padding: 36px 0 56px; }
+  .receipt__row { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+  .receipt__mailrow { grid-template-columns: 1fr; }
+  /* No iOS focus zoom on a phone. */
+  .receipt__input { font-size: 16px; }
+  .receipt__next .btn { width: 100%; }
+}

@@ -285,11 +285,14 @@ async function main() {
       check('the ledger holds exactly the pack', (await bank(who)) === 1000)
       const row = await prisma.cryptoPayment.findUnique({ where: { payKey: ok.v.payKey } })
       check('the double\'s rows are their own kind, never counted as USDC', row?.kind === 'x402-fake')
+      const { readReceipt } = await import('../lib/crypto-pay/receipt')
+      const slip = paid.ok ? await readReceipt(paid.id) : null
+      check('a settled payment names its row, and its receipt reads back what was paid', paid.ok && paid.id === row?.id && slip?.answers === 1000 && slip.usd === 10 && slip.payer === who && slip.txHash === row?.txHash, JSON.stringify(slip))
       check('the payment row walked to granted, marked internal', row?.status === 'granted' && row.isInternal === true && row.answers === 1000 && row.amountAtomic === '10000000' && !!row.txHash && !!row.grantedAt)
 
       // The same payment sent again reaches the door's own row before any facilitator is asked.
       const sentAgain = await verifyPay({ product: pack, resource, payment: good, door })
-      check('a payment already taken is answered from its row, to the holder of its signature', sentAgain.kind === 'taken' && sentAgain.payer === who && sentAgain.txHash === row?.txHash, sentAgain.kind)
+      check('a payment already taken is answered from its row, to the holder of its signature', sentAgain.kind === 'taken' && sentAgain.payer === who && sentAgain.txHash === row?.txHash && sentAgain.id === row?.id, sentAgain.kind)
       const stolenKey = JSON.parse(JSON.stringify(good)) as typeof good
       ;(stolenKey.payload as { signature: string }).signature = ((await sign(thief, first.required)).payload as { signature: string }).signature
       const stolenStep = await verifyPay({ product: pack, resource, payment: stolenKey, door })

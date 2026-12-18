@@ -35,6 +35,7 @@ import { termsFor } from '@/lib/called-it/terms'
 import { recordProof, settlePay, verifyPay, type Resource } from './accept'
 import { facilitatorChoice, usdtOffered } from './facilitator'
 import { PAY_TOKENS, networkOf, packProduct, scanProductFor, type CryptoProduct } from './spec'
+import { receiptHref } from './receipt'
 import { grantOwed } from './store'
 
 /** What a door answers: an HTTP status and a JSON body, the challenge when it is a 402, and the settlement when money moved. */
@@ -66,8 +67,9 @@ async function balanceOf(payer: string): Promise<number | null> {
   }
 }
 
-function paymentWords(product: CryptoProduct, o: { payer: string; txHash: string | null; bought: number; left: number | null; note: string; token?: { symbol: string; network: string } }) {
-  return { wallet: o.payer, charged_usd: o.txHash ? product.usd : 0, ...(o.txHash && o.token ? { paid_in: o.token.symbol, network: o.token.network } : {}), transaction: o.txHash, answers_bought: o.bought, answers_left: o.left, note: o.note }
+// `receipt`: the page that shows this payment (lib/crypto-pay/receipt), named only when money moved.
+function paymentWords(product: CryptoProduct, o: { payer: string; txHash: string | null; bought: number; left: number | null; note: string; token?: { symbol: string; network: string }; id?: string | null }) {
+  return { wallet: o.payer, charged_usd: o.txHash ? product.usd : 0, ...(o.txHash && o.token ? { paid_in: o.token.symbol, network: o.token.network } : {}), transaction: o.txHash, answers_bought: o.bought, answers_left: o.left, ...(o.txHash && o.id ? { receipt: receiptHref(o.id) } : {}), note: o.note }
 }
 
 const ALREADY_TAKEN = 'This payment was already taken and its answers added. Nothing more was charged.'
@@ -82,7 +84,7 @@ export async function buyAnswers(i: DoorInput): Promise<DoorAnswer> {
   if (step.kind === 'taken') {
     // The same payment, sent again. Its answers are made sure of, and nothing is charged or granted twice.
     await grantOwed(step.payer)
-    return { http: 200, body: { status: 'paid', answers: 0, payment: paymentWords(product, { payer: step.payer, txHash: step.txHash, bought: 0, left: await balanceOf(step.payer), note: ALREADY_TAKEN, token: step.token }) } }
+    return { http: 200, body: { status: 'paid', answers: 0, payment: paymentWords(product, { payer: step.payer, txHash: step.txHash, bought: 0, left: await balanceOf(step.payer), note: ALREADY_TAKEN, token: step.token, id: step.id }) } }
   }
   const { v } = step
   // Anything this wallet paid for earlier and was never granted is granted now, whatever happens to this payment.
@@ -93,7 +95,7 @@ export async function buyAnswers(i: DoorInput): Promise<DoorAnswer> {
   const note = paid.replay
     ? ALREADY_TAKEN
     : `${paid.answers.toLocaleString('en-US')} answers were added to this wallet. They never expire. Sign in on pantessa.com with the same wallet to use them there.`
-  return { http: 200, body: { status: 'paid', answers: paid.answers, payment: paymentWords(product, { payer: v.payer, txHash: paid.txHash, bought: paid.answers, left, note, token: v.token }) }, settle: paid.settle }
+  return { http: 200, body: { status: 'paid', answers: paid.answers, payment: paymentWords(product, { payer: v.payer, txHash: paid.txHash, bought: paid.answers, left, note, token: v.token, id: paid.id }) }, settle: paid.settle }
 }
 
 // ── One scan ─────────────────────────────────────────────────────────────
@@ -202,6 +204,7 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
 
   // 5. Spend what the wallet holds, or take the payment.
   let txHash: string | null = null
+  let paymentId: string | null = null
   let bought = 0
   let settle: SettleResponse | undefined
   if (covered) {
@@ -212,6 +215,7 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
     if (!paid.ok) return { ...refusal(paid.http, paid.reason, open), settle: paid.settle }
     if (paid.replay) return refusal(409, SPENT, open)
     txHash = paid.txHash
+    paymentId = paid.id
     bought = paid.answers
     settle = paid.settle
   }
@@ -225,7 +229,7 @@ export async function paidScan(i: DoorInput & { handle: unknown; sym: unknown; s
     const left = await balanceOf(payer)
     const spent = held !== null && left !== null ? Math.max(0, held - left) : null
     const took = spent === null ? '' : spent > 0 ? ` ${spent} answers paid for this scan.` : covered ? ' No answers were spent.' : ` None were spent: they are on this wallet's balance, and the next call from it spends them and takes no payment.`
-    return paymentWords(product, { payer, txHash, bought, left, note: `${lead}${how}${took}`, token: v.token })
+    return paymentWords(product, { payer, txHash, bought, left, note: `${lead}${how}${took}`, token: v.token, id: paymentId })
   }
 
   // 6. The scan, as a paid scan of this wallet.
