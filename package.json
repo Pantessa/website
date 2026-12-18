@@ -43,6 +43,8 @@
     "test:auth": "tsx scripts/test-auth.ts",
     "test:api": "tsx scripts/test-api.ts",
     "pins:crypto-pay": "tsx scripts/crypto-pay-pins.ts",
+    "pins:checkout": "tsx scripts/checkout-pins.ts",
+    "drive:checkout": "node scripts/checkout-drive.mjs",
     "drive:crypto-pay": "tsx scripts/crypto-pay-drive.ts",
     "drive:pack-step": "node scripts/pack-step-drive.mjs",
     "test:splash": "tsx scripts/test-splash.ts",

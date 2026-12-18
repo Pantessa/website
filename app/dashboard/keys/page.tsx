@@ -59,7 +59,8 @@ export default function DashboardKeysPage() {
         to ship in page source. <strong className="text-white font-medium">Secret API keys</strong>{' '}
         (<code>yf_…</code>) are for headless agents — they sync your agents&apos; x402 receipts
         to your ledger. Never expose a secret key in a browser.
-        {activeOrgId ? ' API keys minted here are the org’s shared credentials (admin only).' : ''}
+        {activeOrgId ? ' API keys minted here are the org’s shared credentials (admin only).' : ''}{' '}
+        A secret key also makes orders for <a href="/dashboard/checkout" className="underline">Checkout</a>.
       </p>
 
       {/* Embed keys lead — they're the front door. Wallet-owned (no org

@@ -35,6 +35,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/checkout",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/policy-pool",
       "schedule": "*/2 * * * *"
     },

@@ -386,6 +386,7 @@ import { buildAutoBuy } from '../lib/dca-auto-exec'
 import { ADDRESS_THIS, NoV3PoolError, SWAP_ROUTER_02_ABI, guardUniswapV3Build, type V3GuardExpectations } from '../lib/uniswap-venue'
 import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
+import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
@@ -37610,6 +37611,14 @@ async function main() {
   // PAYING WITH USDC (2026-12-15, lib/crypto-pay): the fences, what the browser signs, and the served doors.
   cryptoPayPins(check)
   await cryptoPayServedPins(check, BASE)
+
+  // PANTESSA CHECKOUT (2026-12-18, lib/checkout): a merchant's order paid in USDC straight to the merchant. The fences,
+  // the money path against the payment double (payee from the order's row, exact amount, paid once, expired refuses,
+  // the public view hides the metadata), and the served routes.
+  checkoutPins(check)
+  await checkoutFatePins(check)
+  await checkoutMoneyPins(check)
+  await checkoutServedPins(check, BASE)
 
   console.log(`\n${pass} passed, ${fail} failed\n`)
   process.exit(fail ? 1 : 0)
