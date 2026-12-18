@@ -1,24 +1,9 @@
-'use client'
+import { redirect } from 'next/navigation'
 
-// Dashboard › Servers — the same x402 agent directory as the marketing home,
-// minus the hero. Add agents to the runner, open a detail page, then jump to
-// chat via the floating ActiveServerBar. Lives inside the dashboard shell so
-// signed-in users browse + select without leaving the app.
-
-import ServerDirectory from '@/components/ServerDirectory'
-import ActiveServerBar from '@/components/ActiveServerBar'
-
+// Servers left the dashboard (squad simplify, 2026-12-18): it was the public
+// directory inside the dashboard shell. The directory lives at /servers, where
+// a server's own page has the Claim button; the overview's Earn side points
+// there when a server paid to your wallet is not claimed yet.
 export default function DashboardServersPage() {
-  return (
-    <>
-      <h1 className="dash__h1">Servers</h1>
-      <p className="dash__sub">
-        Browse x402 agents, add them to your runner, then start a chat — every paid call lands as a
-        receipt on your Overview.
-      </p>
-
-      <ServerDirectory />
-      <ActiveServerBar />
-    </>
-  )
+  redirect('/servers')
 }
