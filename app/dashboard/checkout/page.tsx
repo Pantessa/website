@@ -162,7 +162,7 @@ export default function DashboardCheckoutPage() {
           </div>
         </form>
       ) : state ? (
-        <p className="text-sm">Checkout is invite-only for now. Write to hello@pantessa.com to be added.</p>
+        <p className="text-sm">Checkout is limited to invited wallets on this server. Write to hello@pantessa.com to be added.</p>
       ) : null}
 
       {note ? <p className="mono text-xs mt-4" role="status" data-checkout-note>{note}</p> : null}
