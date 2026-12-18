@@ -16,9 +16,11 @@ async function canManageKey(key: { ownerAddress: string; orgId: string | null },
   return gate.ok
 }
 
-// Set a connected agent's terms. Owner only, SIWE-gated like minting: an
-// agent must not be able to raise its own budget with the key it holds.
-// perDayUsd: positive number, or null to remove the budget (grant governs).
+// Set a key's terms. Owner only, SIWE-gated like minting: an agent must not
+// be able to raise its own budget with the key it holds. perDayUsd: positive
+// number, or null to remove the budget (grant governs). Since 2026-12-18 the
+// dashboard no longer shows the per-key budget or pause (the account Freeze is
+// the one switch), but these fields stay accepted for callers that use them.
 export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params
   const addr = await getSessionAddress()
