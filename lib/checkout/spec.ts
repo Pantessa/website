@@ -149,6 +149,9 @@ export function definiteRefusal(reason: string | undefined | null): boolean {
 
 /** One connection's hourly allowance on the public checkout calls. Their own buckets, never the credits door's. */
 export const PAY_CALLS_IP_HOURLY = 120
+/** Plans a connection may ask for in an hour (each can read a wallet on every chain), and one order's own cap. */
+export const FUND_CALLS_IP_HOURLY = 90
+export const FUND_CALLS_ORDER_HOURLY = 60
 export const PUBLIC_READS_IP_HOURLY = 2000
 
 // ── An address a buyer is sent back to ──────────────────────────────────
@@ -261,6 +264,8 @@ export const ORDERS_PER_KEY_HOURLY = 120
 
 /** What a merchant and a buyer are told. `processing`: one payment took the order and its outcome is not final yet. */
 export type OrderStatus = 'open' | 'processing' | 'paid' | 'expired' | 'failed'
+/** What the pay page draws: an open order whose buyer is converting holdings into USDC reads `funding`. */
+export type BuyerStatus = OrderStatus | 'funding'
 
 export interface OrderRow {
   id: string
@@ -291,6 +296,9 @@ export interface OrderRow {
   webhookDeliveredAt: Date | null
   isInternal: boolean
   createdAt: Date
+  /** Step 3: set once, when the buyer started converting holdings. Absent on rows read before the column existed. */
+  fundingAt?: Date | null
+  fundingPayer?: string | null
 }
 
 /** The status as of `now`: an open order past its time is expired whether or not anything has written that down. */
@@ -300,21 +308,43 @@ export function statusOf(o: Pick<OrderRow, 'status' | 'expiresAt'>, now: number 
   return o.expiresAt.getTime() <= now ? 'expired' : 'open'
 }
 
+// ── Funding: pay with anything you hold (step 3) ────────────────────────
+/**
+ * A 15 minute order cannot survive a swap and a bridge. When the buyer starts converting, the order's hold is
+ * extended ONCE, to this long after the order was MADE (never after the press: pressing again buys no more time).
+ */
+export const FUNDING_CEILING_SECONDS = 45 * 60
+/** Until when a funding order is held. A fixed point in time for a given order. */
+export function fundingDeadline(o: Pick<OrderRow, 'createdAt'>): Date {
+  return new Date(o.createdAt.getTime() + FUNDING_CEILING_SECONDS * 1000)
+}
+/** An order still awaiting payment whose buyer started converting. Only ever true of an open, unexpired order. */
+export function isFunding(o: Pick<OrderRow, 'status' | 'expiresAt' | 'fundingAt'>, now: number = Date.now()): boolean {
+  return statusOf(o, now) === 'open' && !!o.fundingAt
+}
+/** Selling a tokenized stock inside a checkout is OFF unless CHECKOUT_STOCK_SOURCES=1 (a lawyer has not read it). */
+export function stockSourcesOn(env: Env = process.env): boolean {
+  return env.CHECKOUT_STOCK_SOURCES === '1'
+}
+
 const chainNameOf = (network: string) => usdcOn(network)?.chainName ?? network
 
 /** What the pay page draws, and nothing more: never the metadata, the reference, the payer or the payout address. */
 export function publicOrder(o: OrderRow, merchantName: string, now: number = Date.now()) {
   const status = statusOf(o, now)
+  const buyerStatus: BuyerStatus = status === 'open' && o.fundingAt ? 'funding' : status
   return {
     id: o.id,
     merchant: merchantName,
-    status,
+    status: buyerStatus,
     amountUsdc: usdOfAtomic(o.amountAtomic).toFixed(2),
     displayAmount: o.displayAmount,
     displayCurrency: o.displayCurrency,
     chain: chainNameOf(o.network),
     chainId: usdcOn(o.network)?.chainId ?? null,
     expiresAt: o.expiresAt.toISOString(),
+    // The buyer started converting holdings into USDC at some point: an expired order then says where that USDC is.
+    converted: !!o.fundingAt,
     // Where the buyer goes next, by status. A paid order: the merchant's success address. Otherwise the way back.
     returnUrl: status === 'paid' ? successRedirect(o.successUrl, o.id) : (o.cancelUrl ?? null),
   }
@@ -326,6 +356,10 @@ export function merchantOrder(o: OrderRow, origin: string, now: number = Date.no
     id: o.id,
     url: `${origin}/pay/${o.id}`,
     status: statusOf(o, now),
+    // The buyer is converting what they hold into USDC to pay this (step 3). The status stays `open`: the order is
+    // still awaiting payment, and a shop that holds stock for open orders must keep holding it.
+    funding: isFunding(o, now),
+    fundingStartedAt: o.fundingAt ? o.fundingAt.toISOString() : null,
     amountUsdc: usdOfAtomic(o.amountAtomic).toFixed(2),
     displayAmount: o.displayAmount,
     displayCurrency: o.displayCurrency,

@@ -387,6 +387,7 @@ import { ADDRESS_THIS, NoV3PoolError, SWAP_ROUTER_02_ABI, guardUniswapV3Build, t
 import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
 import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
+import { checkoutFundingDbPins, checkoutFundingPins } from './checkout-funding-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
@@ -29220,10 +29221,11 @@ async function main() {
       // joins the list — exactly `/`, never `/i`, `/embed`, `/chat` or an empty prefix.
       // RE-PINNED 2026-11-16 (called-gtm): ARRIVAL_SOURCES gained `/x` (the Called it pages hand their trade chips to the app).
       // RE-PINNED 2026-12-17: ARRIVAL_SOURCES gained `/pricing` (a wallet short of USDC hands the swap that covers it to the app; the sentence is composed by lib/crypto-pay/fund-ask).
-      'arrival/qa: lib/arrival-fence ARRIVAL_SOURCES lists only public doors — `/` (the splash), /markets, /t, /x, /pricing — never "/i", "/embed", "/chat" or an empty prefix — and ARRIVAL_MAX_TEXT ≤ 280',
+      // RE-PINNED 2026-12-18: ARRIVAL_SOURCES gained `/pay` (Checkout step 3: the server-composed plan that converts holdings into USDC and ends in the order's pay step; scripts/checkout-funding-pins.ts pins the one tail the verb rule sets aside).
+      'arrival/qa: lib/arrival-fence ARRIVAL_SOURCES lists only public doors — `/` (the splash), /markets, /t, /x, /pricing, /pay — never "/i", "/embed", "/chat" or an empty prefix — and ARRIVAL_MAX_TEXT ≤ 280',
       ARRIVAL_SOURCES.length > 0 &&
         ARRIVAL_SOURCES.every((s) => typeof s === 'string' && s.startsWith('/')) &&
-        ARRIVAL_SOURCES.every((s) => s === '/' || ['/markets', '/t', '/x', '/pricing'].some((allowed) => s === allowed || s.startsWith(allowed + '/'))) &&
+        ARRIVAL_SOURCES.every((s) => s === '/' || ['/markets', '/t', '/x', '/pricing', '/pay'].some((allowed) => s === allowed || s.startsWith(allowed + '/'))) &&
         !ARRIVAL_SOURCES.some((s) => s === '' || /^\/(i|embed|chat)\b/.test(s)) &&
         ARRIVAL_MAX_TEXT <= 280,
       ARRIVAL_SOURCES.join(' '),
@@ -29368,7 +29370,7 @@ async function main() {
     const marketsAiSrc = await readFile('lib/markets-ai.ts', 'utf8')
     check('arrival fence: lib/markets-ai.ts fenceAsk reads ASK_ADDRESS_RE / ASK_ENS_RE / ASK_URL_RE from lib/arrival-fence (no local copy)', marketsAiSrc.includes("import { ASK_ADDRESS_RE as ADDRESS_RE, ASK_ENS_RE as ENS_RE, ASK_URL_RE as URL_RE } from './arrival-fence'") && !/^const (ADDRESS|ENS|URL)_RE = /m.test(marketsAiSrc) && aiFenceAsk('Buy $25 of 0xbeef', 'AAPL').ok === false && aiFenceAsk('Buy $25 of AAPL for vitalik.eth', 'AAPL').ok === false && aiFenceAsk('Buy $25 of AAPL www.x.y', 'AAPL').ok === false)
     // RE-PINNED 2026-10-06 (front-door): ARRIVAL_SOURCES gained `/` (the splash is a public markets door).
-    check('arrival fence: the module is pure — imports only lib/intent-links (isTransferShaped) + the TTL constant, touches no window / document / storage / fetch, and reads the TTL from CORE\'s module so the two cannot disagree', /^import \{ isTransferShaped \} from '\.\/intent-links'$/m.test(fenceSrc) && /^import \{ ARRIVAL_TTL_MS \} from '\.\/arrival-intent'$/m.test(fenceSrc) && (fenceSrc.match(/^import /gm) ?? []).length === 2 && !/\b(window|document|sessionStorage|localStorage|fetch|navigator)\b/.test(fenceSrc.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')) && ARRIVAL_SOURCES.length === 5 && ARRIVAL_SOURCES[0] === '/' && ARRIVAL_SOURCES[1] === '/markets' && ARRIVAL_SOURCES[2] === '/t' && ARRIVAL_SOURCES[3] === '/x' /* RE-PINNED 2026-11-16 (called-gtm) */ && ARRIVAL_SOURCES[4] === '/pricing' /* RE-PINNED 2026-12-17 (a wallet short of USDC) */ && ARRIVAL_MAX_TEXT === 280 && ARRIVAL_MAX_MCPS === 6 && ARRIVAL_FUTURE_SKEW_MS === 5_000)
+    check('arrival fence: the module is pure — imports only lib/intent-links (isTransferShaped) + the TTL constant, touches no window / document / storage / fetch, and reads the TTL from CORE\'s module so the two cannot disagree', /^import \{ isTransferShaped \} from '\.\/intent-links'$/m.test(fenceSrc) && /^import \{ ARRIVAL_TTL_MS \} from '\.\/arrival-intent'$/m.test(fenceSrc) && (fenceSrc.match(/^import /gm) ?? []).length === 2 && !/\b(window|document|sessionStorage|localStorage|fetch|navigator)\b/.test(fenceSrc.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')) && ARRIVAL_SOURCES.length === 6 && ARRIVAL_SOURCES[5] === '/pay' /* RE-PINNED 2026-12-18 (Checkout step 3) */ && ARRIVAL_SOURCES[0] === '/' && ARRIVAL_SOURCES[1] === '/markets' && ARRIVAL_SOURCES[2] === '/t' && ARRIVAL_SOURCES[3] === '/x' /* RE-PINNED 2026-11-16 (called-gtm) */ && ARRIVAL_SOURCES[4] === '/pricing' /* RE-PINNED 2026-12-17 (a wallet short of USDC) */ && ARRIVAL_MAX_TEXT === 280 && ARRIVAL_MAX_MCPS === 6 && ARRIVAL_FUTURE_SKEW_MS === 5_000)
     check('arrival fence: arrivalSourceAllowed — `/` (the splash; RE-PINNED 2026-10-06 (front-door)), /markets, /markets/<sub> and /t/<SYM> pass; /marketsx, /markets?q, /markets#h, /tx, /story, /chat, /i/x, /embed do not', arrivalSourceAllowed('/markets') && arrivalSourceAllowed('/markets/') && arrivalSourceAllowed('/markets/earn') && arrivalSourceAllowed('/t/ETH') && arrivalSourceAllowed('/t/AMAT') && !arrivalSourceAllowed('/marketsx') && !arrivalSourceAllowed('/markets?q=1') && !arrivalSourceAllowed('/markets#h') && !arrivalSourceAllowed('/tx') && !arrivalSourceAllowed('/t?x=1') && arrivalSourceAllowed('/') && !arrivalSourceAllowed('//evil.example') && !arrivalSourceAllowed('//') && !arrivalSourceAllowed('/story') && !arrivalSourceAllowed('/chat') && !arrivalSourceAllowed('/i/x') && !arrivalSourceAllowed('/embed') && !arrivalSourceAllowed(''))
 
     // ── The ladder proof ── every sentence a /markets sender can COMPOSE lands
@@ -37618,6 +37620,9 @@ async function main() {
   checkoutPins(check)
   await checkoutFatePins(check)
   await checkoutMoneyPins(check)
+  // Step 3, pay with anything you hold (lib/checkout/funding): the plan, its sentences, the funding state, the pay step.
+  checkoutFundingPins(check)
+  await checkoutFundingDbPins(check)
   await checkoutServedPins(check, BASE)
 
   console.log(`\n${pass} passed, ${fail} failed\n`)

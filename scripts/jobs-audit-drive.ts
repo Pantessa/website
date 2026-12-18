@@ -88,6 +88,9 @@ export const INVENTORY: InventoryEntry[] = [
   { id: 'compound-buy-supply', kind: 'composer', where: 'lib/symbol-venues.ts:743 composeCompound preset Buy → Supply on Aave (LINK)', names: 'Ethereum', ask: 'Swap 50 USDC for LINK on Ethereum, then supply $50 of LINK to Aave', parsers: ['aave-supply'] },
   // ── the pay door (lib/crypto-pay/pack-step packJobAsk) ──
   { id: 'pack-swap-then-pay', kind: 'composer', where: 'lib/crypto-pay/pack-step.ts packJobAsk: the swap panel under the USDC pay button (components/pay/FundFromWallet), for a wallet short of USDC on Base', names: 'Ethereum', ask: 'Swap 0.00717 ETH on Ethereum to USDC on Base, then buy 1,000 answers with USDC on Base', parsers: ['cross-chain-swap', 'answers-pack'] },
+  // ── Checkout, pay with anything you hold (lib/checkout/funding planFunding). The order id is a placeholder: the live
+  //    drive compiles the job, and its pay step then refuses in words (there is no such order). ──
+  { id: 'checkout-swap-then-pay', kind: 'composer', where: 'lib/checkout/funding.ts planFunding: the holdings panel on /pay/<id> (components/checkout/FundOrder), for a wallet short of USDC on Base', names: 'Base', ask: 'Swap 0.0168 ETH to USDC on Base, then pay order co_aaaaaaaaaaaaaaaaaaaaaaaa', parsers: ['same-chain-swap', 'checkout-order'] },
   // ── one representative per segment parser not already covered ──
   { id: 'p-eth-move', kind: 'parser', where: 'lib/jobs.ts robinhood-funding (ETH move); audit-asks funding move chip', names: 'Optimism + Arbitrum', ask: 'Move $6 of ETH from optimism to robinhood chain, then Move $4 of ETH from arbitrum to robinhood chain', parsers: ['robinhood-funding'] },
   { id: 'p-gas-leg', kind: 'parser', where: 'lib/jobs.ts robinhood-funding (gas-only leg); audit-asks funding chip', names: 'Base + Arbitrum', ask: 'Fund robinhood chain gas from base using eth, then Fund robinhood chain with $10.5 from arbitrum, then buy $10 of ETH', parsers: ['robinhood-funding', 'robinhood-fund-buy'] },
@@ -116,6 +119,8 @@ export const PARSER_BUILDERS: Record<string, string[]> = {
   'morpho-repay': ['native-morpho-repay'],
   guardian: ['native-hl-guardian'],
   'answers-pack': ['native-answers-pack'],
+  'checkout-order': ['native-checkout-order'],
+  'stock-exit': ['native-stock-exit'],
 }
 
 /** "then" rows of scripts/audit-asks.ts (the corpus of asks the product

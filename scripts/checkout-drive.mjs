@@ -3,7 +3,9 @@
 // A merchant's server makes an order with its secret key, the buyer pays it on the hosted pay page, the merchant's
 // webhook receives `checkout.order.paid`, and the buyer lands on the merchant's success address. No money anywhere:
 //
-//   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 npx next start -p <port>   (the payment double)
+//   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 CHECKOUT_FUND_FAKE_FILE=<file> npx next start -p <port>
+//                                                              (the payment double, and the file its wallet read uses)
+//   FUND_FILE=<the same file> BASE=http://localhost:<port> node scripts/checkout-drive.mjs
 //   BASE=http://localhost:<port> node scripts/checkout-drive.mjs
 //
 // The buyer's wallet is a FRESH, NEVER-FUNDED throwaway key. It signs ONLY an EIP-3009 TransferWithAuthorization on
@@ -30,6 +32,12 @@ const BASE = process.env.BASE ?? 'http://localhost:4571'
 const SHOTS = process.env.SHOTS ?? path.join(os.tmpdir(), 'checkout-drive')
 const PROFILE = path.join(os.tmpdir(), `checkout-drive-profile-${PORT}`)
 const HDR = { 'x-yf-internal-run': '1' }
+// The holdings the SERVER reads for the drive's wallet in scenes F to H (lib/checkout/fund-server fakeHoldings).
+const FUND_FILE = process.env.FUND_FILE ?? path.join(os.tmpdir(), 'checkout-drive-holdings.json')
+fs.writeFileSync(FUND_FILE, '{}')
+const jobIds = []
+const chatBodies = []
+let chatReply = null
 const USDC_DOMAIN = { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913' }
 
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE)) {
@@ -159,6 +167,18 @@ ws.onmessage = (m) => {
       .catch((e) => send('Runtime.evaluate', { expression: `window.__cwResolve(${JSON.stringify(reqId)}, null, ${JSON.stringify(String(e.message))}, ${Number(e.code) || -32603})` }, d.sessionId))
     return
   }
+  if (d.method === 'Fetch.requestPaused' && /\/api\/chat$/.test(d.params.request.url)) {
+    // One chat turn per funding scene is answered here with a seeded job: an unfunded wallet cannot run a swap.
+    try {
+      chatBodies.push(JSON.parse(d.params.request.postData ?? '{}'))
+    } catch {
+      chatBodies.push({})
+    }
+    if (!chatReply) return void send('Fetch.continueRequest', { requestId: d.params.requestId }, d.sessionId)
+    const reply = chatReply
+    chatReply = null
+    return void send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'cache-control', value: 'no-store' }], body: b64(reply) }, d.sessionId)
+  }
   if (d.method === 'Fetch.requestPaused') {
     void send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'cache-control', value: 'no-store' }], body: b64(balancesBody(d.params.request.url)) }, d.sessionId)
     return
@@ -179,7 +199,7 @@ for (const [m, p] of [
   ['Page.enable', {}],
   ['Runtime.enable', {}],
   ['Network.enable', {}],
-  ['Fetch.enable', { patterns: [{ urlPattern: '*/api/wallet/balances?*' }] }],
+  ['Fetch.enable', { patterns: [{ urlPattern: '*/api/wallet/balances?*' }, { urlPattern: '*/api/chat' }] }],
   ['Runtime.addBinding', { name: '__cwSign' }],
   ['Page.addScriptToEvaluateOnNewDocument', { source: mockWallet(account.address) }],
   ['Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('wagmi.recentConnectorId','"dev.mock.wallet"')}catch{}` }],
@@ -315,6 +335,120 @@ try {
   check('D: an address with no order has its own screen', (await until(`${STATUS} === 'unknown' ? ${TEXT} : null`, 15000))?.includes('There is no order at this address') === true)
   check('D: none of those screens asked the wallet for anything', signs() === before)
 
+
+  // ── F, G, H: pay with anything you hold (step 3) ───────────────────────
+  // What the wallet holds on every chain is read by the SERVER; for this unfunded wallet the server reads the file
+  // named by CHECKOUT_FUND_FAKE_FILE (the payment double's own double), which this script rewrites per scene.
+  const holds = (chains) => fs.writeFileSync(FUND_FILE, JSON.stringify({ [ME]: chains }))
+  const ethRow = (units) => ({ symbol: 'ETH', address: '', balance: String(units), priceUsd: 3000, valueUsd: units * 3000, native: true })
+  const usdcRow = (address, units) => ({ symbol: 'USDC', address, balance: String(units), priceUsd: 1, valueUsd: units })
+  const FUNDP = `document.querySelector('[data-cko-fund]')`
+  const FUNDKIND = `${FUNDP}?.getAttribute('data-cko-fund')`
+  const START = `document.querySelector('[data-cko-fund-start]')`
+  const STEPPAY = `document.querySelector('[data-order-step] [data-cko-pay]')`
+  const fundOrderOf = async () => (await makeOrder({ amount: '49.00', reference: 'fund-drive' })).body
+  const openShort = async (o) => {
+    usdcOnBase = 0
+    await goto(`${BASE}/pay/${o.id}`)
+    await until(`${PAY} && !${PAY}.disabled && document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
+    await press(PAY)
+    return until(`['legs','short','none','direct','failed'].includes(${FUNDKIND}) ? ${FUNDKIND} : null`, 30000)
+  }
+  /** The plan's one press, then the chat with the job whose pay step is offered, then the payment in the job card. */
+  const convertAndPay = async (o, tag) => {
+    const signsBefore = signs()
+    const hooksBefore = hooks.length
+    // The job's pay step builds only for the wallet that started the plan on this order, so the start the press is
+    // about to make is made here first (the press then finds the hold already extended: once is once).
+    const pre = await fetch(`${BASE}/api/checkout/orders/${o.id}/fund`, { method: 'POST', headers: { 'content-type': 'application/json', ...HDR }, body: JSON.stringify({ payer: ME, start: true }) })
+    if (pre.status !== 200) throw new Error(`the start was refused: ${pre.status}`)
+    const job = seedRun('--job', account.address, o.id)
+    jobIds.push(job.jobId)
+    chatReply = { reply: 'Job compiled: convert, then pay the order.', jobId: job.jobId, jobToken: job.jobToken, buildPath: 'native-job' }
+    check(`${tag}: Convert and pay takes a real press`, await press(START))
+    const inChat = await until(`location.pathname === '/chat' && ${STEPPAY} ? 1 : null`, 45000)
+    const sent = chatBodies.find((b) => typeof b.message === 'string' && b.message.includes(o.id)) ?? {}
+    const said = String(sent.message ?? JSON.stringify(chatBodies.map((b) => b.message)))
+    check(`${tag}: the press opens the chat and sends the server's own sentence for this wallet, ending in this order's pay step, with no address in it`, inChat === 1 && String(sent.walletAddress).toLowerCase() === ME && said.includes(`then pay order ${o.id}`) && !/0x[0-9a-f]{40}/i.test(said), said.slice(0, 200))
+    const merchantSees = await (await api(`/api/checkout/orders/${o.id}`)).json()
+    check(`${tag}: the merchant reads the order as still open, funding, its hold extended to 45 minutes after it was made, and unpaid`, merchantSees.status === 'open' && merchantSees.funding === true && Math.round((new Date(merchantSees.expiresAt) - new Date(merchantSees.createdAt)) / 60000) === 45 && merchantSees.payer === null, JSON.stringify(merchantSees).slice(0, 200))
+    check(`${tag}: no signature was asked for by the plan or the press`, signs() === signsBefore)
+    await shot(`checkout-${tag}-job.png`)
+    usdcOnBase = 60 // the conversions landed
+    // The page keeps a balance read for five seconds; a real conversion takes minutes. Wait it out, and for the wallet.
+    await sleep(5500)
+    await until(`document.querySelector('[data-order-step] [data-cko-wallet="connected"]') ? 1 : null`, 20000)
+    expect = { to: seed.payout, value: '49000000' }
+    mode = 'sign'
+    const typedBefore = signedTyped.length
+    check(`${tag}: the pay step's button in the job card takes a real press`, await press(STEPPAY))
+    const landed = await until(`location.href.startsWith(${JSON.stringify(`${SHOP}/done`)}) ? location.href : null`, 40000)
+    check(`${tag}: one signature, to the merchant's payout address, for the exact amount; the buyer lands on the shop's success address`, signedTyped.length === typedBefore + 1 && signedTyped.at(-1)?.to === seed.payout && signedTyped.at(-1)?.value === '49000000' && landed === `${SHOP}/done?order=${o.id}`, String(landed))
+    for (let i = 0; i < 40 && hooks.length === hooksBefore; i++) await sleep(250)
+    const event = hooks.length > hooksBefore ? JSON.parse(hooks.at(-1).raw) : null
+    check(`${tag}: the merchant's webhook receives checkout.order.paid for this order, paid by this wallet`, event?.type === 'checkout.order.paid' && event.data.id === o.id && event.data.payer === ME, JSON.stringify(event ?? null).slice(0, 160))
+    let jobDone = null
+    for (let i = 0; i < 20 && jobDone !== 'done'; i++) {
+      jobDone = (await (await fetch(`${BASE}/api/jobs/${job.jobId}?t=${job.jobToken}`, { headers: HDR, cache: 'no-store' })).json()).job?.status
+      if (jobDone !== 'done') await sleep(500)
+    }
+    check(`${tag}: the job's pay step is finished by the order's own paid row`, jobDone === 'done', String(jobDone))
+    mode = 'refuse'
+  }
+
+  // F: a wallet with only ETH on Base.
+  holds([{ key: 'base', name: 'Base', nativeUsd: 150, holdings: [ethRow(0.05)] }])
+  const oF = await fundOrderOf()
+  const signsF = signs()
+  const kindF = await openShort(oF)
+  const textF = await ev(`${FUNDP}?.innerText ?? ''`)
+  check('F: a wallet with only ETH on Base is shown its ETH, ticked, with a one-conversion plan, the buffer in words and the signature count', kindF === 'legs' && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '1' && /0\.05\d* ETH on Base/.test(textF) && /Convert 0\.01\d+ ETH on Base/.test(textF) && /plus 3% \(at least \$0\.25\) for fees and price moves/.test(textF) && /About 2 signatures/.test(textF) && /Pay 49\.00 USDC to Casa do Drive/.test(textF), textF.slice(0, 300))
+  check('F: the plan asked the wallet for nothing', signs() === signsF)
+  await shot('checkout-F-plan.png')
+  await convertAndPay(oF, 'F')
+
+  // G: USDC split across two chains, each short on its own.
+  holds([
+    { key: 'base', name: 'Base', nativeUsd: 3, holdings: [ethRow(0.001)] },
+    { key: 'arbitrum', name: 'Arbitrum', nativeUsd: 3, holdings: [ethRow(0.001), usdcRow('0xaf88d065e77c8cc2239327c5edb3a432268e5831', 30)] },
+    { key: 'optimism', name: 'Optimism', nativeUsd: 3, holdings: [ethRow(0.001), usdcRow('0x0b2c639c533813f4aa9d7837caf62653d097ff85', 30)] },
+  ])
+  const oG = await fundOrderOf()
+  const kindG = await openShort(oG)
+  const SRC = (id) => `document.querySelector('[data-cko-source="${id}"] input')`
+  check('G: USDC on two chains, each short alone, is combined: both ticked, two conversions', kindG === 'legs' && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '2' && (await ev(`${SRC('arbitrum:USDC')}?.checked && ${SRC('optimism:USDC')}?.checked`)) === true)
+  check('G: unticking one takes a real press', await press(SRC('optimism:USDC')))
+  const shortG = await until(`${FUNDKIND} === 'short' ? (document.querySelector('[data-cko-fund-short]')?.textContent ?? '') : null`, 20000)
+  check('G: one chain alone does not cover it: the page says how much is covered, offers no start, and asks for nothing', /What is ticked covers \$30\.00 of the \$50\.47 needed/.test(shortG ?? '') && (await ev(`${START} ? 1 : 0`)) === 0, String(shortG))
+  check('G: ticking it again takes a real press', await press(SRC('optimism:USDC')))
+  check('G: both ticked covers it again', (await until(`${FUNDKIND} === 'legs' && ${START} && !${START}.disabled ? 1 : null`, 20000)) === 1)
+  await shot('checkout-G-plan.png')
+  // Before starting: the order page reloaded mid-funding says so.
+  await convertAndPay(oG, 'G')
+
+  // H: nothing sufficient.
+  holds([{ key: 'base', name: 'Base', nativeUsd: 1.5, holdings: [ethRow(0.0005)] }, { key: 'arbitrum', name: 'Arbitrum', nativeUsd: 0, holdings: [usdcRow('0xaf88d065e77c8cc2239327c5edb3a432268e5831', 4)] }])
+  const oH = await fundOrderOf()
+  const signsH = signs()
+  const kindH = await openShort(oH)
+  const textH = await ev(`${FUNDP}?.innerText ?? ''`)
+  check('H: a wallet with nothing sufficient is told plainly, is offered no conversion and no start, and is asked for nothing', kindH === 'none' && /Nothing else in this wallet can cover it: what could be converted comes to about \$1\.20, and \$50\.47 is needed\. Nothing was charged\./.test(textH) && (await ev(`${START} ? 1 : 0`)) === 0 && signs() === signsH, `${kindH} ${textH.slice(0, 200)}`)
+  const stillOpen = await (await api(`/api/checkout/orders/${oH.id}`)).json()
+  check('H: its order is untouched: open, not funding, its hold not extended', stillOpen.status === 'open' && stillOpen.funding === false && Math.round((new Date(stillOpen.expiresAt) - new Date(stillOpen.createdAt)) / 60000) === 15, JSON.stringify(stillOpen).slice(0, 160))
+  await shot('checkout-H-nothing.png')
+
+  // A funding order that runs out says where the USDC is.
+  holds([{ key: 'base', name: 'Base', nativeUsd: 150, holdings: [ethRow(0.05)] }])
+  const oX = await fundOrderOf()
+  const startX = await fetch(`${BASE}/api/checkout/orders/${oX.id}/fund`, { method: 'POST', headers: { 'content-type': 'application/json', ...HDR }, body: JSON.stringify({ payer: ME, start: true }) })
+  await goto(`${BASE}/pay/${oX.id}`)
+  const fundingText = await until(`${STATUS} === 'funding' ? ${TEXT} : null`, 20000)
+  check('the page of an order in funding says the conversion was started and that nothing is charged if time runs out', startX.status === 200 && /You started converting what you hold into USDC/.test(fundingText ?? ''), String(fundingText).slice(0, 200))
+  seedRun('--expire', oX.id)
+  await goto(`${BASE}/pay/${oX.id}`)
+  const ranOut = await until(`${STATUS} === 'expired' ? ${TEXT} : null`, 20000)
+  check('a funding order that runs out is expired, and the page says anything converted is still in the wallet as USDC', /Nothing was charged\. Anything you converted is still in your wallet as USDC\./.test(ranOut ?? ''), String(ranOut).slice(0, 200))
+
   // ── E: phone width ─────────────────────────────────────────────────────
   const third = (await makeOrder()).body
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true }, sessionId)
@@ -329,7 +463,7 @@ try {
   check('the drive ran to its end', false, String(e?.message ?? e).slice(0, 300))
 } finally {
   try {
-    if (seed) console.log(`   cleaned ${JSON.stringify(seedRun('--clean', seed.merchantId, seed.keyId))}`)
+    if (seed) console.log(`   cleaned ${JSON.stringify(seedRun('--clean', seed.merchantId, seed.keyId, jobIds.join(',')))}`)
   } catch (e) {
     console.log(`   clean-up failed: ${String(e?.message ?? e).slice(0, 200)} (merchant ${seed?.merchantId})`)
   }

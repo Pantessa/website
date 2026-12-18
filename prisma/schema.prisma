@@ -2428,6 +2428,9 @@ model CheckoutOrder {
   webhookAttempts    Int       @default(0) @map("webhook_attempts")
   webhookLastAt      DateTime? @map("webhook_last_at") @db.Timestamptz(6)
   webhookDeliveredAt DateTime? @map("webhook_delivered_at") @db.Timestamptz(6)
+  /// Step 3: when the buyer started converting holdings into USDC. Set once; the hold was extended then.
+  fundingAt          DateTime? @map("funding_at") @db.Timestamptz(6)
+  fundingPayer       String?   @map("funding_payer")
   isInternal         Boolean   @default(false) @map("is_internal")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 

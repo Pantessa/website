@@ -33,6 +33,8 @@ import {
   NOT_ON,
   ORDERS_PER_KEY_HOURLY,
   PAY_CALLS_IP_HOURLY,
+  FUND_CALLS_IP_HOURLY,
+  FUND_CALLS_ORDER_HOURLY,
   PUBLIC_READS_IP_HOURLY,
   definiteRefusal,
   atomicOfCents,
@@ -90,7 +92,26 @@ export async function overOrderRate(keyId: string): Promise<boolean> {
  * pay call, `cog:` the public read), never the credits door's: a pay page that polls must not spend a visitor's
  * allowance at /api/x402, nor the other way round (review 2026-12-18). A store hiccup fails open, like lib/turn-limits.
  */
-export async function overPublicRate(ip: string | null, call: 'pay' | 'read'): Promise<boolean> {
+async function overWindow(key: string | null, cap: number): Promise<boolean> {
+  if (!key) return false
+  try {
+    const rows = await prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO unsigned_turn_windows (key, window_start, count)
+      VALUES (${key}, ${hourStartUTC()}, 1)
+      ON CONFLICT (key, window_start)
+      DO UPDATE SET count = unsigned_turn_windows.count + 1
+      RETURNING count
+    `
+    return Number(rows[0]?.count ?? 0) > cap
+  } catch {
+    return false
+  }
+}
+
+export async function overPublicRate(ip: string | null, call: 'pay' | 'read' | 'fund', orderId?: string): Promise<boolean> {
+  // Funding plans have their own meter, apart from the pay door's (a buyer who ticks many boxes can still pay), and
+  // a cap per order that needs no IP.
+  if (call === 'fund') return (await overWindow(ip ? `cof:${hashIp(ip)}` : null, FUND_CALLS_IP_HOURLY)) || (await overWindow(orderId ? `cofo:${orderId}` : null, FUND_CALLS_ORDER_HOURLY))
   if (!ip) return false
   try {
     const rows = await prisma.$queryRaw<{ count: number }[]>`

@@ -11,6 +11,10 @@
 // asked, the payment signature is the proof. The wallet is moved to the order's chain before it signs. A wallet short
 // of USDC is told how much is needed and is not asked to sign. What the wallet signs is typed data whose every string
 // is ASCII (the token's own domain from lib/crypto-pay/spec).
+//
+// Pay with anything you hold (step 3): a wallet short of USDC is shown what else it holds (components/checkout/
+// FundOrder) and can convert some of it into USDC in its own wallet, then pay. The same component is the last step of
+// that job in the chat (`step`): compact, and it offers no second conversion.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAccount, useSignTypedData, useSwitchChain } from 'wagmi'
@@ -18,20 +22,24 @@ import { useConnectToAct } from '@/lib/use-connect-to-act'
 import { TRANSFER_WITH_AUTHORIZATION_TYPES, prepareBrowserPayment } from '@/lib/crypto-pay/browser'
 import { readStableBalances } from '@/lib/use-stable-balances'
 import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '@/lib/wallet-refusal'
+import FundOrder from './FundOrder'
 import './checkout.css'
 
 export interface PublicOrder {
   id: string
   merchant: string
-  status: 'open' | 'processing' | 'paid' | 'expired' | 'failed'
+  status: 'open' | 'funding' | 'processing' | 'paid' | 'expired' | 'failed'
   amountUsdc: string
   displayAmount: string
   displayCurrency: string
   chain: string
   chainId: number | null
   expiresAt: string
+  converted?: boolean
   returnUrl: string | null
 }
+
+const payable = (s: PublicOrder['status']) => s === 'open' || s === 'funding'
 
 const short = (a: string) => `${a.slice(0, 6)}...${a.slice(-4)}`
 const hostOf = (url: string | null) => {
@@ -60,7 +68,7 @@ function payFailure(reason: string | undefined, usdc: string, chain: string): st
   return 'The payment did not go through. Nothing was charged. You can try again.'
 }
 
-export default function PayOrder({ order: first }: { order: PublicOrder }) {
+export default function PayOrder({ order: first, step }: { order: PublicOrder; step?: { onPaid: () => void } }) {
   const { address, isConnected, chainId: walletChainId, connector } = useAccount()
   const { signTypedDataAsync } = useSignTypedData()
   const { switchChainAsync } = useSwitchChain()
@@ -69,6 +77,8 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
   const [note, setNote] = useState<string | null>(null)
   const [redirect, setRedirect] = useState<string | null>(null)
   const [wanted, setWanted] = useState(false)
+  // The wallet was read and holds less USDC than the order needs: what it holds, in dollars.
+  const [lacking, setLacking] = useState<number | null>(null)
   const [left, setLeft] = useState<number | null>(null)
   const inFlight = useRef(false)
   const { act, door } = useConnectToAct({
@@ -88,7 +98,7 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
 
   // The countdown, and the order's own status: every 4 seconds while a payment is being confirmed, every 20 while open.
   useEffect(() => {
-    if (order.status !== 'open') {
+    if (!payable(order.status)) {
       setLeft(null)
       return
     }
@@ -102,17 +112,18 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
     return () => clearInterval(t)
   }, [order.status, order.expiresAt, refresh])
   useEffect(() => {
-    if (order.status !== 'open' && order.status !== 'processing') return
+    if (!payable(order.status) && order.status !== 'processing') return
     const t = setInterval(() => {
       if (!inFlight.current && !document.hidden) void refresh()
-    }, order.status === 'processing' ? 4_000 : 20_000)
+    }, order.status === 'processing' ? 4_000 : order.status === 'funding' ? 10_000 : 20_000)
     return () => clearInterval(t)
   }, [order.status, refresh])
 
   // Paid: on to the merchant. The address is the server's (the order's success address), never one this page built.
   const onward = redirect ?? (order.status === 'paid' ? order.returnUrl : null)
   useEffect(() => {
-    if (order.status !== 'paid' || !httpUrl(onward)) return
+    // As a job's step the buyer is sent on by the press that paid (below), never for an order found already paid.
+    if (order.status !== 'paid' || !httpUrl(onward) || step) return
     const t = setTimeout(() => window.location.assign(onward), 1800)
     return () => clearTimeout(t)
   }, [order.status, onward])
@@ -121,6 +132,7 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
     if (inFlight.current) return
     inFlight.current = true
     setNote(null)
+    setLacking(null)
     setBusy('Asking for the payment details...')
     const path = `/api/checkout/orders/${order.id}/pay`
     try {
@@ -139,6 +151,7 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
       if (prepared.chainId === 8453) {
         const held = await usdcOnBase(from)
         if (held !== null && held < Number(order.amountUsdc)) {
+          setLacking(held)
           setNote(`This wallet holds ${held.toFixed(2)} USDC on Base, and this order needs ${order.amountUsdc} USDC on Base. Nothing was charged. Add USDC on Base to this wallet, or connect another, then press Pay again.`)
           return
         }
@@ -163,6 +176,12 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
       if (res.ok && data.status === 'paid') {
         if (httpUrl(data.redirect)) setRedirect(data.redirect)
         setOrder((o) => ({ ...o, status: 'paid' }))
+        if (step) {
+          // The job card redraws this step as done (a new mount), so the way on is not left to this component's life.
+          const to = data.redirect
+          if (httpUrl(to)) setTimeout(() => window.location.assign(to), 1800)
+          step.onPaid()
+        }
         return
       }
       if (data.status === 'processing') {
@@ -198,7 +217,7 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
   const fiat = order.displayCurrency === 'EUR' ? `€${order.displayAmount}` : `$${order.displayAmount}`
 
   return (
-    <section className="cko" data-cko-status={order.status} data-cko-wallet={here ? 'connected' : 'none'}>
+    <section className={step ? 'cko cko--step' : 'cko'} data-cko-status={order.status} data-cko-wallet={here ? 'connected' : 'none'}>
       <p className="cko__to mono">Pay</p>
       <h1 className="cko__merchant">{order.merchant}</h1>
       <p className="cko__amount">{fiat}</p>
@@ -206,7 +225,7 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
         {order.amountUsdc} USDC on {order.chain}
       </p>
 
-      {order.status === 'open' && (
+      {payable(order.status) && (
         <>
           <button type="button" className="btn btn--solid cko__pay" data-cko-pay disabled={busy !== null || left === 0} onClick={() => act('pay')}>
             {busy ?? `Pay ${order.amountUsdc} USDC`}
@@ -219,6 +238,12 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
               {left > 0 ? `This price is held for ${clock(left)}` : 'Time is up. Checking the order...'}
             </p>
           )}
+          {order.status === 'funding' && !step && (
+            <p className="cko__fine" data-cko-funding>
+              You started converting what you hold into USDC. Finish it in the chat, or press Pay here once the USDC is in your wallet. If the time runs out first, nothing is charged and the USDC stays in your wallet.
+            </p>
+          )}
+          {here && !step && (lacking !== null || order.status === 'funding') && left !== 0 && <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()} />}
         </>
       )}
       {order.status === 'processing' && (
@@ -233,7 +258,7 @@ export default function PayOrder({ order: first }: { order: PublicOrder }) {
       )}
       {order.status === 'expired' && (
         <p className="cko__state" role="status">
-          This order expired before it was paid. Nothing was charged. Go back and start again to get a fresh price.
+          This order expired before it was paid. Nothing was charged.{order.converted ? ' Anything you converted is still in your wallet as USDC.' : ''} Go back and start again to get a fresh price.
         </p>
       )}
       {order.status === 'failed' && (

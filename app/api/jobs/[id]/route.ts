@@ -3,6 +3,7 @@ import { getAuthAddress } from '@/lib/api-key'
 import { jobTokenLooksValid, verifyJobToken } from '@/lib/job-token'
 import { advanceJob, cancelJob, getJobWithSteps, jobsEnv } from '@/lib/jobs-runner'
 import { PACK_STEP_BUILDER } from '@/lib/crypto-pay/pack-step'
+import { ORDER_STEP_BUILDER } from '@/lib/checkout/order-step'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   // (lib/jobs-runner settlePackStep), and the card must stop offering a pack that is already paid for even if the
   // browser's own nudge after the signature never arrived.
   const current = job.steps.find((s) => s.seq === job?.currentStep)
-  const packOffered = job.status === 'waiting_signature' && current?.builder === PACK_STEP_BUILDER
+  const packOffered = job.status === 'waiting_signature' && (current?.builder === PACK_STEP_BUILDER || current?.builder === ORDER_STEP_BUILDER)
   if ((job.status === 'waiting_settlement' || job.status === 'running' || packOffered) && job.originEnv === jobsEnv()) {
     await advanceJob(job).catch(() => {})
     job = (await getJobWithSteps(id)) ?? job
