@@ -46,7 +46,7 @@ export default function JobsDocsPage() {
           and signs nothing.
         </li>
         <li>
-          Auth is a <code>yf_</code> API key as a Bearer token, or a signed-in (SIWE) session.
+          Auth is your account&apos;s one secret API key (<code>yf_</code>) as a Bearer token, or a signed-in (SIWE) session.
         </li>
         <li>The wallet signs every sign step. Waits are checked on-chain between signatures.</li>
         <li>
@@ -57,10 +57,10 @@ export default function JobsDocsPage() {
       <div className="docs__prose">
         <h2>First call</h2>
         <DocsSteps>
-          <DocsStep title="Mint an API key">
+          <DocsStep title="Make your secret API key">
             <p>
-              Create a <code>yf_</code> key on <SpineLink href="/dashboard/keys">/dashboard/keys</SpineLink>{' '}
-              and export it as <code>YF_API_KEY</code>.
+              Your account has one secret key (<code>yf_</code>). Make it, or roll it, on{' '}
+              <SpineLink href="/dashboard/keys">/dashboard/keys</SpineLink> and export it as <code>YF_API_KEY</code>.
             </p>
           </DocsStep>
           <DocsStep title="Send a dry run">
@@ -251,8 +251,8 @@ export default function JobsDocsPage() {
         <p>
           Every route accepts the owner&apos;s session or <code>Authorization: Bearer yf_…</code>. The
           routes under <code>/api/jobs/:id</code> also accept the job&apos;s capability token as{' '}
-          <code>?t=</code>, which is how the <Link href="/docs/embed">embedded chat</Link> and the{' '}
-          <Link href="/docs/desk">agent desk</Link> follow a job without a session.
+          <code>?t=</code>, which is how the <Link href="/docs/embed">embedded chat</Link> follows a job
+          without a session.
         </p>
         <table>
           <thead>
@@ -376,7 +376,7 @@ export default function JobsDocsPage() {
 
       <DocsNext
         links={[
-          { href: '/docs/desk', desc: 'Let an agent open, negotiate and drive a job over MCP.' },
+          { href: '/docs/checkout', desc: 'Take a payment with the same secret key.' },
           { href: '/docs/embed', desc: 'Put the chat, job cards included, on your own site.' },
           { href: '/docs/trust', desc: 'How each step is guarded and priced before anyone signs.' },
         ]}

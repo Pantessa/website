@@ -2289,11 +2289,13 @@ async function main() {
       twins.length === 0 && chatRouteSrc.includes("name: 'Pantessa · House (free)'") && /blocked the inference call \(\$\{cleanServerName\(inference\.name\)\}/.test(chatRouteSrc),
       twins.slice(0, 3).join(' | '),
     )
-    const snapshotDocHtml = await (await fetch(`${BASE}/docs/snapshot`)).text()
+    // RE-PINNED 2026-12-18 (squad simplify, lane docs): /docs/snapshot is retired and redirects to /docs/venues,
+    // so the served page that could print the frozen name is gone; the source fence above still reads its file.
+    const snapshotDocRes = await fetch(`${BASE}/docs/snapshot`, { redirect: 'manual' })
     check(
-      'brand: /docs/snapshot names the paid MCP as Pantessa · Snapshot, never Yeetful ·',
-      !/Yeetful\s+·/.test(snapshotDocHtml) && snapshotDocHtml.includes('Pantessa · Snapshot'),
-      (snapshotDocHtml.match(/Yeetful\s+·[^<]{0,20}/g) ?? []).slice(0, 2).join(' | '),
+      'brand: /docs/snapshot is retired (a permanent redirect to /docs/venues), so no served docs page prints Yeetful ·',
+      (snapshotDocRes.status === 308 || snapshotDocRes.status === 301) && new URL(snapshotDocRes.headers.get('location') ?? '', BASE).pathname === '/docs/venues' && !/Yeetful\s+·/.test(snapshotDocSrc),
+      `${snapshotDocRes.status} → ${snapshotDocRes.headers.get('location')}`,
     )
   }
   // The live host-app example (robinhood.pantessa.com, our own interface on
@@ -2351,11 +2353,12 @@ async function main() {
     const ENTITY_SPACE_RE = /<\/(em|strong|a|code)>(?:[A-Za-z(]|—|“|&ldquo;)/g
     const PROSE_PATHS = [
       '/', '/pricing', '/links', '/links/embed', '/rebrand', '/mosaic',
-      '/docs', '/docs/desk', '/docs/embed', '/docs/links', '/docs/jobs', '/docs/trust',
+      // RE-PINNED 2026-12-18 (squad simplify, lane docs): /docs/desk and /docs/snapshot are redirects now; /docs/checkout is new
+      '/docs', '/docs/checkout', '/docs/embed', '/docs/links', '/docs/jobs', '/docs/trust',
       '/docs/venues',
       '/docs/first-five-minutes', '/docs/host-buttons', '/docs/embedded-wallet',
       '/docs/creator-earnings',
-      '/docs/privacy', '/docs/terms', '/docs/guardian', '/docs/snapshot',
+      '/docs/privacy', '/docs/terms', '/docs/guardian',
       // DOCS-CLEAN (RE-PINNED 2026-11-24): spend-policy, transactions and dca are redirects now (pinned below); called-it and community are pages
       '/docs/called-it', '/docs/community',
       // MARKETS/MSG (2026-09-11)
@@ -2396,7 +2399,8 @@ async function main() {
     check('docs-clean (served): no guide docs page offers a recurring buy ("recurring buy", "every week", "DCA", "becomes a schedule")', recurringHits.length === 0, recurringHits.slice(0, 3).join(' | '))
 
     // The three retired pages redirect permanently to their new homes.
-    const RETIRED: Array<[string, string]> = [['/docs/dca', '/docs/markets'], ['/docs/spend-policy', '/docs/trust'], ['/docs/transactions', '/docs/venues']]
+    // RE-PINNED 2026-12-18 (squad simplify, lane docs): desk, snapshot and roster joined them (app/docs/<slug>/page.tsx permanentRedirect).
+    const RETIRED: Array<[string, string]> = [['/docs/dca', '/docs/markets'], ['/docs/spend-policy', '/docs/trust'], ['/docs/transactions', '/docs/venues'], ['/docs/desk', '/docs/jobs'], ['/docs/snapshot', '/docs/venues'], ['/docs/roster', '/docs']]
     for (const [from, to] of RETIRED) {
       const r = await fetch(`${BASE}${from}`, { redirect: 'manual' })
       const loc = r.headers.get('location') ?? ''
@@ -4579,24 +4583,13 @@ async function main() {
     check('intent links U3: an unknown handle refuses at mint (400, named)', badRecipMint.status === 400)
     await fetch(`${BASE}/api/intent-links/${sentMintData.slug}`, { method: 'DELETE', headers: B })
 
-    // U4 — the desk transcript strip rides /docs/desk (the ten-second aha).
-    const deskDocs = flat(await (await fetch(`${BASE}/docs/desk`)).text())
+    // U4 — RE-PINNED 2026-12-18 (squad simplify, lane docs): the agent desk left the docs. /docs/desk redirects to
+    // /docs/jobs (the documented agent door), the registry keeps it out of the sidebar, and no docs page links it.
+    const deskDocsRes = await fetch(`${BASE}/docs/desk`, { redirect: 'manual' })
     check(
-      'docs U4: /docs/desk carries the replayable desk-session transcript',
-      /data-desk-transcript/.test(deskDocs) && /two agents, one human signature/i.test(deskDocs),
-    )
-    // Squad visuals: the strip is the launch clip's storyboard — replay +
-    // pause affordances, the .yprog progress line, and role inks as THEME
-    // TOKENS (never sky-/amber-400 — ~1.8:1 on paper). SSR paints the empty
-    // terminal (armed on scroll-into-view; the client clock lands lines).
-    check(
-      'docs U4: the desk transcript ships replay + pause, the .yprog arc, and token role inks',
-      /aria-label="Replay the session"/.test(deskDocs) &&
-        /aria-label="(Pause|Resume) the session"/.test(deskDocs) &&
-        /data-desk-state=/.test(deskDocs) &&
-        /class="[^"]*\bdesktx\b/.test(deskDocs) &&
-        /class="[^"]*\byprog\b/.test(deskDocs.slice(deskDocs.indexOf('data-desk-transcript'))) &&
-        !/data-desk-transcript[\s\S]{0,4000}text-(sky|amber)-\d/.test(deskDocs),
+      'docs U4: /docs/desk is retired: a permanent redirect to /docs/jobs, and lib/docs keeps it out of the sidebar',
+      (deskDocsRes.status === 308 || deskDocsRes.status === 301) && new URL(deskDocsRes.headers.get('location') ?? '', BASE).pathname === '/docs/jobs' && !readyPages().some((p) => p.slug === 'desk'),
+      `${deskDocsRes.status} → ${deskDocsRes.headers.get('location')}`,
     )
     // The light-mode remap now covers amber/red/sky text utilities the way
     // it covers emerald — a hardcoded dark-stage ink must never ship
@@ -7408,7 +7401,7 @@ async function main() {
       fetch(`${BASE}/agents`),
       fetch(`${BASE}/roster`),
       fetch(`${BASE}/agents/opengraph-image`),
-      fetch(`${BASE}/docs/roster`),
+      fetch(`${BASE}/docs/roster`, { redirect: 'manual' }),
     ])
     const agentsHtml = await agentsRes.text()
     const rosterHtml = await rosterRes.text()
@@ -7433,10 +7426,9 @@ async function main() {
       // first-hire sprint: the "Meet your first manager" strip fronts the
       // house Rebalancer with the three-beat hire framing en route
       rosterHtml.includes('Meet your first manager')
-    const docsOn =
-      docsRes.status === 200 &&
-      docsHtml.includes('Hire agents for your money') &&
-      docsHtml.includes('data-roster-transcript')
+    // RE-PINNED 2026-12-18 (squad simplify, lane docs): /docs/roster is retired; it redirects to /docs whatever the flag.
+    void docsHtml
+    const docsRetired = (docsRes.status === 308 || docsRes.status === 301) && new URL(docsRes.headers.get('location') ?? '', BASE).pathname === '/docs'
     check(
       'roster: the /agents standings index is fail-closed — 404 without the flag, the real table only with it',
       agentsRes.status === 404 || agentsOn,
@@ -7452,8 +7444,8 @@ async function main() {
         : ogRes.status === 200 && (ogRes.headers.get('content-type') ?? '').includes('image/png'),
     )
     check(
-      'roster: /docs/roster (the transcript doc) is fail-closed with the same flag',
-      docsRes.status === 404 || docsOn,
+      'roster: /docs/roster (the old transcript doc) is retired: a permanent redirect to /docs with the flag on or off',
+      docsRetired,
     )
     // The dark doc must not leak through the docs registry (sidebar/doors/
     // sitemap render from DOCS_PAGES) — registering it is an owner flip step.
@@ -33908,31 +33900,20 @@ async function main() {
     }
   }
   // ── agent desk: SDK docs ──────────────────────────────────────────────────
-  // /docs/desk is the agent-signed path's front door. Since the `pantessa/desk`
-  // helper shipped (sdk 1.1.0), the page must SAY the loop is live and show the
-  // call that runs it — the previous copy said "rolling out", which read as
-  // "not yet" to every agent developer who found the page. The squad's
-  // invariant sentence is quoted verbatim so a copy edit can't quietly drop it.
+  // RE-PINNED 2026-12-18 (squad simplify, lane docs): the desk page left the docs (Nate: "lose the complexity of old
+  // stuff including in the docs"). The address redirects to /docs/jobs, and the docs that stay say nothing of a desk.
+  // The desk's MCP route itself is untouched (rule 1: no wire an outside caller may use is removed).
   {
     const deskSrc = readFileSync('app/docs/desk/page.tsx', 'utf8')
-    const desk = flat(await (await fetch(`${BASE}/docs/desk`)).text())
+    const guideSrc = readyPages().filter((p) => p.group !== 'legal').map((p) => readFileSync(`app/docs/${p.slug ? `${p.slug}/page.tsx` : 'page.tsx'}`, 'utf8')).join('\n')
     check(
-      'agent desk docs: the page no longer calls the agent-signed path "rolling out", and says it is live with a proof date',
-      !/rolling out/i.test(deskSrc) && /const PROVEN = 'proven \d{4}-\d{2}-\d{2}'/.test(deskSrc) && /This is live/.test(desk) && /proven \d{4}-\d{2}-\d{2}/.test(desk),
-      'the SSR still reads as "not yet"',
+      'agent desk docs: /docs/desk is a permanent redirect to /docs/jobs and renders nothing of its own',
+      /permanentRedirect\('\/docs\/jobs'\)/.test(deskSrc) && !/DeskTranscript|openAndExecute|driveJob/.test(deskSrc),
     )
     check(
-      'agent desk docs: the invariant sentence is rendered verbatim',
-      desk.includes('Round-trip across every settlement boundary, batched within one.'),
-    )
-    check(
-      'agent desk docs: the snippet shows the SDK call — pantessa/desk, openAndExecute then driveJob, with a named version',
-      /pantessa\/desk/.test(desk) && /openAndExecute/.test(desk) && /driveJob/.test(desk) && /pantessa@1\.1\.0/.test(desk),
-      'the driveJob snippet is missing from the SSR',
-    )
-    check(
-      'agent desk docs: the honest fence survives — no transaction material on the MCP surface, completion is advancement not proof, dryRun is named',
-      /no transaction material/i.test(desk) && /advancement/i.test(desk) && /dryRun/.test(desk) && /fails/.test(desk),
+      'agent desk docs: no live guide page links /docs/desk or /docs/snapshot',
+      !/href[=:]\s*["'{`]*\/docs\/(desk|snapshot)\b/.test(guideSrc),
+      (guideSrc.match(/\/docs\/(desk|snapshot)\b[^'"]{0,30}/g) ?? []).slice(0, 3).join(' | '),
     )
   }
   // ── agent desk: UI ── the desk log + the Desk section on Growth (squad agent-desk

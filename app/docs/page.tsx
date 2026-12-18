@@ -5,6 +5,7 @@ import { DocsStep, DocsSteps } from '@/components/docs'
 import { DOCS_GROUPS, DOCS_PAGES, docsJsonLd, docsUrl, groupPages, type DocsGroupId } from '@/lib/docs'
 import { SWAP_FEE_PCT } from '@/lib/fees'
 import { MARKETS_HREF } from '@/lib/markets'
+import { WEBHOOK_EVENT } from '@/lib/checkout/spec'
 import { SITE_CARD } from '@/lib/og-defaults'
 
 // The /docs landing (squad docs-clean, 2026-11-24). It says what Pantessa is
@@ -72,6 +73,43 @@ function StartSteps() {
   )
 }
 
+/** Checkout leads the overview (squad simplify, 2026-12-18): what it is in
+ *  three lines and the one door, before the groups. The facts are the
+ *  /docs/checkout page's, which reads them from lib/checkout. */
+function CheckoutLead() {
+  return (
+    <section>
+      <div className="docs__prose">
+        <h2>Take a payment</h2>
+        <p>
+          For developers, Pantessa Checkout is the start. Your server makes an order with your one secret API key, the
+          buyer pays in USDC on Base from whatever they hold, and the money goes straight to your own address. A signed
+          webhook tells you it was paid. Checkout is in early access.
+        </p>
+        <DocsSteps>
+          <DocsStep title="Make your secret key">
+            <p>
+              One key per account, made or rolled on <SpineLink href="/dashboard/keys">/dashboard/keys</SpineLink>.
+            </p>
+          </DocsStep>
+          <DocsStep title="Make an order">
+            <p>
+              <code>POST /api/checkout/orders</code> with the amount and where to send the buyer back. Send the buyer
+              to the <code>url</code> it returns.
+            </p>
+          </DocsStep>
+          <DocsStep title="Get the webhook">
+            <p>
+              <code>{WEBHOOK_EVENT}</code>, signed with your webhook secret. More in{' '}
+              <Link href="/docs/checkout">Take a payment</Link>.
+            </p>
+          </DocsStep>
+        </DocsSteps>
+      </div>
+    </section>
+  )
+}
+
 /** BUILD's one line under its cards: where the code is. The curl lives on
  *  /docs/jobs and the install on /docs/embed. */
 function BuildLinks() {
@@ -101,18 +139,23 @@ export default function DocsIndexPage() {
       <p className="splash__eyebrow mono">PANTESSA DOCS</p>
       <h1 className="splash__h1">The live market you can act on.</h1>
       <p className="splash__lead">
-        You have an intent. We do the rest. Looking is free and needs no account. Acting needs a
-        wallet: press a price and Pantessa builds the trade, checks it, and hands it to your own
-        wallet to sign. <strong>Pantessa never holds your money.</strong>
+        You have an intent. We do the rest. Take a payment in USDC from whatever your buyer holds,
+        or act on a live market: press a price and Pantessa builds the trade, checks it, and hands
+        it to your own wallet to sign. <strong>Pantessa never holds your money.</strong>
       </p>
       <div className="splash__ctas">
-        <Link href="/docs/first-five-minutes" className="btn btn--solid">
+        <Link href="/docs/checkout" className="btn btn--solid">
+          Take a payment
+        </Link>
+        <Link href="/docs/first-five-minutes" className="btn btn--ghost">
           Your first five minutes
         </Link>
         <SpineLink href={MARKETS_HREF} className="btn btn--ghost">
           Open the markets
         </SpineLink>
       </div>
+
+      <CheckoutLead />
 
       {/* ── One section per group, in reading order. The h2s sit inside
           .docs__prose so they take the docs heading style, get anchors, and

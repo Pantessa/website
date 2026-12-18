@@ -424,7 +424,7 @@ export default function VenuesDocsPage() {
         links={[
           { href: '/docs/trust', desc: 'How every trade is built, checked and signed.' },
           { href: '/docs/guardian', desc: 'A stop or take-profit that watches your Hyperliquid position.' },
-          { href: '/docs/desk', desc: 'For developers: the Pantessa desk over MCP.' },
+          { href: '/docs/checkout', desc: 'For developers: take a payment with Pantessa Checkout.' },
         ]}
       />
     </>

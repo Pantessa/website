@@ -52,8 +52,8 @@ export default function EmbedDocsPage() {
         <DocsSteps>
           <DocsStep title="Get an embed key (optional)">
             <p>
-              Mint a <code>yfe_</code> key on the{' '}
-              <SpineLink href="/dashboard/keys">API Keys page</SpineLink>. It attributes the embed to
+              Mint a <code>yfe_</code> embed key on{' '}
+              <SpineLink href="/dashboard/embeds#embed-keys">the Embeds page</SpineLink>. It is not your secret API key. It attributes the embed to
               your account and lists the site under <em>Your embeds</em>. Without one, the embed still
               works and is tracked by origin.
             </p>
@@ -91,7 +91,7 @@ mountPantessaChat({
         <p>
           Copy this prompt and paste it into Claude Code inside your app&apos;s repo. It installs the
           SDK, mounts the chat, patches your Content-Security-Policy if needed, and tells you how to
-          check it. Signed in, the <SpineLink href="/dashboard/keys">API Keys page</SpineLink> gives you
+          check it. Signed in, <SpineLink href="/dashboard/embeds#embed-keys">the Embeds page</SpineLink> gives you
           the same prompt with your embed key filled in.
         </p>
         <EmbedInstall variant="prompt" />
