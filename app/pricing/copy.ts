@@ -154,7 +154,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Which answers pay for a scan?',
-    a: 'Answers from a pack, answers from Plus, and answers you earned by swapping. Plus answers are spent first, because they are new each month. Pack and earned answers never expire. The free daily chat answers do not pay for scans, and neither does your own API key.',
+    a: 'Answers from a pack, answers from Plus, and answers you earned by swapping. Plus answers are spent first, because they are new each month. Pack and earned answers never expire. The free daily chat answers do not pay for scans, and neither does your own Anthropic API key.',
   },
   {
     q: 'What happens after I pay?',
@@ -173,7 +173,7 @@ export const FAQ: { q: string; a: string }[] = [
     a: 'Open Plan & usage in your dashboard and press Manage billing. That opens Stripe\'s billing page, where you can cancel or change your card.',
   },
   {
-    q: 'Is my API key safe with you?',
+    q: 'Is my Anthropic API key safe with you?',
     a: 'It is checked with Anthropic\'s free token-counting endpoint, encrypted at rest, and never shown again, not to you and not in a log. Use a key from its own Console workspace with a spend limit, and remove it from Settings whenever you like. A key that stops working never falls back to our bill silently. The chat tells you.',
   },
   {

@@ -1,17 +1,13 @@
-// THE TOUR · BUILD (lane SIDES-B owns this file). Rules: lib/home-tour/types.ts.
+// THE TOUR · BUILD (lane SIDES-B; Pantessa Checkout since squad simplify, 2026-12-18). Rules: lib/home-tour/types.ts.
 //
-// Where each claim is implemented (checked 2026-11-10):
-//   • "embeds in a few lines" — components/EmbedAssemble.tsx LINES, the
-//     options documented on app/docs/embed.
-//   • "signs through the wallet your page already has" — app/docs/embed
-//     "Wallet bridge": signatures sign through the user's own wallet,
-//     "prompting on your page, never inside the frame".
-//   • "an agent plans in sentences … a person, or the agent's own key, signs"
-//     — app/docs/desk lead: "it plans in plain sentences, deterministic
-//     guarded builders write every transaction, and a human (or the agent's
-//     own key, under caps) is the only signer. Nothing this surface hands
-//     your agent can execute by itself."
-//   • "the model never writes calldata or an address" — same lead; GUARDRAILS.md.
+// Where each claim is implemented (checked 2026-12-18):
+//   • "one order call with your secret key" — app/api/checkout/orders POST, lib/checkout/auth merchantCaller
+//     (`Authorization: Bearer yf_…`, the one key on /dashboard/keys).
+//   • "the buyer pays in USDC from whatever they hold" — lib/checkout/funding (sell or bridge into USDC on Base in
+//     the buyer's own wallet, then one payment); components/checkout/WaysToPay.
+//   • "the money goes straight to you" — lib/checkout/spec THE ONE RULE: the payee is the merchant's payout
+//     address, snapshotted on the order; no request names it.
+//   • "a signed webhook" — lib/checkout/webhook buildDelivery (`checkout.order.paid`, x-pantessa-signature).
 // The venue and address counts are NOT typed here: the panel's foot links
 // them to /docs/venues from the snapshot and drops the line when they are null.
 import type { TourSideMeta } from './types'
@@ -19,14 +15,14 @@ import type { TourSideMeta } from './types'
 export const meta: TourSideMeta = {
   id: 'build',
   label: 'Build',
-  claim: 'Put it on your site. Hand it to your agent.',
-  line: 'Embed the chat, or give an agent the desk.',
-  body: 'The chat embeds in a few lines and signs with your visitors’ own wallets. An agent gets the desk: it plans in plain sentences, guarded builders write every transaction, and a person, or the agent’s own key, signs.',
-  facts: ['The model never writes calldata or an address', 'Nothing an agent is handed can execute by itself', 'The embed signs through the wallet your page already has'],
+  claim: 'Take a payment from anything your buyer holds.',
+  line: 'One order call, a hosted pay page, a signed webhook.',
+  body: 'Your server makes an order with your secret API key and sends the buyer to the pay page. They pay in USDC on Base, from USDC or from other things they hold, converted in their own wallet first. The money goes straight to your address, and a signed webhook tells your server it is paid.',
+  facts: ['Pantessa never holds the money', 'No request can name where the money goes', 'The buyer approves the payment in their own wallet'],
   doors: [
-    { label: 'Read the docs', href: '/docs', kind: 'primary' },
+    { label: 'Take a payment', href: '/docs/checkout', kind: 'primary' },
+    { label: 'Set up Checkout', href: '/dashboard/checkout', kind: 'quiet' },
     { label: 'Embed the chat', href: '/docs/embed', kind: 'quiet' },
-    { label: 'The agent desk', href: '/docs/desk', kind: 'quiet' },
   ],
   asks: [],
 }
