@@ -156,7 +156,8 @@ export default function DashboardSidebar({
       {withChat && <RailLink s={CHAT_SECTION} on={false} onNavigate={onNavigate} />}
       <button
         type="button"
-        className="dash__link mono w-full text-left"
+        // Folded shut over the page you are on: the More row lights in its place.
+        className={`dash__link mono w-full text-left ${inMore && !moreOpen ? 'is-on' : ''}`}
         aria-expanded={moreOpen}
         onClick={() => setMoreOpen((o) => !o)}
         data-dash-more

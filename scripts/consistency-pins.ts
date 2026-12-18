@@ -119,7 +119,6 @@ const BRAND_SITES: Array<[string, RegExp]> = [
   ['components/ReputationBoard.tsx', /\{cleanServerName\(row\.name\)\}/],
   ['components/ActiveServerBar.tsx', /\{cleanServerName\(s\.name\)\}/],
   ['components/ShortlistBar.tsx', /\{cleanServerName\(s\.name\)\}/],
-  ['components/MyServersPanel.tsx', /\{cleanServerName\(s\.name\)\}/],
   ['components/DashboardCharts.tsx', /service: cleanServerName\(r\.service\)/],
   ['components/McpServerCard.tsx', /\{cleanServerName\(server\.name\)\}/],
 ]

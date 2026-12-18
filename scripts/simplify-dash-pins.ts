@@ -124,7 +124,7 @@ export async function simplifyDashPins(check: Check): Promise<void> {
     'overview (page): sign-in methods stay (the iPhone app links to /dashboard#sign-in-methods); receipts print service names through cleanServerName',
     /\{!activeOrgId && embeddedEnabled && <SignInMethods \/>\}/.test(page) && /cleanServerName\(r\.serviceName \?\? r\.host\)/.test(page),
   )
-  for (const f of ['components/EarnPanel.tsx', 'components/PayToAgentsCard.tsx', 'components/OnboardingChecklist.tsx']) check(`overview: ${f} is deleted (nothing mounts it)`, !existsSync(f))
+  for (const f of ['components/EarnPanel.tsx', 'components/PayToAgentsCard.tsx', 'components/OnboardingChecklist.tsx', 'components/MyServersPanel.tsx']) check(`overview: ${f} is deleted (nothing mounts it)`, !existsSync(f))
 
   // ── The stats route ──
   const route = src('app/api/dashboard/stats/route.ts')
