@@ -104,19 +104,19 @@ export function checkoutPins(check: Check): void {
   )
 
   check(
-    'checkout (merchant): with real money only a listed wallet may create a merchant; with the list unset a stranger may not; a drill is open; a name may not be invisible characters or a payment brand',
-    !spec.mayCreateMerchant(good, true, {}) && spec.mayCreateMerchant(good, true, { CHECKOUT_MERCHANT_WALLETS: ` ${good.toLowerCase()} ,0x1` }) && !spec.mayCreateMerchant(good, true, { CHECKOUT_MERCHANT_WALLETS: '0x1' }) && spec.mayCreateMerchant(good, false, {}) &&
+    'checkout (merchant): open by default: with the list unset any wallet may create a merchant, with real money or in a drill; a list that is set admits only its wallets; a name may not be invisible characters or a payment brand',
+    spec.mayCreateMerchant(good, true, {}) && spec.mayCreateMerchant(good, true, { CHECKOUT_MERCHANT_WALLETS: ` ${good.toLowerCase()} ,0x1` }) && !spec.mayCreateMerchant(good, true, { CHECKOUT_MERCHANT_WALLETS: '0x1' }) && spec.mayCreateMerchant(good, false, {}) &&
       spec.merchantNameOf('  Casa  da\nPraia ') === 'Casa da Praia' && spec.merchantNameOf('Caf\u00e9 Ericeira') === 'Caf\u00e9 Ericeira' && ['Pantessa', 'P a n t e s s a Pay', 'Coinbase', 'coin\u200bbase', 'Stripe Checkout', 'USDC', 'x', 'a'.repeat(61), '\u202e\u200b'].every((n) => spec.merchantNameOf(n) === null) && spec.merchantNameOf('A\u202eB') === 'A B' && spec.merchantNameOf(7) === null,
   )
-  // Fewer settings (Nate, 2026-12-18): with the list unset, Pantessa's own wallets may create a merchant, and theirs alone.
+  // Open (Nate, 2026-12-18): with the list unset any signed-in wallet may create a merchant. The treasury stays an owner's alone (below).
   const OWNER = '0x5eaabd731d2bc0490c2d47e41858e9b0629455a0'
   const stranger = '0x1111111111111111111111111111111111111111'
   const TREASURY = '0x2222222222222222222222222222222222222222'
   check(
-    'checkout (merchant): with the list unset an owner wallet (the code\'s list, or ADMIN_WALLETS) may create a merchant with real money and a stranger may not; a list that is set is the whole answer, even against an owner',
-    spec.mayCreateMerchant(OWNER, true, {}) && spec.mayCreateMerchant(OWNER.toUpperCase().replace('0X', '0x'), true, {}) && !spec.mayCreateMerchant(stranger, true, {}) && !spec.mayCreateMerchant('', true, {}) &&
-      spec.mayCreateMerchant(stranger, true, { ADMIN_WALLETS: ` ${stranger} ` }) && !spec.mayCreateMerchant(good, true, { ADMIN_WALLETS: stranger }) &&
-      !spec.mayCreateMerchant(OWNER, true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && spec.mayCreateMerchant(stranger, true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && !spec.mayCreateMerchant(stranger, true, { CHECKOUT_MERCHANT_WALLETS: ' , ' }),
+    'checkout (merchant): with the list unset an owner and a stranger may both create a merchant with real money, and no wallet at all may not; a list that is set is the whole answer, even against an owner; a list of only commas is no list',
+    spec.mayCreateMerchant(OWNER, true, {}) && spec.mayCreateMerchant(stranger, true, {}) && spec.mayCreateMerchant(stranger.toUpperCase().replace('0X', '0x'), true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && !spec.mayCreateMerchant('', true, {}) && !spec.mayCreateMerchant('  ', false, {}) &&
+      spec.mayCreateMerchant(good, true, { ADMIN_WALLETS: stranger }) &&
+      !spec.mayCreateMerchant(OWNER, true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && spec.mayCreateMerchant(stranger, true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && spec.mayCreateMerchant(stranger, true, { CHECKOUT_MERCHANT_WALLETS: ' , ' }),
   )
   const routeSrc = fs.readFileSync('app/api/checkout/merchant/route.ts', 'utf8')
   const payNow = fs.readFileSync('lib/checkout/pay.ts', 'utf8')

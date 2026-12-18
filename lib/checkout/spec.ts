@@ -24,7 +24,7 @@ export const CHECKOUT_ENV = {
   network: 'CHECKOUT_X402_NETWORK',
   /** '1' lets a local drill use http://localhost return and webhook addresses. Never on a Vercel deployment. */
   localUrls: 'CHECKOUT_LOCAL_URLS',
-  /** Comma-separated wallets that may create a merchant. On mainnet an empty list is nobody; in a drill anyone may. */
+  /** Comma-separated wallets that may create a merchant. Unset: any signed-in wallet may. Set: only these. */
   merchants: 'CHECKOUT_MERCHANT_WALLETS',
 } as const
 
@@ -55,15 +55,17 @@ export function isOwnerWallet(wallet: string, env: Env = process.env): boolean {
 }
 
 /**
- * Whether this wallet may create a merchant. With real money (`live`) Checkout is INVITE-ONLY (review 2026-12-18: a
- * pay page on pantessa.com under any name anyone types is a phishing page with our address on it). A wallet on the
- * list may; with the list unset, Pantessa's own wallets may and nobody else (Nate, 2026-12-18: one setting fewer).
- * A list that is set is the whole answer. In a drill anyone may.
+ * Whether this wallet may create a merchant. OPEN (Nate, 2026-12-18: "No one is hitting the site, let's just leave it
+ * open"): with CHECKOUT_MERCHANT_WALLETS unset, any signed-in wallet may. Setting the list closes it again to the
+ * wallets on it, and a list that is set is the whole answer, even against an owner. The review's worry stands (a pay
+ * page on pantessa.com under a name anyone types can be used to phish): what holds it now is merchantNameOf's refusal
+ * of names a buyer already trusts, and this list as the way to shut the door. `live` no longer changes the answer.
  */
-export function mayCreateMerchant(wallet: string, live: boolean, env: Env = process.env): boolean {
+export function mayCreateMerchant(wallet: string, _live: boolean, env: Env = process.env): boolean {
+  const w = wallet.trim().toLowerCase()
+  if (!w) return false
   const list = (env[CHECKOUT_ENV.merchants] ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
-  if (list.length) return list.includes(wallet.toLowerCase())
-  return live ? isOwnerWallet(wallet, env) : true
+  return list.length ? list.includes(w) : true
 }
 
 /** USDC on the network, from the one table the browser also signs under. */
