@@ -38,6 +38,7 @@ interface State {
   chain: string | null
   test: boolean
   mayCreate: boolean
+  suggestedPayout?: string | null
   merchant: Merchant | null
   orders: Order[]
 }
@@ -65,6 +66,9 @@ export default function DashboardCheckoutPage() {
       setName(s.merchant.name)
       setPayout(s.merchant.payoutAddress)
       setHook(s.merchant.webhookUrl ?? '')
+    } else if (s.suggestedPayout) {
+      // A default only: what is saved is what the owner submits.
+      setPayout((now) => now || s.suggestedPayout || '')
     }
   }, [])
   useEffect(() => {
@@ -141,6 +145,9 @@ export default function DashboardCheckoutPage() {
           <input id="cko-name" className={field} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
           <label className={label} htmlFor="cko-payout">Payout address (a wallet you control on Base)</label>
           <input id="cko-payout" className={field} value={payout} onChange={(e) => setPayout(e.target.value)} placeholder="0x..." spellCheck={false} autoComplete="off" required />
+          {!m && state?.suggestedPayout && payout.trim().toLowerCase() === state.suggestedPayout.toLowerCase() ? (
+            <p className="text-xs text-[color:var(--muted)] mt-1" data-cko-suggested>Filled in with Pantessa&apos;s own USDC address. Money paid here is mixed with company funds: fine for a test payment, use a separate address for a shop&apos;s real income.</p>
+          ) : null}
           <p className="text-xs text-[color:var(--muted)] mt-1">Every order is paid here, in USDC on Base. Check it twice: a payment to a wrong address cannot be taken back. Changing it later asks your wallet for a signature.</p>
           <label className={label} htmlFor="cko-hook">Webhook URL (optional, https)</label>
           <input id="cko-hook" className={field} value={hook} onChange={(e) => setHook(e.target.value)} placeholder="https://yoursite.com/api/pantessa/webhook" spellCheck={false} autoComplete="off" />

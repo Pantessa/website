@@ -23,6 +23,7 @@ import { usdPerEur } from '@/lib/ecb-fx'
 import { hashIp, hourStartUTC } from '@/lib/turn-limits'
 import { mintSlug } from '@/lib/intent-links'
 import { verifyPay } from '@/lib/crypto-pay/accept'
+import { findPayment } from '@/lib/crypto-pay/store'
 import { checkoutChoice, checkoutServer, payDoorFor } from './door'
 import { confirmOnChain, fateOfNonce, type Expect, type Proof } from './chain'
 import { deliver } from './webhook'
@@ -213,6 +214,27 @@ async function reopen(o: OrderRow, payKey: string, note: string): Promise<void> 
   await prisma.checkoutOrder.updateMany({ where: { id: o.id, status: 'settling', payKey }, data: { status: 'open', payer: null, payKey: null, validBefore: null, settlingAt: null, checkedAt: null, txHash: null, note: note.slice(0, 300) } })
 }
 
+/**
+ * ONE PAYMENT, ONE DOOR. A merchant of Pantessa's own may be paid at the credits treasury, so the same signed
+ * authorization could be shown to the credits door and to an order of the same amount. The credits door writes its
+ * row (same pay key) BEFORE its money moves, so its row is the tell:
+ *   'theirs'  the credits door settled it: the money bought answers, never this order
+ *   'busy'    the credits door holds it and has not finished: decide nothing yet
+ *   'free'    the credits door never saw it, or refused it
+ * A read that fails is 'busy': an order is not marked paid on a guess. Reads the credits door's table, changes nothing.
+ */
+async function creditsDoorHolds(payKey: string): Promise<'free' | 'busy' | 'theirs'> {
+  try {
+    const row = await findPayment(payKey)
+    // 'proof' is a signature that only proved a wallet there: that door never settles it, so it is free to pay an order.
+    if (!row || row.status === 'failed' || row.status === 'proof') return 'free'
+    return row.status === 'settled' || row.status === 'granted' ? 'theirs' : 'busy'
+  } catch {
+    return 'busy'
+  }
+}
+const CREDITS_TOOK_IT = 'this payment was taken at the credits door, not for this order'
+
 async function markPaid(id: string): Promise<boolean> {
   const done = await prisma.checkoutOrder.updateMany({ where: { id, status: 'settling' }, data: { status: 'paid', paidAt: new Date(), note: null } })
   return done.count === 1
@@ -256,6 +278,9 @@ export async function payOrder(id: string, payment: unknown | null): Promise<Pay
     return answer(400, 'refused', 'This payment does not match the order. Nothing was charged.')
   }
   const validBefore = Number(auth.validBefore)
+
+  // An authorization the credits door holds is not taken here (see creditsDoorHolds).
+  if ((await creditsDoorHolds(v.payKey)) !== 'free') return answer(409, 'refused', 'This payment authorization is already in use elsewhere on Pantessa. Nothing was charged here. Sign a new one.')
 
   // TAKE THE ORDER. One conditional write: only an open, unexpired order is taken, and only by one payment.
   try {
@@ -323,6 +348,12 @@ export async function payOrder(id: string, payment: unknown | null): Promise<Pay
   if (proof === 'unknown') {
     return { ...answer(202, 'processing', 'Your payment was sent and is being confirmed on chain. Do not pay again: this page updates by itself.', { id: order.id, txHash }), settle }
   }
+  const held = await creditsDoorHolds(v.payKey)
+  if (held === 'theirs') {
+    await markFailed(order.id, CREDITS_TOOK_IT)
+    return { ...answer(409, 'failed', 'This payment was used to buy answers on Pantessa, not for this order. The shop was not told it was paid. Write to hello@pantessa.com with the order id.', { id: order.id, txHash }), settle }
+  }
+  if (held === 'busy') return { ...answer(202, 'processing', 'Your payment was sent and is being confirmed. Do not pay again: this page updates by itself.', { id: order.id, txHash }), settle }
   if (!(await markPaid(order.id))) {
     // Proven on chain, and another writer (upkeep) reached the row first: answer from the row.
     const now = await findOrder(order.id)
@@ -387,8 +418,12 @@ async function reconcile(o: OrderRow): Promise<void> {
     }
     proof = await confirmOnChain(txHash, expect, 0)
   }
-  if (proof === 'yes') await markPaid(o.id)
-  else if (proof === 'no' && txHash) await markFailed(o.id, `the chain does not show this payment in ${txHash}`)
+  if (proof === 'yes') {
+    const held = await creditsDoorHolds(o.payKey)
+    if (held === 'theirs') await markFailed(o.id, CREDITS_TOOK_IT)
+    else if (held === 'free') await markPaid(o.id)
+    // 'busy': left as it is; the next sweep reads it again.
+  } else if (proof === 'no' && txHash) await markFailed(o.id, `the chain does not show this payment in ${txHash}`)
 }
 
 /** Run after a read: follow a `settling` order to its end, then send a webhook that is due. Never throws. */

@@ -13,7 +13,7 @@ import { SITE_URL } from '@/lib/site-url'
 import { bodyOf, json } from '@/lib/crypto-pay/http'
 import { checkoutChoice } from '@/lib/checkout/door'
 import { merchantOf, type MerchantRow } from '@/lib/checkout/pay'
-import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, usdcOn, type OrderRow } from '@/lib/checkout/spec'
+import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, suggestedPayoutFor, usdcOn, type OrderRow } from '@/lib/checkout/spec'
 import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
 
 export const runtime = 'nodejs'
@@ -39,7 +39,7 @@ export async function GET() {
   const on = checkoutOn() && choice.kind !== 'none'
   const merchant = await merchantOf(owner)
   const orders = merchant ? ((await prisma.checkoutOrder.findMany({ where: { merchantId: merchant.id }, orderBy: { createdAt: 'desc' }, take: 25 })) as OrderRow[]) : []
-  return json({ on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
+  return json({ on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
 }
 
 export async function POST(req: NextRequest) {
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   if (!body) return json({ error: 'Send a JSON object.' }, 400)
   const name = merchantNameOf(body.name)
   if (!name) return json({ error: 'Give the merchant its own name of 2 to 60 characters (not a payment brand). Buyers see it on the pay page.' }, 400)
-  const payout = payoutAddressOf(body.payoutAddress)
+  const payout = payoutAddressOf(body.payoutAddress, process.env, { treasuryOk: isOwnerWallet(owner) })
   if (!payout.ok) return json({ error: payout.reason }, 400)
   const hook = webhookUrlOf(body.webhookUrl)
   if (!hook.ok) return json({ error: hook.reason }, 400)
@@ -81,7 +81,7 @@ export async function PATCH(req: NextRequest) {
     data.name = name
   }
   if (body.payoutAddress !== undefined) {
-    const payout = payoutAddressOf(body.payoutAddress)
+    const payout = payoutAddressOf(body.payoutAddress, process.env, { treasuryOk: isOwnerWallet(owner) })
     if (!payout.ok) return json({ error: payout.reason }, 400)
     if (payout.address !== merchant.payoutAddress.toLowerCase()) {
       // WHERE THE MONEY GOES changes only with a fresh signature from the owner's wallet: the cookie is not enough.
