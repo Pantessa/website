@@ -1,5 +1,6 @@
 // The TEST-database side of scripts/checkout-drive.mjs (Pantessa Checkout, 2026-12-18). Never run against production:
 // it refuses any host but the TEST database's.
+//   --seed <webhookUrl> [quoteUrl]   (quoteUrl: where a pay link's price is asked)
 //   --seed <webhookUrl>      makes a throwaway owner with a secret API key and a merchant; prints them as one JSON line
 //   --expire <orderId>       moves an order's expiry into the past
 //   --job <wallet> <orderId> makes a job whose only step is that order's pay step, already OFFERED to that wallet (the
@@ -32,7 +33,7 @@ async function main() {
     const row = await prisma.apiKey.create({ data: { ownerAddress: owner, label: 'checkout drive', hash: key.hash, prefix: key.prefix } })
     const webhookSecret = mintWebhookSecret()
     const merchantId = `cm_drive${Date.now().toString(36)}`
-    await prisma.checkoutMerchant.create({ data: { id: merchantId, owner, name: 'Casa do Drive', payoutAddress: payout, webhookUrl: a || null, webhookSecret } })
+    await prisma.checkoutMerchant.create({ data: { id: merchantId, owner, name: 'Casa do Drive', payoutAddress: payout, webhookUrl: a || null, quoteUrl: b || null, webhookSecret } })
     console.log(JSON.stringify({ merchantId, keyId: row.id, apiKey: key.secret, webhookSecret, payout, owner }))
   } else if (cmd === '--expire') {
     await prisma.checkoutOrder.update({ where: { id: a }, data: { expiresAt: new Date(Date.now() - 1000) } })
@@ -56,6 +57,7 @@ async function main() {
       await prisma.job.deleteMany({ where: { id: { in: jobs } } })
     }
     const orders = await prisma.checkoutOrder.deleteMany({ where: { merchantId: a } })
+    await prisma.checkoutPayLink.deleteMany({ where: { merchantId: a } })
     await prisma.checkoutMerchant.deleteMany({ where: { id: a } })
     if (b) await prisma.apiKey.deleteMany({ where: { id: b } })
     console.log(JSON.stringify({ cleaned: a, orders: orders.count }))

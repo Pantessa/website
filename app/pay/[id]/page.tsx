@@ -6,6 +6,7 @@
 import type { Metadata } from 'next'
 import PayOrder from '@/components/checkout/PayOrder'
 import '@/components/checkout/checkout.css'
+import { findLink } from '@/lib/checkout/links'
 import { findMerchant, findOrder } from '@/lib/checkout/pay'
 import { publicOrder } from '@/lib/checkout/spec'
 
@@ -33,9 +34,11 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
       </main>
     )
   }
+  // An order opened from a pay link says what it is for: the link's own title, as its merchant wrote it.
+  const link = order.payLinkId ? await findLink(order.payLinkId).catch(() => null) : null
   return (
     <main>
-      <PayOrder order={publicOrder(order, merchant.name)} />
+      <PayOrder order={publicOrder(order, merchant.name)} what={link && link.merchantId === merchant.id ? link.title : null} />
     </main>
   )
 }
