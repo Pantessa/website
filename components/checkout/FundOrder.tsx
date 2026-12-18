@@ -35,6 +35,8 @@ export default function FundOrder({ orderId, payer, merchant, onStarted, childre
     <WaysToPay
       endpoint={`/api/checkout/orders/${orderId}/fund`}
       payer={payer}
+      // The checkout layout: the picked way named above the button, then a few other ways, the rest behind "Show all".
+      focused
       words={{ ...ORDER_WORDS, lastStep: (a) => `Pay ${a.amountUsdc} USDC to ${merchant}` }}
       onAsk={(ask) => {
         onStarted?.()

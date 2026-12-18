@@ -236,6 +236,12 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       <p className="cko__usdc mono">
         {order.amountUsdc} USDC on {order.chain}
       </p>
+      {/* The hold's countdown sits with the amount it holds, above the button and the ways to pay. */}
+      {payable(order.status) && left !== null && (
+        <p className="cko__clock mono" data-cko-clock>
+          {left > 0 ? `This price is held for ${clock(left)}` : 'Time is up. Checking the order...'}
+        </p>
+      )}
 
       {payable(order.status) && (
         <>
@@ -247,11 +253,6 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
             </FundOrder>
           ) : (
             payBlock
-          )}
-          {left !== null && (
-            <p className="cko__clock mono" data-cko-clock>
-              {left > 0 ? `This price is held for ${clock(left)}` : 'Time is up. Checking the order...'}
-            </p>
           )}
           {order.status === 'funding' && !step && (
             <p className="cko__fine" data-cko-funding>
