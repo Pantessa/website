@@ -55,6 +55,9 @@ export interface WayNode {
   tone: NodeTone
   /** What pressing this node does ("Pay from Ethereum"); null when the story cannot start here. */
   pick: string | null
+  /** The share of the order this holding covers, 0 to 1 (the picture's arc length). Absent or null
+   *  when no balance stands behind the node (a venue's quote, the card, a chain that did not read). */
+  cover?: number | null
 }
 
 export interface WayAct {
@@ -137,7 +140,10 @@ function statusWord(c: WalletChain, settlePays: boolean): string {
   }
 }
 
-const walletNode = (c: WalletChain, settlePays: boolean, pick: string | null): WayNode => ({
+/** A holding's dollars over the order's, as read: the plan decides who pays, this only measures. */
+export const coverOf = (heldUsd: number | null, orderUsd: number): number | null => (heldUsd == null || !(orderUsd > 0) ? null : Math.max(0, Math.min(1, heldUsd / orderUsd)))
+
+const walletNode = (c: WalletChain, settlePays: boolean, pick: string | null, orderUsd: number): WayNode => ({
   key: chainKey(c.chainId),
   chainId: c.chainId,
   title: c.name,
@@ -145,6 +151,7 @@ const walletNode = (c: WalletChain, settlePays: boolean, pick: string | null): W
   word: statusWord(c, settlePays),
   tone: c.status,
   pick,
+  cover: c.status === 'unread' ? null : c.status === 'pays' ? 1 : coverOf(c.usd, orderUsd),
 })
 
 /** The ways this market has, in the order the choice shows them. */
@@ -274,7 +281,7 @@ function marketPlan(sym: string, usd: number, routes: readonly RouteQuote[], wal
   // A chain the story can start from: the buy's own chain when it pays, else one the plan gave a row.
   const payable = (c: WalletChain): boolean => c.status === 'pays' && (c.settle || !!fundFrom(c.chainId))
   const payers = chains.filter(payable)
-  const nodes = chains.map((c) => walletNode(c, settlePays, payers.length > 1 && payable(c) ? `Pay from ${c.name}` : null))
+  const nodes = chains.map((c) => walletNode(c, settlePays, payers.length > 1 && payable(c) ? `Pay from ${c.name}` : null, usd))
   // The chain the visitor pressed, while it can still pay.
   const chosen = pick ? payers.find((c) => chainKey(c.chainId) === pick) : undefined
   const pays = chains.filter((c) => c.status === 'pays').length

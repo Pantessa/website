@@ -16,7 +16,7 @@
 // for the same status, so the specimen reads like the real picture. The only
 // live number is the market's price, handed in by the panel.
 
-import type { WayNode, WayStep } from '@/components/markets/asset/ways-plan'
+import { coverOf, type WayNode, type WayStep } from '@/components/markets/asset/ways-plan'
 import { FUNDING_ORIGIN_CHAINS } from '@/lib/funding-origins'
 import { ROBINHOOD_CHAIN_ID, SPOT_CHAINS, venueChainLabel } from '@/lib/symbol-venues'
 import type { MiniKind, MiniSide } from './mini-market'
@@ -45,7 +45,7 @@ export interface SampleScan {
 const chainKey = (chainId: number) => `chain:${chainId}`
 const usdWord = (n: number) => `$${n.toLocaleString('en-US')}`
 const steps = (labels: string[], done: number): WayStep[] => labels.map((label, i) => ({ label, done: i < done }))
-const node = (chainId: number, value: string, word: string, tone: WayNode['tone']): WayNode => ({ key: chainKey(chainId), chainId, title: venueChainLabel(chainId), value, word, tone, pick: null })
+const node = (chainId: number, value: string, word: string, tone: WayNode['tone'], cover: number | null = null): WayNode => ({ key: chainKey(chainId), chainId, title: venueChainLabel(chainId), value, word, tone, pick: null, cover })
 const held = (chainId: number): number | null => SAMPLE_HOLDINGS[chainId] ?? null
 const holding = (usd: number | null) => (usd == null ? 'nothing to spend' : `${usdWord(usd)} ${SAMPLE_TOKEN}`)
 
@@ -77,11 +77,11 @@ export function sampleScan(input: { symbol: string; kind: MiniKind; side: MiniSi
 
   const nodes = scanned.map((id): WayNode => {
     const h = held(id)
-    if (id === settleId && !settlePays) return node(id, holding(h), 'THE BUY RUNS HERE', h == null ? 'nothing' : 'short')
+    if (id === settleId && !settlePays) return node(id, holding(h), 'THE BUY RUNS HERE', h == null ? 'nothing' : 'short', coverOf(h, usd))
     if (h == null) return node(id, holding(null), '', 'nothing')
-    if (!covers(id)) return node(id, holding(h), 'NOT ENOUGH', 'short')
+    if (!covers(id)) return node(id, holding(h), 'NOT ENOUGH', 'short', coverOf(h, usd))
     // With the money already where the buy runs, another chain's is not needed; a stock can be funded from any that covers it.
-    return id === payer || !settlePays ? node(id, holding(h), 'CAN PAY', 'pays') : node(id, holding(h), 'NOT NEEDED', 'idle')
+    return id === payer || !settlePays ? node(id, holding(h), 'CAN PAY', 'pays', 1) : node(id, holding(h), 'NOT NEEDED', 'idle', 1)
   })
   const pays = nodes.filter((n) => n.tone === 'pays').length
   const status = `SAMPLE WALLET · ${scanned.length} CHAINS SCANNED · ${pays > 0 ? `${pays} CAN PAY` : 'NONE CAN PAY'}`
