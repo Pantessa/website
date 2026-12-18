@@ -388,6 +388,11 @@ import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
 import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
 import { checkoutLinkDbPins, checkoutLinkPins, checkoutLinkServedPins, checkoutQuoteSignPins } from './checkout-link-pins'
+import { simplifyKeysPins } from './simplify-keys-pins'
+import { simplifyDashDbPins, simplifyDashPins, simplifyDashServedPins } from './simplify-dash-pins'
+import { simplifyDocsPins, simplifyDocsServedPins } from './simplify-docs-pins'
+import { simplifyScanPins, simplifyScanServedPins } from './simplify-scan-pins'
+import { simplifyPayPins } from './simplify-pay-pins'
 import { checkoutFundingDbPins, checkoutFundingPins } from './checkout-funding-pins'
 import { linkPayDbPins, linkPayPins } from './link-pay-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
@@ -37618,6 +37623,22 @@ async function main() {
   await checkoutLinkDbPins(check)
   await checkoutLinkServedPins(check, BASE)
   await checkoutQuoteSignPins(check, BASE)
+  // Squad simplify (2026-12-18): one secret key, the Earn / Spend overview, the docs and the pay page.
+  await simplifyKeysPins(check) // walks its own database and served pins
+  await simplifyDashPins(check)
+  {
+    const seeded = await simplifyDashDbPins(check)
+    try {
+      await simplifyDashServedPins(check, BASE, seeded?.owner ?? null)
+    } finally {
+      await seeded?.cleanup()
+    }
+  }
+  await simplifyDocsPins(check)
+  await simplifyDocsServedPins(check, BASE)
+  await simplifyScanPins(check)
+  await simplifyScanServedPins(check, BASE)
+  await simplifyPayPins(check)
 
   // THE WAYS TO PAY ON A LINK LANDING (2026-12-18, lib/link-pay): Checkout's list for a link that is a dollar buy on
   // Base. Which links get it, the plan and its sentences, the gas leg, the fences (an outbound link gets no plan, the
