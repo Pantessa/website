@@ -101,8 +101,8 @@ export async function simplifyScanPins(check: Check): Promise<void> {
   )
   const doors = build.doors.map((x) => x.href)
   check(
-    'scan (build): the Build side leads with Checkout: primary door /docs/checkout, then /dashboard/checkout; nothing points at the desk',
-    build.doors[0]?.href === '/docs/checkout' && build.doors[0]?.kind === 'primary' && doors.includes('/dashboard/checkout') && !doors.some((h) => /desk/.test(h)) && build.line.length <= 64,
+    'scan (build): the Build side leads with Checkout: primary door /docs/checkout (a plain docs link: the tour\'s one sign-in door stays the wallet); nothing points at the desk',
+    build.doors[0]?.href === '/docs/checkout' && build.doors[0]?.kind === 'primary' && !doors.some((h) => h.startsWith('/dashboard')) && !doors.some((h) => /desk/.test(h)) && build.line.length <= 64,
     doors.join(' '),
   )
   const newCopy = [build.claim, build.line, build.body, ...build.facts, ...S.BUILD_TABS.flatMap((t) => [t.says, ...t.points])].join(' ')

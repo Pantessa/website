@@ -21,7 +21,6 @@ export const meta: TourSideMeta = {
   facts: ['Pantessa never holds the money', 'No request can name where the money goes', 'The buyer approves the payment in their own wallet'],
   doors: [
     { label: 'Take a payment', href: '/docs/checkout', kind: 'primary' },
-    { label: 'Set up Checkout', href: '/dashboard/checkout', kind: 'quiet' },
     { label: 'Embed the chat', href: '/docs/embed', kind: 'quiet' },
   ],
   asks: [],
