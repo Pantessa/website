@@ -216,6 +216,17 @@ export default function PayOrder({ order: first, step }: { order: PublicOrder; s
   const back = hostOf(order.returnUrl)
   const fiat = order.displayCurrency === 'EUR' ? `€${order.displayAmount}` : `$${order.displayAmount}`
 
+  const payBlock = (
+    <>
+      <button type="button" className="btn btn--solid cko__pay" data-cko-pay disabled={busy !== null || left === 0} onClick={() => act('pay')}>
+        {busy ?? `Pay ${order.amountUsdc} USDC`}
+      </button>
+      <p className="cko__fine">
+        {here ? `From ${short(here)}.` : 'Connect your wallet when you press: it can pay with USDC, or with ETH and stocks it holds.'} One signature, no gas. The USDC goes straight to {order.merchant}.
+      </p>
+    </>
+  )
+
   return (
     <section className={step ? 'cko cko--step' : 'cko'} data-cko-status={order.status} data-cko-wallet={here ? 'connected' : 'none'}>
       <p className="cko__to mono">Pay</p>
@@ -227,12 +238,15 @@ export default function PayOrder({ order: first, step }: { order: PublicOrder; s
 
       {payable(order.status) && (
         <>
-          <button type="button" className="btn btn--solid cko__pay" data-cko-pay disabled={busy !== null || left === 0} onClick={() => act('pay')}>
-            {busy ?? `Pay ${order.amountUsdc} USDC`}
-          </button>
-          <p className="cko__fine">
-            {here ? `From ${short(here)}.` : 'From your own wallet. You connect it when you press.'} One signature, no gas. The USDC goes straight to {order.merchant}.
-          </p>
+          {/* A connected wallet gets the list of ways to pay (the Pay button is the "USDC on Base" way inside it);
+              anyone else, and the job card's step, gets the button alone. */}
+          {here && !step && left !== 0 ? (
+            <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()}>
+              {payBlock}
+            </FundOrder>
+          ) : (
+            payBlock
+          )}
           {left !== null && (
             <p className="cko__clock mono" data-cko-clock>
               {left > 0 ? `This price is held for ${clock(left)}` : 'Time is up. Checking the order...'}
@@ -243,9 +257,6 @@ export default function PayOrder({ order: first, step }: { order: PublicOrder; s
               You started converting what you hold into USDC. Finish it in the chat, or press Pay here once the USDC is in your wallet. If the time runs out first, nothing is charged and the USDC stays in your wallet.
             </p>
           )}
-          {/* Shown as soon as a wallet is connected, before any press: a buyer short of USDC sees what else can pay
-              (the panel draws nothing for a wallet that already holds the USDC). */}
-          {here && !step && left !== 0 && <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()} />}
         </>
       )}
       {order.status === 'processing' && (

@@ -351,11 +351,10 @@ try {
   const openShort = async (o) => {
     usdcOnBase = 0
     await goto(`${BASE}/pay/${o.id}`)
-    await until(`${PAY} && !${PAY}.disabled && document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
-    // The panel is there for a connected wallet BEFORE any press (a buyer on a live page did not find it behind the button).
+    await until(`document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
+    // The ways to pay are listed for a connected wallet with NO press (a buyer on a live page did not find them behind the button).
     upfront = await until(`['legs','short','none','direct','failed'].includes(${FUNDKIND}) ? ${FUNDKIND} : null`, 30000)
-    await press(PAY)
-    return until(`['legs','short','none','direct','failed'].includes(${FUNDKIND}) ? ${FUNDKIND} : null`, 30000)
+    return upfront
   }
   /** The plan's one press, then the chat with the job whose pay step is offered, then the payment in the job card. */
   const convertAndPay = async (o, tag) => {
@@ -405,9 +404,9 @@ try {
   const signsF = signs()
   const kindF = await openShort(oF)
   const textF = await ev(`${FUNDP}?.innerText ?? ''`)
-  check('F: a wallet with only ETH on Base is shown its ETH, ticked, with a one-conversion plan, the buffer in words and the signature count', kindF === 'legs' && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '1' && /0\.05\d* ETH on Base/.test(textF) && /Convert 0\.01\d+ ETH on Base/.test(textF) && /plus 3% \(at least \$0\.25\) for fees and price moves/.test(textF) && /About 2 signatures/.test(textF) && /Pay 49\.00 USDC to Casa do Drive/.test(textF), textF.slice(0, 300))
+  check('F: a wallet with only ETH on Base is shown its ETH, ticked, with a one-conversion plan, the buffer in words and the signature count', kindF === 'legs' && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '1' && /ETH on Base\s+0\.05\d* ETH/.test(textF) && /Convert 0\.01\d+ ETH on Base/.test(textF) && /plus 3% \(at least \$0\.25\) for fees and price moves/.test(textF) && /About 2 signatures/.test(textF) && /Pay 49\.00 USDC to Casa do Drive/.test(textF), textF.slice(0, 300))
   check('F: the plan asked the wallet for nothing', signs() === signsF)
-  check('F: the holdings panel was on the page before the Pay button was pressed', upfront === 'legs', String(upfront))
+  check('F: the ways to pay were listed with no press, and a wallet that cannot pay in USDC on Base is not shown the plain Pay button', upfront === 'legs' && (await ev(`${PAY} ? 1 : 0`)) === 0, String(upfront))
   await shot('checkout-F-plan.png')
   await convertAndPay(oF, 'F')
 
@@ -423,7 +422,7 @@ try {
   check('G: USDC on two chains, each short alone, is combined: both ticked, two conversions', kindG === 'legs' && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '2' && (await ev(`${SRC('arbitrum:USDC')}?.checked && ${SRC('optimism:USDC')}?.checked`)) === true)
   check('G: unticking one takes a real press', await press(SRC('optimism:USDC')))
   const shortG = await until(`${FUNDKIND} === 'short' ? (document.querySelector('[data-cko-fund-short]')?.textContent ?? '') : null`, 20000)
-  check('G: one chain alone does not cover it: the page says how much is covered, offers no start, and asks for nothing', /What is ticked covers \$30\.00 of the \$50\.47 needed/.test(shortG ?? '') && (await ev(`${START} ? 1 : 0`)) === 0, String(shortG))
+  check('G: one chain alone does not cover it: the page says how much is covered, offers no start, and asks for nothing', /What is picked covers \$30\.00 of the \$50\.47 needed/.test(shortG ?? '') && (await ev(`${START} ? 1 : 0`)) === 0, String(shortG))
   check('G: ticking it again takes a real press', await press(SRC('optimism:USDC')))
   check('G: both ticked covers it again', (await until(`${FUNDKIND} === 'legs' && ${START} && !${START}.disabled ? 1 : null`, 20000)) === 1)
   await shot('checkout-G-plan.png')
@@ -441,6 +440,24 @@ try {
   check('H: its order is untouched: open, not funding, its hold not extended', stillOpen.status === 'open' && stillOpen.funding === false && Math.round((new Date(stillOpen.expiresAt) - new Date(stillOpen.createdAt)) / 60000) === 15, JSON.stringify(stillOpen).slice(0, 160))
   await shot('checkout-H-nothing.png')
 
+  // I: a wallet that holds the USDC AND something else is shown both ways, and chooses.
+  holds([{ key: 'base', name: 'Base', nativeUsd: 150, holdings: [ethRow(0.05), usdcRow('0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', 60)] }])
+  const oI = await fundOrderOf()
+  const signsI = signs()
+  const kindI = await openShort(oI)
+  usdcOnBase = 60
+  const STATE = (id) => `document.querySelector('[data-cko-source="${id}"]')?.getAttribute('data-cko-source-state')`
+  check('I: a wallet holding the USDC and ETH is shown two ways to pay, USDC on Base picked, with the plain Pay button', kindI === 'direct' && (await ev(`${FUNDP}?.getAttribute('data-cko-ways')`)) === '2' && (await ev(STATE('base:USDC'))) === 'on' && (await ev(STATE('base:ETH'))) === 'off' && (await ev(`${PAY} && !${PAY}.disabled ? 1 : 0`)) === 1 && /2 ways to pay from this wallet/.test((await ev(`${FUNDP}?.innerText ?? ''`)) ?? ''), `${kindI} ${await ev(`${FUNDP}?.innerText ?? ''`)}`.slice(0, 300))
+  await shot('checkout-I-ways.png')
+  check('I: picking ETH takes a real press', await press(SRC('base:ETH')))
+  const sumI = await until(`${FUNDKIND} === 'legs' && ${START} ? (document.querySelector('[data-cko-fund-sum]')?.textContent ?? '') : null`, 20000)
+  check('I: with ETH picked the page plans one conversion for the whole order, the USDC row is unpicked and the plain Pay button is gone', /to cover this order plus/.test(sumI ?? '') && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '1' && (await ev(STATE('base:USDC'))) === 'off' && (await ev(`${PAY} ? 1 : 0`)) === 0, String(sumI).slice(0, 200))
+  await shot('checkout-I-eth.png')
+  check('I: picking USDC on Base again takes a real press', await press(SRC('base:USDC')))
+  check('I: back on USDC on Base the plain Pay button returns and no conversion is offered', (await until(`${FUNDKIND} === 'direct' && ${PAY} ? 1 : null`, 20000)) === 1 && (await ev(`${START} ? 1 : 0`)) === 0)
+  check('I: choosing between ways asked the wallet for nothing', signs() === signsI)
+  usdcOnBase = 0
+
   // A funding order that runs out says where the USDC is.
   holds([{ key: 'base', name: 'Base', nativeUsd: 150, holdings: [ethRow(0.05)] }])
   const oX = await fundOrderOf()
@@ -454,6 +471,7 @@ try {
   check('a funding order that runs out is expired, and the page says anything converted is still in the wallet as USDC', /Nothing was charged\. Anything you converted is still in your wallet as USDC\./.test(ranOut ?? ''), String(ranOut).slice(0, 200))
 
   // ── E: phone width ─────────────────────────────────────────────────────
+  holds([])
   const third = (await makeOrder()).body
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true }, sessionId)
   await goto(`${BASE}/pay/${third.id}`)

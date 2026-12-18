@@ -34,3 +34,12 @@
 .cko--step .cko__merchant { font-size: 16px; margin: 0 0 4px; }
 .cko--step .cko__amount { font-size: 24px; margin: 0 0 4px; }
 .cko--step .cko__usdc { margin: 0 0 12px; }
+
+/* The list of ways to pay (FundOrder, 2026-12-18): one row per holding, the row's whole width is the press. */
+.cko__fundhead { font-size: 14px; font-weight: 600; }
+.cko__source label { flex-wrap: wrap; row-gap: 2px; padding: 8px 0; min-height: 52px; }
+.cko__source[data-cko-source-state='on'] .cko__sourcename, .cko__source[data-cko-source-state='first'] .cko__sourcename { font-weight: 600; }
+.cko__source[data-cko-source-state='first'] label { cursor: default; }
+.cko__sourceheld { font-size: 12px; color: var(--muted); }
+.cko__sourceusd { flex-basis: 100%; text-align: left; padding-left: 26px; }
+.cko__fund > .cko__pay { width: 100%; }
