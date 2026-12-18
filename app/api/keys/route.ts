@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db'
 import { getSessionAddress } from '@/lib/auth'
-import { generateKey } from '@/lib/api-key'
+import { mintOrRotateKey, KEY_EXISTS_ERROR } from '@/lib/api-keys-one'
 import { agentSpentTodayByKey } from '@/lib/grant-store'
 import { requireRole } from '@/lib/org'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const MAX_KEYS_PER_OWNER = 20
-
-// List API keys. Never returns secrets or hashes — just enough to recognize
-// and revoke ("yf_a1b2c3d4…, last used Tuesday"). `?org=<id>` lists the org's
-// shared keys instead of the wallet's personal ones (member+ may view; org
-// keys are the org's connected agents, not any one member's).
+// List API keys, newest first. The first row is the account's key; any rows
+// after it are older keys from before one-key-per-account, still valid until
+// revoked. Never returns secrets or hashes. `?org=<id>` lists the org's keys
+// instead of the wallet's (member+ may view).
 export async function GET(req: NextRequest) {
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
@@ -40,15 +38,18 @@ export async function GET(req: NextRequest) {
   )
 }
 
-// Mint a key. SIWE-gated: only a wallet that proved itself in the browser can
-// create headless credentials. The plaintext appears in this response ONLY.
-// Pass `orgId` to mint an org key (admin+): it spends under the org's grant
-// and counts against the org's daily cap.
+// Create the account's one secret key, or roll it. SIWE-gated: only a wallet
+// that proved itself in the browser can create headless credentials. The
+// plaintext appears in this response ONLY. With a key already there the answer
+// is 409 unless the body says `{ "rotate": true }`, which replaces the newest
+// key (new secret, same row; the old secret stops working at once). Pass
+// `orgId` for the org's key (admin+).
 export async function POST(req: NextRequest) {
   const addr = await getSessionAddress()
   if (!addr) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 })
 
-  const body = await req.json().catch(() => ({}) as Record<string, unknown>)
+  const raw: unknown = await req.json().catch(() => null)
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
 
   const orgId = typeof body.orgId === 'string' && body.orgId ? body.orgId : null
   if (orgId) {
@@ -61,25 +62,19 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const count = await prisma.apiKey.count({
-    where: orgId ? { orgId } : { ownerAddress: addr, orgId: null },
-  })
-  if (count >= MAX_KEYS_PER_OWNER) {
-    return NextResponse.json(
-      { error: `Key limit reached (${MAX_KEYS_PER_OWNER}). Revoke one first.` },
-      { status: 400 },
-    )
-  }
-
   const label =
     typeof body.label === 'string' && body.label.trim()
       ? body.label.trim().slice(0, 80)
       : 'API key'
 
-  const { secret, hash, prefix } = generateKey()
-  const key = await prisma.apiKey.create({
-    data: { ownerAddress: addr, orgId, label, hash, prefix },
-    select: { id: true, label: true, prefix: true, orgId: true, createdAt: true },
-  })
-  return NextResponse.json({ ...key, secret }, { status: 201 })
+  // One secret key per account: a second create is refused with words unless
+  // the body asks to roll the newest key (lib/api-keys-one).
+  const result = await mintOrRotateKey({ ownerAddress: addr, orgId, label, rotate: body.rotate === true })
+  if (!result) {
+    return NextResponse.json({ error: KEY_EXISTS_ERROR, code: 'KEY_EXISTS' }, { status: 409 })
+  }
+  return NextResponse.json(
+    { ...result.key, secret: result.secret, rotated: result.action === 'rotate' },
+    { status: result.action === 'rotate' ? 200 : 201 },
+  )
 }
