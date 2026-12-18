@@ -9,6 +9,7 @@
     "pins:tv": "tsx scripts/tv-pins.ts",
     "pins:fills-on": "tsx scripts/fills-on-pins.ts",
     "pins:pool-feed": "tsx scripts/pool-feed-pins.ts",
+    "pins:robinhood-coins": "tsx scripts/robinhood-coins-pins.ts",
     "pins:core-actions": "tsx scripts/core-actions-pins.ts",
     "pins:embedded-wallet": "tsx scripts/embedded-wallet-pins.ts",
     "pins:dial": "tsx scripts/dial-pins.ts",

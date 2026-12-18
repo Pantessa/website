@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChartCandlestick, Grid3x3, Layers2, Minus, RectangleHorizontal, Rows3, ScrollText, Share2, TrendingDown, TrendingUp, X } from 'lucide-react'
 import { CHART_FEED_LABELS, DEFAULT_CHART_TF, chartPairFor, chartUnitOf, isHip3Pair, isLookOnlyPair, isPrintTf, sourceHasTf, type ChartTf } from '@/lib/charts'
+import { COIN_LOOK_VENUE } from '@/lib/robinhood-coins'
 import { PRINT_BAR_SPACING } from '@/lib/chart-viewport'
 import { chartLiveFeed, livePriceStats, tailIsLive, tailWords } from '@/lib/chart-live'
 import { CHART_STATE_MAX_LINES, serializeChartState, type ChartLine, type ChartState } from '@/lib/chart-state'
@@ -1163,7 +1164,7 @@ export default function AdvancedChart({
             {lookOnly ? (
               <>
                 <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: 'var(--muted-2)' }} />
-                delayed
+                {pair?.source === 'rhcoin' ? 'polled' : 'delayed'}
               </>
             ) : (
               <>
@@ -1399,7 +1400,7 @@ export default function AdvancedChart({
 
       <div className="mkt-chart__foot mono">
         {lookOnly ? (
-          <span>feed · index data · delayed up to 15 minutes · closes with its exchange</span>
+          <span>{pair?.source === 'rhcoin' ? `feed · ${COIN_LOOK_VENUE} · the coin's own pool trades · polled each minute · no order here` : 'feed · index data · delayed up to 15 minutes · closes with its exchange'}</span>
         ) : (
           <span>
             {poolChainId !== null

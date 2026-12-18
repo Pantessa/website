@@ -115,9 +115,11 @@ export function poolFeedPins(check: Check): void {
   const server = read('lib/pool-feed-server.ts')
   check('server: the pool comes from Uniswap\'s own factory by token address (never a search by ticker), against the chain\'s stable and wrapped ETH, every fee tier',
     /functionName: 'getPool', args: \[token\.address, q\.address, fee\]/.test(server) && /UNI_V3_FACTORY\[chainId\]/.test(server) && /POOL_FEE_TIERS\.map/.test(server))
-  check('server: calls to the data host leave one at a time, a window is kept, and a refusal serves the last good window marked stale instead of nothing',
-    /function inLane/.test(server) && /return \{ candles: hit\.candles, stale: true \}/.test(server) && /WINDOW_TTL_MS = \d\d_000/.test(server))
-  check('server: the data host is read without a key (nothing here reads the environment)', !/process\.env/.test(server) && /https:\/\/api\.geckoterminal\.com\/api\/v2/.test(server))
+  // RE-PINNED 2026-12-17: the lane moved to lib/pool-host so the Robinhood Chain coins (lib/robinhood-coins-server) share its one call budget.
+  const host = read('lib/pool-host.ts')
+  check('server: calls to the data host leave one at a time (the ONE lane in lib/pool-host, shared by every reader), a window is kept, and a refusal serves the last good window marked stale instead of nothing',
+    /function inLane/.test(host) && /CALL_GAP_MS = 1_\d00/.test(host) && /poolHostGet\(/.test(server) && !/fetch\(/.test(server) && /return \{ candles: hit\.candles, stale: true \}/.test(server) && /WINDOW_TTL_MS = \d\d_000/.test(server))
+  check('server: the data host is read without a key (nothing here reads the environment)', !/process\.env/.test(server) && !/process\.env/.test(host) && /https:\/\/api\.geckoterminal\.com\/api\/v2/.test(host))
 
   const route = read('app/api/charts/pool/route.ts')
   check('route: "is there a pool" never reads the data host (it answers before any candle read), and a miss is never kept by the CDN',

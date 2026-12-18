@@ -16,6 +16,12 @@
 // (connect to act; the wallet signature is the gate). A neighbour with no
 // order here (a Hyperliquid builder market) is a chart to open.
 //
+// A pool-charted Robinhood Chain coin (lib/robinhood-coins, 2026-12-17) wears
+// the same card with its own two sentences (lib/macro lookOnlyNoActLine and
+// lookOnlySourceLine): Pantessa does not build a trade for it, and the price
+// is the coin's own pool. It names no neighbour: nothing listed here stands
+// in for a coin, so the card carries no chip at all.
+//
 // Two seats, one component: the right column on a desktop (`rail`), and the
 // main column under the tabs on a phone (`page`), where the rail sits a
 // screen away. markets.css shows one of them per posture.
@@ -24,7 +30,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { CornerDownLeft } from 'lucide-react'
 import { chartPairFor, type ChartPair } from '@/lib/charts'
-import { LOOK_ONLY_HEAD, LOOK_ONLY_SOURCE_LINE, LOOK_ONLY_SUB, lookOnlyNear, lookOnlyNoActLine, lookOnlySpoken } from '@/lib/macro'
+import { LOOK_ONLY_HEAD, LOOK_ONLY_SUB, lookOnlyNear, lookOnlyNoActLine, lookOnlySourceLine, lookOnlySpoken } from '@/lib/macro'
 import { quickActs } from '@/lib/symbol-venues'
 import { canTradeAsk } from '@/lib/trade-venue-gate'
 import { useTradable } from '@/lib/use-tradable'
@@ -78,7 +84,7 @@ export default function LookOnlyCard({
         <span className="mk-look__sub mono">{LOOK_ONLY_SUB}</span>
       </div>
       <p className="mk-look__line">{lookOnlyNoActLine(pair.symbol)}</p>
-      <p className="mk-look__source">{LOOK_ONLY_SOURCE_LINE}</p>
+      <p className="mk-look__source">{lookOnlySourceLine(pair.symbol)}</p>
       {chips.length > 0 && (
         <>
           <p className="mk-look__lab mono">The closest thing listed here</p>

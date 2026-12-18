@@ -26,9 +26,18 @@
 // errors, and a short memory of a failure so a down host is not hammered by
 // every poll. The payload's meaning (the exchange's own bar grid, the
 // trailing price point, the daily re-stamp) is lib/index-data — pure, pinned.
+//
+// Pool-charted Robinhood Chain coins (source 'rhcoin', 2026-12-17) read the
+// coin's own pinned pool from the pool feed's data host, through that feed's
+// lane and caches (lib/pool-feed-server coinPoolOf + loadPoolWindow): one
+// call per pool and frame, kept about 45 seconds, the last good window served
+// while the host refuses. One window (380 bars) is both the chart's and the
+// deep series, so the technicals cost no second call.
 
 import { aggregateCandles, resolveChartPair, type Candle, type ChartFeed, type ChartPair, type ChartSource, type ChartTf } from '@/lib/charts'
 import { indexCandlesOf, type IndexChartPayload } from '@/lib/index-data'
+import { POOL_WINDOW_BARS, coinPoolOf, loadPoolBefore, loadPoolWindow } from '@/lib/pool-feed-server'
+import { robinhoodCoinByPool } from '@/lib/robinhood-coins'
 
 const TTL_MS = 5_000
 /** Deep series (the technicals + the chart's warm-up) change slowly and cost
@@ -342,7 +351,20 @@ async function fetchIndex(host: string, tf: ChartTf, deep = false): Promise<Cand
   return candles
 }
 
+/** How far back the pool data host's free tier reads (it refuses older asks). A day inside the limit. */
+const COIN_HOST_HISTORY_SEC = 179 * 86_400
+/** A pool-charted coin's window. `pool` is the registry's own pool key (chartPairFor wrote it), never a visitor's string. */
+async function fetchChainCoin(pool: string, tf: ChartTf, deep: boolean): Promise<Candle[]> {
+  const coin = robinhoodCoinByPool(pool)
+  const resolved = coin ? coinPoolOf({ symbol: coin.symbol, source: 'rhcoin', pair: coin.pool, label: `${coin.symbol} / USD` }) : null
+  if (!resolved) throw new Error('not a pinned pool')
+  const { candles } = await loadPoolWindow(resolved, tf)
+  if (candles.length === 0) throw new Error('pool empty')
+  return deep ? candles : candles.slice(-MAX_CANDLES)
+}
+
 function fetchSeries(source: ChartSource, pair: string, tf: ChartTf, deep: boolean): Promise<Series> {
+  if (source === 'rhcoin') return fetchChainCoin(pair, tf, deep).then((candles) => ({ feed: 'rhcoin', candles }))
   if (source === 'coinbase') return fetchCoinbase(pair, tf, deep).then((candles) => ({ feed: 'coinbase', candles }))
   if (source === 'hyperliquid') return fetchHyperliquid(pair, tf, deep).then((candles) => ({ feed: 'hyperliquid', candles }))
   if (source === 'index') return fetchIndex(pair, tf, deep).then((candles) => ({ feed: 'index', candles }))
@@ -479,6 +501,21 @@ export async function loadCandlesBefore(symbolRaw: string, tf: ChartTf, before: 
   if (!pair) return null
   // The stock venues and the index host serve fixed spans, not time windows:
   // an older page is a slice of the deep series.
+  // A pool-charted coin pages its own pool (the pool feed's page reader and cache).
+  if (pair.source === 'rhcoin') {
+    const pool = coinPoolOf(pair)
+    if (!pool) return null
+    // The data host's free tier answers nothing older than 180 days (a 401,
+    // which would read as "feed down"), and a young pool has nothing before
+    // its first bar: both are the END of history, said without a host call.
+    const window = await loadPoolWindow(pool, tf).catch(() => null)
+    const first = window?.candles[0]?.t
+    const pastHost = before < Date.now() / 1000 - COIN_HOST_HISTORY_SEC
+    const pastBirth = first !== undefined && window!.candles.length < POOL_WINDOW_BARS && before <= first
+    if (pastHost || pastBirth) return { pair, page: { feed: 'rhcoin', older: [], exhausted: true } }
+    const page = await loadPoolBefore(pool, tf, before)
+    return { pair, page: { feed: 'rhcoin', older: page.older.slice(-PAGE_BARS), exhausted: page.exhausted } }
+  }
   if (pair.source === 'robinhood' || pair.source === 'index') {
     const deep = await loadCandleSeries(symbolRaw, tf, { deep: true })
     if (!deep) return null

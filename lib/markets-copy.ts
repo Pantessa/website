@@ -99,7 +99,7 @@ export const FEED_NOTE =
 // Robinhood-Chain stocks trade 24/7 on-chain while the underlying tape
 // closes — every stock header shows BOTH, never just one.
 
-export type SessionKind = 'stock' | 'spot' | 'perp' | 'index'
+export type SessionKind = 'stock' | 'spot' | 'perp' | 'index' | 'chaincoin'
 
 /** NYSE regular session in ET, weekdays — good enough for a header line;
  *  the venue's own `session` from /api/quotes wins when present. */
@@ -119,14 +119,17 @@ export function sessionLine(kind: SessionKind, opts: { exchangeOpen?: boolean; n
   }
   if (kind === 'perp') return '24/7 · Hyperliquid perps'
   if (kind === 'index') return 'Index data · delayed'
+  // A pool-charted Robinhood Chain coin (lib/robinhood-coins): no exchange session, and no venue here trades it.
+  if (kind === 'chaincoin') return '24/7 · Robinhood Chain pool'
   return '24/7 · Coinbase spot'
 }
 
 /** Which session kind a chart source implies. */
-export function sessionKindFor(source: 'coinbase' | 'hyperliquid' | 'robinhood' | 'index' | null | undefined): SessionKind {
+export function sessionKindFor(source: 'coinbase' | 'hyperliquid' | 'robinhood' | 'index' | 'rhcoin' | null | undefined): SessionKind {
   if (source === 'robinhood') return 'stock'
   if (source === 'hyperliquid') return 'perp'
   if (source === 'index') return 'index'
+  if (source === 'rhcoin') return 'chaincoin'
   return 'spot'
 }
 

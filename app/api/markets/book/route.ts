@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
   if (!pair) return NextResponse.json({ error: 'no chart for that symbol' }, { status: 404, headers: { 'cache-control': 'no-store' } })
   // A look-only index has no order book anywhere: refused by name, no venue asked.
   if (pair.source === 'index') return NextResponse.json({ error: 'an index has no order book' }, { status: 400, headers: { 'cache-control': 'no-store' } })
+  // Nor has a pool-charted Robinhood Chain coin: it trades in a pool, and a book that wears its ticker elsewhere is another asset's.
+  if (pair.source === 'rhcoin') return NextResponse.json({ error: 'a pool-charted coin has no order book' }, { status: 400, headers: { 'cache-control': 'no-store' } })
   const coin = pair.source === 'hyperliquid' ? pair.pair : pair.symbol
   const hit = cache.get(coin)
   if (hit && Date.now() - hit.at < TTL_MS) return NextResponse.json(hit.body, { headers: { 'cache-control': 'public, max-age=5' } })

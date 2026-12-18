@@ -23,6 +23,9 @@
 //                 previous session's close, the session is read off the
 //                 print's age (lib/index-data), and a host that does not
 //                 answer serves the last good quote for a while, then omits.
+//   rhcoin      — the pool-charted Robinhood Chain coins (lib/robinhood-coins):
+//                 ONE call to the pool data host prices every coin in the
+//                 registry (lib/robinhood-coins-server), kept a minute.
 //
 // Cost scales with SYMBOLS, not users: a quote is cached per symbol for
 // QUOTE_TTL_MS, in-flight reads are shared, and a feed miss omits the
@@ -32,6 +35,7 @@
 import { chartPairFor, resolveChartPair, type ChartPair } from '@/lib/charts'
 import { hlPerpUniverseFresh, primeHlUniverse } from '@/lib/hl-universe'
 import { indexQuoteOf, type IndexChartPayload } from '@/lib/index-data'
+import { COIN_QUOTE_TTL_MS, readCoinQuotes } from '@/lib/robinhood-coins-server'
 import { normalizeWatchSymbol, sessionFor, type Quote } from '@/lib/watchlists'
 
 export const QUOTE_TTL_MS = 15_000
@@ -498,6 +502,7 @@ export async function readQuotes(symbolsRaw: readonly string[]): Promise<QuoteRe
   const coins = fresh.filter((f) => f.pair.source === 'coinbase')
   const perps = fresh.filter((f) => f.pair.source === 'hyperliquid')
   const indexes = fresh.filter((f) => f.pair.source === 'index')
+  const chainCoins = fresh.filter((f) => f.pair.source === 'rhcoin')
 
   // One batch promise per ROBINHOOD_BATCH_MAX stocks; each symbol's inflight
   // entry resolves off its own chunk, so one refused chunk falls back alone.
@@ -540,6 +545,11 @@ export async function readQuotes(symbolsRaw: readonly string[]): Promise<QuoteRe
     )
   })
   for (const p of perps) settle(p.symbol, fetchHyperliquid(p.pair))
+  // Every pool-charted coin off ONE read of the data host (never a call per coin).
+  if (chainCoins.length) {
+    const read = readCoinQuotes()
+    for (const c of chainCoins) settle(c.symbol, read.then((m) => { const row = m.get(c.symbol); return row ? quoteOf(row.last, row.prev, 'rhcoin', c.pair, row.asOf) : null }), COIN_QUOTE_TTL_MS)
+  }
   // The index host is unofficial: when it errors, the last good quote stands
   // in for a while (it is delayed data either way) before the symbol is omitted.
   for (const ix of indexes) {

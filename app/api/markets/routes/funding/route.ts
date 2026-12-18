@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { chartPairFor, resolveChartPair } from '@/lib/charts'
+import { chartPairFor, isLookOnlyPair, resolveChartPair } from '@/lib/charts'
 import { primaryStable } from '@/lib/chains'
 import { scanFundingSources, type FundingScan } from '@/lib/funding-plan'
 import { readFundingShortfall, robinhoodBuyNeedUsd, ROBINHOOD_CHAIN_ID, type FundingShortfall } from '@/lib/lifi-bridge'
@@ -91,7 +91,8 @@ export async function GET(req: NextRequest) {
   // A perp chart or a coin whose home isn't an EVM chain has no spot buy for
   // money to land on — the venue map lists no funding for it either.
   // …and a look-only index has no buy at all.
-  if (pair.source === 'hyperliquid' || pair.source === 'index' || (pair.source !== 'robinhood' && tokenHome(sym))) {
+  // …nor has a pool-charted Robinhood Chain coin (lib/charts isLookOnlyPair).
+  if (pair.source === 'hyperliquid' || isLookOnlyPair(pair) || (pair.source !== 'robinhood' && tokenHome(sym))) {
     return reply({ routes: [], notes: [], state: 'none', failed: [] })
   }
 
@@ -137,7 +138,7 @@ async function compoundLegs(
   if (buyRaw !== null && buyRaw !== '0' && buyRaw !== '1') return NextResponse.json({ error: 'buy must be 0 or 1.' }, { status: 400 })
   const stock = pair.source === 'robinhood'
   const buy = stock || buyRaw !== '0'
-  const perpOnly = pair.source === 'hyperliquid' || pair.source === 'index' || (!stock && !!tokenHome(sym))
+  const perpOnly = pair.source === 'hyperliquid' || isLookOnlyPair(pair) || (!stock && !!tokenHome(sym))
   const destChainId = perpOnly ? null : stock ? ROBINHOOD_CHAIN_ID : (chainId ?? fundDestChainFor(sym))
 
   const reply = (plan: FundLegsPlan, cached = false) =>

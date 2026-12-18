@@ -17,7 +17,7 @@
 // minute ago that the quoter hasn't priced is real).
 
 import { APP_CHAINS, chainById, publicClientFor } from '@/lib/chains'
-import { chartPairFor } from '@/lib/charts'
+import { chartPairFor, isLookOnlyPair } from '@/lib/charts'
 import { dynamicTokenByAddress, ensureTokenList } from '@/lib/token-list'
 import { STOCK_CHAIN_ID, getWalletViewCached, robinhoodStockTokens, type WalletChainView } from '@/lib/wallet-view'
 import { normalizeWatchSymbol, type HeldSymbol } from '@/lib/watchlists'
@@ -46,7 +46,8 @@ type CuratedLookup = (chainId: number, address: string) => string | null
  *  wallet cannot hold one (lib/charts isLookOnlyPair). */
 function heldCoinSymbol(symbol: string): string | null {
   const pair = chartPairFor(symbol)
-  return pair && pair.source !== 'robinhood' && pair.source !== 'index' ? pair.symbol : null
+  // …and a pool-charted Robinhood Chain coin is never matched by ticker (look-alike tokens wear it).
+  return pair && pair.source !== 'robinhood' && !isLookOnlyPair(pair) ? pair.symbol : null
 }
 
 function watchSymbolForRow(chainId: number, h: HoldingRow, curated: CuratedLookup, stocks: ReadonlySet<string>): string | null {

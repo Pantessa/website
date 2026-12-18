@@ -81,10 +81,11 @@ export function starterDoor(message: string): StarterTurn | null {
     // A look-only index ("vix", "dxy"): the chart is the whole answer — no
     // buy chip for a thing nothing listed here trades (lib/charts).
     if (sym && isLookOnlySymbol(sym)) {
+      const what = chartPairFor(sym)?.source === 'rhcoin' ? 'a coin on Robinhood Chain that Pantessa does not build a trade for' : 'an index'
       return {
         kind: 'asset',
         buildPath: 'native-starter',
-        reply: `📈 ${sym} is an index — here to read. Open its chart: the frames, the drawing tools and alerts all work, and nothing on it is an order.`,
+        reply: `📈 ${sym} is ${what} — here to read. Open its chart: the frames, the drawing tools and alerts all work, and nothing on it is an order.`,
         clarify: { question: `${sym}: what next?`, options: [{ label: `Show me the ${sym} chart`, resume: `Show me the ${sym} chart` }] },
       }
     }

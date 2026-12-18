@@ -14,7 +14,7 @@
 // as an order on an index: a sentence that only MENTIONS one ("buy $25 of
 // SPY when the VIX is over 20") targets SPY and never reaches here.
 
-import { chartIndexFor, chartPairFor } from '@/lib/charts'
+import { chartIndexFor, chartPairFor, lookOnlyRefusal } from '@/lib/charts'
 import type { ClarifyRequest } from '@/lib/clarify'
 import { lookOnlyNear, lookOnlySpoken } from '@/lib/macro'
 import { lookOnlyTarget } from '@/lib/trade-venue-gate'
@@ -39,6 +39,19 @@ export function lookOnlyDoor(message: string): LookOnlyTurn | null {
   const text = message.trim()
   if (!text || text.length > 200) return null
   const target = lookOnlyTarget(text)
+  // A pool-charted Robinhood Chain coin (lib/robinhood-coins): the coin's own
+  // sentence, and its chart. No neighbour is offered: nothing listed here
+  // stands in for a coin.
+  const coinPair = target ? chartPairFor(target) : null
+  if (coinPair?.source === 'rhcoin') {
+    const coin = coinPair.symbol
+    return {
+      buildPath: 'native-look-only',
+      symbol: coin,
+      reply: `🧭 ${lookOnlyRefusal(coin)} Nothing was built.`,
+      clarify: { question: `${coin}: open the chart`, options: [{ label: `Show me the ${coin} chart`, resume: `Show me the ${coin} chart` }] },
+    }
+  }
   const index = target ? chartIndexFor(target) : null
   if (!index) return null
   const sym = index.symbol

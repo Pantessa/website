@@ -48,6 +48,7 @@ export async function loadDialBars(asked: string[], days: number): Promise<DialB
     if (got === null) return { ok: false, refusal: `${sym} has no chart here, so the paper run cannot walk it.`, retry: false }
     const { pair, series: s } = got
     if (pair.source === 'index') return { ok: false, refusal: `${pair.symbol} is an index to look at, not something to trade.`, retry: false }
+    if (pair.source === 'rhcoin') return { ok: false, refusal: `${pair.symbol} is a coin Pantessa does not build a trade for, so the paper run cannot walk it.`, retry: false }
     if (pair.source === 'robinhood') {
       return { ok: false, refusal: `${pair.symbol} is a stock, and stocks keep a different clock. The paper run takes crypto only for now.`, retry: false }
     }

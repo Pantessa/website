@@ -54,7 +54,7 @@
 //    DM         X = H+2L+C (C<O) · 2H+L+C (C>O) · H+L+2C (C=O);  P=X/4  R1=X/2−L  S1=X/2−H  (no R2/R3)
 // ─────────────────────────────────────────────────────────────────────────
 
-import type { Candle, ChartSource, ChartTf } from '@/lib/charts'
+import { isLookOnlySource, type Candle, type ChartSource, type ChartTf } from '@/lib/charts'
 import { autoSellLive } from '@/lib/autopilot-live'
 import { tokenHome } from '@/lib/token-home'
 
@@ -732,7 +732,8 @@ export function verdictChips(input: ChipInput): ChartAction[] {
   // A look-only index (US10Y, VIX… lib/charts): the gauges read its candles
   // like any tape, and the verdict carries NO order — nothing listed here
   // trades an index, so a "Buy $25 of VIX" chip could only end in a refusal.
-  if (input.source === 'index') return []
+  // The same for a pool-charted Robinhood Chain coin: Pantessa builds no trade for it.
+  if (isLookOnlySource(input.source)) return []
   const sym = input.symbol.toUpperCase()
   const perp = input.source === 'hyperliquid' || !!tokenHome(sym)
   const stock = input.source === 'robinhood' && !perp

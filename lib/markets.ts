@@ -12,6 +12,7 @@ import { ROBINHOOD_TICKERS, ROBINHOOD_TICKER_NAMES, perpTwinCompany } from '@/li
 import { APP_CHAINS } from '@/lib/chains'
 import { writeDepthParams, type DepthSettings } from '@/lib/depth'
 import { LOOK_ONLY_VENUE, lookOnlySessionLine, macroName } from '@/lib/macro'
+import { COIN_LOOK_VENUE, COIN_SESSION_LINE, robinhoodCoinFor } from '@/lib/robinhood-coins'
 
 // ── Sections ────────────────────────────────────────────────────────────────
 
@@ -178,7 +179,7 @@ export function marketSections(): MarketSection[] {
 export function symbolName(symbol: string): string {
   const pair = chartPairFor(symbol)
   const sym = pair?.symbol ?? symbol.toUpperCase()
-  return ROBINHOOD_TICKER_NAMES[sym] ?? COIN_NAMES[sym] ?? macroName(sym) ?? perpTwinCompany(sym) ?? sym
+  return ROBINHOOD_TICKER_NAMES[sym] ?? COIN_NAMES[sym] ?? macroName(sym) ?? perpTwinCompany(sym) ?? robinhoodCoinFor(sym)?.name ?? sym
 }
 
 /** What /t/<symbol> can honestly say about a symbol with no chart.
@@ -210,6 +211,8 @@ export function venueLabel(pair: ChartPair | null): string {
   if (pair.source === 'hyperliquid') return 'Hyperliquid perps'
   // A look-only index is not a venue: the chip says whose number it is.
   if (pair.source === 'index') return LOOK_ONLY_VENUE
+  // A pool-charted Robinhood Chain coin: the chip names the pool's chain, never a venue it does not trade on.
+  if (pair.source === 'rhcoin') return COIN_LOOK_VENUE
   return 'Coinbase spot'
 }
 
@@ -277,6 +280,8 @@ export function sessionState(pair: ChartPair | null, now: Date = new Date()): Se
   // session off the quote's own print (lib/macro lookOnlySessionLine) and
   // hands it in. With no quote yet, the neutral words and no open/closed dot.
   if (pair?.source === 'index') return { token: '24/7', tape: null, line: lookOnlySessionLine(null) }
+  // A pool-charted coin trades round the clock on its chain: no exchange session, no stock copy.
+  if (pair?.source === 'rhcoin') return { token: '24/7', tape: null, line: COIN_SESSION_LINE }
   if (pair) return { token: '24/7', tape: null, line: 'Spot trades 24/7' }
   return { token: '24/7', tape: null, line: 'No candle feed yet — still tradable in chat' }
 }

@@ -1075,6 +1075,15 @@ async function handleChatTurn(req: NextRequest): Promise<Response> {
           buildPath: 'native-chart',
         })
       }
+      // A pool-charted Robinhood Chain coin (lib/robinhood-coins): the same
+      // promise withheld, in the coin's own words.
+      if (pair.source === 'rhcoin') {
+        return NextResponse.json({
+          reply: `📈 Here's the ${pair.label} chart (${pair.symbol}, from the coin's own pool on Robinhood Chain). It is here to read: Pantessa does not build a trade for ${pair.symbol}.`,
+          chart: { symbol: pair.symbol, label: pair.label, source: pair.source, url: `/t/${pair.symbol}` },
+          buildPath: 'native-chart',
+        })
+      }
       return NextResponse.json({
         reply: `📈 Here's the live ${pair.label} chart (${pair.source === 'coinbase' ? 'Coinbase spot' : pair.source === 'hyperliquid' ? 'Hyperliquid perp' : 'Robinhood 24/7 stock'} candles). Tap an order on it and I'll build the transaction — your wallet signs.`,
         chart: { symbol: pair.symbol, label: pair.label, source: pair.source, url: `/t/${pair.symbol}` },

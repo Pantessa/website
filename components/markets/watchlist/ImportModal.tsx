@@ -128,7 +128,7 @@ export default function ImportModal({
                     const src = parsed.entries.find((e) => e.symbol === s)?.source
                     return (
                       <span key={s} className="wl__pill wl__pill--on">
-                        <TokenIcon symbol={s} size={14} {...(src === 'robinhood' ? { chain: 'Robinhood Chain' } : {})} />
+                        <TokenIcon symbol={s} size={14} {...(src === 'robinhood' || src === 'rhcoin' ? { chain: 'Robinhood Chain' } : {})} />
                         {s}
                       </span>
                     )

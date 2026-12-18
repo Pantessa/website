@@ -248,7 +248,9 @@ export default function TechnicalsTab({
   const feedNote =
     data?.source === 'index'
       ? 'delayed index data'
-      : data?.feed === 'yahoo'
+      : data?.source === 'rhcoin'
+        ? "the coin's own pool on Robinhood Chain"
+        : data?.feed === 'yahoo'
         ? "Yahoo Finance's tape (Robinhood's feed is down)"
         : data?.source === 'robinhood'
           ? "Robinhood's 24/7 tape"
@@ -303,7 +305,7 @@ export default function TechnicalsTab({
           {/* The caption belongs to the chips: a verdict that carries none (a look-only index) says what it is instead. */}
           {data && (
             <p className="mono mt-2 text-center text-[9.5px] uppercase tracking-[0.14em] text-[color:var(--muted-2)]">
-              {data.chips.length === 0 && pair.source === 'index' ? 'a reading · nothing here trades an index' : onAsk ? 'sends the ask · your wallet signs' : 'prefills chat · you send it'}
+              {data.chips.length === 0 && pair.source === 'rhcoin' ? 'a reading · Pantessa builds no trade for this coin' : data.chips.length === 0 && pair.source === 'index' ? 'a reading · nothing here trades an index' : onAsk ? 'sends the ask · your wallet signs' : 'prefills chat · you send it'}
             </p>
           )}
         </div>
@@ -333,7 +335,8 @@ export default function TechnicalsTab({
           its tape, not a TVL curve. Independent of the technicals read, so a
           short tape still gets its fundamentals. */}
       {/* …and not an index either: it has no protocol to measure. */}
-      {pair.source !== 'index' && pair.source !== 'robinhood' && <Fundamentals symbol={sym} />}
+      {/* …nor a pool-charted Robinhood Chain coin: a protocol found by its ticker would be somebody else's. */}
+      {pair.source !== 'index' && pair.source !== 'rhcoin' && pair.source !== 'robinhood' && <Fundamentals symbol={sym} />}
     </section>
   )
 }

@@ -30,7 +30,7 @@ export function pricescaleFor(price: number | null | undefined, unit: 'usd' | 'l
   return 10_000_000_000
 }
 
-const TYPE_OF: Readonly<Record<ChartPair['source'], string>> = { coinbase: 'crypto', hyperliquid: 'crypto', robinhood: 'stock', index: 'index' }
+const TYPE_OF: Readonly<Record<ChartPair['source'], string>> = { coinbase: 'crypto', hyperliquid: 'crypto', robinhood: 'stock', index: 'index', rhcoin: 'crypto' }
 
 /** The library's description of a pair. `lastPrice` only sizes the decimals. */
 export function symbolInfoFor(pair: ChartPair, lastPrice: number | null): TvSymbolInfo {

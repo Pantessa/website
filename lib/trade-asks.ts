@@ -4,7 +4,7 @@
 // contract), and the default chip row. Shared by the Trade panel, the symbol
 // page's header strip, the site-wide ask door and the harness.
 
-import { isChartOnlyPair, isHip3Pair, pairTicker, type ChartPair } from '@/lib/charts'
+import { isChartOnlyPair, isHip3Pair, isLookOnlyPair, pairTicker, type ChartPair } from '@/lib/charts'
 import { tokenHome } from '@/lib/token-home'
 import { autoSellLive } from '@/lib/autopilot-live'
 
@@ -57,8 +57,9 @@ export function sidesFor(pair: ChartPair): TradeSide[] {
   if (isHip3Pair(pair)) return ['buy', 'sell']
   if (pair.source === 'robinhood') return ['buy', 'sell']
   if (pair.source === 'hyperliquid') return ['buy', 'sell', 'protect']
-  // A look-only index (US10Y, VIX…): nothing listed here trades it, so it offers no side (lib/charts isLookOnlyPair).
-  if (pair.source === 'index') return []
+  // A look-only pair (lib/charts isLookOnlyPair): an index nothing listed here trades (US10Y, VIX…), or a
+  // Robinhood Chain coin Pantessa builds no trade for (HOOKR…). It offers no side.
+  if (isLookOnlyPair(pair)) return []
   if (tokenHome(pair.symbol)) return ['buy', 'sell']
   // A coin's protect is the Spot Guardian: only while it can be armed (lib/autopilot-live).
   return autoSellLive() ? ['buy', 'sell', 'protect'] : ['buy', 'sell']
@@ -133,8 +134,8 @@ export function execSidesFor(pair: ChartPair): ExecSide[] {
   if (isHip3Pair(pair)) return ['long', 'short']
   if (pair.source === 'robinhood') return ['buy', 'sell']
   if (pair.source === 'hyperliquid') return ['long', 'short', 'protect']
-  // A look-only index: no side, so no strip, no ticket, no suggestion.
-  if (pair.source === 'index') return []
+  // A look-only index or pool-charted coin: no side, so no strip, no ticket, no suggestion.
+  if (isLookOnlyPair(pair)) return []
   if (tokenHome(pair.symbol)) return ['long', 'short']
   const out: ExecSide[] = ['buy', 'sell']
   if (hasPerpCold(pair.symbol)) out.push('long', 'short')

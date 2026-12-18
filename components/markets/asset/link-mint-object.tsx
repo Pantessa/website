@@ -23,7 +23,7 @@ import CreateAccountButton from '@/components/CreateAccountButton'
 import { PantessaMark } from '@/components/Logo'
 import TokenIcon from '@/components/TokenIcon'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
-import { pairTicker, type ChartPair } from '@/lib/charts'
+import { onRobinhoodChain, pairTicker, type ChartPair } from '@/lib/charts'
 import { friendlyError } from '@/lib/friendly-error'
 import { linkEyebrow } from '@/lib/intent-links'
 import type { LinkRow } from '@/lib/intent-links-ui'
@@ -203,7 +203,7 @@ const shortUrl = (url: string) => url.replace(/^https?:\/\/(?:www\.)?/, '')
 export function LinkObject({ link, compact = false }: { link: LinkMintState; compact?: boolean }) {
   const { pair, ask, usd, sizes, pick, slug } = link
   if (!ask) return null
-  const markWhere = pair.source === 'robinhood' ? { chain: 'Robinhood Chain' } : {}
+  const markWhere = onRobinhoodChain(pair.source) ? { chain: 'Robinhood Chain' } : {}
   const url = slug ? absoluteUrl(`/i/${slug}`) : null
   return (
     <div className={`lmt-obj sk-card${compact ? ' lmt-obj--compact' : ''}${slug ? ' is-mine' : ''}`} data-link-object="" data-link-mine={slug ? '' : undefined}>

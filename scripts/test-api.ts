@@ -404,6 +404,7 @@ import { chartHeatLivePins, chartHeatPins } from './chart-heat-pins'
 import { tvLivePins, tvPins } from './tv-pins'
 import { fillsOnPins } from './fills-on-pins'
 import { poolFeedLivePins, poolFeedPins } from './pool-feed-pins'
+import { robinhoodCoinsLivePins, robinhoodCoinsPins } from './robinhood-coins-pins'
 import { scenarioLivePins, scenarioPins } from './scenario-pins'
 import { policyPoolBuilderPins } from './policy-pool-builder-pins'
 import { printAlertPins } from './print-alert-pins'
@@ -36833,6 +36834,9 @@ async function main() {
   // The chart's pool feed (2026-12-09): one Uniswap v3 pool on the chain a chart limit rests on, in place of the venue's candles.
   poolFeedPins(check)
   await poolFeedLivePins(check, BASE)
+  // Robinhood Chain coins charted from their own pinned pool, chart only (2026-12-17).
+  robinhoodCoinsPins(check)
+  await robinhoodCoinsLivePins(check, BASE)
   await tvLivePins(check, BASE)
   // Scenarios (2026-11-17): the Bull / Bear / Both buttons on the chart draw a setup by fixed rules; the structure, the record, the box the plan reads, the fence.
   scenarioPins(check)

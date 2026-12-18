@@ -57,7 +57,10 @@ export async function GET(req: NextRequest) {
   if (!pair) return NextResponse.json({ error: `${symbolRaw.toUpperCase()} is not a charted symbol.` }, { status: 404 })
   // A look-only index is not a thing a wallet holds: an empty position, no
   // reader asked (a token that merely wears the name "VIX" is not the VIX).
-  if (pair.source === 'index') {
+  // The same for a pool-charted Robinhood Chain coin: a balance found by
+  // its ticker could be a look-alike token's (lib/robinhood-coins), and no
+  // surface here acts on the coin.
+  if (pair.source === 'index' || pair.source === 'rhcoin') {
     const empty: SymbolPosition = { symbol: pair.symbol, address, spot: [], perp: null, lend: null, stake: null, dca: [], guardian: [], spotGuard: [], exits: [], totalUsd: 0, private: [], failed: [], updatedAt: new Date().toISOString() }
     return NextResponse.json(empty, { headers: { 'cache-control': 'no-store' } })
   }

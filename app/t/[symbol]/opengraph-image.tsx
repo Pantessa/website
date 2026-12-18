@@ -4,7 +4,7 @@ import { brandOgPalette } from '@/lib/brand-theme'
 import { gemMarkSvg } from '@/lib/og-marks'
 import { OG, OgChips, OgEyebrow, OgFrame, OgLockup, ogDataUri, ogDisplay, ogLabel, ogNum, type OgChip } from '@/lib/og-brand'
 import { brandOgFonts } from '@/lib/og-brand-fonts'
-import { CHART_FEED_LABELS, chartUnitOf, isLookOnlyPair, resolveChartPair, type Candle, type ChartFeed } from '@/lib/charts'
+import { CHART_FEED_LABELS, chartUnitOf, isIndexPair, isLookOnlyPair, resolveChartPair, type Candle, type ChartFeed } from '@/lib/charts'
 import { fmtIndexValue } from '@/lib/macro'
 import { READ_INDEX_VENUE_LINE, fmtReadAmount } from '@/lib/read'
 import { candleSvg, fmtOgPrice, symbolPageSeo } from '@/lib/markets-seo'
@@ -74,6 +74,8 @@ export default async function Image({ params }: Params) {
   // A look-only index (lib/charts): its value in its own unit — a yield in
   // percent, moved in basis points — and no promise of a trade on the card.
   const lookOnly = isLookOnlyPair(seo.pair)
+  // An index's card speaks of index data; a pool-charted coin's is a dollar chart that offers no trade.
+  const indexLook = isIndexPair(seo.pair)
   const unit = chartUnitOf(seo.pair)
   const bp = unit === 'yield' && n >= 2 ? (series.candles[n - 1].c - series.candles[n - 2].c) * 100 : null
   const move = unit === 'yield' ? bp : chg
@@ -81,7 +83,7 @@ export default async function Image({ params }: Params) {
   const arrow = move != null && move >= 0 ? '▲' : '▼'
   // The arrow is the sign: the amount beside it is unsigned ("▲ 0.5 bp", "▼ 1.23%").
   const chgLabel = move == null ? '' : unit === 'yield' ? `${arrow} ${fmtReadAmount({ unit }, move)} · 1D` : `${arrow} ${Math.abs(move).toFixed(2)}% · 1D`
-  const lastLabel = series.last == null ? '' : lookOnly && seo.pair ? fmtIndexValue(seo.pair, series.last) : unit === 'level' ? fmtOgPrice(series.last) : `$${fmtOgPrice(series.last)}`
+  const lastLabel = series.last == null ? '' : indexLook && seo.pair ? fmtIndexValue(seo.pair, series.last) : unit === 'level' ? fmtOgPrice(series.last) : `$${fmtOgPrice(series.last)}`
   const feedLabel = series.feed ? CHART_FEED_LABELS[series.feed] : seo.pair ? CHART_FEED_LABELS[seo.pair.source] : ''
   const session = seo.pair ? sessionLine(sessionKindFor(seo.pair.source)) : ''
   const chart = candleSvg(series.candles, { width: 1070, height: 224, up: UP, down: DOWN, grid: OG.rule, count: 60 })
@@ -106,7 +108,7 @@ export default async function Image({ params }: Params) {
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ ...ogDisplay(seo.symbol.length > 9 ? 56 : 72), lineHeight: 1 }}>{seo.symbol}</span>
             <span style={{ color: pal.muted, fontSize: 24, marginTop: 12 }}>
-              {seo.pair ? (lookOnly ? `${seo.name} · index data` : `${seo.name} · ${seo.pair.label}`) : `${seo.name} · no live chart yet`}
+              {seo.pair ? (indexLook ? `${seo.name} · index data` : `${seo.name} · ${seo.pair.label}`) : `${seo.name} · no live chart yet`}
             </span>
           </div>
           {series.last != null && (
@@ -123,7 +125,7 @@ export default async function Image({ params }: Params) {
           <img src={ogDataUri(chart)} width={1070} height={224} alt="" />
           {series.candles.length < 2 && (
             <div style={{ position: 'absolute', top: 0, left: 0, width: 1070, height: 224, display: 'flex', alignItems: 'center', justifyContent: 'center', color: pal.muted, fontSize: 24 }}>
-              {seo.pair ? (lookOnly ? 'Index data did not answer just now' : 'Live chart · feed warming up') : 'No live chart yet — tradable in chat'}
+              {seo.pair ? (indexLook ? 'Index data did not answer just now' : 'Live chart · feed warming up') : 'No live chart yet — tradable in chat'}
             </div>
           )}
         </div>
@@ -131,7 +133,7 @@ export default async function Image({ params }: Params) {
         {/* footer: what the link does + the feed / the footnote */}
         <div style={{ position: 'absolute', bottom: 60, left: 64, right: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <OgChips chips={chips} size={14} ink={pal.muted} />
-          <span style={{ ...ogLabel(12.5, pal.muted), flexShrink: 0 }}>{(lookOnly ? READ_INDEX_VENUE_LINE.split('.')[0] : TAPE_FOOTNOTE).toUpperCase()}</span>
+          <span style={{ ...ogLabel(12.5, pal.muted), flexShrink: 0 }}>{(indexLook ? READ_INDEX_VENUE_LINE.split('.')[0] : TAPE_FOOTNOTE).toUpperCase()}</span>
         </div>
       </OgFrame>
     ),

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { chartPairFor, resolveChartPair } from '@/lib/charts'
+import { chartPairFor, isLookOnlyPair, resolveChartPair } from '@/lib/charts'
 import { tokenHome } from '@/lib/token-home'
 import { buysNativeEth, chainById, primaryStable, publicClientFor } from '@/lib/chains'
 import { dynamicTokenBySymbol, ensureTokenList } from '@/lib/token-list'
@@ -448,8 +448,8 @@ export async function GET(req: NextRequest) {
   if (!pair) return NextResponse.json({ error: `${symbolRaw.toUpperCase()} has no venue map — not a charted symbol.` }, { status: 404 })
   const amountRaw = Number(sp.get('amount') ?? DEFAULT_ROUTE_USD)
   const amount = Number.isFinite(amountRaw) && amountRaw >= 1 && amountRaw <= 100_000 ? Math.round(amountRaw * 100) / 100 : DEFAULT_ROUTE_USD
-  // A look-only index has no venue: the empty map and its one note, no provider asked.
-  if (pair.source === 'index') {
+  // A look-only index or pool-charted coin has no venue: the empty map and its one note, no provider asked.
+  if (isLookOnlyPair(pair)) {
     const body: RoutesResponse = { symbol: pair.symbol, source: pair.source, amountUsd: amount, last: null, leverage: null, routes: [], notes: missingVenueNotes(pair.symbol, pair), failed: [], updatedAt: new Date().toISOString() }
     return NextResponse.json({ ...body, cached: false }, { headers: { 'cache-control': 'no-store' } })
   }

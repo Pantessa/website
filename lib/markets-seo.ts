@@ -58,6 +58,8 @@ export const ASSET_HUB_PATHS: Readonly<Record<ChartSource, string>> = {
   hyperliquid: '/perps',
   coinbase: MARKETS_HREF,
   index: MARKETS_HREF,
+  // A pool-charted Robinhood Chain coin is not a stock: no stock hub, the markets home.
+  rhcoin: MARKETS_HREF,
 }
 /** The hub's name in the trail: the word the hub page's own breadcrumb uses (app/stocks, app/perps). */
 const ASSET_HUB_NAMES: Readonly<Record<ChartSource, string>> = {
@@ -65,6 +67,7 @@ const ASSET_HUB_NAMES: Readonly<Record<ChartSource, string>> = {
   hyperliquid: 'Perps',
   coinbase: 'Markets',
   index: 'Markets',
+  rhcoin: 'Markets',
 }
 /** The hub an asset page sits under, or null while the hubs are not live (or the family's hub IS the markets index). */
 export function assetHubFor(pair: ChartPair | null | undefined, live: boolean = ASSET_HUBS_LIVE): { name: string; path: string; url: string } | null {
@@ -109,6 +112,7 @@ const FEED_LINE: Record<ChartPair['source'], string> = {
   coinbase: 'Coinbase spot',
   hyperliquid: 'Hyperliquid perps',
   index: 'delayed index data',
+  rhcoin: 'the coin’s own pool on Robinhood Chain (read from GeckoTerminal)',
 }
 
 /** `opts.hubs` overrides ASSET_HUBS_LIVE (the pins read the trail both ways; pages pass nothing). */
@@ -135,6 +139,19 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
         `${name} (${symbol}) on a full chart with drawing tools and alerts. Index data, delayed up to 15 minutes. It is here to read: nothing here trades an index.`,
         `${name} (${symbol}) on a full chart. Index data, delayed up to 15 minutes. It is here to read: nothing here trades an index.`,
         `${symbol} on a full chart. Index data, delayed up to 15 minutes. It is here to read: nothing here trades an index.`,
+      ],
+      ASSET_DESCRIPTION_MAX,
+    )
+  } else if (pair.source === 'rhcoin') {
+    // A pool-charted Robinhood Chain coin: titled as a price chart, and never
+    // with "trade": Pantessa builds no trade for it, and the page says so.
+    const lead = name !== symbol ? `${name} (${symbol})` : symbol
+    title = firstThatFits([`${lead} price chart on Robinhood Chain | ${ASSET_TITLE_BRAND}`, `${lead} price chart on Robinhood Chain`, `${symbol} price chart | ${ASSET_TITLE_BRAND}`], ASSET_TITLE_MAX)
+    description = firstThatFits(
+      [
+        `${lead}, a coin on Robinhood Chain: price chart from its own on-chain pool, drawing tools and free alerts. Here to read: Pantessa builds no trade for it.`,
+        `${lead}, a coin on Robinhood Chain: price chart from its own pool and free alerts. Here to read: Pantessa builds no trade for it.`,
+        `${symbol}, a coin on Robinhood Chain: price chart and free alerts. Here to read: Pantessa builds no trade for it.`,
       ],
       ASSET_DESCRIPTION_MAX,
     )
@@ -204,7 +221,7 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
     itemListElement: trail.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })),
   }
   // The frames the feed serves (lib/charts tfsForSource): a stock's tape starts at 15 minutes, a coin's and a perp's at the 10-second print frame.
-  const frames = pair?.source === 'robinhood' ? '15-minute to daily' : '10-second to daily'
+  const frames = pair?.source === 'robinhood' ? '15-minute to daily' : pair?.source === 'rhcoin' ? '1-minute to daily' : '10-second to daily'
   const dataset = pair && pair.source !== 'index'
     ? {
         '@context': 'https://schema.org',
@@ -212,14 +229,14 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
         name: `${symbol} / USD candles`,
         description: `Live OHLCV candles for ${name} (${symbol}) from ${FEED_LINE[pair.source]}, ${frames}. ${TAPE_FOOTNOTE}.`,
         url: canonical,
-        keywords: [symbol, name, 'live chart', ...(pair.source === 'robinhood' ? ['stock token', 'Robinhood Chain'] : pair.source === 'hyperliquid' ? ['perpetual', 'Hyperliquid'] : ['spot']), 'Pantessa Markets'],
+        keywords: [symbol, name, 'live chart', ...(pair.source === 'robinhood' ? ['stock token', 'Robinhood Chain'] : pair.source === 'rhcoin' ? ['coin', 'Robinhood Chain'] : pair.source === 'hyperliquid' ? ['perpetual', 'Hyperliquid'] : ['spot']), 'Pantessa Markets'],
         variableMeasured: ['open', 'high', 'low', 'close', 'volume'],
         isAccessibleForFree: true,
         creator: { '@type': 'Organization', name: 'Pantessa', url: SITE_URL },
         provider: { '@type': 'Organization', name: 'Pantessa', url: SITE_URL },
         sourceOrganization: {
           '@type': 'Organization',
-          name: pair.source === 'robinhood' ? 'Robinhood' : pair.source === 'coinbase' ? 'Coinbase' : 'Hyperliquid',
+          name: pair.source === 'robinhood' ? 'Robinhood' : pair.source === 'coinbase' ? 'Coinbase' : pair.source === 'rhcoin' ? 'GeckoTerminal' : 'Hyperliquid',
         },
       }
     : null
@@ -231,7 +248,7 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
     title,
     description,
     canonical,
-    ogAlt: pair ? (pair.source === 'index' ? `${symbol} chart — ${name} on Pantessa Markets` : `${symbol} live chart — ${name} on Pantessa Markets`) : `${symbol} on Pantessa Markets`,
+    ogAlt: pair ? (pair.source === 'index' || pair.source === 'rhcoin' ? `${symbol} chart — ${name} on Pantessa Markets` : `${symbol} live chart — ${name} on Pantessa Markets`) : `${symbol} on Pantessa Markets`,
     jsonLd: JSON.stringify(ld),
     ld,
     trail,

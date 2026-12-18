@@ -22,7 +22,8 @@
 //
 // Pure and client-safe (no fetch, no DOM). Pinned by scripts/macro-pins.ts.
 
-import { CHART_INDEXES, chartIndexFor, chartUnitOf, isLookOnlyPair, lookOnlyRefusal, type ChartPair, type ChartUnit } from '@/lib/charts'
+import { CHART_INDEXES, chartIndexFor, chartPairFor, chartUnitOf, isLookOnlyPair, lookOnlyRefusal, type ChartPair, type ChartUnit } from '@/lib/charts'
+import { coinNoActLine, coinSourceLine, robinhoodCoinFor } from '@/lib/robinhood-coins'
 import { fmtReadChange, fmtReadValue, fmtReadValueFull, READ_INDEX_VENUE_LINE, READ_INSTRUMENTS, type ReadNear, type ReadTone, readTone } from '@/lib/read'
 
 // ── The board ────────────────────────────────────────────────────────────────
@@ -207,8 +208,17 @@ export function lookOnlyNear(symbol: string): readonly ReadNear[] {
   return read ? read.near : (NEAR_EXTRA[ix.symbol] ?? [])
 }
 
+/** Whose number a look-only page shows, one sentence: the index line, or a
+ *  pool-charted Robinhood Chain coin's own (its pool, its chain, the host). */
+export function lookOnlySourceLine(symbol: string): string {
+  const coin = chartPairFor(symbol)?.source === 'rhcoin' ? robinhoodCoinFor(symbol.toUpperCase()) : null
+  return coin ? coinSourceLine(coin) : LOOK_ONLY_SOURCE_LINE
+}
+
 /** What the page says where an order ticket would be. */
 export function lookOnlyNoActLine(symbol: string): string {
+  // A pool-charted coin: not "nothing trades it" (its pool does), but that Pantessa builds no trade for it.
+  if (chartPairFor(symbol)?.source === 'rhcoin') return coinNoActLine(symbol.toUpperCase())
   return lookOnlyNear(symbol).length === 0 ? `Nothing listed here trades ${lookOnlySpoken(symbol)}. It is here to read.` : `Nothing here trades ${lookOnlySpoken(symbol)} directly.`
 }
 
@@ -226,6 +236,8 @@ export function lookOnlySessionLine(session: 'open' | 'closed' | '24/7' | null |
  *  Null for anything that is not a look-only index. */
 export function lookOnlyUnitNote(pair: ChartPair | null | undefined): string | null {
   if (!isLookOnlyPair(pair)) return null
+  // A pool-charted Robinhood Chain coin IS a dollar price; what a model must know is where it comes from and that nothing here trades it.
+  if (pair!.source === 'rhcoin') return `look-only: its prices are dollars, read from the coin's own pool on Robinhood Chain about once a minute; Pantessa builds no trade for it, so suggest no order on it`
   const unit = chartUnitOf(pair)
   const values = unit === 'yield' ? 'its values are a yield in percent (4.84 means 4.84%) and its moves are stated in basis points' : 'its values are index points'
   return `units: ${values}, never a dollar price; it is delayed look-only index data, and the "24h" figures are measured over its trading sessions`
