@@ -387,6 +387,7 @@ import { ADDRESS_THIS, NoV3PoolError, SWAP_ROUTER_02_ABI, guardUniswapV3Build, t
 import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
 import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
+import { checkoutFundingDbPins, checkoutFundingPins } from './checkout-funding-pins'
 import { actionGateLivePins, actionGatePins } from './action-gate-pins'
 import { runAutosellPins } from './autosell-pins'
 import { runDialPins } from './dial-pins'
@@ -29220,10 +29221,11 @@ async function main() {
       // joins the list — exactly `/`, never `/i`, `/embed`, `/chat` or an empty prefix.
       // RE-PINNED 2026-11-16 (called-gtm): ARRIVAL_SOURCES gained `/x` (the Called it pages hand their trade chips to the app).
       // RE-PINNED 2026-12-17: ARRIVAL_SOURCES gained `/pricing` (a wallet short of USDC hands the swap that covers it to the app; the sentence is composed by lib/crypto-pay/fund-ask).
-      'arrival/qa: lib/arrival-fence ARRIVAL_SOURCES lists only public doors — `/` (the splash), /markets, /t, /x, /pricing — never "/i", "/embed", "/chat" or an empty prefix — and ARRIVAL_MAX_TEXT ≤ 280',
+      // RE-PINNED 2026-12-18: ARRIVAL_SOURCES gained `/pay` (Checkout step 3: the server-composed plan that converts holdings into USDC and ends in the order's pay step; scripts/checkout-funding-pins.ts pins the one tail the verb rule sets aside).
+      'arrival/qa: lib/arrival-fence ARRIVAL_SOURCES lists only public doors — `/` (the splash), /markets, /t, /x, /pricing, /pay — never "/i", "/embed", "/chat" or an empty prefix — and ARRIVAL_MAX_TEXT ≤ 280',
       ARRIVAL_SOURCES.length > 0 &&
         ARRIVAL_SOURCES.every((s) => typeof s === 'string' && s.startsWith('/')) &&
-        ARRIVAL_SOURCES.every((s) => s === '/' || ['/markets', '/t', '/x', '/pricing'].some((allowed) => s === allowed || s.startsWith(allowed + '/'))) &&
+        ARRIVAL_SOURCES.every((s) => s === '/' || ['/markets', '/t', '/x', '/pricing', '/pay'].some((allowed) => s === allowed || s.startsWith(allowed + '/'))) &&
         !ARRIVAL_SOURCES.some((s) => s === '' || /^\/(i|embed|chat)\b/.test(s)) &&
         ARRIVAL_MAX_TEXT <= 280,
       ARRIVAL_SOURCES.join(' '),
@@ -37618,6 +37620,9 @@ async function main() {
   checkoutPins(check)
   await checkoutFatePins(check)
   await checkoutMoneyPins(check)
+  // Step 3, pay with anything you hold (lib/checkout/funding): the plan, its sentences, the funding state, the pay step.
+  checkoutFundingPins(check)
+  await checkoutFundingDbPins(check)
   await checkoutServedPins(check, BASE)
 
   console.log(`\n${pass} passed, ${fail} failed\n`)

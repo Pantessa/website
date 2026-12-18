@@ -13,3 +13,24 @@
 .cko__back { display: inline-block; margin: 24px 0 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .cko__foot { font-size: 11px; line-height: 1.5; color: var(--muted-2); margin: 40px 0 0; }
 .cko--plain .cko__state { margin-top: 8px; }
+
+/* Pay with anything you hold (FundOrder), and the order as a job's step (OrderStepPay). */
+.cko__fund { margin: 24px 0 0; padding: 16px; border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); text-align: left; }
+.cko__fundhead { font-size: 13px; line-height: 1.5; margin: 0 0 12px; }
+.cko__sources { list-style: none; margin: 0 0 12px; padding: 0; }
+.cko__source { border-top: 1px solid var(--line, rgba(127, 127, 127, 0.2)); }
+.cko__source label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.cko__source[data-cko-source-state='unavailable'] label { cursor: default; color: var(--muted-2); }
+.cko__sourcename { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cko__sourcename em { font-style: normal; color: var(--muted); }
+.cko__sourceusd { font-size: 12px; color: var(--muted); }
+.cko__sourcewhy { font-size: 12px; color: var(--muted-2); margin: -6px 0 8px 26px; }
+.cko__legs { margin: 0 0 4px; padding: 0 0 0 20px; font-size: 13px; line-height: 1.6; }
+.cko__notice { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 12px; border: 1px solid var(--hot, currentColor); font-size: 13px; line-height: 1.5; }
+.cko__fund .cko__pay { margin-top: 14px; }
+.cko__link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cko--step { max-width: none; margin: 0; padding: 12px 0 0; text-align: left; }
+.cko--step .cko__to, .cko--step .cko__foot { display: none; }
+.cko--step .cko__merchant { font-size: 16px; margin: 0 0 4px; }
+.cko--step .cko__amount { font-size: 24px; margin: 0 0 4px; }
+.cko--step .cko__usdc { margin: 0 0 12px; }

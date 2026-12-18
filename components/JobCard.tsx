@@ -21,6 +21,8 @@ import { jobProofDoorHref } from '@/components/community/feed-rules'
 import { orderRequestOf, txChainOf, txRequestOf } from '@/lib/transaction-layer'
 import { PACK_STEP_BUILDER, answersPackOf } from '@/lib/crypto-pay/pack-step'
 import PackStepPay, { PackStepBack } from '@/components/pay/PackStepPay'
+import { ORDER_STEP_BUILDER, checkoutOrderOf } from '@/lib/checkout/order-step'
+import OrderStepPay from '@/components/checkout/OrderStepPay'
 import { feeBpsOfArtifact } from '@/lib/fees'
 import { chainById } from '@/lib/chains'
 import { jobStepBuildPath, jobStepChainId, type JobStepSignal } from '@/lib/job-step-telemetry'
@@ -324,6 +326,7 @@ export default function JobCard({
             const chain = signable && !order ? txChainOf(step.artifact) : null
             const tx = signable && !order && !chain ? txRequestOf(step.artifact) : null
             const pack = signable && step.builder === PACK_STEP_BUILDER ? answersPackOf(step.artifact) : null
+            const orderPay = signable && step.builder === ORDER_STEP_BUILDER ? checkoutOrderOf(step.artifact) : null
             const resultNote =
               step.status === 'done' && step.result
                 ? String(
@@ -442,6 +445,9 @@ export default function JobCard({
                   )}
                   {/* the answer pack as a step: the same pay button /pricing draws, one token */}
                   {pack && <PackStepPay pack={pack} onPaid={() => void packPaid(step.seq)} />}
+                  {/* a Checkout order as a step: the pay page's own button, which asks the server where the money goes */}
+                  {orderPay && <OrderStepPay orderId={orderPay.orderId} onPaid={() => void packPaid(step.seq)} />}
+                  {step.builder === ORDER_STEP_BUILDER && step.status === 'done' && <OrderStepPay orderId={String((step.params as { orderId?: unknown } | null)?.orderId ?? '')} />}
                   {step.builder === PACK_STEP_BUILDER && step.status === 'done' && <PackStepBack />}
                   {/* multi-tx sign steps (approve → bridge/swap) ride the SAME
                       self-advancing chain card chat uses — deadline watch,

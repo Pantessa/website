@@ -47,6 +47,7 @@ import { parseMultiSendSegments, parseTransferSegment, sendAmountPhrase } from '
 import { pairStockToken, stockChipLabel } from '@/lib/stock-pairing'
 import type { ClarifyRequest } from '@/lib/clarify'
 import { PACK_STEP_BUILDER, packStepTitle, parsePackSegment } from '@/lib/crypto-pay/pack-step'
+import { ORDER_STEP_BUILDER, STOCK_EXIT_BUILDER, orderStepTitle, parseOrderSegment, parseStockExitSegment } from '@/lib/checkout/order-step'
 
 export interface CompiledStep {
   kind: 'sign' | 'wait' | 'auto'
@@ -502,6 +503,36 @@ const shortRecipient = (to: string) => (to.startsWith('0x') ? `${to.slice(0, 6)}
  * are returned BARE — the compiler prefixes "Step N: ".
  */
 export const JOB_SEGMENT_PARSERS: JobSegmentParser[] = [
+  {
+    // A Checkout order as the last step (lib/checkout/order-step, 2026-12-18): "swap 0.0074 ETH to USDC on Base, then
+    // pay order co_…" is what the pay page's plan reads as for a wallet short of USDC. Anchored on its whole segment
+    // and first in the list, so no other grammar reads an order id. The step names the order only: the runner reads
+    // the amount off the order's row when it builds, and the payee is never in a job.
+    id: 'checkout-order',
+    parse: (seg) => {
+      const order = parseOrderSegment(seg)
+      if (!order) return null
+      const title = orderStepTitle(order.orderId)
+      return { steps: [{ kind: 'sign', builder: ORDER_STEP_BUILDER, title, params: { orderId: order.orderId } }], title }
+    },
+  },
+  {
+    // A tokenized stock sold for USDC on Base, to the seller's own wallet (lib/checkout/stock-exit). The builder
+    // refuses unless CHECKOUT_STOCK_SOURCES=1; the sentence is only ever written by the pay page's plan.
+    id: 'stock-exit',
+    parse: (seg) => {
+      const sale = parseStockExitSegment(seg)
+      if (!sale) return null
+      const title = `Sell ${sale.amount} ${sale.symbol} on Robinhood Chain for USDC on Base`
+      return {
+        steps: [
+          { kind: 'sign', builder: STOCK_EXIT_BUILDER, title, params: { amount: sale.amount, symbol: sale.symbol } },
+          { kind: 'wait', builder: 'wait', title: 'The USDC arrives on Base', params: {}, waitPredicate: { kind: 'chain-arrival', fromSteps: [0] } },
+        ],
+        title,
+      }
+    },
+  },
   {
     id: 'robinhood-funding',
     label: 'Robinhood Chain funding plans',

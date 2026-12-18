@@ -70,6 +70,9 @@ import { withHlBatch, batchCompletionVerdict, hlCreditArrival, hlCreditSettled, 
 import { fenceLegResult, recordJobStepMoney } from '@/lib/job-step-money'
 import { PACK_STEP_BUILDER, packStepArtifact } from '@/lib/crypto-pay/pack-step'
 import { packPaymentsSince } from '@/lib/crypto-pay/store'
+import { ORDER_STEP_BUILDER, STOCK_EXIT_BUILDER, ORDER_ID_RE, orderStepArtifact } from '@/lib/checkout/order-step'
+import { statusOf as orderStatusOf, type OrderRow } from '@/lib/checkout/spec'
+import { buildStockExit } from '@/lib/checkout/stock-exit'
 import { payOptions } from '@/lib/crypto-pay/doors'
 import { chainIdOf, type PaySymbol } from '@/lib/crypto-pay/spec'
 import { armGuardianPolicy } from '@/lib/hl-guardian-store'
@@ -272,7 +275,7 @@ export async function advanceJob(job: JobWithSteps, opts: AdvanceOptions = {}): 
       // card's poll, or the card's nudge after the wallet signed. Read before anything is built or re-offered, so a
       // pack already paid for is never offered a second time. The job moves past the step in this same pass, the
       // way a signed step's callback moves it (completeSignStep).
-      if (await settlePackStep(fresh, step)) {
+      if ((await settlePackStep(fresh, step)) || (await settleOrderStep(fresh, step))) {
         await prisma.job.update({ where: { id: fresh.id }, data: { currentStep: step.seq + 1, status: 'running' } })
         continue
       }
@@ -521,6 +524,34 @@ export async function buildSignArtifact(
       artifact: { answersPack: pack, summary: `Pay $${pack.priceUsd} in ${pack.token} on ${pack.chainName} for ${pack.answers.toLocaleString('en-US')} answers. One signature, no gas.` },
       // Not a trade: the job's "moved" total is what its swaps moved.
       valueUsd: null,
+    }
+  }
+  if (builder === ORDER_STEP_BUILDER) {
+    // What is paid, read off the ORDER'S OWN ROW at build time: USDC, its chain and contract, the order's amount.
+    // Nothing is built to sign and no payee is named. The card draws the pay page's own button, which asks
+    // POST /api/checkout/orders/<id>/pay for the challenge; the server names where the money goes. The affordability
+    // gate one line after this build holds the step back until the wallet holds the amount (lib/affordability).
+    const orderId = String((params as { orderId?: unknown }).orderId ?? '')
+    const row = ORDER_ID_RE.test(orderId) ? ((await prisma.checkoutOrder.findUnique({ where: { id: orderId } })) as OrderRow | null) : null
+    if (!row) throw new Error('There is no such order. Nothing was charged.')
+    const status = orderStatusOf(row)
+    if (status === 'paid') throw new Error('This order is already paid. Nothing more was charged.')
+    if (status === 'expired') throw new Error('This order ran out of time before it was paid. Nothing was charged: the USDC is still in your wallet. Go back to the shop and start again.')
+    if (status !== 'open') throw new Error('This order cannot be paid just now. Nothing was charged.')
+    const pay = orderStepArtifact(row)
+    if (!pay) throw new Error('This order cannot be paid on this server. Nothing was charged.')
+    return {
+      artifact: { checkoutOrder: pay, summary: `Pay ${pay.amountUsd.toFixed(2)} USDC on ${pay.chainName} for order ${pay.orderId}. One signature, no gas.` },
+      // Not a trade: the job's "moved" total is what its swaps moved.
+      valueUsd: null,
+    }
+  }
+  if (builder === STOCK_EXIT_BUILDER) {
+    const p = params as { amount?: unknown; symbol?: unknown }
+    const built = await buildStockExit({ amount: String(p.amount ?? ''), symbol: String(p.symbol ?? ''), from: wallet })
+    return {
+      artifact: { txChain: { summary: built.summary, steps: built.steps }, summary: built.summary, arrival: built.arrival as unknown as Record<string, unknown> },
+      valueUsd: built.valueUsd,
     }
   }
   if (builder === 'native-hl-exec') {
@@ -885,6 +916,22 @@ async function evaluateWait(
  * facilitator settled the money. Nothing a browser posts finishes this step, and a pack bought on /pricing while
  * the swap was landing finishes it too: the job set out to buy a pack and the pack is bought.
  */
+/**
+ * A Checkout order's step is finished by the ORDER'S OWN ROW: paid, by this job's wallet. Read on every pass, like
+ * the pack's. A funding leg never marks an order paid, and neither does the card saying so.
+ */
+async function settleOrderStep(job: JobWithSteps, step: JobWithSteps['steps'][number]): Promise<boolean> {
+  if (step.builder !== ORDER_STEP_BUILDER || step.kind !== 'sign' || (step.status !== 'pending' && step.status !== 'offered')) return false
+  const orderId = String((step.params as { orderId?: unknown } | null)?.orderId ?? '')
+  if (!ORDER_ID_RE.test(orderId)) return false
+  const row = (await prisma.checkoutOrder.findUnique({ where: { id: orderId } }).catch(() => null)) as OrderRow | null
+  if (!row || row.status !== 'paid' || (row.payer ?? '').toLowerCase() !== job.wallet.toLowerCase()) return false
+  const txHash = typeof row.txHash === 'string' && /^0x[0-9a-f]{64}$/.test(row.txHash) ? row.txHash : null
+  const result = { detail: 'Paid. The shop has been told.', orderId, ...(txHash ? { txHash, chainId: chainIdOf(row.network as Parameters<typeof chainIdOf>[0]) } : {}) }
+  const claim = await prisma.jobStep.updateMany({ where: { id: step.id, status: step.status }, data: { status: 'done', result: result as object } })
+  return claim.count === 1
+}
+
 async function settlePackStep(job: JobWithSteps, step: JobWithSteps['steps'][number]): Promise<boolean> {
   if (step.builder !== PACK_STEP_BUILDER || step.kind !== 'sign' || (step.status !== 'pending' && step.status !== 'offered')) return false
   const paid = await packPaymentsSince(job.wallet, job.createdAt).catch(() => [])
@@ -913,9 +960,10 @@ export async function completeSignStep(
   if (!step || step.kind !== 'sign') return { ok: false, error: 'not a sign step' }
   // The answer pack: the card's post is a nudge to look, never evidence. The step finishes only if the payment's
   // row is there (settlePackStep), and no money row is booked for it: a pack is not a trade.
-  if (step.builder === PACK_STEP_BUILDER) {
+  if (step.builder === PACK_STEP_BUILDER || step.builder === ORDER_STEP_BUILDER) {
     if (step.status !== 'done') {
-      if (!(await settlePackStep(job, step))) return { ok: false, error: 'no settled payment for this pack yet' }
+      const settled = step.builder === ORDER_STEP_BUILDER ? await settleOrderStep(job, step) : await settlePackStep(job, step)
+      if (!settled) return { ok: false, error: step.builder === ORDER_STEP_BUILDER ? 'this order is not paid yet' : 'no settled payment for this pack yet' }
       await prisma.job.update({ where: { id: jobId }, data: { currentStep: seq + 1, status: 'running' } })
     }
     const again = await getJobWithSteps(jobId)

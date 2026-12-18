@@ -45,7 +45,10 @@ export type ArrivalVerdict = { ok: true } | { ok: false; reason: ArrivalRefusal 
 // `/pricing` (2026-12-17): its one sender is components/pay/FundFromWallet, whose sentence is a swap composed by
 // lib/crypto-pay/fund-ask from the wallet's own holdings into the token a payment needs. No word of it comes from the
 // address bar or from anybody's text, and every text rule below still applies to what arrives.
-export const ARRIVAL_SOURCES: readonly string[] = ['/', '/markets', '/t', '/x', '/pricing']
+// `/pay` (2026-12-18, Checkout step 3): its one sender is components/checkout/FundOrder, and the sentence it hands over
+// is not the page's: the SERVER composed it (lib/checkout/fund-server) from its own read of the wallet and the order's
+// row. It is conversions into USDC in the wallet's own hands, then the order's pay step (see ORDER_TAIL_RE).
+export const ARRIVAL_SOURCES: readonly string[] = ['/', '/markets', '/t', '/x', '/pricing', '/pay']
 
 /** Longest ask a handoff may carry. */
 export const ARRIVAL_MAX_TEXT = 280
@@ -69,6 +72,15 @@ export const ASK_URL_RE = /https?:\/\/|www\./i
  *  public page composes carries one (pinned by the ladder proof in the
  *  harness), so a handoff that does was not composed by our page. */
 export const ARRIVAL_DENIED_VERB_RE = /\b(send|sent|transfer|pay|give|tip|airdrop|withdraw|bridge|move|approve|approval|revoke|delegate|export|import)\b/i
+
+/**
+ * The one "pay" a public page hands over: the last segment of a Checkout plan, ", then pay order co_<24>" (lib/checkout/
+ * order-step). It names an order by its id and nothing else: no amount, no counterparty, no address. What the order
+ * costs and who is paid are read from the order's row by the server, and the payment is its own signature in the
+ * wallet, on a card that shows the shop and the amount. Only this exact tail is set aside before the verb rule; every
+ * other rule reads the whole text, and the verb rule still reads everything before the tail.
+ */
+export const ORDER_TAIL_RE = /, then pay order co_[a-z0-9]{24}$/
 
 /** Control characters, C1 controls, and the Unicode line/paragraph separators
  *  — a handoff is ONE line of plain text. */
@@ -95,7 +107,7 @@ export function arrivalTextProblem(text: string): string | null {
   if (ASK_ENS_RE.test(text)) return 'carries a name'
   if (ASK_URL_RE.test(text)) return 'carries a URL'
   if (isTransferShaped(text)) return 'transfer-shaped'
-  if (ARRIVAL_DENIED_VERB_RE.test(text)) return 'names a counterparty or leaves the wallet'
+  if (ARRIVAL_DENIED_VERB_RE.test(text.replace(ORDER_TAIL_RE, ''))) return 'names a counterparty or leaves the wallet'
   return null
 }
 

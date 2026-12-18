@@ -44,6 +44,7 @@ import { fundingOriginWords } from '@/lib/funding-origins'
 import { ONRAMP_DEFAULT_NETWORK } from '@/lib/onramp'
 import type { FundingSource } from '@/lib/funding-plan'
 import { answersPackOf } from '@/lib/crypto-pay/pack-step'
+import { checkoutOrderOf } from '@/lib/checkout/order-step'
 
 export type SpendKind = 'value' | 'approve' | 'transfer' | 'swap-in' | 'permit2' | 'order' | 'authorization'
 
@@ -276,6 +277,9 @@ export function spendsOfPayload(payload: Record<string, unknown>): { spends: Spe
   // pack's price, so it must HOLD that much of the pay token. No transaction of the wallet's own, so no gas.
   const pack = answersPackOf(payload)
   if (pack) spends.push({ chainId: pack.chainId, token: pack.asset.toLowerCase(), atoms: BigInt(pack.atoms), kind: 'authorization', step: 0 })
+  // A Checkout order as a job step (lib/checkout/order-step): the same kind of authorization, for the order's amount.
+  const order = checkoutOrderOf(payload)
+  if (order) spends.push({ chainId: order.chainId, token: order.asset.toLowerCase(), atoms: BigInt(order.atoms), kind: 'authorization', step: 0 })
   return { spends, stepCount }
 }
 
