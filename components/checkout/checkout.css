@@ -1,0 +1,15 @@
+/* The hosted pay page (components/checkout/PayOrder). Prefix `cko`: checked against every sheet in the repo. Flat, one column. */
+.cko { max-width: 440px; margin: 0 auto; padding: 72px 20px 96px; text-align: center; }
+.cko__to { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); margin: 0 0 6px; }
+.cko__merchant { font-family: var(--font-display, inherit); font-size: 26px; line-height: 1.2; margin: 0 0 28px; color: var(--text, inherit); overflow-wrap: anywhere; }
+.cko__amount { font-size: 52px; line-height: 1; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 10px; }
+.cko__usdc { font-size: 13px; color: var(--muted); margin: 0 0 32px; }
+.cko__pay { width: 100%; justify-content: center; min-height: 48px; }
+.cko__fine { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 14px 0 0; }
+.cko__clock { font-size: 12px; color: var(--muted-2); margin: 18px 0 0; }
+.cko__state { font-size: 15px; line-height: 1.5; margin: 0; padding: 16px; border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); }
+.cko__state--done { border-color: var(--up); color: var(--up); }
+.cko__note { font-size: 12px; line-height: 1.5; margin: 16px 0 0; padding: 12px; border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); text-align: left; }
+.cko__back { display: inline-block; margin: 24px 0 0; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.cko__foot { font-size: 11px; line-height: 1.5; color: var(--muted-2); margin: 40px 0 0; }
+.cko--plain .cko__state { margin-top: 8px; }

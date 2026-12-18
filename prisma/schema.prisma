@@ -2378,3 +2378,60 @@ model HlAutoRun {
   @@index([wallet, createdAt])
   @@map("hl_auto_runs")
 }
+
+/// Pantessa Checkout (lib/checkout, 2026-12-18): a merchant that takes USDC through a hosted pay page.
+/// DDL: prisma/ddl/2026-12-18-checkout.sql.
+model CheckoutMerchant {
+  id            String   @id
+  /// The wallet that owns the merchant, lower-cased. One merchant a wallet.
+  owner         String   @unique
+  name          String
+  /// Where orders are paid. Set only from a signed-in session; each order snapshots it.
+  payoutAddress String   @map("payout_address")
+  webhookUrl    String?  @map("webhook_url")
+  /// Shown once to the owner; stored because every webhook is signed with it.
+  webhookSecret String   @map("webhook_secret")
+  paused        Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  @@map("checkout_merchants")
+}
+
+model CheckoutOrder {
+  id                 String    @id
+  merchantId         String    @map("merchant_id")
+  /// SNAPSHOT of the merchant's payout address when the order was made. The 402 challenge reads this and nothing else.
+  payoutAddress      String    @map("payout_address")
+  network            String
+  asset              String
+  amountAtomic       String    @map("amount_atomic")
+  displayCurrency    String    @map("display_currency")
+  displayAmount      String    @map("display_amount")
+  fxRate             Float?    @map("fx_rate")
+  reference          String?
+  metadata           Json?
+  successUrl         String    @map("success_url")
+  cancelUrl          String?   @map("cancel_url")
+  /// open | settling (taken by one payment, outcome not final) | paid | expired | failed
+  status             String    @default("open")
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(6)
+  payer              String?
+  /// '<payer>:<EIP-3009 nonce>'. Unique: one authorization pays one order, once.
+  payKey             String?   @unique @map("pay_key")
+  validBefore        Int?      @map("valid_before")
+  txHash             String?   @unique @map("tx_hash")
+  paidAt             DateTime? @map("paid_at") @db.Timestamptz(6)
+  settlingAt         DateTime? @map("settling_at") @db.Timestamptz(6)
+  checkedAt          DateTime? @map("checked_at") @db.Timestamptz(6)
+  note               String?
+  webhookAttempts    Int       @default(0) @map("webhook_attempts")
+  webhookLastAt      DateTime? @map("webhook_last_at") @db.Timestamptz(6)
+  webhookDeliveredAt DateTime? @map("webhook_delivered_at") @db.Timestamptz(6)
+  isInternal         Boolean   @default(false) @map("is_internal")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([merchantId, createdAt])
+  @@index([status, createdAt])
+  @@map("checkout_orders")
+}
