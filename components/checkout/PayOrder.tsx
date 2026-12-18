@@ -243,7 +243,9 @@ export default function PayOrder({ order: first, step }: { order: PublicOrder; s
               You started converting what you hold into USDC. Finish it in the chat, or press Pay here once the USDC is in your wallet. If the time runs out first, nothing is charged and the USDC stays in your wallet.
             </p>
           )}
-          {here && !step && (lacking !== null || order.status === 'funding') && left !== 0 && <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()} />}
+          {/* Shown as soon as a wallet is connected, before any press: a buyer short of USDC sees what else can pay
+              (the panel draws nothing for a wallet that already holds the USDC). */}
+          {here && !step && left !== 0 && <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()} />}
         </>
       )}
       {order.status === 'processing' && (

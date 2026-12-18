@@ -146,18 +146,13 @@ export default function FundOrder({ orderId, payer, merchant, onStarted }: { ord
     router.push(handed ? ARRIVAL_APP_HREF : `${ARRIVAL_APP_HREF}?prompt=${encodeURIComponent(data.ask)}`)
   }
 
-  if (plan?.kind === 'direct') {
-    return (
-      <p className="cko__fine" data-cko-fund="direct" role="status">
-        This wallet now holds {usd(plan.heldUsd)} of USDC on Base. Press Pay.
-      </p>
-    )
-  }
+  // The wallet holds the USDC: the Pay button above is the whole page.
+  if (plan?.kind === 'direct') return <span hidden data-cko-fund="direct" />
 
   return (
     <div className="cko__fund" data-cko-fund={usable.length === 0 || answer.coverable === false ? 'none' : (plan?.kind ?? 'none')}>
       <p className="cko__fundhead">
-        Or pay with something else this wallet holds. It is converted into USDC on Base in your own wallet first, then you pay.
+        This wallet holds {usd(plan?.heldUsd)} of USDC on Base, less than this order needs. Pay with something else it holds: it is converted into USDC on Base in your own wallet first, then you pay.
       </p>
       {usable.length === 0 || answer.coverable === false ? (
         <p className="cko__fine" data-cko-fund-none>

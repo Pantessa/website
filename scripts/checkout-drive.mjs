@@ -346,11 +346,14 @@ try {
   const FUNDKIND = `${FUNDP}?.getAttribute('data-cko-fund')`
   const START = `document.querySelector('[data-cko-fund-start]')`
   const STEPPAY = `document.querySelector('[data-order-step] [data-cko-pay]')`
+  let upfront = null
   const fundOrderOf = async () => (await makeOrder({ amount: '49.00', reference: 'fund-drive' })).body
   const openShort = async (o) => {
     usdcOnBase = 0
     await goto(`${BASE}/pay/${o.id}`)
     await until(`${PAY} && !${PAY}.disabled && document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
+    // The panel is there for a connected wallet BEFORE any press (a buyer on a live page did not find it behind the button).
+    upfront = await until(`['legs','short','none','direct','failed'].includes(${FUNDKIND}) ? ${FUNDKIND} : null`, 30000)
     await press(PAY)
     return until(`['legs','short','none','direct','failed'].includes(${FUNDKIND}) ? ${FUNDKIND} : null`, 30000)
   }
@@ -404,6 +407,7 @@ try {
   const textF = await ev(`${FUNDP}?.innerText ?? ''`)
   check('F: a wallet with only ETH on Base is shown its ETH, ticked, with a one-conversion plan, the buffer in words and the signature count', kindF === 'legs' && (await ev(`document.querySelector('[data-cko-legs]')?.getAttribute('data-cko-legs')`)) === '1' && /0\.05\d* ETH on Base/.test(textF) && /Convert 0\.01\d+ ETH on Base/.test(textF) && /plus 3% \(at least \$0\.25\) for fees and price moves/.test(textF) && /About 2 signatures/.test(textF) && /Pay 49\.00 USDC to Casa do Drive/.test(textF), textF.slice(0, 300))
   check('F: the plan asked the wallet for nothing', signs() === signsF)
+  check('F: the holdings panel was on the page before the Pay button was pressed', upfront === 'legs', String(upfront))
   await shot('checkout-F-plan.png')
   await convertAndPay(oF, 'F')
 
