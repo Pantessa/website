@@ -48,3 +48,34 @@
 .cko__merchant--what { margin-bottom: 8px; }
 .cko__what { font-size: 15px; line-height: 1.5; color: var(--muted); margin: 0 0 28px; overflow-wrap: anywhere; }
 .cko__says { font-size: 13px; line-height: 1.5; margin: 12px 0 0; padding: 12px; border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); text-align: left; overflow-wrap: anywhere; }
+
+/* The frame of the hosted pages (components/checkout/PayFrame, squad simplify 2026-12-18): no app navigation, one slim
+   top line (the mark, the wallet chip), one centred column. Prefix `ckof`: checked against every sheet in the repo. */
+.ckof { min-height: 100dvh; display: flex; flex-direction: column; }
+.ckof__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 560px; margin: 0 auto; padding: max(10px, env(safe-area-inset-top)) 20px 10px; }
+.ckof__home { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; }
+.ckof__chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); border-radius: var(--r-pill, 999px); background: var(--surf-1, transparent); color: var(--fg); font-size: 13px; cursor: pointer; white-space: nowrap; }
+.ckof__chip:hover { border-color: var(--accent); }
+.ckof__chip--seat { width: 132px; visibility: hidden; }
+.ckof__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.ckof__main { flex: 1; }
+.ckof .cko { padding-top: 40px; }
+
+/* The checkout layout of the ways to pay (WaysToPay `focused`): the picked way named over the button, then the rows. */
+.cko__fund--focused { margin: 0; padding: 0; border: 0; text-align: center; }
+.cko__way { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; margin: 0 0 12px; font-size: 15px; line-height: 1.4; }
+.cko__way strong { font-weight: 600; }
+.cko__waycost { font-size: 12px; color: var(--muted); }
+.cko__fund--focused .cko__legs { margin: 0 0 14px; text-align: left; color: var(--muted); }
+.cko__fund--focused .cko__notice { margin: 0 0 14px; text-align: left; }
+.cko__fund--focused .cko__pay { margin-top: 0; }
+.cko__fund--focused .cko__fundhead { margin: 36px 0 2px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; }
+.cko__fundhint { color: var(--muted-2); }
+.cko__fund--focused .cko__sources { margin: 0; text-align: left; }
+.cko__fund--focused input[type='checkbox'] { accent-color: var(--accent); }
+.cko__more { display: block; min-height: 44px; margin: 0; font-size: 13px; color: var(--muted); text-align: left; }
+/* The countdown under the amount (PayOrder): the hold it names belongs to the amount. */
+.cko__usdc:has(+ .cko__clock) { margin-bottom: 6px; }
+.cko__usdc + .cko__clock { margin: 0 0 32px; }
+.cko__fund--focused [data-cko-fund-sum] { font-size: 12px; color: var(--muted-2); }
+.cko--step .cko__usdc + .cko__clock { margin: 0 0 12px; }
