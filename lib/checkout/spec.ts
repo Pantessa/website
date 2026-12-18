@@ -11,7 +11,8 @@
 //
 // Pure and client-safe: no Node imports, no database.
 import { isAddress } from 'viem'
-import { PAY_TOKENS, fakePayOn, isMainnet, testnetAllowed, type CryptoNetwork } from '@/lib/crypto-pay/spec'
+import { OWNER_WALLETS } from '@/lib/admin'
+import { PAY_TOKENS, fakePayOn, isMainnet, payToOf, testnetAllowed, type CryptoNetwork } from '@/lib/crypto-pay/spec'
 
 type Env = Record<string, string | undefined>
 
@@ -45,14 +46,24 @@ export function localUrlsOk(env: Env = process.env): boolean {
   return env[CHECKOUT_ENV.localUrls] === '1' && testnetAllowed(env)
 }
 
+/** One of Pantessa's own wallets: the code's owner list (lib/admin) plus ADMIN_WALLETS where it is set. */
+export function isOwnerWallet(wallet: string, env: Env = process.env): boolean {
+  const w = wallet.trim().toLowerCase()
+  if (!w) return false
+  const more = (env.ADMIN_WALLETS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  return (OWNER_WALLETS as readonly string[]).some((o) => o.toLowerCase() === w) || more.includes(w)
+}
+
 /**
- * Whether this wallet may create a merchant. With real money (`live`) Checkout is INVITE-ONLY: only a wallet on the
- * list, and an empty list is nobody (review 2026-12-18: a pay page on pantessa.com under any name anyone types is a
- * phishing page with our address on it). In a drill anyone may.
+ * Whether this wallet may create a merchant. With real money (`live`) Checkout is INVITE-ONLY (review 2026-12-18: a
+ * pay page on pantessa.com under any name anyone types is a phishing page with our address on it). A wallet on the
+ * list may; with the list unset, Pantessa's own wallets may and nobody else (Nate, 2026-12-18: one setting fewer).
+ * A list that is set is the whole answer. In a drill anyone may.
  */
 export function mayCreateMerchant(wallet: string, live: boolean, env: Env = process.env): boolean {
   const list = (env[CHECKOUT_ENV.merchants] ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
-  return list.length === 0 ? !live : list.includes(wallet.toLowerCase())
+  if (list.length) return list.includes(wallet.toLowerCase())
+  return live ? isOwnerWallet(wallet, env) : true
 }
 
 /** USDC on the network, from the one table the browser also signs under. */
@@ -75,19 +86,34 @@ const ZERO = '0x0000000000000000000000000000000000000000'
  * (one mistyped character refuses instead of paying an address nobody holds); never the zero address and never a
  * token contract this product pays in (USDC sent to the USDC contract is gone).
  */
-export function payoutAddressOf(raw: unknown, env: Env = process.env): { ok: true; address: `0x${string}` } | { ok: false; reason: string } {
+export function payoutAddressOf(raw: unknown, env: Env = process.env, opts: { treasuryOk?: boolean } = {}): { ok: true; address: `0x${string}` } | { ok: false; reason: string } {
   const s = typeof raw === 'string' ? raw.trim() : ''
   if (!ADDR_RE.test(s) || !isAddress(s)) return { ok: false, reason: 'The payout address is not a valid address. Paste the full address; if it is written in mixed case its checksum must be right.' }
   const lower = s.toLowerCase()
   if (lower === ZERO || lower === '0x000000000000000000000000000000000000dead') return { ok: false, reason: 'The payout address cannot be the zero or the burn address.' }
   if (PAY_TOKENS.some((t) => t.address.toLowerCase() === lower)) return { ok: false, reason: 'The payout address is a token contract. Use a wallet you control on Base.' }
-  // Never Pantessa's own treasury: one authorization could then count at the credits door and here at once.
-  if ([env.CREDITS_PAY_TO, env.CREDITS_PAY_TO_ARBITRUM].some((t) => (t ?? '').trim().toLowerCase() === lower)) return { ok: false, reason: 'The payout address cannot be Pantessa\'s own address.' }
+  // Pantessa's own treasury is a payout address only for Pantessa's own merchant (`treasuryOk`, an owner wallet).
+  // One authorization can then be shown to the credits door and to an order: lib/checkout/pay creditsDoorHolds is
+  // what keeps it from counting twice.
+  if (!opts.treasuryOk && [env.CREDITS_PAY_TO, env.CREDITS_PAY_TO_ARBITRUM].some((t) => (t ?? '').trim().toLowerCase() === lower)) return { ok: false, reason: 'The payout address cannot be Pantessa\'s own address.' }
   return { ok: true, address: lower as `0x${string}` }
 }
 
 /** How long a signed payout change is good for. */
 export const PAYOUT_CHANGE_WINDOW_SECONDS = 600
+
+/**
+ * The payout address offered in the create-merchant form: Pantessa's own USDC address on Base (CREDITS_PAY_TO), to
+ * one of Pantessa's own wallets, where it is set and valid. A DEFAULT IN A FORM and nothing more: the owner saves an
+ * address on the merchant row, each order snapshots that row, and nothing reads this at order or pay time.
+ */
+export function suggestedPayoutFor(wallet: string, env: Env = process.env): `0x${string}` | null {
+  if (!isOwnerWallet(wallet, env)) return null
+  const to = payToOf(env)
+  if (!to) return null
+  const ok = payoutAddressOf(to, env, { treasuryOk: true })
+  return ok.ok ? to : null
+}
 
 /**
  * What the owner's wallet signs to change where a merchant is paid (review 2026-12-18: a session cookie alone must

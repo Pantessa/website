@@ -104,13 +104,39 @@ export function checkoutPins(check: Check): void {
   )
 
   check(
-    'checkout (merchant): with real money only a listed wallet may create a merchant and an empty list is nobody; a drill is open; a name may not be invisible characters or a payment brand',
+    'checkout (merchant): with real money only a listed wallet may create a merchant; with the list unset a stranger may not; a drill is open; a name may not be invisible characters or a payment brand',
     !spec.mayCreateMerchant(good, true, {}) && spec.mayCreateMerchant(good, true, { CHECKOUT_MERCHANT_WALLETS: ` ${good.toLowerCase()} ,0x1` }) && !spec.mayCreateMerchant(good, true, { CHECKOUT_MERCHANT_WALLETS: '0x1' }) && spec.mayCreateMerchant(good, false, {}) &&
       spec.merchantNameOf('  Casa  da\nPraia ') === 'Casa da Praia' && spec.merchantNameOf('Caf\u00e9 Ericeira') === 'Caf\u00e9 Ericeira' && ['Pantessa', 'P a n t e s s a Pay', 'Coinbase', 'coin\u200bbase', 'Stripe Checkout', 'USDC', 'x', 'a'.repeat(61), '\u202e\u200b'].every((n) => spec.merchantNameOf(n) === null) && spec.merchantNameOf('A\u202eB') === 'A B' && spec.merchantNameOf(7) === null,
   )
+  // Fewer settings (Nate, 2026-12-18): with the list unset, Pantessa's own wallets may create a merchant, and theirs alone.
+  const OWNER = '0x5eaabd731d2bc0490c2d47e41858e9b0629455a0'
+  const stranger = '0x1111111111111111111111111111111111111111'
+  const TREASURY = '0x2222222222222222222222222222222222222222'
+  check(
+    'checkout (merchant): with the list unset an owner wallet (the code\'s list, or ADMIN_WALLETS) may create a merchant with real money and a stranger may not; a list that is set is the whole answer, even against an owner',
+    spec.mayCreateMerchant(OWNER, true, {}) && spec.mayCreateMerchant(OWNER.toUpperCase().replace('0X', '0x'), true, {}) && !spec.mayCreateMerchant(stranger, true, {}) && !spec.mayCreateMerchant('', true, {}) &&
+      spec.mayCreateMerchant(stranger, true, { ADMIN_WALLETS: ` ${stranger} ` }) && !spec.mayCreateMerchant(good, true, { ADMIN_WALLETS: stranger }) &&
+      !spec.mayCreateMerchant(OWNER, true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && spec.mayCreateMerchant(stranger, true, { CHECKOUT_MERCHANT_WALLETS: stranger }) && !spec.mayCreateMerchant(stranger, true, { CHECKOUT_MERCHANT_WALLETS: ' , ' }),
+  )
+  const routeSrc = fs.readFileSync('app/api/checkout/merchant/route.ts', 'utf8')
+  const payNow = fs.readFileSync('lib/checkout/pay.ts', 'utf8')
+  const doorSrc = fs.readFileSync('lib/checkout/door.ts', 'utf8')
+  check(
+    'checkout (payout default): the form\'s default is CREDITS_PAY_TO for an owner wallet only, null for a stranger, when unset, mistyped or the double\'s burn address; the treasury is a payout address for an owner\'s merchant and nobody else\'s; nothing at order or pay time reads it',
+    spec.suggestedPayoutFor(OWNER, { CREDITS_PAY_TO: TREASURY }) === TREASURY && spec.suggestedPayoutFor(stranger, { CREDITS_PAY_TO: TREASURY }) === null && spec.suggestedPayoutFor(OWNER, {}) === null &&
+      spec.suggestedPayoutFor(OWNER, { CREDITS_PAY_TO: '0x1234' }) === null && spec.suggestedPayoutFor(OWNER, { CREDITS_X402_FAKE: '1' }) === null && spec.suggestedPayoutFor(stranger, { CREDITS_PAY_TO: TREASURY, ADMIN_WALLETS: stranger }) === TREASURY &&
+      spec.payoutAddressOf(TREASURY, { CREDITS_PAY_TO: TREASURY }, { treasuryOk: true }).ok && !spec.payoutAddressOf(TREASURY, { CREDITS_PAY_TO: TREASURY }).ok && !spec.payoutAddressOf(`0x${'00'.repeat(20)}`, {}, { treasuryOk: true }).ok &&
+      (routeSrc.match(/treasuryOk: isOwnerWallet\(owner\)/g) ?? []).length === 2 && !/treasuryOk: true/.test(routeSrc) && /suggestedPayout: !merchant && mayCreateMerchant\(/.test(routeSrc) &&
+      !/CREDITS_PAY_TO|payToOf|suggestedPayoutFor|process\.env\.CREDITS/.test(payNow) && !/payToOf|suggestedPayoutFor|process\.env\.CREDITS|env\.CREDITS_PAY_TO/.test(doorSrc),
+  )
+  check(
+    'checkout (one door): an authorization the credits door holds is refused before the order is taken, and is read again before an order is marked paid on both paths (the pay call and the sweep); a failed read decides nothing',
+    /creditsDoorHolds\(v\.payKey\)\) !== 'free'\) return answer\(409/.test(payNow) && payNow.indexOf("creditsDoorHolds(v.payKey)) !== 'free'") < payNow.indexOf('// TAKE THE ORDER') &&
+      (payNow.match(/await creditsDoorHolds\(/g) ?? []).length === 3 && /if \(held === 'theirs'\) await markFailed\(o\.id, CREDITS_TOOK_IT\)\s+else if \(held === 'free'\) await markPaid\(o\.id\)/.test(payNow) && /catch \{\s+return 'busy'/.test(payNow),
+  )
   const msg = spec.payoutChangeMessage('cm_abc', good, 1_800_000_000)
   check(
-    'checkout (payout): a payout change is signed over the merchant, the new address in lower case and the time, in pure ASCII; Pantessa\'s own treasury is never a payout address',
+    'checkout (payout): a payout change is signed over the merchant, the new address in lower case and the time, in pure ASCII; Pantessa\'s own treasury is not a payout address by default',
     // eslint-disable-next-line no-control-regex
     /^[\x00-\x7f]+$/.test(msg) && msg.includes('merchant cm_abc') && msg.includes(good.toLowerCase()) && msg.endsWith('Issued at: 1800000000') && msg !== spec.payoutChangeMessage('cm_abd', good, 1_800_000_000) && msg !== spec.payoutChangeMessage('cm_abc', good, 1_800_000_001) &&
       !spec.payoutAddressOf(good, { CREDITS_PAY_TO: good }).ok && !spec.payoutAddressOf(good, { CREDITS_PAY_TO_ARBITRUM: good.toLowerCase() }).ok && spec.payoutAddressOf(good, {}).ok,
@@ -352,6 +378,28 @@ export async function checkoutMoneyPins(check: Check): Promise<void> {
       'checkout (paid once): two payers racing for one order settle exactly one payment',
       both.filter((x) => x.followUp === true).length === 1 && both.filter((x) => !!x.settle).length === 1 && raceRow?.status === 'paid' && [r1.address.toLowerCase(), r2.address.toLowerCase()].includes(raceRow.payer ?? ''),
       both.map((x) => `${x.http}:${x.body.status}`).join(' '),
+    )
+
+    // ── One payment, one door: the credits door's row for the same authorization ──
+    const shared = await make({}, (await pay.findMerchant(merchantId))!)
+    const cs = (await challengeOf(shared.id))!
+    const sharedPay = await signedPayment(buyer, cs)
+    const sharedKey = `${buyer.address.toLowerCase()}:${String((sharedPay as { payload: { authorization: { nonce: string } } }).payload.authorization.nonce).toLowerCase()}`
+    const creditsRowId = `hx${randomBytes(6).toString('hex')}`
+    await prisma.cryptoPayment.create({ data: { id: creditsRowId, kind: 'x402-fake', product: 'pack', payer: buyer.address.toLowerCase(), network: shared.network, asset: shared.asset, amountAtomic: shared.amountAtomic, answers: 0, status: 'verified', payKey: sharedKey, isInternal: true } })
+    let heldPay, freedPay
+    try {
+      heldPay = await pay.payOrder(shared.id, sharedPay)
+      await prisma.cryptoPayment.update({ where: { id: creditsRowId }, data: { status: 'failed' } })
+      freedPay = await pay.payOrder(shared.id, sharedPay)
+    } finally {
+      await prisma.cryptoPayment.deleteMany({ where: { id: creditsRowId } }).catch(() => undefined)
+    }
+    const heldKeyOk = (await pay.findOrder(shared.id))?.payKey === sharedKey
+    check(
+      'checkout (one door): a payment the credits door holds takes no order (409, nothing settled, the order stays open); once that door has refused it, the same payment pays the order',
+      heldPay.http === 409 && heldPay.body.status === 'refused' && !heldPay.settle && freedPay.http === 200 && freedPay.body.status === 'paid' && heldKeyOk,
+      `${heldPay.http}:${heldPay.body.status} ${freedPay.http}:${freedPay.body.status} key ${heldKeyOk}`,
     )
 
     // ── Expired ──
