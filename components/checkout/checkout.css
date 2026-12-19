@@ -137,3 +137,16 @@
 @media (prefers-reduced-motion: reduce) {
   .cko__switch, .cko__switch::after { transition: none; }
 }
+
+/* Wide screens (Nate, 2026-12-19): the purchase on the left, the ways to pay on the right. Only when there is a list
+   of ways; every other state keeps the one column. The last row is flexible so a long list never spreads the left. */
+@media (min-width: 1000px) {
+  .ckof:has(.cko__ways) .ckof__top { max-width: 1080px; }
+  .ckof .cko:has(.cko__ways) { max-width: 1080px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(16, auto) 1fr; column-gap: 72px; align-items: start; }
+  .ckof .cko:has(.cko__ways) > * { grid-column: 1; }
+  .ckof .cko:has(.cko__ways) .cko__fund--focused { display: contents; }
+  .ckof .cko:has(.cko__ways) .cko__fund--focused > * { grid-column: 1; }
+  .ckof .cko:has(.cko__ways) .cko__fund--focused > .cko__ways { grid-column: 2; grid-row: 1 / -1; }
+  .ckof .cko:has(.cko__ways) .cko__ways .cko__fundhead { margin-top: 0; }
+  .ckof .cko:has(.cko__ways) .cko__foot { grid-column: 1 / -1; }
+}
