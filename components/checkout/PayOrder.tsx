@@ -233,15 +233,17 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       <h1 className={what ? 'cko__merchant cko__merchant--what' : 'cko__merchant'}>{order.merchant}</h1>
       {what ? <p className="cko__what" data-cko-what>{what}</p> : null}
       <p className="cko__amount">{fiat}</p>
-      <p className="cko__usdc mono">
-        {order.amountUsdc} USDC on {order.chain}
-      </p>
       {/* The hold's countdown sits with the amount it holds, above the button and the ways to pay. */}
-      {payable(order.status) && left !== null && (
-        <p className="cko__clock mono" data-cko-clock>
-          {left > 0 ? `This price is held for ${clock(left)}` : 'Time is up. Checking the order...'}
+      <div className="cko__sub">
+        <p className="cko__usdc mono">
+          {order.amountUsdc} USDC on {order.chain}
         </p>
-      )}
+        {payable(order.status) && left !== null && (
+          <p className="cko__clock mono" data-cko-clock>
+            {left > 0 ? `This price is held for ${clock(left)}` : 'Time is up. Checking the order...'}
+          </p>
+        )}
+      </div>
 
       {payable(order.status) && (
         <>
