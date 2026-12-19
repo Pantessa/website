@@ -130,6 +130,10 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
       const { unavailable: _was, ...rest } = publicSource(s, needed, heldUsd >= amountUsd) as ReturnType<typeof publicSource> & { unavailable?: string }
       return { ...rest, direct: true, signatures: 1, minutes: 1, alone: row.alone, spendableUsd: row.spendableUsd, ...(row.unavailable ? { unavailable: row.unavailable } : {}) }
     })
+    // This shop takes shares: the share rows that can pay come right after USDC on Base, not after every conversion
+    // (a real wallet's six holdings sat at rows 10 to 15 of 16, behind "Show all").
+    const place = (r: { kind: string; direct?: boolean; unavailable?: string }) => (r.kind === 'direct' ? 0 : r.direct && !r.unavailable ? 1 : 2)
+    rows.sort((x, y) => place(x) - place(y))
     const body: Record<string, unknown> = {
       status: order.fundingAt ? 'funding' : 'open',
       available: true,
