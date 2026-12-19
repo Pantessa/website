@@ -368,7 +368,7 @@ export default function CheckoutDocsPage() {
 
         <h2 id="shares">Receive shares as they are (opt-in)</h2>
         <p>
-          Off by default. A merchant who turns on <strong>Accept stock tokens as they are</strong> in the dashboard can
+          Off by default. A merchant who turns on <strong>Accept stock tokens as they are</strong>{' '}in the dashboard can
           be paid with tokenized stocks on Robinhood Chain: the buyer sends the shares themselves to the same payout
           address, one holding or several together in a single transaction, and nothing is converted. The number of
           shares comes from the last price Pantessa read when the buyer pressed, and it stands for the order&rsquo;s

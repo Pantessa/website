@@ -261,14 +261,14 @@ export default function WaysToPay({
   // Every row is a switch (Nate, 2026-12-19): the words sit on the left, the switch on the right. It is still a
   // checkbox underneath, so a screen reader and the drives read it the same way.
   const directRow = (s: WaySource) => (
-    <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={heldCovers ? (ticked.size === 0 ? 'on' : 'off') : 'first'}>
+    <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={sending ? 'off' : heldCovers ? (ticked.size === 0 ? 'on' : 'off') : 'first'}>
       <label>
         {mark(s)}
-        <input type="checkbox" role="switch" className="cko__switch" checked={heldCovers ? ticked.size === 0 : true} disabled={!heldCovers || frozen || ticked.size === 0} onChange={() => pick([])} />
+        <input type="checkbox" role="switch" className="cko__switch" checked={sending ? false : heldCovers ? ticked.size === 0 : true} disabled={!heldCovers || frozen || ticked.size === 0} onChange={() => pick([])} />
         <span className="cko__sourcename">
           {s.symbol} <em>on {s.chain}</em>
         </span>
-        <span className="cko__sourceusd mono">{heldCovers ? `${usd(s.valueUsd)} · covers it · ${words.directCost(s)}` : `${usd(s.valueUsd)} · used first`}</span>
+        <span className="cko__sourceusd mono">{heldCovers ? `${usd(s.valueUsd)} · covers it · ${words.directCost(s)}` : sending ? `${usd(s.valueUsd)} · not used` : `${usd(s.valueUsd)} · used first`}</span>
       </label>
     </li>
   )
