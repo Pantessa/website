@@ -15,6 +15,12 @@
 //  (Vercel builds carry no git history). An absent lastmod is honest; a
 //  guessed one teaches the crawler to discount the real ones beside it.
 //
+//  The perps /perps lists (2026-12-19): the stock perps (/t/SPCXPERP), the
+//  index, commodity and currency perps (/t/NATGAS) and the board perps are
+//  listed too, once Hyperliquid's listing table has been read. They are the
+//  pages answer engines were already sending people to. A cold or failed
+//  read leaves them out for that render and keeps the static set.
+//
 //  Left out on purpose:
 //   · /x/<handle>/<SYMBOL> call records: a page about a third party, reached
 //     by its own link (decided 2026-11-11).
@@ -26,7 +32,8 @@ import prisma from '@/lib/db'
 import { readyPages } from '@/lib/docs'
 import { HOUSE_LINKS } from '@/lib/house-links'
 import { publicCreatorHandles } from '@/lib/links-board'
-import { chartableSymbols } from '@/lib/charts'
+import { chartableSymbols, warmHlPerps } from '@/lib/charts'
+import { perpHubRows } from '@/lib/hub-seo'
 import { SITE_URL as SITE } from '@/lib/site-url'
 
 type Freq = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
@@ -42,6 +49,9 @@ const LIST_LIMIT = 200
  *  otherwise; the fences below are ready for that day. Not exported: the
  *  module's one export is indexableUrls (scripts/seo-crawl-pins.ts pins both). */
 const LISTS_IN_SITEMAP: boolean = false
+/** How long the sitemap waits for Hyperliquid's listing table (the hubs wait
+ *  2.5 s for a page; the sitemap re-renders hourly, so it can wait longer). */
+const PERP_WARM_CAP_MS = 6000
 
 /**
  * Every URL the site asks a crawler to index, absolute, in sitemap shape.
@@ -98,6 +108,26 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     // uppercase spelling is the canonical one.
     ...chartableSymbols().map((sym) => page(`/t/${sym}`, 'hourly', 0.7)),
   ]
+
+  // Every perp /perps lists that the static set above does not already
+  // carry. The hub's own rows, so the sitemap never names a perp page the
+  // site does not link. Capped in time and fail soft, like the hub.
+  try {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const cap = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), PERP_WARM_CAP_MS)
+    })
+    await Promise.race([warmHlPerps().catch(() => false), cap]).finally(() => timer && clearTimeout(timer))
+    const listed = new Set(entries.map((e) => e.url))
+    for (const row of perpHubRows()) {
+      const entry = page(`/t/${row.symbol}`, 'hourly', 0.7)
+      if (listed.has(entry.url)) continue
+      listed.add(entry.url)
+      entries.push(entry)
+    }
+  } catch {
+    /* the static set stands */
+  }
 
   try {
     const [houseRows, handles, posts, callable, lists] = await Promise.all([

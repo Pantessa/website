@@ -89,6 +89,16 @@ export function symbolName(symbol: string): string {
   return ROBINHOOD_TICKER_NAMES[s] ?? COIN_NAMES[s] ?? macroName(s) ?? perpTwinCompany(s) ?? s
 }
 
+/** The name people say when it is not the listed one. Robinhood lists SPCX
+ *  as "Space Exploration Technologies Corp"; nobody searches for that. Keyed
+ *  by the STOCK ticker (a perp twin is read by its share). Curated: add a row
+ *  only where the listed name hides the everyday one. */
+export const COMMON_NAMES: Readonly<Record<string, string>> = { SPCX: 'SpaceX' }
+
+export function commonNameOf(ticker: string): string | null {
+  return COMMON_NAMES[normalizeChartSymbol(ticker)] ?? null
+}
+
 export interface SymbolSeo {
   /** Canonical symbol (aliases collapsed; WETH → ETH). */
   symbol: string
@@ -160,7 +170,8 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
     // token", never "stock" alone: the token is not the share), price, chart.
     // "24/7" is said of the TOKEN ("24/7 stock token", "trades 24/7"), never
     // of the chart: the chart's feed prints on weekdays only (review S1/M2).
-    const lead = `${name} (${symbol})`
+    // The everyday name leads where the listed one hides it ("SpaceX (SPCX)").
+    const lead = `${commonNameOf(symbol) ?? name} (${symbol})`
     title = firstThatFits(
       [
         `${lead} 24/7 stock token: price chart | ${ASSET_TITLE_BRAND}`,
@@ -184,14 +195,16 @@ export function symbolPageSeo(symbolRaw: string, opts: { hubs?: boolean } = {}):
     // stock's perp twin (`ANTPERP`) is called by its share: "ANT perp".
     const tk = pairTicker(pair)
     const named = name !== tk && name !== symbol && name !== 'Hyperliquid'
+    // The everyday name where the listed one hides it ("SPCX perp: SpaceX …").
+    const said = commonNameOf(tk) ?? name
     title = firstThatFits(
       [
-        ...(named ? [`${tk} perp: ${name} live price chart on Hyperliquid | ${ASSET_TITLE_BRAND}`, `${tk} perp: ${name} price chart on Hyperliquid`] : []),
+        ...(named ? [`${tk} perp: ${said} live price chart on Hyperliquid | ${ASSET_TITLE_BRAND}`, `${tk} perp: ${said} price chart on Hyperliquid`] : []),
         `${tk} perp: live price chart on Hyperliquid | ${ASSET_TITLE_BRAND}`,
       ],
       ASSET_TITLE_MAX,
     )
-    const lead = named ? `${name} (${tk}) perp` : `${tk} perp`
+    const lead = named ? `${said} (${tk}) perp` : `${tk} perp`
     // A builder market the order layer does not build on is a chart to read (lib/charts isChartOnlyPair).
     const act = isChartOnlyPair(pair) ? 'The chart is live; Pantessa places no orders on this market yet.' : 'Go long or short from the chart; your wallet signs.'
     description = firstThatFits(
