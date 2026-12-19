@@ -43,7 +43,7 @@ import { meta as wallet } from '@/lib/home-tour/wallet'
 import { meta as build } from '@/lib/home-tour/build'
 import { FUND_FROM_CHAIN_IDS, alertBand, fmtAge, levelChart, stopLevel } from '@/components/home/tour/sides/b/rules'
 import { ALERT_PCT, JOB_STEPS, alertSentence, stopSentence } from '@/components/home/tour/sides/b/standing'
-import { BUILD_TABS, DESK_MCP_SNIPPET, DESK_TOOLS, EMBED_SNIPPET, SDK_INSTALL_SNIPPET, SDK_SNIPPET } from '@/components/home/tour/sides/b/snippets'
+import { BUILD_TABS, ORDER_ANSWER_SNIPPET, ORDER_SNIPPET, VERIFY_SNIPPET } from '@/components/home/tour/sides/b/snippets'
 import { ANATOMY, PROOF_LIMIT, SPECIMEN, specimenLines } from '@/components/home/tour/sides/b/specimen'
 import { FUNDING_STEPS, fmtUnits, fmtUsd, listNames, shortAddress, topHoldings, totalUsd } from '@/components/home/tour/sides/b/funding'
 
@@ -175,39 +175,19 @@ export function landingSidesBPins(check: Check): void {
     !/Date\.now\(|new Date\(|setInterval|setTimeout/.test(code(panel)) && /useEffect\(\(\) => setNow\(Date\.now\(\)\), \[\]\)/.test(read('components/home/tour/sides/Community.tsx')) && LANE_TSX.every((f) => !/WebSocket|EventSource|lightweight-charts|from 'three'|\/api\/chat/.test(code(read(f)))),
   )
 
-  // ── Build: the code is the docs' ──────────────────────────────────────────
-  const assemble = read('components/EmbedAssemble.tsx')
-  const embedDocs = read('app/docs/embed/page.tsx')
-  const deskDocs = read('app/docs/desk/page.tsx')
-  const deskDocsCode = deskDocs.replace(/\\`/g, '`').replace(/\\\$\{/g, '${')
-  const embedLines = EMBED_SNIPPET.split('\n').filter((l) => l.trim())
-  let cursor = -1
-  const embedInOrder = embedLines.every((l) => {
-    const at = assemble.indexOf(l, cursor + 1)
-    const ok = at > cursor
-    cursor = at
-    return ok
-  })
+  // ── Build: Pantessa Checkout (re-pinned 2026-12-18, squad simplify lane scan) ──
+  // The embed / agent desk / SDK tabs are gone; the side shows the Checkout flow. Each block is pinned to the code
+  // that serves it in scripts/simplify-scan-pins.ts (the order route and createOrder's fields, the answer's keys,
+  // the webhook signature run against a real buildDelivery). Here: the panel's shape, and no desk left in it.
   check(
-    'sides-b (build): the embed snippet is the install components/EmbedAssemble types, line for line and in order, and every option in it is on the embed docs page',
-    embedInOrder && ["mountPantessaChat", "'pantessa/embed'", "mode: 'bubble'", "wallet: 'auto'", 'mcps:'].every((w) => EMBED_SNIPPET.includes(w) && embedDocs.includes(w)),
+    'sides-b (build): no tab or line of the Build side names the agent desk, its MCP tools or the desk SDK',
+    !/desk|broker_|openAndExecute|driveJob/i.test(JSON.stringify(BUILD_TABS) + JSON.stringify(build)),
   )
-  check(
-    'sides-b (build): the desk line is the docs page\'s own command, the three tools named under it are on that page and in the desk\'s MCP route, and the tab says nothing about a tool that is not',
-    deskDocs.includes(DESK_MCP_SNIPPET) && DESK_TOOLS.every((t) => deskDocs.includes(t) && read('app/api/broker/[transport]/route.ts').includes(t)) && (BUILD_TABS.find((t) => t.id === 'desk')?.points ?? []).every((p) => DESK_TOOLS.some((t) => p.startsWith(`${t}: `))),
-  )
-  const sdkReadme = ['../sdk/README.md', '../../sdk/README.md'].map((p) => path.join(ROOT, p)).find((p) => fs.existsSync(p))
-  const readme = sdkReadme ? fs.readFileSync(sdkReadme, 'utf8') : null
-  check(
-    'sides-b (build): the SDK block is the desk docs page\'s agent-signed snippet, character for character; the install line is on the desk and embed docs pages (and the SDK README\'s, where the README is on this machine)',
-    deskDocsCode.includes(SDK_SNIPPET) && deskDocs.includes(SDK_INSTALL_SNIPPET) && read('app/docs/embed/page.tsx').includes(SDK_INSTALL_SNIPPET) && (readme == null || (readme.includes(SDK_INSTALL_SNIPPET) && readme.includes("import { openAndExecute, driveJob } from 'pantessa/desk'"))),
-    readme == null ? 'sdk README not on this machine: checked against the repo only' : 'README read',
-  )
-  const pinned = new Set([EMBED_SNIPPET, DESK_MCP_SNIPPET, SDK_INSTALL_SNIPPET, SDK_SNIPPET])
+  const pinned = new Set([ORDER_SNIPPET, ORDER_ANSWER_SNIPPET, VERIFY_SNIPPET])
   const buildPanel = read('components/home/tour/sides/Build.tsx')
   check(
-    'sides-b (build): three tabs in order (Embed, Agent desk, SDK), every block one of the pinned snippets, each with a copy button that writes the block\'s own text; the tabs are a real tablist whose handled keys stop there (the tour\'s own tablist never moves under them); the venue line is counted from the snapshot and dropped without it',
-    BUILD_TABS.map((t) => t.id).join(',') === 'embed,desk,sdk' &&
+    'sides-b (build): three tabs in order (Order, Pay page, Webhook), every block one of the pinned snippets, each with a copy button that writes the block\'s own text; the tabs are a real tablist whose handled keys stop there (the tour\'s own tablist never moves under them); the venue line is counted from the snapshot and dropped without it',
+    BUILD_TABS.map((t) => t.id).join(',') === 'order,pay,webhook' &&
       BUILD_TABS.every((t) => t.blocks.length > 0 && t.blocks.every((b) => pinned.has(b.code))) &&
       /navigator\.clipboard\.writeText\(block\.code\)/.test(buildPanel) &&
       /role="tablist"/.test(buildPanel) &&

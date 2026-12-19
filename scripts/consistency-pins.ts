@@ -119,13 +119,11 @@ const BRAND_SITES: Array<[string, RegExp]> = [
   ['components/ReputationBoard.tsx', /\{cleanServerName\(row\.name\)\}/],
   ['components/ActiveServerBar.tsx', /\{cleanServerName\(s\.name\)\}/],
   ['components/ShortlistBar.tsx', /\{cleanServerName\(s\.name\)\}/],
-  ['components/MyServersPanel.tsx', /\{cleanServerName\(s\.name\)\}/],
-  ['components/PayToAgentsCard.tsx', /\{cleanServerName\(s\.name\)\}/],
   ['components/DashboardCharts.tsx', /service: cleanServerName\(r\.service\)/],
   ['components/McpServerCard.tsx', /\{cleanServerName\(server\.name\)\}/],
 ]
 for (const [f, re] of BRAND_SITES) check(`brand: ${f} prints server names through cleanServerName`, re.test(readFileSync(join(ROOT, f), 'utf8')))
-check('brand: the SDK is named pantessa in dashboard copy', !/yeetful SDK/.test(readFileSync(join(ROOT, 'components/ApiKeysPanel.tsx'), 'utf8') + readFileSync(join(ROOT, 'components/AgentsPanel.tsx'), 'utf8')))
+check('brand: the SDK is named pantessa in dashboard copy', !/yeetful SDK/.test(readFileSync(join(ROOT, 'components/ApiKeysPanel.tsx'), 'utf8')))
 
 // ── 4. The fence ───────────────────────────────────────────────────────────
 type Counts = Record<string, Partial<Record<Kind, number>>>

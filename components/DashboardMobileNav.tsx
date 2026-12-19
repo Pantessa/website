@@ -11,7 +11,7 @@
 //
 // Now the bar is the whole chrome besides the tab bar:
 //   • left, the section you're in, which is also the button that switches
-//     sections: the ONE Sheet (the org, every section, your account), closed
+//     sections: the ONE Sheet (the org, every section plus Chat, your account), closed
 //     by a tap outside, a swipe, Escape, the back gesture, or picking a
 //     section;
 //   • right, Ask: the site-wide ask door, the same one every other page
@@ -70,7 +70,7 @@ export default function DashboardMobileNav({ pathname, address }: { pathname: st
       >
         <div className="dashsheet__body">
           <OrgSwitcher />
-          <DashboardSidebar pathname={pathname} address={address} onNavigate={() => setOpen(false)} />
+          <DashboardSidebar pathname={pathname} address={address} onNavigate={() => setOpen(false)} withChat />
         </div>
       </Sheet>
     </div>

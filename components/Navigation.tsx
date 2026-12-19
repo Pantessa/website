@@ -83,6 +83,10 @@ export default function Navigation() {
   // header, no way to wander off. ('/app/' with the slash, like /i/.)
   if (pathname.startsWith('/app/')) return null
 
+  // /pay/<order> and /pay/l/<link> are Pantessa Checkout's hosted pages: a buyer came from a merchant's site to pay
+  // one thing. Like /i/, they frame themselves (components/checkout/PayFrame: the mark and the wallet chip).
+  if (pathname.startsWith('/pay/')) return null
+
   // The wallet page (/wallet) is an app page: the spine is its navigation
   // and its own header carries its one account action (switch or
   // disconnect). No brochure nav for anyone. Pure path test, same on the

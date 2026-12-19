@@ -1,7 +1,8 @@
 'use client'
 
 // Overview · slim embeds pointer — key management (mint/revoke, install
-// prompt, site roster) lives on /dashboard/keys with the API keys, one Keys
+// prompt, site roster) lives on /dashboard/embeds (#embed-keys). Not mounted
+// on the overview since squad simplify (2026-12-18); kept for its pins. One Keys
 // page for both credential types. This card keeps the pivot onboarding pitch
 // until a first embed key exists, then collapses to at-a-glance numbers.
 
@@ -27,7 +28,7 @@ export default function EmbedsSummaryCard() {
 
   if (!keys) return <SkeletonCard className="mb-6" />
 
-  // No key yet → the onboarding pitch, minting now happens on the Keys page.
+  // No key yet → the onboarding pitch, minting happens on the Embeds page.
   if (keys.length === 0) {
     return (
       <Card className="mb-6">
@@ -41,7 +42,7 @@ export default function EmbedsSummaryCard() {
           source), paste one prompt into Claude, and your embeds report back here.
         </p>
         <div className="mt-4">
-          <Link href="/dashboard/keys#embed-keys" className="btn btn--solid">
+          <Link href="/dashboard/embeds#embed-keys" className="btn btn--solid">
             Create your embed key
           </Link>
         </div>
@@ -66,7 +67,7 @@ export default function EmbedsSummaryCard() {
         </span>
         <span className="flex items-center gap-4 flex-shrink-0">
           <Link
-            href="/dashboard/keys#embed-keys"
+            href="/dashboard/embeds#embed-keys"
             className="mono text-[length:var(--fs-sm)] text-[color:var(--accent)] hover:underline underline-offset-2"
           >
             Manage keys →

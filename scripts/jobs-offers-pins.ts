@@ -222,13 +222,14 @@ export function jobsOffersPins(check: Check) {
     check('jobs offers: the dashboard\'s empty jobs panel shows its example through JobOfferLine', /<JobOfferLine example=\{JOBS_DOOR\.ask\} \/>/.test(src('components/JobsPanel.tsx')))
     // AUDIT's two sentences that never built for anyone are gone, and what replaced them compiles.
     const band = /compound: '([^']+)'/.exec(src('lib/markets-copy.ts'))?.[1] ?? ''
-    const sdk = /ask: '([^']+)',\n  signer,/.exec(src('components/home/tour/sides/b/snippets.ts'))?.[1] ?? ''
-    const all = ['lib/markets-copy.ts', 'components/home/tour/sides/b/snippets.ts', 'app/docs/desk/page.tsx'].map(code).join('\n')
+    // The desk SDK example left the landing and the docs with squad simplify (2026-12-18): the tour's Build side
+    // shows Checkout, and /docs/desk is a redirect. What is left to hold is the band, and the two absences.
+    const all = ['lib/markets-copy.ts', 'components/home/tour/sides/b/snippets.ts'].map(code).join('\n')
     const okJob = (a: string) => { const c = compileJobAsk(a); return !!c && 'steps' in c && c.steps.length >= 2 }
     check(
-      'jobs offers: the landing band\'s compound and the desk SDK example compile as jobs; "Fund Hyperliquid with ..." and the chainless "Buy $50 of ETH, then stake ..." are offered nowhere',
-      okJob(band) && okJob(sdk) && src('app/docs/desk/page.tsx').includes(`ask: '${sdk}'`) && !/Fund Hyperliquid with/.test(all) && !/Buy \$50 of ETH, then stake/.test(all),
-      JSON.stringify({ band, sdk }),
+      'jobs offers: the landing band\'s compound compiles as a job; "Fund Hyperliquid with ..." and the chainless "Buy $50 of ETH, then stake ..." are offered nowhere',
+      okJob(band) && !/Fund Hyperliquid with/.test(all) && !/Buy \$50 of ETH, then stake/.test(all),
+      JSON.stringify({ band }),
     )
     const hl = src('lib/splash/sources.ts').match(/hyperliquid: \{\s*message: 'No Hyperliquid account[\s\S]*?\n  \},/)?.[0] ?? ''
     check('jobs offers: the splash\'s no-account Hyperliquid card carries no job chip (a static list cannot know the wallet)', hl.length > 0 && [...hl.matchAll(/prompt: '([^']+)'/g)].every((m) => !/\bthen\b/i.test(m[1])), hl.slice(0, 200))

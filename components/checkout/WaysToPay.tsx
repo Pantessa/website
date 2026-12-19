@@ -82,6 +82,8 @@ export interface WaysWords {
 }
 
 const usd = (v: number | undefined) => `$${(v ?? 0).toFixed(2)}`
+/** How many rows the checkout layout shows beside the picked ones before "Show all N ways". */
+export const MORE_WAYS = 4
 const units = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4))
 
 export default function WaysToPay({
@@ -91,6 +93,7 @@ export default function WaysToPay({
   onAsk,
   onAnswer,
   startClassName = 'btn btn--solid cko__pay',
+  focused = false,
   children,
 }: {
   endpoint: string
@@ -101,6 +104,10 @@ export default function WaysToPay({
   /** Every answer the server gives to a read (null when it could not be read): for a host that falls back. */
   onAnswer?: (a: WaysAnswer | null) => void
   startClassName?: string
+  /** The checkout layout (Checkout's pay page, squad simplify 2026-12-18): the way the server's plan picked is named
+   *  above the button, the button comes first, then at most MORE_WAYS other rows and the rest behind "Show all".
+   *  Same rows, same picks, same plan: only the order on screen and how many rows show. Off for a link's buy. */
+  focused?: boolean
   children?: ReactNode
 }) {
   const heard = useRef(onAnswer)
@@ -109,6 +116,8 @@ export default function WaysToPay({
   const [state, setState] = useState<'reading' | 'ready' | 'failed' | 'starting'>('reading')
   const [note, setNote] = useState<string | null>(null)
   const [noticeSeen, setNoticeSeen] = useState(false)
+  // The checkout layout's "Show all N ways".
+  const [showAll, setShowAll] = useState(false)
   const turn = useRef(0)
 
   const ask = useCallback(
@@ -175,9 +184,9 @@ export default function WaysToPay({
   if (answer.available === false) return <>{children}</>
 
   const plan = answer.plan
-  const all = answer.sources ?? []
-  const direct = all.filter((s) => s.kind === 'direct' && s.balance > 0)
-  const sources = all.filter((s) => s.kind !== 'direct')
+  const listed = answer.sources ?? []
+  const direct = listed.filter((s) => s.kind === 'direct' && s.balance > 0)
+  const sources = listed.filter((s) => s.kind !== 'direct')
   const ticked = new Set(answer.selected ?? [])
   const usable = sources.filter((s) => !s.unavailable)
   const legs = plan?.kind === 'legs' ? (plan.legs ?? []) : []
@@ -217,6 +226,136 @@ export default function WaysToPay({
       ? 'not usable'
       : `${usd(s.valueUsd)} · ${s.alone ? `covers it · ${s.signatures} signatures, about ${s.minutes} min` : 'covers part'}${s.kind === 'stock' ? ' · sells shares' : ''}`
 
+  const directRow = (s: WaySource) => (
+    <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={heldCovers ? (ticked.size === 0 ? 'on' : 'off') : 'first'}>
+      <label>
+        <input type="checkbox" checked={heldCovers ? ticked.size === 0 : true} disabled={!heldCovers || frozen || ticked.size === 0} onChange={() => pick([])} />
+        <span className="cko__sourcename">
+          {s.symbol} <em>on {s.chain}</em>
+        </span>
+        <span className="cko__sourceusd mono">{heldCovers ? `${usd(s.valueUsd)} · covers it · ${words.directCost(s)}` : `${usd(s.valueUsd)} · used first`}</span>
+      </label>
+    </li>
+  )
+  const sourceRow = (s: WaySource) => (
+    <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={s.unavailable ? 'unavailable' : ticked.has(s.id) ? 'on' : 'off'}>
+      <label>
+        <input type="checkbox" checked={ticked.has(s.id)} disabled={!!s.unavailable || frozen} onChange={() => toggle(s)} />
+        <span className="cko__sourcename">
+          {s.symbol} <em>on {s.chain}</em>
+        </span>
+        <span className="cko__sourceheld mono">
+          {units(s.balance)} {s.symbol}
+        </span>
+        <span className="cko__sourceusd mono">{meta(s)}</span>
+      </label>
+      {s.unavailable && <p className="cko__sourcewhy">{s.unavailable}</p>}
+    </li>
+  )
+  const legList =
+    plan?.kind === 'legs' ? (
+      <ol className="cko__legs" data-cko-legs={legs.length}>
+        {legs.map((l) =>
+          l.gas ? (
+            <li key={`${l.sourceId}:gas`} data-cko-leg-gas>
+              Convert {l.amount} {l.symbol} on {l.chain} (about {usd(l.usd)}) into ETH on Base, in your own wallet, to pay for gas there
+            </li>
+          ) : (
+            <li key={l.sourceId}>
+              {l.kind === 'stock' ? 'Sell' : 'Convert'} {l.amount} {l.symbol} on {l.chain} (about {usd(l.usd)}) into USDC on Base, in your own wallet
+            </li>
+          ),
+        )}
+        <li>{words.lastStep(answer)}</li>
+      </ol>
+    ) : null
+  const legSum =
+    plan?.kind === 'legs' ? (
+      <p className="cko__fine" data-cko-fund-sum>
+        Converts about {usd(plan.coveredUsd)} to cover {heldCovers ? words.thing : `the ${usd(plan.shortUsd)} missing`} plus {buffer} for fees and price moves. What is left over stays in your wallet as USDC. About {plan.signatures} signatures and {plan.minutes} minutes.{words.sumTail}
+      </p>
+    ) : null
+  const notice =
+    plan?.kind === 'legs' && answer.notice ? (
+      <label className="cko__notice" data-cko-stock-notice>
+        <input type="checkbox" checked={noticeSeen} onChange={(e) => setNoticeSeen(e.target.checked)} />
+        <span>{answer.notice}</span>
+      </label>
+    ) : null
+  const startButton =
+    plan?.kind === 'legs' ? (
+      <button type="button" className={startClassName} data-cko-fund-start disabled={frozen || (!!answer.notice && !noticeSeen)} onClick={() => void start()}>
+        {state === 'starting' ? 'Starting...' : words.startLabel}
+      </button>
+    ) : null
+  const shortNote = (where: 'above' | 'below') =>
+    plan?.kind === 'short' && !nothing ? (
+      <p className="cko__note mono" data-cko-fund-short role="status">
+        {ticked.size === 0 ? `Pick a way to pay ${where}.` : `What is picked covers ${usd(plan.coveredUsd)} of the ${usd(plan.targetUsd)} needed (the amount missing plus ${buffer}). ${words.shortTail}`}
+      </p>
+    ) : null
+  const fundNote = note ? (
+    <p className="cko__note mono" role="status" data-cko-fund-note>
+      {note}
+    </p>
+  ) : null
+
+  if (focused && !nothing) {
+    // The way the server's plan picked, named: USDC on Base for a plain payment, else the holdings its legs convert
+    // (with the USDC on Base already held, which a short wallet's plan uses first).
+    const name = (s: WaySource) => `${s.symbol} on ${s.chain}`
+    const legSources = legs.filter((l) => !l.gas).map((l) => listed.find((s) => s.id === l.sourceId)).filter((s): s is WaySource => !!s)
+    const pickedNames =
+      plan?.kind === 'direct'
+        ? direct.map(name)
+        : plan?.kind === 'legs'
+          ? [...(heldCovers ? [] : direct.map(name)), ...legSources.map(name).filter((n, i, a) => a.indexOf(n) === i)]
+          : []
+    const joined = pickedNames.length <= 1 ? (pickedNames[0] ?? '') : `${pickedNames.slice(0, -1).join(', ')} and ${pickedNames.at(-1)}`
+    // A plain payment's cost is said under its own button (the host's fine print); a plan's is said here.
+    const cost = plan?.kind === 'legs' ? `${plan.signatures} signatures, about ${plan.minutes} min` : ''
+    // The rows: the picked ones first, then the others in the server's order (usable before unusable), MORE_WAYS of
+    // them unless "Show all" was pressed. A picked row is never hidden.
+    const pickedRow = (s: WaySource) => (s.kind === 'direct' ? (heldCovers ? ticked.size === 0 : true) : ticked.has(s.id))
+    const rows = [...direct, ...sources]
+    const picked = rows.filter(pickedRow)
+    const others = rows.filter((s) => !pickedRow(s)).sort((a, b) => Number(!!a.unavailable) - Number(!!b.unavailable))
+    const shown = showAll ? others : others.slice(0, MORE_WAYS)
+    const hidden = others.length - shown.length
+    const hiddenUsable = others.slice(shown.length).filter((s) => !s.unavailable).length
+    const row = (s: WaySource) => (s.kind === 'direct' ? directRow(s) : sourceRow(s))
+    return (
+      <div className="cko__fund cko__fund--focused" data-cko-fund={reading ? 'reading' : (plan?.kind ?? 'none')} data-cko-ways={ways}>
+        {joined ? (
+          <p className="cko__way" data-cko-way>
+            Pay with <strong>{joined}</strong>
+            {cost ? <span className="cko__waycost mono">{cost}</span> : null}
+          </p>
+        ) : null}
+        {legList}
+        {notice}
+        {plan?.kind === 'direct' && children}
+        {startButton}
+        {legSum}
+        {shortNote('below')}
+        {fundNote}
+        <p className="cko__fundhead" data-cko-fund-head>
+          {ways === 1 ? 'One way to pay from this wallet.' : `${ways} ways to pay from this wallet.`}
+          {usable.some((s) => !s.alone) ? <span className="cko__fundhint"> Ways that cover part add up.</span> : null}
+        </p>
+        <ul className="cko__sources" data-cko-rows-shown={picked.length + shown.length}>
+          {picked.map(row)}
+          {shown.map(row)}
+        </ul>
+        {hidden > 0 ? (
+          <button type="button" className="cko__link cko__more" onClick={() => setShowAll(true)} data-cko-ways-more={hidden}>
+            {hiddenUsable > 0 ? `Show all ${ways} ways` : `Show ${hidden} that cannot pay`}
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <div className="cko__fund" data-cko-fund={reading ? 'reading' : nothing ? 'none' : (plan?.kind ?? 'none')} data-cko-ways={ways}>
       <p className="cko__fundhead" data-cko-fund-head>
@@ -232,32 +371,8 @@ export default function WaysToPay({
         </p>
       ) : (
         <ul className="cko__sources">
-          {direct.map((s) => (
-            <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={heldCovers ? (ticked.size === 0 ? 'on' : 'off') : 'first'}>
-              <label>
-                <input type="checkbox" checked={heldCovers ? ticked.size === 0 : true} disabled={!heldCovers || frozen || ticked.size === 0} onChange={() => pick([])} />
-                <span className="cko__sourcename">
-                  {s.symbol} <em>on {s.chain}</em>
-                </span>
-                <span className="cko__sourceusd mono">{heldCovers ? `${usd(s.valueUsd)} · covers it · ${words.directCost(s)}` : `${usd(s.valueUsd)} · used first`}</span>
-              </label>
-            </li>
-          ))}
-          {sources.map((s) => (
-            <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={s.unavailable ? 'unavailable' : ticked.has(s.id) ? 'on' : 'off'}>
-              <label>
-                <input type="checkbox" checked={ticked.has(s.id)} disabled={!!s.unavailable || frozen} onChange={() => toggle(s)} />
-                <span className="cko__sourcename">
-                  {s.symbol} <em>on {s.chain}</em>
-                </span>
-                <span className="cko__sourceheld mono">
-                  {units(s.balance)} {s.symbol}
-                </span>
-                <span className="cko__sourceusd mono">{meta(s)}</span>
-              </label>
-              {s.unavailable && <p className="cko__sourcewhy">{s.unavailable}</p>}
-            </li>
-          ))}
+          {direct.map(directRow)}
+          {sources.map(sourceRow)}
         </ul>
       )}
 
@@ -266,44 +381,14 @@ export default function WaysToPay({
 
       {plan?.kind === 'legs' && (
         <>
-          <ol className="cko__legs" data-cko-legs={legs.length}>
-            {legs.map((l) =>
-              l.gas ? (
-                <li key={`${l.sourceId}:gas`} data-cko-leg-gas>
-                  Convert {l.amount} {l.symbol} on {l.chain} (about {usd(l.usd)}) into ETH on Base, in your own wallet, to pay for gas there
-                </li>
-              ) : (
-                <li key={l.sourceId}>
-                  {l.kind === 'stock' ? 'Sell' : 'Convert'} {l.amount} {l.symbol} on {l.chain} (about {usd(l.usd)}) into USDC on Base, in your own wallet
-                </li>
-              ),
-            )}
-            <li>{words.lastStep(answer)}</li>
-          </ol>
-          <p className="cko__fine" data-cko-fund-sum>
-            Converts about {usd(plan.coveredUsd)} to cover {heldCovers ? words.thing : `the ${usd(plan.shortUsd)} missing`} plus {buffer} for fees and price moves. What is left over stays in your wallet as USDC. About {plan.signatures} signatures and {plan.minutes} minutes.{words.sumTail}
-          </p>
-          {answer.notice && (
-            <label className="cko__notice" data-cko-stock-notice>
-              <input type="checkbox" checked={noticeSeen} onChange={(e) => setNoticeSeen(e.target.checked)} />
-              <span>{answer.notice}</span>
-            </label>
-          )}
-          <button type="button" className={startClassName} data-cko-fund-start disabled={frozen || (!!answer.notice && !noticeSeen)} onClick={() => void start()}>
-            {state === 'starting' ? 'Starting...' : words.startLabel}
-          </button>
+          {legList}
+          {legSum}
+          {notice}
+          {startButton}
         </>
       )}
-      {plan?.kind === 'short' && !nothing && (
-        <p className="cko__note mono" data-cko-fund-short role="status">
-          {ticked.size === 0 ? 'Pick a way to pay above.' : `What is picked covers ${usd(plan.coveredUsd)} of the ${usd(plan.targetUsd)} needed (the amount missing plus ${buffer}). ${words.shortTail}`}
-        </p>
-      )}
-      {note && (
-        <p className="cko__note mono" role="status" data-cko-fund-note>
-          {note}
-        </p>
-      )}
+      {shortNote('above')}
+      {fundNote}
     </div>
   )
 }

@@ -9,6 +9,11 @@
 // array order is the sidebar order and the landing's card order. Retired
 // pages (dca, spend-policy, transactions) and the 14 unrouted `_` pages left
 // the registry; next.config redirects the three retired addresses.
+//
+// SQUAD SIMPLIFY (2026-12-18): Checkout leads BUILD ("Take a payment", one
+// secret key). `desk` and `snapshot` are `ready: false` (out of the sidebar,
+// the landing and the sitemap); their pages redirect permanently, desk to
+// /docs/jobs and snapshot to /docs/venues, and /docs/roster to /docs.
 
 import { SITE_URL } from './site-url'
 
@@ -42,7 +47,7 @@ export const DOCS_GROUPS: Array<{ id: DocsGroupId; label: string; title: string;
   { id: 'start', label: 'START HERE', title: 'Start here', reader: 'Look at a market, connect a wallet, press and sign.' },
   { id: 'earn', label: 'EARN', title: 'Earn', reader: 'For creators: share a trade and earn on the swaps it brings.' },
   { id: 'safety', label: 'SAFETY', title: 'Safety', reader: 'Why you can sign what Pantessa builds.' },
-  { id: 'build', label: 'BUILD', title: 'Build', reader: 'For developers: buttons, the embed, the APIs.' },
+  { id: 'build', label: 'BUILD', title: 'Build', reader: 'For developers: take a payment with Checkout and your one secret key, then buttons, the embed and the Jobs API.' },
   { id: 'legal', label: 'LEGAL', title: 'Legal', reader: 'The terms and the privacy policy.' },
 ]
 
@@ -52,7 +57,7 @@ export const DOCS_PAGES: DocsPage[] = [
     title: 'Overview',
     seoTitle: 'Pantessa docs: the live market you can act on',
     description:
-      'Look at live charts for free. Press a price and Pantessa builds the trade, checks it, and hands it to your own wallet to sign. Pantessa never holds your money.',
+      'Take a USDC payment from whatever your buyer holds with Pantessa Checkout, or act on live markets: Pantessa builds it and your own wallet signs.',
     ready: true,
   },
 
@@ -151,6 +156,15 @@ export const DOCS_PAGES: DocsPage[] = [
 
   // ── BUILD ───────────────────────────────────────────────────────────────
   {
+    slug: 'checkout',
+    title: 'Take a payment',
+    seoTitle: 'Take a payment with Pantessa Checkout',
+    description:
+      'Make an order with your secret API key, send the buyer to the pay page, get a signed webhook. USDC on Base, paid from what they hold, straight to you.',
+    ready: true,
+    group: 'build',
+  },
+  {
     slug: 'host-buttons',
     title: 'Site buttons',
     seoTitle: 'Site buttons: a trade button for your website',
@@ -182,7 +196,7 @@ export const DOCS_PAGES: DocsPage[] = [
     seoTitle: 'Agent desk: connect your agent to Pantessa over MCP',
     description:
       'Connect an agent over MCP. It asks in plain sentences, guarded builders write every transaction, and a person or the agent’s own key signs.',
-    ready: true,
+    ready: false,
     group: 'build',
   },
   {
@@ -191,7 +205,7 @@ export const DOCS_PAGES: DocsPage[] = [
     seoTitle: 'Snapshot voting: browse proposals and vote from the chat',
     description:
       'Browse live Snapshot proposals and vote from the chat. Your wallet signs a gasless vote, and voting in the chat is free.',
-    ready: true,
+    ready: false,
     group: 'build',
   },
 
