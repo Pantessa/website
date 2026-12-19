@@ -13,6 +13,8 @@
 // The start button asks the server to start and hands the server's own sentence to `onAsk`. Nothing is built or sent
 // from here. The words that differ between an order and a link's buy come in as `words`; the rules do not differ.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import TokenIcon from '@/components/TokenIcon'
+import { getChainMark } from '@/components/chain-marks'
 import './checkout.css'
 
 export interface WaySource {
@@ -226,10 +228,27 @@ export default function WaysToPay({
       ? 'not usable'
       : `${usd(s.valueUsd)} · ${s.alone ? `covers it · ${s.signatures} signatures, about ${s.minutes} min` : 'covers part'}${s.kind === 'stock' ? ' · sells shares' : ''}`
 
+  // A row's mark: the holding's own art with its chain's badge on the corner. The chain's key is the row id's prefix.
+  const mark = (s: WaySource) => {
+    const Chain = getChainMark(s.id.split(':')[0])
+    return (
+      <span className="cko__mark" aria-hidden>
+        <TokenIcon symbol={s.symbol} size={32} chain={s.chain} />
+        {Chain ? (
+          <span className="cko__markchain">
+            <Chain size={14} />
+          </span>
+        ) : null}
+      </span>
+    )
+  }
+  // Every row is a switch (Nate, 2026-12-19): the words sit on the left, the switch on the right. It is still a
+  // checkbox underneath, so a screen reader and the drives read it the same way.
   const directRow = (s: WaySource) => (
     <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={heldCovers ? (ticked.size === 0 ? 'on' : 'off') : 'first'}>
       <label>
-        <input type="checkbox" checked={heldCovers ? ticked.size === 0 : true} disabled={!heldCovers || frozen || ticked.size === 0} onChange={() => pick([])} />
+        {mark(s)}
+        <input type="checkbox" role="switch" className="cko__switch" checked={heldCovers ? ticked.size === 0 : true} disabled={!heldCovers || frozen || ticked.size === 0} onChange={() => pick([])} />
         <span className="cko__sourcename">
           {s.symbol} <em>on {s.chain}</em>
         </span>
@@ -240,7 +259,8 @@ export default function WaysToPay({
   const sourceRow = (s: WaySource) => (
     <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={s.unavailable ? 'unavailable' : ticked.has(s.id) ? 'on' : 'off'}>
       <label>
-        <input type="checkbox" checked={ticked.has(s.id)} disabled={!!s.unavailable || frozen} onChange={() => toggle(s)} />
+        {mark(s)}
+        <input type="checkbox" role="switch" className="cko__switch" checked={ticked.has(s.id)} disabled={!!s.unavailable || frozen} onChange={() => toggle(s)} />
         <span className="cko__sourcename">
           {s.symbol} <em>on {s.chain}</em>
         </span>
@@ -326,17 +346,19 @@ export default function WaysToPay({
     const row = (s: WaySource) => (s.kind === 'direct' ? directRow(s) : sourceRow(s))
     return (
       <div className="cko__fund cko__fund--focused" data-cko-fund={reading ? 'reading' : (plan?.kind ?? 'none')} data-cko-ways={ways}>
-        {joined ? (
-          <p className="cko__way" data-cko-way>
-            Pay with <strong>{joined}</strong>
-            {cost ? <span className="cko__waycost mono">{cost}</span> : null}
-          </p>
-        ) : null}
-        {legList}
-        {notice}
-        {plan?.kind === 'direct' && children}
-        {startButton}
-        {legSum}
+        <div className="cko__plan">
+          {joined ? (
+            <p className="cko__way" data-cko-way>
+              <span className="cko__waylabel mono">Pay with</span> <strong>{joined}</strong>
+              {cost ? <span className="cko__waycost mono">{cost}</span> : null}
+            </p>
+          ) : null}
+          {legList}
+          {notice}
+          {plan?.kind === 'direct' && children}
+          {startButton}
+          {legSum}
+        </div>
         {shortNote('below')}
         {fundNote}
         <p className="cko__fundhead" data-cko-fund-head>

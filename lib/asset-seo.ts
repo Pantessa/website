@@ -45,7 +45,7 @@ import { LOOK_ONLY_SOURCE_LINE, fmtIndexValue, lookOnlyBasis, lookOnlyNear, look
 import { fmtReadChange } from '@/lib/read'
 import { FEATURED, marketSections } from '@/lib/markets'
 import { HONEST_RISKS, REGIONAL_NOTE } from '@/lib/markets-copy'
-import { symbolName, type SymbolSeo } from '@/lib/markets-seo'
+import { commonNameOf, symbolName, type SymbolSeo } from '@/lib/markets-seo'
 import { SITE_URL } from '@/lib/site-url'
 import { VENUE_NAME, venueChainLabel, venuesFor } from '@/lib/symbol-venues'
 import { tokenHome } from '@/lib/token-home'
@@ -135,6 +135,9 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
   const ticker = pairTicker(pair)
   const name = symbolName(symbol)
   const named = name !== symbol && name !== ticker
+  // The name people say, where the listed one hides it (SPCX: "SpaceX").
+  const common = commonNameOf(ticker)
+  const known = common ? `, known as ${common}` : ''
   const frames = `Frames: ${tfsForSource(pair.source).map((t) => t.label).join(', ')}.`
   const rows: AssetFactRow[] = []
   const faq: { q: string; a: string }[] = []
@@ -145,7 +148,7 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
 
   if (family === 'stock') {
     subject = `${name} (${symbol})`
-    rows.push({ id: 'market', label: 'Market', text: `${symbol} (${name}) is listed on Robinhood Chain as a stock token. The token trades around the clock. It is a token, not a share.` })
+    rows.push({ id: 'market', label: 'Market', text: `${symbol} (${name}${known}) is listed on Robinhood Chain as a stock token. The token trades around the clock. It is a token, not a share.` })
     rows.push({ id: 'hours', label: 'Hours', text: stockHoursLine() })
     rows.push({ id: 'where', label: 'Trades on', text: 'Robinhood Chain. Buys and sells fill at market against an on-chain pool and settle in USDG; there is no resting order book.' })
     rows.push({ id: 'feed', label: 'Chart feed', text: `${STOCK_TAPE} (market data, weekdays only), the print the on-chain token tracks. If that feed is down the chart reads Yahoo Finance and says so. ${frames}` })
@@ -153,6 +156,10 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
     rows.push({ id: 'fee', label: 'Fee', text: `Pantessa’s fee on a swap is ${SWAP_FEE_PCT}, shown before you sign.` })
     rows.push({ id: 'note', label: 'Know this', text: `${REGIONAL_NOTE} On-chain stock liquidity is thin. ${THIN_LIQUIDITY}`.trim() })
     if (opts.perpTwin) twin = { kind: 'perp', symbol: opts.perpTwin, label: `${symbol} perp`, note: 'A separate market on Hyperliquid: a contract with margin in USDC, long or short. It is not this token.' }
+    faq.push({
+      q: `How do I buy ${common ?? name} (${symbol}) stock tokens on Pantessa?`,
+      a: `Open this page, connect a wallet and press Buy. Pantessa builds the swap on Robinhood Chain and checks it, and your wallet signs. The swap settles in USDG, and the fee is shown before you sign. ${REGIONAL_NOTE}`,
+    })
     faq.push({ q: `Is the ${symbol} token the same as a share of ${name}?`, a: `No. ${symbol} here is a token on Robinhood Chain. It is not the share, and outside regular market hours its price can differ from the last exchange close.` })
     faq.push({ q: `Who can buy ${symbol} stock tokens?`, a: REGIONAL_NOTE })
     faq.push({ q: `Does the ${symbol} chart move on weekends?`, a: `No. The feed this chart reads, ${STOCK_TAPE}, prints on weekdays only. The token can trade on-chain at any hour; on a weekend the price here is the last weekday print. It is not an exchange close and it does not predict the next open.` })
@@ -165,7 +172,7 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
     rows.push({
       id: 'market',
       label: 'Market',
-      text: `${ticker} perp is a perpetual contract on Hyperliquid${dexLabel ? `’s ${dexLabel} builder dex` : ''} that follows the price of ${named ? `${name} (${ticker})` : ticker}. It has no expiry, and margin is in USDC.${stock ? ` It is a contract, not a share and not the ${stock} stock token.` : ''}`,
+      text: `${ticker} perp is a perpetual contract on Hyperliquid${dexLabel ? `’s ${dexLabel} builder dex` : ''} that follows the price of ${named ? `${name} (${ticker})${known}` : ticker}. It has no expiry, and margin is in USDC.${stock ? ` It is a contract, not a share and not the ${stock} stock token.` : ''}`,
     })
     rows.push({ id: 'where', label: 'Trades on', text: canOrder ? 'Hyperliquid, around the clock. Long and short build from the chart or the order ticket.' : 'Hyperliquid, around the clock. The chart is live; Pantessa places no orders on this market yet.' })
     rows.push({ id: 'funding', label: 'Funding', text: 'A payment between longs and shorts, settled every hour on Hyperliquid. When it is positive, longs pay shorts; when it is negative, shorts pay longs. It changes, and it is not a yield.' })
@@ -173,6 +180,12 @@ export function assetFacts(pair: ChartPair, opts: { perpTwin?: string | null; no
     rows.push({ id: 'act', label: 'To act', text: canOrder ? `${ACT_OPEN} To open a position, connect a wallet. Pantessa builds the order and checks it, and your wallet signs. ${ACT_CLOSE}` : `${ACT_OPEN} The chart, the drawing tools and the alerts work here.` })
     if (canOrder && PERP_FEE_PCT) rows.push({ id: 'fee', label: 'Fee', text: `A perp order pays a Hyperliquid builder fee of up to ${PERP_FEE_PCT} of the fill, a rate you approve once.` })
     if (stock) twin = { kind: 'stock', symbol: stock, label: `${stock} stock token`, note: 'A separate market on Robinhood Chain: a token you hold, with no leverage. It is not this contract.' }
+    if (canOrder) {
+      faq.push({
+        q: `How do I go long or short ${named ? `${common ?? name} (${ticker})` : ticker} on Pantessa?`,
+        a: `Open this page, connect a wallet and press Long or Short. Pantessa builds the ${ticker} perp order on Hyperliquid and checks it, and your wallet signs. Margin is in USDC. The position is a contract that follows the price, not ${stock ? 'a share' : 'the asset'}, and it can be liquidated.`,
+      })
+    }
     faq.push({ q: `Is the ${ticker} perp the same as owning ${stock ? `${name} stock` : ticker}?`, a: `No. A perp is a contract on Hyperliquid that follows a price. You hold a position backed by margin, not the asset, and a position can be liquidated.` })
     faq.push({ q: `What is funding on the ${ticker} perp?`, a: 'A payment between longs and shorts, settled every hour. Positive funding means longs pay shorts; negative means shorts pay longs. It is a cost or a receipt that changes hour to hour, not a yield.' })
     if (canOrder && PERP_FEE_PCT) faq.push({ q: `What does a perp order on ${ticker} cost on Pantessa?`, a: `A Hyperliquid builder fee of up to ${PERP_FEE_PCT} of the fill, a rate you approve once. Hyperliquid’s own fees and funding are the venue’s.` })

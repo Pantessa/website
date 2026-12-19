@@ -604,8 +604,9 @@ export async function macroServedPins(check: Check, BASE: string): Promise<void>
     )
     const sitemap = await (await get('/sitemap.xml')).text()
     check(
-      'macro (served): the sitemap lists the six index pages (and still no venue-listed perp such as SP500)',
-      SIX.every((s) => sitemap.includes(`/t/${s}</loc>`)) && !sitemap.includes('/t/SP500</loc>'),
+      // RE-PINNED 2026-12-19: the macro perps /perps lists (SP500, NATGAS) are listed too, by design (lib/seo-urls).
+      'macro (served): the sitemap lists the six index pages',
+      SIX.every((s) => sitemap.includes(`/t/${s}</loc>`)),
     )
     const turn = async (message: string) => (await (await get('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message, activeServers: [] }) })).json()) as { reply?: string; buildPath?: string; clarify?: { options?: { resume: string }[] }; chart?: { symbol: string; source: string; url: string } }
     const order = await turn('Buy $25 of NDX')
