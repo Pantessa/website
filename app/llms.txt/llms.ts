@@ -2,7 +2,7 @@ import { readyPages } from '@/lib/docs'
 import { FEED_NOTE, HOME_DESCRIPTION, SPLASH } from '@/lib/markets-copy'
 import { SITE_URL as SITE } from '@/lib/site-url'
 import { DESK_DESCRIPTION, DESK_MCP_URL, DESK_PATH } from '@/app/desk/copy'
-import { CHECKOUT_DESCRIPTION, CHECKOUT_PATH, CHECKOUT_RULES } from '@/app/checkout/copy'
+import { CHECKOUT_DESCRIPTION, CHECKOUT_INSTALL_PATH, CHECKOUT_PATH, CHECKOUT_RULES } from '@/app/checkout/copy'
 
 // The words of /llms.txt (route.ts serves them). Every sentence is one the
 // public pages already say: the markets copy (lib/markets-copy) and the docs
@@ -40,6 +40,7 @@ export function llmsText(): string {
     '',
     line('Pantessa Checkout', CHECKOUT_PATH, CHECKOUT_DESCRIPTION),
     line('Checkout reference', '/docs/checkout', docs.find((p) => p.slug === 'checkout')?.description),
+    line('Install file for coding assistants', CHECKOUT_INSTALL_PATH, 'The whole instruction for adding Checkout to a project, as plain text. Hand it to any coding assistant.'),
     ...CHECKOUT_RULES.map(([lead, rest]) => `- ${lead} ${rest}`),
     '',
     '## For agents',
