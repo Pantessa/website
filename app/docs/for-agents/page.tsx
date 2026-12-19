@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import SpineLink from '@/components/SpineLink'
 import { DocsCallout, DocsCrumbs, DocsFacts, DocsNext, DocsSummary } from '@/components/docs'
 import { DOCS_PAGES, docsJsonLd, docsUrl } from '@/lib/docs'
 import { SITE_CARD } from '@/lib/og-defaults'
@@ -42,7 +43,7 @@ const FAQ: readonly { q: string; a: string }[] = [
   { q: 'Does an AI model write the transactions?', a: 'No. A model may help work out what the user asked for. Code builds every transaction from live venue data, and a separate check decodes it before the wallet sees it.' },
   { q: 'Is the code open to read?', a: 'Yes. The website’s source is public on GitHub. The SDK is published under the MIT licence.' },
   { q: 'Has an outside firm audited Pantessa?', a: 'No. No outside firm has audited the code. This page lists what a reader can check directly instead.' },
-  { q: 'Can an agent use Pantessa without an account?', a: 'Yes for reading markets and for the agent desk’s MCP server, which needs no key to start. Taking payments with Checkout needs a merchant’s secret key.' },
+  { q: 'Can an agent use Pantessa without an account?', a: 'Yes for reading markets and for the MCP server, which needs no key to start. Taking payments with Checkout needs a merchant’s secret key.' },
 ]
 
 const JSON_LD_FAQ = JSON.stringify({
@@ -77,7 +78,7 @@ export default function ForAgentsDocsPage() {
           rows={[
             ['Markets', <span key="m">Live charts for crypto, tokenized stocks and perps at <Link href="/">pantessa.com</Link>. Looking is free and needs no account. A press on a chart builds a trade for the visitor&rsquo;s wallet to sign.</span>],
             ['Checkout', <span key="c">A hosted pay page for a merchant&rsquo;s site. The buyer pays in USDC on Base and the money goes straight to the merchant&rsquo;s own address. See <Link href="/checkout">Checkout</Link>.</span>],
-            ['Agent desk', <span key="d">An MCP server an agent can call in plain sentences. See <Link href="/desk">the desk</Link>.</span>],
+            ['For agents', <span key="d">An MCP server an agent can call in plain sentences. Its address is below.</span>],
           ]}
         />
 
@@ -162,7 +163,7 @@ export default function ForAgentsDocsPage() {
           rows={[
             ['Index for models', <a key="l" href="/llms.txt"><code>{SITE_URL}/llms.txt</code></a>],
             ['Every indexed page', <a key="s" href="/sitemap.xml"><code>{SITE_URL}/sitemap.xml</code></a>],
-            ['A market', <span key="t"><code>{SITE_URL}/t/&lt;SYMBOL&gt;</code>, for example <Link href="/t/BTC">/t/BTC</Link>. The price line carries the time it was read.</span>],
+            ['A market', <span key="t"><code>{SITE_URL}/t/&lt;SYMBOL&gt;</code>, for example <SpineLink href="/t/BTC">/t/BTC</SpineLink>. The price line carries the time it was read.</span>],
             ['MCP server', <span key="m"><code>{DESK_MCP_URL}</code>. Streamable HTTP, no key to start. Call <code>broker_capabilities</code> first.</span>],
             ['Contracts and checks', <a key="v" href="/api/venues/manifest"><code>{SITE_URL}/api/venues/manifest</code></a>],
             ['Checkout API', <span key="c"><Link href="/docs/checkout">/docs/checkout</Link>. Needs a merchant&rsquo;s secret key.</span>],
