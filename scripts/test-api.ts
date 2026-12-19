@@ -85,7 +85,7 @@ import { buildSignableArtifact, isActionIntent, orderRequestOf, txRequestOf, txC
 import { resolveToken, COW_API_BASE, buildCowOrderTypedData, cowOrderAction, buildCowLimitOrder, buildCowSubmitBody, describeCowOrder, describeAmount, formatAtoms, tokenDecimals, tokenLabel, humanToAtoms, applySlippage, COW_APP_DATA_JSON, COW_APP_DATA_HASH, COW_CANONICAL_APP_DATA_HASHES, cowAppDataJson, cowAppDataHash, cowAppDataBpsOf, GPV2_SETTLEMENT, type CowQuoteResult } from '../lib/cow'
 import { ensureTokenList, primeTokenList } from '../lib/token-list'
 import { pairStockToken, stockChipLabel } from '../lib/stock-pairing'
-import { chartPairFor, changePct24h, aggregateCandles, parseChartAsk, isChartedStock, chartableSymbols, type Candle } from '../lib/charts'
+import { chartPairFor, changePct24h, aggregateCandles, parseChartAsk, isChartedStock, chartableSymbols, warmHlPerps, type Candle } from '../lib/charts'
 import { HERO_REEL } from '../lib/markets-copy'
 import { askDoorChips, askDoorHidden, askDoorNav, askDoorPillHidden, askDoorPlaceholder, askDoorPlaceholderFirst } from '../lib/ask-door'
 import {
@@ -24542,6 +24542,11 @@ async function main() {
     // SEO — the sitemap lists exactly the chartable set.
     const smap = await (await fetch(`${BASE}/sitemap.xml`)).text()
     const syms = chartableSymbols()
+    // RE-PINNED 2026-12-19: the sitemap also lists the perps /perps lists
+    // (stock perps, macro perps, board perps), which resolve only on a warm
+    // listing table. Warm this process's table so "every listed symbol
+    // charts" reads the same table the server did.
+    await warmHlPerps().catch(() => false)
     check(
       // RE-PINNED 2026-11-30 (seo/crawl): /markets stopped redirecting on 2026-11-19 and is its own self-canonical page, so it is listed.
       'markets/msg: sitemap lists `/`, /story, /markets, /compare, /docs/markets and /t/AAPL + /t/ETH + /t/HYPE',

@@ -34,6 +34,7 @@ import { HOUSE_LINKS } from '@/lib/house-links'
 import { publicCreatorHandles } from '@/lib/links-board'
 import { chartableSymbols, warmHlPerps } from '@/lib/charts'
 import { perpHubRows } from '@/lib/hub-seo'
+import { ROBINHOOD_COIN_PERPS } from '@/lib/robinhood-tickers'
 import { SITE_URL as SITE } from '@/lib/site-url'
 
 type Freq = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
@@ -120,6 +121,10 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     await Promise.race([warmHlPerps().catch(() => false), cap]).finally(() => timer && clearTimeout(timer))
     const listed = new Set(entries.map((e) => e.url))
     for (const row of perpHubRows()) {
+      // A Robinhood Chain coin that charts as its perp (PONS, CASHCAT) stays
+      // out, as lib/charts chartableSymbols decided: a thin market whose row
+      // is taken out by hand should not be a page the sitemap promised.
+      if (ROBINHOOD_COIN_PERPS.has(row.symbol)) continue
       const entry = page(`/t/${row.symbol}`, 'hourly', 0.7)
       if (listed.has(entry.url)) continue
       listed.add(entry.url)
