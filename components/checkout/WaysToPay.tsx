@@ -343,6 +343,8 @@ export default function WaysToPay({
     const shown = showAll ? others : others.slice(0, MORE_WAYS)
     const hidden = others.length - shown.length
     const hiddenUsable = others.slice(shown.length).filter((s) => !s.unavailable).length
+    // Stocks come last in the server's order, so a wallet with several coins would never see them named.
+    const hiddenStocks = others.slice(shown.length).filter((s) => !s.unavailable && s.kind === 'stock').length
     const row = (s: WaySource) => (s.kind === 'direct' ? directRow(s) : sourceRow(s))
     return (
       <div className="cko__fund cko__fund--focused" data-cko-fund={reading ? 'reading' : (plan?.kind ?? 'none')} data-cko-ways={ways}>
@@ -361,19 +363,22 @@ export default function WaysToPay({
         </div>
         {shortNote('below')}
         {fundNote}
-        <p className="cko__fundhead" data-cko-fund-head>
-          {ways === 1 ? 'One way to pay from this wallet.' : `${ways} ways to pay from this wallet.`}
-          {usable.some((s) => !s.alone) ? <span className="cko__fundhint"> Ways that cover part add up.</span> : null}
-        </p>
-        <ul className="cko__sources" data-cko-rows-shown={picked.length + shown.length}>
-          {picked.map(row)}
-          {shown.map(row)}
-        </ul>
-        {hidden > 0 ? (
-          <button type="button" className="cko__link cko__more" onClick={() => setShowAll(true)} data-cko-ways-more={hidden}>
-            {hiddenUsable > 0 ? `Show all ${ways} ways` : `Show ${hidden} that cannot pay`}
-          </button>
-        ) : null}
+        {/* The rows are a block of their own: on a wide screen it is the right-hand column (checkout.css). */}
+        <div className="cko__ways" data-cko-ways-block>
+          <p className="cko__fundhead" data-cko-fund-head>
+            {ways === 1 ? 'One way to pay from this wallet.' : `${ways} ways to pay from this wallet.`}
+            {usable.some((s) => !s.alone) ? <span className="cko__fundhint"> Ways that cover part add up.</span> : null}
+          </p>
+          <ul className="cko__sources" data-cko-rows-shown={picked.length + shown.length}>
+            {picked.map(row)}
+            {shown.map(row)}
+          </ul>
+          {hidden > 0 ? (
+            <button type="button" className="cko__link cko__more" onClick={() => setShowAll(true)} data-cko-ways-more={hidden} data-cko-ways-more-stocks={hiddenStocks}>
+              {hiddenUsable > 0 ? `Show all ${ways} ways${hiddenStocks > 0 ? `, ${hiddenStocks === 1 ? 'one stock' : `${hiddenStocks} stocks`} among them` : ''}` : `Show ${hidden} that cannot pay`}
+            </button>
+          ) : null}
+        </div>
       </div>
     )
   }
