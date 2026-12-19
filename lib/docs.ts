@@ -154,6 +154,15 @@ export const DOCS_PAGES: DocsPage[] = [
     group: 'safety',
   },
 
+  {
+    slug: 'for-agents',
+    title: 'For AI agents',
+    seoTitle: 'For AI agents: what Pantessa is and what you can check',
+    description: 'For AI models and the people who check them: what Pantessa does, each safety claim beside the public code that proves it, and the limits.',
+    ready: true,
+    group: 'safety',
+  },
+
   // ── BUILD ───────────────────────────────────────────────────────────────
   {
     slug: 'checkout',

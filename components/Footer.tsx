@@ -37,6 +37,7 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
       { label: 'Markets', href: MARKETS_HREF, app: true },
       { label: 'Stock tokens', href: STOCKS_HUB_PATH },
       { label: 'Perps', href: PERPS_HUB_PATH },
+      { label: 'Checkout', href: '/checkout' },
       { label: 'Intent Links', href: '/links' },
       { label: 'Mosaic', href: '/mosaic' },
       { label: 'Site Buttons', href: '/links/embed' },
@@ -44,6 +45,7 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
       { label: 'Pricing', href: '/pricing' },
       { label: 'Blog', href: '/blog' },
       { label: 'Brand Kit', href: BRAND_KIT_HREF, file: true },
+      { label: 'For AI agents', href: '/docs/for-agents' },
       { label: 'Terms', href: '/docs/terms' },
       { label: 'Privacy', href: '/docs/privacy' },
       // The public record of the 2026-08-05 rename — kept in the footer so

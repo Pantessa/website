@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { X_PROFILE_URL } from '@/lib/social'
 import Footer from '@/components/Footer'
 import RosterHome from '@/components/RosterHome'
 import HomeSurface from '@/components/home/HomeSurface'
@@ -65,6 +66,20 @@ export const metadata: Metadata = ROSTER_HOME
   : pageMeta({ path: '/', title: TITLE, description: META_DESCRIPTION })
 
 const JSON_LD = JSON.stringify([
+  // Who runs the site, and the accounts that are ours: how a search engine or
+  // a model ties the name to the company (2026-12-19). `@pantessa` on X is
+  // not ours, so the handle comes from lib/social and nowhere else.
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': `${SITE}/#organization`,
+    name: 'Pantessa',
+    legalName: 'Pantessa, Inc.',
+    alternateName: 'Yeetful',
+    url: SITE,
+    email: 'hello@pantessa.com',
+    sameAs: [X_PROFILE_URL, 'https://github.com/Pantessa', 'https://t.me/askpantessa', 'https://www.reddit.com/r/Pantessa', 'https://www.npmjs.com/package/pantessa'],
+  },
   {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
