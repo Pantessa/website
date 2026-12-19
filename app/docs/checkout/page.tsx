@@ -366,6 +366,25 @@ export default function CheckoutDocsPage() {
           </li>
         </ul>
 
+        <h2 id="shares">Receive shares as they are (opt-in)</h2>
+        <p>
+          Off by default. A merchant who turns on <strong>Accept stock tokens as they are</strong> in the dashboard can
+          be paid with tokenized stocks on Robinhood Chain: the buyer sends the shares themselves to the same payout
+          address, one holding or several together in a single transaction, and nothing is converted. The number of
+          shares comes from the last price Pantessa read when the buyer pressed, and it stands for the order&rsquo;s
+          hold. An order is marked paid only when the chain shows every quoted transfer, from the listed token
+          contracts, to your address.
+        </p>
+        <p>
+          A paid order and its webhook carry <code>paidWith</code>{' '}(<code>usdc</code> or <code>stock</code>) and{' '}
+          <code>received</code>: a list of what arrived, each with <code>symbol</code>, <code>token</code>,{' '}
+          <code>amount</code>, <code>amountAtomic</code>, <code>chain</code>, <code>chainId</code> and <code>txHash</code>,
+          and for shares the <code>priceUsd</code>, <code>priceAsOf</code> and <code>valueUsd</code> they were valued
+          at. <code>amountUsdc</code> is still the order&rsquo;s price in dollars; when <code>paidWith</code> is{' '}
+          <code>stock</code> no USDC moved. A merchant who has not opted in is always paid in USDC on Base, and{' '}
+          <code>received</code> then lists that one transfer.
+        </p>
+
         <h2>The webhook</h2>
         <p>
           When an order is paid, Pantessa POSTs this to your webhook URL (the sample is built by the code that builds the

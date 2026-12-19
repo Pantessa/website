@@ -5,6 +5,7 @@
 //   --expire <orderId>       moves an order's expiry into the past
 //   --job <wallet> <orderId> makes a job whose only step is that order's pay step, already OFFERED to that wallet (the
 //                            conversions "landed"); prints {"jobId","jobToken"}. An unfunded wallet cannot run a swap.
+//   --accept-stocks <merchantId> on|off   the merchant's opt-in to receive shares as they are
 //   --clean <merchantId> <keyId> [jobId,jobId]   removes the merchant, its orders, the key and those jobs
 import { existsSync, readFileSync } from 'node:fs'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
@@ -50,6 +51,10 @@ async function main() {
     const now = await getJobWithSteps(job.id)
     if (now?.steps[0].status !== 'offered') throw new Error(`the seeded step is ${now?.steps[0].status}, not offered`)
     console.log(JSON.stringify({ jobId: job.id, jobToken: signJobToken(job.id, a) }))
+  } else if (cmd === '--accept-stocks') {
+    // The merchant's opt-in to receive shares as they are (lib/checkout/stock-direct), as its dashboard would set it.
+    await prisma.checkoutMerchant.update({ where: { id: a }, data: { acceptStocks: b === 'on' } })
+    console.log(JSON.stringify({ merchant: a, acceptStocks: b === 'on' }))
   } else if (cmd === '--clean') {
     const jobs = (c ?? '').split(',').filter(Boolean)
     if (jobs.length) {

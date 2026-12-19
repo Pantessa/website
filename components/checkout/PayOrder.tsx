@@ -36,6 +36,8 @@ export interface PublicOrder {
   chainId: number | null
   expiresAt: string
   converted?: boolean
+  /** A paid order: what the shop received (USDC on Base, or shares on Robinhood Chain). */
+  received?: { symbol: string; amount: string; chain: string }[]
   returnUrl: string | null
 }
 
@@ -250,7 +252,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
           {/* A connected wallet gets the list of ways to pay (the Pay button is the "USDC on Base" way inside it);
               anyone else, and the job card's step, gets the button alone. */}
           {here && !step && left !== 0 ? (
-            <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()}>
+            <FundOrder orderId={order.id} payer={here} merchant={order.merchant} onStarted={() => void refresh()} onPaid={() => void refresh()}>
               {payBlock}
             </FundOrder>
           ) : (
@@ -270,7 +272,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       )}
       {order.status === 'paid' && (
         <p className="cko__state cko__state--done" role="status">
-          Paid. {order.amountUsdc} USDC went to {order.merchant}.{httpUrl(onward) ? ' Taking you back...' : ''}
+          Paid. {order.received?.length ? order.received.map((r) => `${r.amount} ${r.symbol}`).join(' and ') : `${order.amountUsdc} USDC`} went to {order.merchant}.{httpUrl(onward) ? ' Taking you back...' : ''}
         </p>
       )}
       {order.status === 'expired' && (
@@ -280,7 +282,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       )}
       {order.status === 'failed' && (
         <p className="cko__state" role="status">
-          This order could not be completed. If USDC left your wallet, write to hello@pantessa.com with order {order.id}.
+          This order could not be completed. If USDC or shares left your wallet, write to hello@pantessa.com with order {order.id}.
         </p>
       )}
 

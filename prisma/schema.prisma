@@ -2394,6 +2394,8 @@ model CheckoutMerchant {
   /// Where a pay link's price is asked, server to server (lib/checkout/links). Set only from a signed-in session.
   quoteUrl      String?  @map("quote_url")
   paused        Boolean  @default(false)
+  /// The merchant's opt-in to receive Robinhood Chain stock tokens as they are (lib/checkout/stock-direct). Off by default.
+  acceptStocks  Boolean  @default(false) @map("accept_stocks")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
 
@@ -2435,6 +2437,11 @@ model CheckoutOrder {
   fundingPayer       String?   @map("funding_payer")
   /// The pay link this order was opened from (lib/checkout/links), when there was one.
   payLinkId          String?   @map("pay_link_id")
+  /// The share amounts the server priced for this order (lib/checkout/stock-direct). Never holds a payee.
+  stockQuotes        Json?     @map("stock_quotes")
+  stockQuotedAt      DateTime? @map("stock_quoted_at") @db.Timestamptz(6)
+  /// What was read on chain when a token transfer paid the order: token, amount, chain, transaction.
+  received           Json?
   isInternal         Boolean   @default(false) @map("is_internal")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 

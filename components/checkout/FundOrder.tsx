@@ -15,6 +15,7 @@ import { useRouter } from 'next/navigation'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { askAppSlugs } from '@/lib/ask-apps'
 import WaysToPay, { type WaysWords } from './WaysToPay'
+import StockDirect from './StockDirect'
 
 const ORDER_WORDS: Omit<WaysWords, 'lastStep'> = {
   reading: 'Reading what else this wallet can pay with...',
@@ -29,7 +30,7 @@ const ORDER_WORDS: Omit<WaysWords, 'lastStep'> = {
   startFailed: 'The conversion could not be started. Nothing was charged and nothing was sold.',
 }
 
-export default function FundOrder({ orderId, payer, merchant, onStarted, children }: { orderId: string; payer: `0x${string}`; merchant: string; onStarted?: () => void; children?: ReactNode }) {
+export default function FundOrder({ orderId, payer, merchant, onStarted, onPaid, children }: { orderId: string; payer: `0x${string}`; merchant: string; onStarted?: () => void; /** Shares were sent and the server read them on chain. */ onPaid?: () => void; children?: ReactNode }) {
   const router = useRouter()
   return (
     <WaysToPay
@@ -37,7 +38,9 @@ export default function FundOrder({ orderId, payer, merchant, onStarted, childre
       payer={payer}
       // The checkout layout: the picked way named above the button, then a few other ways, the rest behind "Show all".
       focused
-      words={{ ...ORDER_WORDS, lastStep: (a) => `Pay ${a.amountUsdc} USDC to ${merchant}` }}
+      words={{ ...ORDER_WORDS, lastStep: (a) => `Pay ${a.amountUsdc} USDC to ${merchant}`, sendTo: `straight to ${merchant}`, sendLabel: 'Send shares and pay' }}
+      // A shop that takes shares as they are: the picked shares go to it in one transaction (./StockDirect).
+      send={({ selected, noticeSeen, frozen, label, className }) => <StockDirect orderId={orderId} payer={payer} merchant={merchant} selected={selected} noticeSeen={noticeSeen} disabled={frozen} label={label} className={className} onPaid={() => onPaid?.()} />}
       onAsk={(ask) => {
         onStarted?.()
         const handed = writeArrivalIntent({ text: ask, from: `/pay/${orderId}`, mcps: askAppSlugs(ask) })

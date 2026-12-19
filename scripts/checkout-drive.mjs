@@ -105,8 +105,12 @@ let mode = 'refuse'
 let expect = { to: '', value: '' }
 const asked = []
 const signedTyped = []
+// Transactions the page ASKED the wallet to send (scene S). Every one is recorded and refused: this wallet sends nothing.
+const askedTx = []
 async function signerRequest(method, params = []) {
   asked.push(method)
+  if (method === 'eth_estimateGas') return '0x20000'
+  if (method === 'eth_sendTransaction') askedTx.push(params[0] ?? {})
   if (method === 'eth_signTypedData_v4' && mode === 'sign') {
     const [from, json] = params
     if (String(from).toLowerCase() !== ME) throw new Error('from is not the drive wallet')
@@ -577,6 +581,96 @@ try {
     await goto(`${BASE}/pay/l/pl_aaaaaaaaaaaaaaaa`)
     check('L: an address with no link has its own screen', (await until(`${LSTATE} === 'unknown' ? ${TEXT} : null`, 15000))?.includes('There is no pay link at this address') === true)
   }
+
+  // ── S: a shop that takes shares as they are (lib/checkout/stock-direct) ──
+  // The wallet "holds" shares on Robinhood Chain (the server's double). It SENDS nothing: every transaction the page
+  // asks for is recorded and refused, so this proves what the page would send and where, and that nothing is marked paid.
+  {
+    const AAPL = '0xaf3d76f1834a1d425780943c99ea8a608f8a93f9'
+    const SPY = '0x117cc2133c37b721f49de2a7a74833232b3b4c0c'
+    const PERMIT2 = '0x000000000022d473030f116ddee9f6b43ac78ba3'
+    const stockRow = (symbol, address, units, price) => ({ symbol, address, balance: String(units), priceUsd: price, valueUsd: units * price })
+    const shares = (rows, gasUsd = 5) => holds([{ key: 'base', name: 'Base', nativeUsd: 0, holdings: [] }, { key: 'robinhood', name: 'Robinhood Chain', nativeUsd: gasUsd, holdings: rows }])
+    const post = async (id, door, body) => {
+      const r = await fetch(`${BASE}/api/checkout/orders/${id}/${door}`, { method: 'POST', headers: { 'content-type': 'application/json', ...HDR }, body: JSON.stringify(body) })
+      return { status: r.status, body: await r.json().catch(() => ({})) }
+    }
+    shares([stockRow('AAPL', AAPL, 1, 300), stockRow('SPY', SPY, 0.05, 700)])
+    const so = await fundOrderOf()
+    const off = await post(so.id, 'fund', { payer: ME })
+    if (off.body.stocks !== true) console.log('   S skipped: start the server with CHECKOUT_STOCK_SOURCES=1 to run the share-payment scene')
+    else {
+      const refusedOff = await post(so.id, 'stock', { payer: ME, select: ['robinhood:AAPL'], stockNoticeSeen: true })
+      check('S: a merchant who has not opted in: no row sends shares, and the stock door refuses', !off.body.direct && off.body.sources.every((s) => !s.direct) && refusedOff.status === 403, `${refusedOff.status}`)
+      seedRun('--accept-stocks', seed.merchantId, 'on')
+      const on = await post(so.id, 'fund', { payer: ME })
+      const aapl = on.body.sources?.find((s) => s.id === 'robinhood:AAPL')
+      check('S: opted in: the share that covers the order alone is picked, as a SEND, with the notice', on.body.direct === true && on.body.plan?.kind === 'send' && JSON.stringify(on.body.selected) === '["robinhood:AAPL"]' && aapl?.direct === true && aapl?.alone === true && /taxable/.test(on.body.notice ?? ''), JSON.stringify(on.body.plan).slice(0, 200))
+      check('S: the list names no address', !JSON.stringify(on.body).toLowerCase().includes(seed.payout.slice(2)))
+      const noNotice = await post(so.id, 'stock', { payer: ME, select: ['robinhood:AAPL'] })
+      check('S: no price is given until the notice is acknowledged', noNotice.status === 409 && noNotice.body.status === 'notice')
+      // A request that tries to name where the shares go, and how many: none of it is read.
+      const q1 = await post(so.id, 'stock', { payer: ME, select: ['robinhood:AAPL'], stockNoticeSeen: true, payTo: ME, payoutAddress: ME, to: ME, amount: '1', atoms: '1', priceUsd: 1000000 })
+      const tx = q1.body.plan?.tx
+      const atoms = q1.body.plan?.legs?.[0]?.atoms ?? ''
+      check('S: the quote is one transfer of AAPL to the ORDER\'s payee, whatever the request said', q1.status === 200 && q1.body.plan?.kind === 'transfer' && tx?.to === AAPL && tx?.data?.startsWith('0xa9059cbb') && tx.data.includes(seed.payout.slice(2)) && !tx.data.includes(ME.slice(2)), JSON.stringify(q1.body).slice(0, 240))
+      const worth = (Number(BigInt(atoms || '0') / 10n ** 10n) / 1e8) * 300
+      check('S: the share amount is the server\'s, worth the order at the price it read (49.00 at 300)', worth >= 49 && worth < 49.01 && tx?.data?.endsWith(BigInt(atoms).toString(16)), String(worth))
+      const q2 = await post(so.id, 'stock', { payer: ME, select: ['robinhood:AAPL'], stockNoticeSeen: true })
+      check('S: asking again gives the same amount: the price stands for the hold', q2.body.plan?.legs?.[0]?.atoms === atoms && q2.body.quote === q1.body.quote)
+      const bad = await post(so.id, 'stock', { txHash: 'not-a-hash' })
+      check('S: a claim that is not a transaction hash is refused', bad.status === 400)
+
+      // The page, pressed.
+      const SENDB = `document.querySelector('[data-cko-stock-send]')`
+      const NOTICE = `document.querySelector('[data-cko-stock-notice] input')`
+      usdcOnBase = 0
+      await goto(`${BASE}/pay/${so.id}`)
+      await until(`document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
+      const kind = await until(`${FUNDKIND} === 'send' ? ${TEXT} : null`, 30000)
+      check('S: the pay page opens on "Pay with AAPL on Robinhood Chain" and says nothing is sold', !!kind && /Pay with\s+AAPL on Robinhood Chain/i.test(kind.replace(/\n/g, ' ')) && kind.includes('Nothing is sold or converted') && kind.includes('sends shares'), String(kind).slice(0, 200))
+      check('S: the send button waits for the notice', (await ev(`${SENDB}?.disabled`)) === true)
+      await shot('checkout-S-send.png')
+      check('S: the notice takes a real press', await press(NOTICE))
+      await until(`${SENDB} && !${SENDB}.disabled ? 1 : null`, 10000)
+      const txBefore = askedTx.length
+      check('S: Send shares and pay takes a real press', await press(SENDB))
+      const t2 = Date.now()
+      while (askedTx.length === txBefore && Date.now() - t2 < 30000) await sleep(300)
+      const sentAsk = askedTx[txBefore] ?? {}
+      check('S: the wallet is asked for ONE transaction: the quoted AAPL transfer to the order\'s payee, from this wallet', askedTx.length === txBefore + 1 && String(sentAsk.to).toLowerCase() === AAPL && String(sentAsk.data).toLowerCase() === tx?.data && String(sentAsk.from).toLowerCase() === ME && (!sentAsk.value || BigInt(sentAsk.value) === 0n), JSON.stringify(sentAsk).slice(0, 240))
+      const said = await until(`document.querySelector('[data-cko-stock-note]')?.innerText ?? null`, 15000)
+      check('S: the wallet said no, and the page says nothing was sent', !!said && said.includes('nothing was sent'), String(said))
+      const after = await (await api(`/api/checkout/orders/${so.id}`)).json()
+      check('S: the order is still open, with nothing received', after.status === 'open' && after.received === null && after.paidWith === null && after.txHash === null, JSON.stringify({ s: after.status, r: after.received }))
+      await shot('checkout-S-refused.png')
+
+      // Two holdings that cover it only together: one Permit2 batch, every transfer to the order's payee.
+      shares([stockRow('AAPL', AAPL, 0.1, 300), stockRow('SPY', SPY, 0.05, 700)])
+      const so2 = await fundOrderOf()
+      const both = await post(so2.id, 'fund', { payer: ME })
+      check('S: two holdings that cover it only together are both picked, as one send', both.body.plan?.kind === 'send' && both.body.plan.legs?.length === 2 && both.body.sources.filter((s) => s.direct).every((s) => !s.alone), JSON.stringify(both.body.plan).slice(0, 200))
+      const qb = await post(so2.id, 'stock', { payer: ME, select: ['robinhood:AAPL', 'robinhood:SPY'], stockNoticeSeen: true })
+      const bp = qb.body.plan ?? {}
+      check('S: combined, it is ONE Permit2 batch: every transfer to the order\'s payee, the spender the buyer\'s own wallet', bp.kind === 'batch' && String(bp.permit2).toLowerCase() === PERMIT2 && bp.transferDetails?.length === 2 && bp.transferDetails.every((d) => d.to.toLowerCase() === seed.payout) && bp.typed?.message?.spender === ME && bp.typed.message.permitted.every((p, i) => p.amount === bp.legs[i].atoms), JSON.stringify(bp).slice(0, 240))
+      const total = (bp.legs ?? []).reduce((n, l) => n + (Number(BigInt(l.atoms) / 10n ** 10n) / 1e8) * (l.symbol === 'AAPL' ? 300 : 700), 0)
+      check('S: together the shares are worth the order, and no more than a cent over', total >= 49 && total < 49.02, String(total))
+
+      // Not enough, and no gas.
+      shares([stockRow('AAPL', AAPL, 0.1, 300)])
+      const so3 = await fundOrderOf()
+      const short = await post(so3.id, 'stock', { payer: ME, select: ['robinhood:AAPL'], stockNoticeSeen: true })
+      check('S: shares worth less than the order are refused, and nothing is priced', short.status === 409 && short.body.status === 'short' && !short.body.plan)
+      shares([stockRow('AAPL', AAPL, 1, 300)], 0)
+      const noGas = await post(so3.id, 'fund', { payer: ME })
+      const noGasQ = await post(so3.id, 'stock', { payer: ME, select: ['robinhood:AAPL'], stockNoticeSeen: true })
+      check('S: a wallet with no ETH on Robinhood Chain is told so, on the row and at the door', /Needs a little ETH/.test(noGas.body.sources?.find((s) => s.id === 'robinhood:AAPL')?.unavailable ?? '') && noGasQ.status === 409 && /ETH on Robinhood Chain/.test(noGasQ.body.reason ?? ''), JSON.stringify(noGasQ.body).slice(0, 160))
+      seedRun('--accept-stocks', seed.merchantId, 'off')
+      const offAgain = await post(so3.id, 'stock', { payer: ME, select: ['robinhood:AAPL'], stockNoticeSeen: true })
+      check('S: opted out again, the stock door refuses', offAgain.status === 403)
+    }
+  }
+
 
   // ── E: phone width ─────────────────────────────────────────────────────
   holds([])
