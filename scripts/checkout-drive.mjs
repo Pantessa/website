@@ -409,6 +409,24 @@ try {
   seedRun('--pause', seed.merchantId, 'off')
   check('D: none of those screens asked the wallet for anything', signs() === before)
 
+  // ── R: the receipt stays when the buyer asks ───────────────────────────
+  {
+    const kept = (await makeOrder({ amount: '49.00', description: WHAT })).body
+    usdcOnBase = 500
+    mode = 'sign'
+    expect = { to: seed.payout, value: '49000000' }
+    await goto(`${BASE}/pay/${kept.id}`)
+    await until(`${PAY} && !${PAY}.disabled && document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
+    check('R: Pay takes a real press', await press(PAY))
+    const counting = await until(`document.querySelector('[data-cko-return]')?.textContent ?? null`, 30000)
+    check('R: paid, and the return is being counted', /^Taking you back in [1-8] s\./.test(counting ?? ''), String(counting))
+    check('R: "Stay on this receipt" takes a real press', await press(`document.querySelector('[data-cko-stay]')`))
+    check('R: the count is gone at once', (await until(`document.querySelector('[data-cko-receipt]') && !document.querySelector('[data-cko-return]') ? 1 : null`, 5000)) === 1)
+    await sleep(9500)
+    check('R: well past the count the buyer is still on the receipt, with the way back as a button', (await ev(`location.href`)) === `${BASE}/pay/${kept.id}` && (await ev(`document.querySelector('[data-cko-continue]')?.getAttribute('href')`)) === `${SHOP}/done?order=${kept.id}`, String(await ev(`location.href`)))
+    check('R: "Copy receipt" takes a real press', await press(`document.querySelector('[data-cko-copy-receipt]')`))
+  }
+
   // ── N: nobody connected, and an app's own browser ──────────────────────
   // A second tab with no wallet in it at all: what a stranger with nothing installed meets.
   {

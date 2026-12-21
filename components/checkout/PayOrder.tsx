@@ -296,6 +296,9 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
           const to = data.redirect
           if (httpUrl(to)) setTimeout(() => window.location.assign(to), 1800)
           step.onPaid()
+        } else {
+          // The receipt's facts are the server's: when it was paid, what was received, the way back.
+          void refresh()
         }
         return
       }
