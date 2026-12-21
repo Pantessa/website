@@ -15,7 +15,7 @@ import { CHECKOUT_AI_PROMPT, CHECKOUT_BUILDERS, CHECKOUT_INSTALL_PATH, CHECKOUT_
 export const AI_HEAD = {
   label: 'ADD IT WITH AI',
   h2: 'One line installs it.',
-  lede: 'Hand this line to the AI that writes your code. It points the assistant at the install file, which carries the whole instruction and sends it on to the reference, so it works from the real API and not from memory.',
+  lede: 'Hand this line to the AI that writes your code. It sends the assistant to the install file and the reference, so it works from the real API and not from memory.',
 }
 
 /** The one line, cut where the address starts and ends so the page can let it break at a slash, never mid-word. */
@@ -117,7 +117,9 @@ export const AI_READ = {
   fine: 'Plain HTTP. Nothing to install.',
   door: 'Read the reference',
   href: '/docs/checkout',
-  copy: 'Copy',
+  /** The code is folded until asked for: the press that opens it, and its copy button. */
+  show: 'Show the two calls',
+  copy: 'Copy the code',
 }
 
 export const AI_CODE = `import { createHmac, timingSafeEqual } from 'node:crypto'

@@ -18,6 +18,8 @@ export const HERO_COPY = {
   lede: 'Add one button to your checkout. The buyer pays from what they already hold, Pantessa converts just enough of it, and the money goes straight to your own address.',
   go: 'Start taking payments',
   how: 'See how it works',
+  /** The quiet way past the front, for a visitor who came for the charts (an anchor to the market's own hero). */
+  market: 'Here for the charts? Go to the live market',
   /** Three facts, each one lib/checkout enforces. */
   facts: [
     ['Your own address', 'The money goes straight to it. Pantessa never holds it.'],

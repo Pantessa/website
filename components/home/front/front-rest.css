@@ -7,57 +7,49 @@
    Sizes follow the front's own width (`@container front`), never the viewport. */
 
 /* ── Shared bits ── */
-.hfr-tag { margin: 0; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
-.hfr-h3 { margin: var(--sp-3) 0 0; font-family: var(--sk-display); font-weight: 600; font-size: 1.375rem; line-height: 1.2; letter-spacing: -0.012em; color: var(--fg); text-wrap: balance; }
+.hfr-h3 { margin-top: var(--sp-3); }
 .hfr-body { margin: var(--sp-2) 0 0; max-width: 52ch; font-size: var(--fs-base); line-height: 1.6; color: var(--muted); }
-.hfr-fine { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
-
-/* A door: one line, at least a 44px press target, violet for a link. The first is the section's one action. */
-.hfr-doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); margin: var(--sp-6) 0 0; }
-.hfr-door { display: inline-flex; align-items: center; gap: 0.4em; min-height: 44px; font-size: var(--fs-base); font-weight: 600; color: var(--accent); text-decoration: none; }
-.hfr-door:hover, .hfr-door:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
-.hfr-door--quiet { font-weight: 500; color: var(--muted); }
-.hfr-door--quiet:hover, .hfr-door--quiet:focus-visible { color: var(--fg); }
+.hfr-fine { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
 /* ── Where it fits: four cards on one hairline grid (the 1px gap shows the line), then the live example. ── */
-.hfr-fits { list-style: none; margin: clamp(32px, 4.5cqi, 56px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.hfr-fits { list-style: none; margin: var(--hf-gap) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
 .hfr-fit { min-width: 0; padding: clamp(24px, 2.6cqi, 32px); background: var(--bg); }
 
-.hfr-example { --sk-fill: var(--surf-1); display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--sp-6) clamp(32px, 5cqi, 64px); align-items: end; margin-top: var(--sp-5); padding: clamp(24px, 3.2cqi, 40px); }
+.hfr-example { --sk-fill: var(--surf-1); --sk-cut: 14px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--sp-6) clamp(32px, 5cqi, 64px); align-items: end; margin-top: var(--sp-5); padding: clamp(24px, 3.2cqi, 40px); }
 .hfr-example__text, .hfr-example__side { min-width: 0; }
 .hfr-example__side { padding-left: clamp(24px, 3cqi, 40px); border-left: 1px solid var(--line); }
 .hfr-example__side .hfr-fine { margin-top: var(--sp-2); }
-.hfr-tag--live { color: var(--accent); }
+.hf-sub.hfr-tag--live { color: var(--accent); }
 
-/* ── The hard part: two short columns of hairline rows. ── */
-.hfr-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6) clamp(32px, 6cqi, 80px); margin-top: clamp(32px, 4.5cqi, 56px); }
+/* ── The hard part: two columns of hairline rows, three and three; while stocks are on, a third band of two. ── */
+.hfr-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6) clamp(32px, 6cqi, 80px); margin-top: var(--hf-gap); }
 .hfr-col { min-width: 0; }
-.hfr-col__h { margin: 0; padding-bottom: var(--sp-3); font-size: var(--fs-xs); font-weight: 500; line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); border-bottom: 1px solid var(--line); }
+.hfr-col__h { padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
+.hfr-col--stocks { margin-top: var(--sp-6); }
+.hfr-list--pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(32px, 6cqi, 80px); }
 .hfr-list { list-style: none; margin: 0; padding: 0; }
 .hfr-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-5) 0; border-bottom: 1px solid var(--line); }
 .hfr-list strong { display: block; font-size: var(--fs-base); font-weight: 600; line-height: 1.4; color: var(--fg); }
 .hfr-list span:not([aria-hidden]) { display: block; margin-top: var(--sp-1); font-size: var(--fs-md); line-height: 1.6; color: var(--muted); }
 .hfr-num { font-size: var(--fs-sm); line-height: 21px; color: var(--accent); }
-/* A rule the design keeps: a small flat square, the market's green, since each one is what the chain confirms. */
-.hfr-tick { width: 8px; height: 8px; margin-top: 7px; background: var(--up); }
+/* A rule the design keeps: a small flat square in the chrome's violet. Green stays for paid and done. */
+.hfr-tick { width: 8px; height: 8px; margin-top: 7px; background: var(--accent); }
 
 /* ── The hand-over: words left, doors right; short, so less air than a full section. ── */
 .hf-sec.hfr-bridge { padding-block: clamp(40px, 5cqi, 72px); }
 .hfr-bridge__in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-5) clamp(32px, 6cqi, 80px); align-items: end; }
 .hfr-bridge__text { min-width: 0; }
 .hfr-bridge .hf-lede { max-width: 34em; }
-.hfr-bridge__doors { margin: 0; flex-direction: column; align-items: flex-start; gap: 0; }
+.hf-doors.hfr-bridge__doors { margin: 0; flex-direction: column; align-items: flex-start; gap: 0; }
 
 /* ── Narrower fronts. ── */
 @container front (max-width: 900px) {
   .hfr-example { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .hfr-example__side { padding-left: 0; padding-top: var(--sp-4); border-left: 0; border-top: 1px solid var(--line); }
   .hfr-bridge__in { grid-template-columns: minmax(0, 1fr); }
-  .hfr-bridge__doors { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); }
+  .hf-doors.hfr-bridge__doors { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); }
 }
 @container front (max-width: 720px) {
-  .hfr-fits, .hfr-cols { grid-template-columns: minmax(0, 1fr); }
-  .hfr-h3 { font-size: 1.25rem; }
+  .hfr-fits, .hfr-cols, .hfr-list--pair { grid-template-columns: minmax(0, 1fr); }
   .hfr-list li { grid-template-columns: 24px minmax(0, 1fr); padding: var(--sp-4) 0; }
-  .hfr-doors { gap: 0 var(--sp-5); }
 }

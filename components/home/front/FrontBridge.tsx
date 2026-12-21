@@ -19,11 +19,11 @@ export default function FrontBridge({ stocks }: FrontSeatProps) {
             {stocks ? REST_BRIDGE.bodyStocks : REST_BRIDGE.body} {REST_BRIDGE.more}
           </p>
         </div>
-        <p className="hfr-doors hfr-bridge__doors">
-          <a href="#market" className="hfr-door" data-journey="Front: bridge to market">
+        <p className="hf-doors hfr-bridge__doors">
+          <a href="#market" className="hf-door" data-journey="Front: bridge to market">
             {REST_BRIDGE.down} <span aria-hidden>↓</span>
           </a>
-          <SpineLink href={`/t/${REST_BRIDGE.chartSymbol}`} className="hfr-door hfr-door--quiet" prefetch={false} data-journey={`Front: bridge chart ${REST_BRIDGE.chartSymbol}`}>
+          <SpineLink href={`/t/${REST_BRIDGE.chartSymbol}`} className="hf-door hf-door--quiet" prefetch={false} data-journey={`Front: bridge chart ${REST_BRIDGE.chartSymbol}`}>
             {REST_BRIDGE.chartDoor} <span className="mono">{REST_BRIDGE.chartSymbol}</span> <span aria-hidden>→</span>
           </SpineLink>
         </p>

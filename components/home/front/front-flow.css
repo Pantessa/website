@@ -185,7 +185,7 @@
 .hff[data-state='rest'] .hff-do .hff-tick { display: block; }
 
 /* The label that says this is an example, in visible words. */
-.hff__cap { margin-top: 10px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+.hff__cap { margin-top: 10px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
 /* ── A phone: the same three columns, tighter, every line a 44px press ── */
 @container front (max-width: 560px) {

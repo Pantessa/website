@@ -1,7 +1,7 @@
 // "Make a pay link": the fourth seat of the Checkout front (./CheckoutFront).
 //
 // A try-it. The visitor types what a payment is for and how much, and sees the link as their dashboard would list it
-// and the page a payer would open (./LinkTry). It is a PREVIEW drawn in the browser, and says so: nothing is saved,
+// and the page a buyer would open (./LinkTry). It is a PREVIEW drawn in the browser, and says so: nothing is saved,
 // nothing is sent, no link is made. The door goes to the dashboard, where a real one is made.
 //
 // It shows only what a real link has (lib/checkout/link-spec, the dashboard's link form, components/checkout/
@@ -42,11 +42,11 @@ export default function FrontLink({ stocks }: FrontSeatProps) {
             </div>
           ))}
         </dl>
-        <p className="hfl-go">
+        <p className="hf-go">
           <LandingLink href="/dashboard/checkout" prefetch={false} className="sk-btn" data-journey="Front: make a real link">
-            {LINK.door} <span aria-hidden>→</span>
+            {LINK.door}
           </LandingLink>
-          <span className="hfl-go__note">{LINK.doorNote}</span>
+          <span className="hf-go__note">{LINK.doorNote}</span>
         </p>
       </div>
     </section>

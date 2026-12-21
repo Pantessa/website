@@ -19,7 +19,7 @@ export const EXAMPLE_SHOP = CHECKOUT_MOCK.shop
 export const START = {
   label: 'GET STARTED',
   h2: 'Open an account.',
-  lede: 'Sign in, name your shop and say where you want to be paid. Two fields make the account, and it takes about a minute.',
+  lede: 'Sign in, name your shop and say where you want to be paid. Two fields make the account.',
   door: 'Open your dashboard',
   doorNote: 'It asks you to sign in first, then opens Checkout settings.',
   caption: 'Previews of the real screens, drawn here. The shop and the address are examples.',
@@ -103,7 +103,7 @@ export const SHOT_KEYS = {
 export const SHOT_PATHS = {
   where: 'Two ways to a first payment',
   ai: { tag: 'WITH A SERVER', title: 'Hand it to a developer or your AI', body: 'One line tells an AI coding tool to add the pay button and the webhook to your site.', go: 'See the one line', href: '#front-ai' },
-  link: { tag: 'NO CODE', title: 'Make a pay link', body: 'Say what it is for and how much. Send the address to whoever pays.', go: 'Try a link', href: '#front-link' },
+  link: { tag: 'NO CODE', title: 'Make a pay link', body: 'Say what it is for and how much. Send the link to your buyer.', go: 'Try a link', href: '#front-link' },
   stocks: 'Want the shares themselves, not dollars? Switch on “Accept stock tokens as they are” in your dashboard. It is off by default.',
 }
 
@@ -112,13 +112,14 @@ export const SHOT_PATHS = {
 export const LINK = {
   label: 'NO CODE',
   h2: 'Make a pay link.',
-  lede: 'No server and no developer. Say what the payment is for and how much, and send the address to whoever pays.',
+  lede: 'No server and no developer. Say what the payment is for and how much, and send the link to your buyer.',
   door: 'Make a real link',
   doorNote: 'Links are made in your dashboard, under Pay links.',
   /** The try-it says what it is before anything is typed. */
   tag: 'A preview. Nothing is saved or sent.',
   caption: 'A preview drawn in your browser. The shop and the figures are examples, and this address is not a real link.',
-  // The form: the dashboard's own labels (app/dashboard/checkout/page.tsx).
+  // The form: the dashboard's own labels (app/dashboard/checkout/page.tsx), word for word. The dashboard says
+  // "payer" on this one field; every sentence written for the home says "buyer".
   shop: 'Name buyers see',
   shopHint: 'Set once, on your account.',
   title: 'What it is for (the payer reads this)',
@@ -134,8 +135,8 @@ export const LINK = {
   cardHost: 'pantessa.com/pay/l/',
   cardQuoted: 'quoted',
   cardOnce: 'once',
-  // The page a payer opens (components/checkout/OpenPayLink.tsx): its own words.
-  pageLabel: 'What the payer opens',
+  // The page a buyer opens (components/checkout/OpenPayLink.tsx): its own words.
+  pageLabel: 'What the buyer opens',
   pageChip: 'Connect wallet',
   pagePay: 'Pay',
   pagePaidIn: 'Paid in USDC on Base',
@@ -144,8 +145,8 @@ export const LINK = {
   pageFine: 'Nothing is charged by continuing. On the next screen you see the amount and the ways to pay it from your wallet: USDC on Base, or other things you hold, converted for you. You approve the payment yourself.',
   emptyShop: 'Your shop',
   emptyTitle: 'What it is for',
-  next: 'On the next screen the payer picks what to pay from: USDC on Base, or other crypto they hold, converted to USDC in their own wallet first.',
-  nextStocks: 'On the next screen the payer picks what to pay from: USDC on Base, other crypto they hold, or tokenized stocks they hold, converted to USDC in their own wallet first.',
+  next: 'On the next screen the buyer picks what to pay from: USDC on Base, or other crypto they hold, converted to USDC in their own wallet first.',
+  nextStocks: 'On the next screen the buyer picks what to pay from: USDC on Base, other crypto they hold, or tokenized stocks they hold, converted to USDC in their own wallet first.',
 }
 
 /** What the try-it (./LinkTry, a client component) is handed: plain strings only. `{merchant}` is filled in the browser. */
@@ -178,7 +179,7 @@ export const LINK_TRY_WORDS = {
   pageFoot: 'Payments by Pantessa: the money goes straight to {merchant}, never through us.',
   emptyShop: LINK.emptyShop,
   emptyTitle: LINK.emptyTitle,
-  alt: 'A preview of the page a payer opens: {merchant}, {what}, {amount}. One button, {go}.',
+  alt: 'A preview of the page a buyer opens: {merchant}, {what}, {amount}. One button, {go}.',
 } as const
 export type LinkTryWords = { readonly [K in keyof typeof LINK_TRY_WORDS]: string }
 
@@ -190,5 +191,5 @@ export const LINK_FACTS: readonly [string, string][] = [
   ['A fixed price, in dollars or euros', 'You are paid in USDC on Base, at your own address. {range}'],
   ['One payment, or many', 'A link is done after one payment unless you say otherwise. Then the same link can be paid again and again.'],
   ['Close it when you like', 'Nobody can open a closed link. An order already made is untouched.'],
-  ['After paying', 'The payer goes to an https page you name, such as your thank-you page. The payment shows under Recent orders in your dashboard.'],
+  ['After paying', 'The buyer goes to an https page you name, such as your thank-you page. The payment shows under Recent orders in your dashboard.'],
 ]
