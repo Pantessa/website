@@ -22,6 +22,7 @@ import { SITE_URL } from '@/lib/site-url'
 import { usdPerEur } from '@/lib/ecb-fx'
 import { hashIp, hourStartUTC } from '@/lib/turn-limits'
 import { mintSlug } from '@/lib/intent-links'
+import { applyDuePayout } from './changes'
 import { verifyPay } from '@/lib/crypto-pay/accept'
 import { findPayment } from '@/lib/crypto-pay/store'
 import { checkoutChoice, checkoutServer, payDoorFor } from './door'
@@ -57,7 +58,6 @@ import {
   type OrderRow,
 } from './spec'
 import { LATE_SCAN_MS } from './stock-direct'
-import { applyDuePayout } from './changes'
 
 export interface MerchantRow {
   id: string
