@@ -60,6 +60,8 @@ export default function LinksPanel({ merchant: m }: { merchant: Merchant }) {
       else {
         setMade(data)
         setDraft(EMPTY_DRAFT)
+        // Listed at once, so the page never says "No links yet" under a link it has just made.
+        setLinks((prev) => (prev.some((l) => l.id === data.id) ? prev : [data, ...prev]))
         await load()
         // The page's checklist ("First pay link") reads its counts from the server: tell it to read again.
         window.dispatchEvent(new Event('pantessa:checkout-links'))
