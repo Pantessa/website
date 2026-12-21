@@ -3043,7 +3043,7 @@ async function main() {
   const storyHeroHtml = flat(await (await fetch(`${BASE}/story`)).text())
   check(
     "home: the brochure's hero (/story) claims the Markets line and types the reel (first beat's ask SSR'd under the lede); the splash carries the line as its claim",
-    storyHeroHtml.includes(HERO_REEL[0].ask) && /The chart that executes\./.test(storyHeroHtml) && /<h1 class="mk-claim__h1">Trading for the AI age\.<\/h1>/.test(homeHtml), // RE-PINNED 2026-11-19 (the mosaic hero): the home's h1 is its own line, SPLASH.h1 ("Trading for the AI age."); HERO_LINE stays the <title>, the social card and /story's hero.
+    storyHeroHtml.includes(HERO_REEL[0].ask) && /The chart that executes\./.test(storyHeroHtml) && /<h2 class="mk-claim__h1">Trading for the AI age\.<\/h2>/.test(homeHtml) && (homeHtml.match(/<h1\b/g) ?? []).length === 1 && /<h1 class="hf-h1 hfh__h1">/.test(homeHtml), // RE-PINNED 2026-12-21 (checkout-home): the Checkout front carries `/`'s one h1 (components/home/front/FrontHero); the market's claim is an h2 with the same class and words. RE-PINNED 2026-11-19 (the mosaic hero): the home's h1 is its own line, SPLASH.h1 ("Trading for the AI age."); HERO_LINE stays the <title>, the social card and /story's hero.
   )
   const sitemapXml = await (await fetch(`${BASE}/sitemap.xml`)).text()
   check('sitemap: site root is listed', /<loc>https?:\/\/[^</]+\/?<\/loc>/.test(sitemapXml))
