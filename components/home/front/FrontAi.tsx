@@ -62,12 +62,22 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
           <AiTerminal />
           <div className="hfa-side">
             <AiWays />
-            <p className="hfa-left">
-              {AI_LEFT.text}{' '}
-              <a className="hfa-link" href={AI_LEFT.href} data-journey="Front AI: to open an account">
+            <div className="hfa-left">
+              <p className="hfa-left__label mono">{AI_LEFT.label}</p>
+              <ol className="hfa-left__list">
+                {AI_LEFT.items.map((item, i) => (
+                  <li key={item}>
+                    <span className="hfa-left__n mono" aria-hidden>
+                      {i + 1}
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ol>
+              <a className="hfa-link hfa-left__link" href={AI_LEFT.href} data-journey="Front AI: to open an account">
                 {AI_LEFT.link} <span aria-hidden>↑</span>
               </a>
-            </p>
+            </div>
           </div>
         </div>
 

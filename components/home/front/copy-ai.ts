@@ -96,9 +96,14 @@ function pick(b: { where: string; tools: string; how: string }) {
   return { where: b.where, tools: b.tools, how: b.how }
 }
 
-/** What is still the shop owner's to do. The anchor is the "Open an account" seat of this page. */
+/** What is still the shop owner's to do, as the install file's last lines say it. The anchor is the "Open an account" seat of this page. */
 export const AI_LEFT = {
-  text: 'What is left for you: open your account, copy the two secrets, and review the diff like any other change.',
+  label: 'LEFT FOR YOU',
+  items: [
+    'Open your account and name your shop.',
+    'Put the two secrets on your server, and point your webhook at the new route.',
+    'Review the diff like any other change.',
+  ],
   link: 'How to open an account',
   href: '#front-start',
 }

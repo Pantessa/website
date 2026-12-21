@@ -30,7 +30,7 @@
 .hfa-fine { margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
 .hfa-link { color: var(--accent); }
 .hfa-link:hover, .hfa-link:focus-visible { text-decoration: underline; }
-.hfa-fine .hfa-link, .hfa-left .hfa-link { display: inline-block; padding: 12px 0; margin: -12px 0; }
+.hfa-fine .hfa-link { display: inline-block; padding: 12px 0; margin: -12px 0; }
 
 /* ── The picture and the ways in. ── */
 .hfa-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hfa-gap); margin-top: var(--hfa-gap); align-items: start; }
@@ -78,10 +78,18 @@
 .hfa-way__code > .hfa-copy, .hfa-way__long > .hfa-copy { justify-items: start; border-top: 1px solid var(--line); }
 .hfa-way__long > .hfa-copy { border-top: 0; }
 .hfa-way__prompt { border-top: 1px solid var(--line); }
-.hfa-way__prompt > summary { display: flex; align-items: center; min-height: 44px; padding: 0 var(--sp-4); font-size: var(--fs-sm); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+.hfa-way__prompt > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; list-style: none; padding: 0 var(--sp-4); font-size: var(--fs-sm); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+.hfa-way__prompt > summary::-webkit-details-marker { display: none; }
+.hfa-way__prompt > summary::after { content: '+'; font-size: var(--fs-base); letter-spacing: 0; color: var(--fg); }
+.hfa-way__prompt[open] > summary::after { content: '−'; }
 .hfa-way__prompt > pre { margin: 0; max-height: 320px; padding: var(--sp-3) var(--sp-4) var(--sp-4); overflow: auto; border-top: 1px solid var(--line); font-size: var(--fs-sm); line-height: 1.6; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.hfa-left { margin: var(--sp-5) 0 0; padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.hfa-left { margin-top: var(--sp-6); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
+.hfa-left__label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted); }
+.hfa-left__list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); }
+.hfa-left__list > li { display: grid; grid-template-columns: 2ch minmax(0, 1fr); column-gap: var(--sp-3); }
+.hfa-left__n { font-size: var(--fs-md); line-height: inherit; color: var(--muted-2); }
+.hfa-left__link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: var(--sp-1); font-size: var(--fs-base); }
 
 /* ── Read it first: the two calls, and the door to the reference. Code scrolls inside its own box. ── */
 .hfa-read { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-top: var(--hfa-gap); padding-top: var(--hfa-gap); border-top: 1px solid var(--line); align-items: start; }
@@ -121,5 +129,6 @@
   .hfa-grid { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); column-gap: 56px; align-items: stretch; }
   /* The ways in start level with the terminal's top; what is left for you ends level with its foot. */
   .hfa-side { display: flex; flex-direction: column; justify-content: space-between; }
+  .hfa-term { align-self: start; }
   .hfa-read { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr); column-gap: 56px; }
 }
