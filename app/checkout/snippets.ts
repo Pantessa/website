@@ -25,7 +25,7 @@ export const SNIPPET_CURL_ORDER = `curl -s https://www.pantessa.com/api/checkout
   -H "content-type: application/json" \\
   -d '{ "amount": "120.00", "currency": "EUR", "reference": "booking-481",
         "successUrl": "https://shop.example/thanks", "cancelUrl": "https://shop.example/cart" }'
-# 201: { "id": "co_...", "url": "https://www.pantessa.com/pay/co_...", "amountUsdc": "...", "expiresAt": "...", "status": "open", "livemode": true }
+# 201: { "id": "co_...", "url": "https://www.pantessa.com/pay/co_...", "amountUsdc": "...", "expiresAt": "...", "status": "open", "livemode": true, "description": null }
 # Send the buyer to "url".`
 
 /** Any server: read one order. The record when a webhook is lost, and what a thank-you page checks. */

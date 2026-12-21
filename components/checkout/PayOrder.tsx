@@ -33,6 +33,7 @@ import { explorerTxFor } from '@/lib/community/proof-words'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { androidChromeIntent, inAppBrowserOf, inAppEscapeCopy, safeStorage, type InAppBrowser } from '@/lib/inapp-browser'
 import FundOrder from './FundOrder'
+import { LINK_PAGE } from './link/words'
 import './checkout.css'
 
 export interface PublicOrder {
@@ -404,7 +405,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
 
   return (
     <section className={step ? 'cko cko--step' : 'cko'} data-cko-status={order.status} data-cko-wallet={here ? 'connected' : 'none'} data-cko-paused={order.paused ? '1' : undefined}>
-      <p className="cko__to mono">{order.status === 'paid' ? 'Paid to' : 'Pay'}</p>
+      <p className="cko__to mono">{order.status === 'paid' ? 'Paid to' : LINK_PAGE.from}</p>
       <h1 className={whatFor ? 'cko__merchant cko__merchant--what' : 'cko__merchant'}>{order.merchant}</h1>
       {whatFor ? <p className="cko__what" data-cko-what>{whatFor}</p> : null}
       <p className="cko__amount">{fiat}</p>
@@ -584,7 +585,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
         <div className="cko__state" role="status">
           <p className="cko__statehead">This order could not be completed.</p>
           <p>
-            {order.merchant} was not told it was paid. If USDC or shares left your wallet, write to{' '}
+            {order.merchant} was not told it was paid. If {order.stocks ? 'USDC or shares' : 'USDC'} left your wallet, write to{' '}
             <a className="cko__link" href={`mailto:hello@pantessa.com?subject=${encodeURIComponent(`Order ${order.id}`)}`}>
               hello@pantessa.com
             </a>{' '}

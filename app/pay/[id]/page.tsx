@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const merchant = order ? await findMerchant(order.merchantId).catch(() => null) : null
   return {
     title: merchant ? `Pay ${merchant.name} · Pantessa` : 'Pay with USDC · Pantessa',
-    description: "Pay a store in USDC on Base, straight to the store's own wallet. One signature, no gas.",
+    description: "Pay a store from your own wallet, straight to the store's own wallet. Pantessa never holds the money.",
     robots: { index: false, follow: false },
     referrer: 'no-referrer',
   }
