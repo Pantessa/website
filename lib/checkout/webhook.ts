@@ -74,29 +74,95 @@ export function buildDelivery(secret: string, event: { id: string; type: string 
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** One delivery round: up to three tries with a short backoff and a five-second limit each. Never throws. True when a 2xx landed. */
-export async function deliver(url: string, secret: string, event: { id: string; type: string }, env: Env = process.env): Promise<boolean> {
-  let target: URL
+/** One try of a delivery, as the record keeps it: the status the store answered, or one word for why none came. */
+export interface TryOutcome {
+  attempt: number
+  status: number | null
+  error: 'http' | 'timeout' | 'network' | 'redirect' | 'not_public' | 'bad_url' | null
+  ms: number
+}
+export interface DeliveryOutcome {
+  ok: boolean
+  /** The URL's host only (never its path or query). */
+  host: string | null
+  tries: TryOutcome[]
+}
+/** Who a delivery is for, when the caller knows. A paid event with none is looked up from its order (./deliveries). */
+export interface DeliveryContext {
+  merchantId?: string
+  orderId?: string | null
+  round?: number | null
+  /** Sent by the owner's press ("Send again"), not by the rounds. */
+  manual?: boolean
+}
+
+function errorWord(e: unknown): TryOutcome['error'] {
+  const name = (e as { name?: string })?.name ?? ''
+  if (name === 'TimeoutError' || name === 'AbortError') return 'timeout'
+  const text = `${(e as { message?: string })?.message ?? ''} ${String((e as { cause?: unknown })?.cause ?? '')}`
+  return /redirect/i.test(text) ? 'redirect' : 'network'
+}
+
+/**
+ * One delivery round with what happened on each try: up to three tries with a short backoff and a five-second limit
+ * each. Never throws. Every try is recorded (./deliveries); a failure to record never fails the delivery.
+ */
+export async function deliverWithOutcome(url: string, secret: string, event: { id: string; type: string }, env: Env = process.env, ctx: DeliveryContext = {}): Promise<DeliveryOutcome> {
+  const out: DeliveryOutcome = { ok: false, host: null, tries: [] }
+  let target: URL | null = null
   try {
     target = new URL(url)
+    out.host = target.hostname
   } catch {
-    return false
+    out.tries.push({ attempt: 1, status: null, error: 'bad_url', ms: 0 })
   }
-  const local = localUrlsOk(env) && isLocalDrillUrl(target)
-  if (!local) {
-    if (!webhookUrlOf(url, {}).ok) return false
-    if (!(await resolvesPublic(target.hostname))) return false
-  }
-  for (const wait of [0, 750, 3000]) {
-    if (wait) await sleep(wait)
-    const { body, headers } = buildDelivery(secret, event, Math.floor(Date.now() / 1000))
-    try {
-      const res = await fetch(target, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000), redirect: 'error' })
-      if (res.status >= 200 && res.status < 300) return true
-      if (res.status >= 400 && res.status < 500 && res.status !== 429) return false
-    } catch {
-      // A network error, a timeout or a refused redirect: tried again.
+  if (target) {
+    const local = localUrlsOk(env) && isLocalDrillUrl(target)
+    let fenced = false
+    if (!local) {
+      if (!webhookUrlOf(url, {}).ok) {
+        out.tries.push({ attempt: 1, status: null, error: 'bad_url', ms: 0 })
+        fenced = true
+      } else if (!(await resolvesPublic(target.hostname))) {
+        out.tries.push({ attempt: 1, status: null, error: 'not_public', ms: 0 })
+        fenced = true
+      }
+    }
+    if (!fenced) {
+      let attempt = 0
+      for (const wait of [0, 750, 3000]) {
+        if (wait) await sleep(wait)
+        attempt++
+        const { body, headers } = buildDelivery(secret, event, Math.floor(Date.now() / 1000))
+        const started = Date.now()
+        try {
+          const res = await fetch(target, { method: 'POST', headers, body, signal: AbortSignal.timeout(5000), redirect: 'error' })
+          const ok = res.status >= 200 && res.status < 300
+          out.tries.push({ attempt, status: res.status, error: ok ? null : 'http', ms: Date.now() - started })
+          // The answer's body is never read back to anyone; drain it so the connection is freed.
+          void res.body?.cancel().catch(() => {})
+          if (ok) {
+            out.ok = true
+            break
+          }
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) break
+        } catch (e) {
+          // A network error, a timeout or a refused redirect: tried again.
+          out.tries.push({ attempt, status: null, error: errorWord(e), ms: Date.now() - started })
+        }
+      }
     }
   }
-  return false
+  try {
+    const { recordDeliveries } = await import('./deliveries')
+    await recordDeliveries(event, out, ctx)
+  } catch {
+    // The record is a convenience for the owner; the delivery stands without it.
+  }
+  return out
+}
+
+/** One delivery round. Never throws. True when a 2xx landed. (The signature and body real events use are unchanged.) */
+export async function deliver(url: string, secret: string, event: { id: string; type: string }, env: Env = process.env, ctx: DeliveryContext = {}): Promise<boolean> {
+  return (await deliverWithOutcome(url, secret, event, env, ctx)).ok
 }
