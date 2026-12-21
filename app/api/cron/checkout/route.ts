@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { sweepOrders } from '@/lib/checkout/pay'
+import { applyDuePayouts } from '@/lib/checkout/changes'
 import { checkoutOn } from '@/lib/checkout/spec'
 
 export const runtime = 'nodejs'
@@ -20,7 +21,10 @@ export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
   if (!checkoutOn()) return NextResponse.json({ on: false, looked: 0 })
   try {
-    return NextResponse.json({ on: true, ...(await sweepOrders()) })
+    // A held payout change whose time has come (lib/checkout/changes) takes effect here for the store nobody reads.
+    // A failure there never stops the order sweep.
+    const payoutChanges = await applyDuePayouts().catch(() => null)
+    return NextResponse.json({ on: true, ...(await sweepOrders()), payoutChanges })
   } catch (e) {
     console.error('[checkout] sweep failed:', (e as Error).message)
     return NextResponse.json({ error: 'The sweep failed. See the server log.' }, { status: 500 })

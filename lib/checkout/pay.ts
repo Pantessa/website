@@ -57,6 +57,7 @@ import {
   type OrderRow,
 } from './spec'
 import { LATE_SCAN_MS } from './stock-direct'
+import { applyDuePayout } from './changes'
 
 export interface MerchantRow {
   id: string
@@ -152,6 +153,9 @@ export async function createOrder(merchant: MerchantRow, body: Record<string, un
   const choice = checkoutChoice()
   if (choice.kind === 'none') return bad(choice.reason, 503)
   if (merchant.paused) return bad('This merchant is paused. Orders cannot be made until it is resumed on /dashboard/checkout.', 403)
+  // A payout change that was HELD (./changes) and whose time has come becomes the store's address here, before the
+  // snapshot below reads the row. One that is still waiting is nowhere on the row: the order snapshots the old address.
+  merchant = await applyDuePayout(merchant)
   const token = usdcOn(choice.network)
   if (!token) return bad(NOT_ON, 503)
 

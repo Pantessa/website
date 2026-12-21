@@ -388,6 +388,7 @@ import { creatorSplitPins } from './creator-split-pins'
 import { cryptoPayPins, cryptoPayServedPins } from './crypto-pay-harness-pins'
 import { checkoutFatePins, checkoutMoneyPins, checkoutPins, checkoutServedPins } from './checkout-harness-pins'
 import { checkoutLinkDbPins, checkoutLinkPins, checkoutLinkServedPins, checkoutQuoteSignPins } from './checkout-link-pins'
+import { checkoutChangeDbPins, checkoutChangePins } from './checkout-change-pins'
 import { simplifyKeysPins } from './simplify-keys-pins'
 import { simplifyDashDbPins, simplifyDashPins, simplifyDashServedPins } from './simplify-dash-pins'
 import { simplifyDocsPins, simplifyDocsServedPins } from './simplify-docs-pins'
@@ -37628,6 +37629,10 @@ async function main() {
   await checkoutLinkDbPins(check)
   await checkoutLinkServedPins(check, BASE)
   await checkoutQuoteSignPins(check, BASE)
+  // The second step on a store's payout, webhook and quote address (lib/checkout/change-spec): the rules, and the hold
+  // itself against the TEST database. The served walk is `BASE=… npm run pins:checkout-change` (it needs Checkout on).
+  await checkoutChangePins(check)
+  await checkoutChangeDbPins(check)
   // Squad simplify (2026-12-18): one secret key, the Earn / Spend overview, the docs and the pay page.
   await simplifyKeysPins(check) // walks its own database and served pins
   await simplifyDashPins(check)

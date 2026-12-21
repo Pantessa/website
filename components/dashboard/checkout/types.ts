@@ -71,6 +71,18 @@ export interface CheckoutState {
   counts?: { links: number; openLinks: number; orders: number; paidOrders: number }
   /** The last `checkout.test` event sent to the webhook address, once the server reads it. Null: none sent yet. */
   testEvent?: { at: string; ok: boolean } | null
+  /** A payout address change that is waiting to take effect (lib/checkout/change-spec). Null: none is waiting. */
+  pendingPayout?: PendingPayout | null
+  /** Whether a payout change on this store would wait before it takes effect, and for how long. */
+  payoutHold?: { seconds: number; applies: boolean }
+}
+export interface PendingPayout {
+  /** The address the store pays from effectiveAt on. Until then it pays merchant.payoutAddress. */
+  address: string
+  requestedAt: string
+  effectiveAt: string
+  /** An email about it went to the address on the owner's sign-in. */
+  notified: boolean
 }
 
 export const field = 'w-full bg-transparent border border-[color:var(--line)] px-3 py-2 text-sm mono'
