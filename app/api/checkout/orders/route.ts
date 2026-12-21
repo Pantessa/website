@@ -1,5 +1,6 @@
 // POST /api/checkout/orders  →  make an order (Pantessa Checkout, lib/checkout). Merchant side: Bearer yf_….
-//   Body: amount, currency ("USD" | "EUR"), reference, metadata, successUrl, cancelUrl, expiresInSeconds (default 900, max 1800).
+//   Body: amount, currency ("USD" | "EUR"), reference, description (what it is for: one short line the buyer reads),
+//   metadata, successUrl, cancelUrl, expiresInSeconds (default 900, max 1800).
 //   Answer: { id, url, amountUsdc, expiresAt }. Send the buyer to `url`.
 //   There is no field for a receiving address: an order is paid to the merchant's payout address, snapshotted here.
 // GET  /api/checkout/orders?status=&since=&limit=  →  the merchant's orders, newest first.
@@ -10,7 +11,8 @@ import { SITE_URL } from '@/lib/site-url'
 import { bodyOf, json } from '@/lib/crypto-pay/http'
 import { merchantCaller } from '@/lib/checkout/auth'
 import { createOrder, needsUpkeep, overOrderRate, upkeep } from '@/lib/checkout/pay'
-import { merchantOrder, type OrderRow } from '@/lib/checkout/spec'
+import { describedOrder } from '@/lib/checkout/buyer-view'
+import type { OrderRow } from '@/lib/checkout/spec'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -24,8 +26,8 @@ export async function POST(req: NextRequest) {
   if (!body) return json({ error: 'Send a JSON object of at most 4,096 characters.' }, 400)
   const made = await createOrder(who.merchant, body, isInternalRun(req.headers, body))
   if (!made.ok) return json({ error: made.error }, made.http)
-  const o = merchantOrder(made.order, SITE_URL)
-  return json({ id: o.id, url: o.url, amountUsdc: o.amountUsdc, expiresAt: o.expiresAt, status: o.status, livemode: o.livemode }, 201)
+  const o = describedOrder(made.order, SITE_URL)
+  return json({ id: o.id, url: o.url, amountUsdc: o.amountUsdc, expiresAt: o.expiresAt, status: o.status, livemode: o.livemode, description: o.description }, 201)
 }
 
 const STATUSES = ['open', 'processing', 'paid', 'expired', 'failed'] as const
@@ -51,5 +53,5 @@ export async function GET(req: NextRequest) {
   const rows = (await prisma.checkoutOrder.findMany({ where: { merchantId: who.merchant.id, ...(since ? { createdAt: { gte: since } } : {}), ...byStatus }, orderBy: { createdAt: 'desc' }, take: limit })) as OrderRow[]
   const due = rows.filter(needsUpkeep).slice(0, 5)
   if (due.length) after(async () => { for (const o of due) await upkeep(o.id) })
-  return json({ orders: rows.map((o) => merchantOrder(o, SITE_URL, now.getTime())) }, 200)
+  return json({ orders: rows.map((o) => describedOrder(o, SITE_URL, now.getTime())) }, 200)
 }

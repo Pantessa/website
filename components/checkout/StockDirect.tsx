@@ -55,7 +55,7 @@ const recall = (orderId: string): string | null => {
   }
 }
 
-export default function StockDirect({ orderId, payer, merchant, selected, noticeSeen, disabled, label, className = 'btn btn--solid cko__pay', onPaid }: { orderId: string; payer: `0x${string}`; merchant: string; selected: string[]; noticeSeen: boolean; disabled?: boolean; label: string; className?: string; onPaid: () => void }) {
+export default function StockDirect({ orderId, payer, merchant, selected, noticeSeen, disabled, label, className = 'btn btn--solid cko__pay', onPaid }: { orderId: string; payer: `0x${string}`; merchant: string; selected: string[]; noticeSeen: boolean; disabled?: boolean; label: string; className?: string; /** The shares arrived and the server read them on chain: the transaction this wallet sent, for the receipt. */ onPaid: (txHash?: string) => void }) {
   const { chainId: walletChainId, connector } = useAccount()
   const { switchChainAsync } = useSwitchChain()
   const { sendTransactionAsync } = useSendTransaction()
@@ -80,7 +80,7 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
       setBusy('Confirming on Robinhood Chain...')
       const { data } = await post({ txHash }).catch(() => ({ data: { status: 'pending' } as Answer }))
       if (data.status === 'paid') {
-        onPaid()
+        onPaid(txHash)
         return
       }
       if (data.status !== 'pending') {
@@ -165,7 +165,7 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
         return
       }
       reportWalletRefusal({ wallet: payer, artifact: 'tx', ask: `Pay order ${orderId} with shares (checkout, Robinhood Chain)`, detail: words, connector: connector?.id ?? connector?.name, chainId: walletChainId })
-      setNote(isReportableWalletError(words) ? `Your wallet could not do this on Robinhood Chain. Nothing was sent to ${merchant}.` : `You did not confirm, so nothing was sent to ${merchant}.`)
+      setNote(isReportableWalletError(words) ? `Your wallet could not do this on Robinhood Chain. Nothing was sent to ${merchant}, and your shares are still in your wallet.` : `You did not confirm, so nothing was sent to ${merchant}. Your shares are still in your wallet.`)
     } finally {
       inFlight.current = false
       setBusy(null)

@@ -6,6 +6,9 @@
 //   --job <wallet> <orderId> makes a job whose only step is that order's pay step, already OFFERED to that wallet (the
 //                            conversions "landed"); prints {"jobId","jobToken"}. An unfunded wallet cannot run a swap.
 //   --accept-stocks <merchantId> on|off   the merchant's opt-in to receive shares as they are
+//   --pause <merchantId> on|off           the store stops, or starts again, taking payments
+//   --state <orderId> settling|failed     puts a drive order in a state the payment double never leaves it in, to look
+//                                         at its screen (no payer and no pay key: upkeep leaves such a row alone)
 //   --clean <merchantId> <keyId> [jobId,jobId]   removes the merchant, its orders, the key and those jobs
 import { existsSync, readFileSync } from 'node:fs'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
@@ -55,6 +58,16 @@ async function main() {
     // The merchant's opt-in to receive shares as they are (lib/checkout/stock-direct), as its dashboard would set it.
     await prisma.checkoutMerchant.update({ where: { id: a }, data: { acceptStocks: b === 'on' } })
     console.log(JSON.stringify({ merchant: a, acceptStocks: b === 'on' }))
+  } else if (cmd === '--pause') {
+    // As the store's dashboard would: paused, an open order's pay page says so before a press.
+    await prisma.checkoutMerchant.update({ where: { id: a }, data: { paused: b === 'on' } })
+    console.log(JSON.stringify({ merchant: a, paused: b === 'on' }))
+  } else if (cmd === '--state') {
+    if (b !== 'settling' && b !== 'failed') throw new Error('state is settling or failed')
+    const row = await prisma.checkoutOrder.findUnique({ where: { id: a } })
+    if (!row?.isInternal || !row.merchantId.startsWith('cm_drive')) throw new Error('only a drive order can be moved')
+    await prisma.checkoutOrder.update({ where: { id: a }, data: { status: b } })
+    console.log(JSON.stringify({ order: a, status: b }))
   } else if (cmd === '--clean') {
     const jobs = (c ?? '').split(',').filter(Boolean)
     if (jobs.length) {

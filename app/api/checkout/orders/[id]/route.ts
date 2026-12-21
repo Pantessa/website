@@ -5,7 +5,7 @@ import { SITE_URL } from '@/lib/site-url'
 import { json } from '@/lib/crypto-pay/http'
 import { merchantCaller } from '@/lib/checkout/auth'
 import { findOrder, needsUpkeep, upkeep } from '@/lib/checkout/pay'
-import { merchantOrder } from '@/lib/checkout/spec'
+import { describedOrder } from '@/lib/checkout/buyer-view'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -18,5 +18,5 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const order = await findOrder(id)
   if (!order || order.merchantId !== who.merchant.id) return json({ error: 'No such order.' }, 404)
   if (needsUpkeep(order)) after(() => upkeep(order.id))
-  return json(merchantOrder(order, SITE_URL), 200)
+  return json(describedOrder(order, SITE_URL), 200)
 }
