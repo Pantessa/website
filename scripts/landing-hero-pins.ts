@@ -268,13 +268,15 @@ export async function landingHeroPinsServed(check: Check, base: string): Promise
   const from = html.indexOf('class="mk-claim"')
   const hero = from < 0 ? '' : html.slice(from, html.indexOf('class="mkt-frame__bar"', from))
   const at = (s: string) => hero.indexOf(s)
-  const order = ['class="mk-claim__eyebrow', `<h1 class="mk-claim__h1">${SPLASH.h1}</h1>`, 'class="mk-claim__sub"', 'data-hero-door="tour"', 'data-hero-door="chart"', 'data-hero-door="reopen"', 'class="mk-claim__proofs"']
+  // RE-PINNED 2026-12-21 (checkout-home): the Checkout front above carries `/`'s one h1 (components/home/front), so
+  // the claim is an h2 with the same class and words, and its header carries `id="market"` (the front's bridge).
+  const order = ['class="mk-claim__eyebrow', `<h2 class="mk-claim__h1">${SPLASH.h1}</h2>`, 'class="mk-claim__sub"', 'data-hero-door="tour"', 'data-hero-door="chart"', 'data-hero-door="reopen"', 'class="mk-claim__proofs"']
   check(
-    "hero (served): `/` opens on the hero in the stranger's posture — the header keeps `mk-claim` + data-splash-claim, SPLASH.h1 is the page's ONE h1 (one text node), and the eyebrow, the sentence, both doors, the door back to the tour and the proofs are all in the server HTML in reading order, above the tool strip; no post-hydration flag is rendered",
+    "hero (served): `/` draws the market's hero right under the Checkout front in the stranger's posture — the header keeps `mk-claim` + data-splash-claim + id=\"market\", SPLASH.h1 is its h2 (one text node) and the page's ONE h1 is the front's, and the eyebrow, the sentence, both doors, the door back to the tour and the proofs are all in the server HTML in reading order, above the tool strip; no post-hydration flag is rendered",
     res.status === 200 &&
       hero.length > 0 &&
-      /<header class="mk-claim" data-splash-claim="true">/.test(html) &&
-      (html.match(/<h1[\s>]/g) ?? []).length === 1 &&
+      /<header class="mk-claim" data-splash-claim="true" id="market">/.test(html) &&
+      (html.match(/<h1[\s>]/g) ?? []).length === 1 && /<h1 class="hf-h1 hfh__h1">/.test(html) && html.indexOf('data-home-front') < from &&
       order.every((s, i) => at(s) >= 0 && (i === 0 || at(order[i - 1]) < at(s))) &&
       hero.includes(SPLASH.sub) &&
       hero.includes(SPLASH.eyebrow[0]) &&
