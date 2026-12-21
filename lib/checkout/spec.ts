@@ -311,6 +311,10 @@ export interface OrderRow {
   /** The pay link this order was opened from (./link-spec), when there was one. */
   payLinkId?: string | null
   fundingPayer?: string | null
+  /** Share payments (./stock-direct): the amounts the server priced, when the first was priced, and what arrived. */
+  stockQuotes?: unknown
+  stockQuotedAt?: Date | null
+  received?: unknown
 }
 
 /** The status as of `now`: an open order past its time is expired whether or not anything has written that down. */
@@ -341,6 +345,20 @@ export function stockSourcesOn(env: Env = process.env): boolean {
 
 const chainNameOf = (network: string) => usdcOn(network)?.chainName ?? network
 
+/**
+ * What arrived for a paid order: token, amount, chain, transaction. An order is no longer always paid in USDC on
+ * Base: a merchant who opted in may have been sent shares on Robinhood Chain (./stock-direct), and then this is the
+ * list read from that transaction. Null until the order is paid.
+ */
+export function receivedFor(o: OrderRow): Record<string, unknown>[] | null {
+  if (o.status !== 'paid') return null
+  if (Array.isArray(o.received) && o.received.length > 0) return o.received as Record<string, unknown>[]
+  const token = usdcOn(o.network)
+  return [{ symbol: 'USDC', token: o.asset, decimals: 6, amountAtomic: o.amountAtomic, amount: usdOfAtomic(o.amountAtomic).toFixed(2), chain: chainNameOf(o.network), chainId: token?.chainId ?? null, txHash: o.txHash }]
+}
+/** How a paid order was paid: `usdc`, or `stock` when shares were received as they are. */
+export const paidWithOf = (o: OrderRow): 'usdc' | 'stock' | null => (o.status !== 'paid' ? null : Array.isArray(o.received) && o.received.length > 0 ? 'stock' : 'usdc')
+
 /** What the pay page draws, and nothing more: never the metadata, the reference, the payer or the payout address. */
 export function publicOrder(o: OrderRow, merchantName: string, now: number = Date.now()) {
   const status = statusOf(o, now)
@@ -357,6 +375,8 @@ export function publicOrder(o: OrderRow, merchantName: string, now: number = Dat
     expiresAt: o.expiresAt.toISOString(),
     // The buyer started converting holdings into USDC at some point: an expired order then says where that USDC is.
     converted: !!o.fundingAt,
+    // A paid order: what the shop received, in words only (never the transaction or the payer).
+    ...(status === 'paid' ? { received: (receivedFor(o) ?? []).map((r) => ({ symbol: String(r.symbol ?? ''), amount: String(r.amount ?? ''), chain: String(r.chain ?? '') })) } : {}),
     // Where the buyer goes next, by status. A paid order: the merchant's success address. Otherwise the way back.
     returnUrl: status === 'paid' ? successRedirect(o.successUrl, o.id) : (o.cancelUrl ?? null),
   }
@@ -385,6 +405,9 @@ export function merchantOrder(o: OrderRow, origin: string, now: number = Date.no
     cancelUrl: o.cancelUrl,
     payer: o.payer && (o.status === 'paid' || o.status === 'settling') ? o.payer : null,
     txHash: o.status === 'paid' ? o.txHash : null,
+    // What was received: token, amount, chain, transaction. USDC on Base, or shares on Robinhood Chain for a merchant who takes them.
+    paidWith: paidWithOf(o),
+    received: receivedFor(o),
     paidAt: o.paidAt ? o.paidAt.toISOString() : null,
     expiresAt: o.expiresAt.toISOString(),
     createdAt: o.createdAt.toISOString(),
@@ -412,6 +435,10 @@ export function paidEvent(o: OrderRow) {
       network: o.network,
       payer: o.payer,
       txHash: o.txHash,
+      // What was received: token, amount, chain, transaction. `amountUsdc` above is the order's PRICE in dollars;
+      // when `paidWith` is `stock` no USDC moved, and `received` lists the shares and the price each was valued at.
+      paidWith: paidWithOf(o),
+      received: receivedFor(o),
       paidAt: o.paidAt ? o.paidAt.toISOString() : null,
       livemode: !o.isInternal,
     },

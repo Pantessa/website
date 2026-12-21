@@ -21,6 +21,8 @@ import { getWalletViewCached, robinhoodStockTokens } from '@/lib/wallet-view'
 import { FUND_PAD } from '@/lib/crypto-pay/fund-ask'
 import { neededUsd, planFunding, selectionOf, sourcesOf, wayCost, STOCK_CHAIN_KEY, STOCK_NOTICE, type FundingPlan, type PaySource, type SourceRules } from './funding'
 import { fundingDeadline, statusOf, stockSourcesOn, usdcOn, type OrderRow } from './spec'
+import { DIRECT_NOTICE } from './stock-direct'
+import { directOn, directWays, payeeCanHold } from './stock-direct-server'
 
 type Env = Record<string, string | undefined>
 
@@ -108,14 +110,52 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
   const chains = await readHoldings(payer, raw.start === true || !Array.isArray(raw.select), env)
   if (!chains) return refuse(503, 'unread', 'This wallet could not be read just now. Nothing was charged. Try again in a moment.')
   const rules = rulesFor(env)
-  const sources = sourcesOf(chains, target, rules)
+  const listed = sourcesOf(chains, target, rules)
   const amountUsd = Number(order.amountAtomic) / 1_000_000
   const select = selectionOf(raw.select)
+  // A shop that takes shares as they are (its own opt-in, ./stock-direct): a stock row SENDS shares to the shop in
+  // one transaction and is never sold here, so the conversion plan is made from everything else the wallet holds.
+  const direct = rules.stocks && directOn(merchant, env) && (await payeeCanHold(order.payoutAddress, env))
+  const sources = direct ? listed.filter((s) => s.kind !== 'stock') : listed
   const plan = planFunding(amountUsd, sources, target, order.id, select)
   // Could everything usable, together, cover it at all? Said to the page so a wallet with nothing sufficient is told plainly.
   const best = select ? planFunding(amountUsd, sources, target, order.id, null) : plan
   const heldUsd = sources.filter((s) => s.kind === 'direct').reduce((n, s) => n + s.balance, 0)
   const needed = neededUsd(amountUsd, heldUsd)
+  if (direct) {
+    const ways = directWays(amountUsd, chains, listed, select, best.kind !== 'short')
+    const rows = listed.map((s) => {
+      const row = ways.rows.get(s.id)
+      if (!row) return publicSource(s, needed, heldUsd >= amountUsd)
+      const { unavailable: _was, ...rest } = publicSource(s, needed, heldUsd >= amountUsd) as ReturnType<typeof publicSource> & { unavailable?: string }
+      return { ...rest, direct: true, signatures: 1, minutes: 1, alone: row.alone, spendableUsd: row.spendableUsd, ...(row.unavailable ? { unavailable: row.unavailable } : {}) }
+    })
+    // This shop takes shares: the share rows that can pay come right after USDC on Base, not after every conversion
+    // (a real wallet's six holdings sat at rows 10 to 15 of 16, behind "Show all").
+    const place = (r: { kind: string; direct?: boolean; unavailable?: string }) => (r.kind === 'direct' ? 0 : r.direct && !r.unavailable ? 1 : 2)
+    rows.sort((x, y) => place(x) - place(y))
+    const body: Record<string, unknown> = {
+      status: order.fundingAt ? 'funding' : 'open',
+      available: true,
+      amountUsdc: amountUsd.toFixed(2),
+      buffer: { pct: FUND_PAD.pct, minUsd: FUND_PAD.minUsd },
+      sources: rows,
+      neededUsd: needed,
+      direct: true,
+      stocks: true,
+      expiresAt: order.expiresAt.toISOString(),
+    }
+    if (ways.plan) {
+      // Shares are picked: the plan is the send, and it is started at the stock door (the orders' /stock route), never here.
+      Object.assign(body, { selected: ways.selected, plan: ways.plan, coverable: ways.coverable, ...(ways.coverable ? {} : { mostUsd: ways.mostUsd, neededUsd: amountUsd }), notice: DIRECT_NOTICE })
+      if (raw.start === true) return { http: 409, body: { ...body, reason: 'Shares are sent to the shop from the pay page. Nothing was sold.' } }
+      return { http: 200, body }
+    }
+    const coverable = best.kind !== 'short' || ways.coverable
+    Object.assign(body, { selected: plan.kind === 'legs' ? plan.legs.map((l) => l.sourceId) : (select ?? []), plan: publicPlan(plan), coverable, ...(coverable ? {} : { mostUsd: Math.max(best.kind === 'short' ? best.coveredUsd : 0, ways.mostUsd), neededUsd: best.kind === 'short' ? best.targetUsd : amountUsd }) })
+    if (raw.start !== true) return { http: 200, body }
+    return startFunding(order, payer, plan, body, false, raw)
+  }
   const usesStock = plan.kind === 'legs' && plan.legs.some((l) => l.kind === 'stock')
   const body: Record<string, unknown> = {
     status: order.fundingAt ? 'funding' : 'open',
@@ -133,6 +173,11 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
     expiresAt: order.expiresAt.toISOString(),
   }
   if (raw.start !== true) return { http: 200, body }
+  return startFunding(order, payer, plan, body, usesStock, raw)
+}
+
+/** Begin a conversion plan: the checks that come after the plan is made, and the order's one-time hold extension. */
+async function startFunding(order: OrderRow, payer: `0x${string}`, plan: ReturnType<typeof planFunding>, body: Record<string, unknown>, usesStock: boolean, raw: Record<string, unknown>): Promise<FundAnswer> {
   // The sentence must fit the hand-off to the chat: a longer one would start the hold and then arrive by a worse road.
   if (plan.kind === 'legs' && plan.ask && plan.ask.length > ARRIVAL_MAX_TEXT) return { http: 409, body: { ...body, reason: 'That is too many conversions for one go. Tick fewer holdings. Nothing was sold.' } }
   if (plan.kind !== 'legs' || !plan.ask) return { http: 409, body: { ...body, reason: plan.kind === 'direct' ? 'This wallet already holds the USDC. Press Pay.' : 'What is ticked does not cover this order. Nothing was sold.' } }

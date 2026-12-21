@@ -20,6 +20,7 @@ interface Merchant {
   webhookUrl: string | null
   quoteUrl?: string | null
   paused: boolean
+  acceptStocks?: boolean
 }
 interface PayLink {
   id: string
@@ -45,10 +46,14 @@ interface Order {
   reference: string | null
   payer: string | null
   txHash: string | null
+  /** What arrived: USDC on Base, or shares on Robinhood Chain. */
+  received?: { symbol: string; amount: string; chain: string }[] | null
   createdAt: string
   livemode: boolean
 }
 interface State {
+  /** Stocks are offered on this server at all. */
+  stocksOffered?: boolean
   on: boolean
   reason: string | null
   chain: string | null
@@ -266,6 +271,19 @@ export default function DashboardCheckoutPage() {
               </>
             ) : null}
           </div>
+          {m ? (
+            <div className="mt-6 pt-5 border-t border-[color:var(--line)]" data-cko-accept-stocks={m.acceptStocks ? 'on' : 'off'}>
+              <label className="flex items-start gap-3 text-sm">
+                <input type="checkbox" className="mt-1" checked={!!m.acceptStocks} disabled={busy} onChange={() => void send('PATCH', { acceptStocks: !m.acceptStocks }, m.acceptStocks ? 'Off: every order is paid in USDC on Base again.' : 'On: a buyer may now pay with shares, sent to your payout address on Robinhood Chain.')} />
+                <span>
+                  Accept stock tokens as they are
+                  <span className="block text-xs text-[color:var(--muted)] mt-1">
+                    Off by default. When it is on, a buyer who holds tokenized stocks on Robinhood Chain (AAPL, SPY and the rest) may send you the shares themselves in place of USDC: one holding, or several together in one transaction. They arrive at this same payout address on Robinhood Chain, so it must be a plain wallet you control there. The number of shares is set from the last price read when the buyer presses, including outside market hours, and after that the price risk is yours: the shares are not converted for you. Your webhook and order API then say what arrived (token, amount, chain, transaction).{state?.stocksOffered === false ? ' Stocks are not switched on on this server yet, so this has no effect for now.' : ''}
+                  </span>
+                </span>
+              </label>
+            </div>
+          ) : null}
         </form>
       ) : state ? (
         <p className="text-sm">Checkout is limited to invited wallets on this server. Write to hello@pantessa.com to be added.</p>
@@ -341,7 +359,7 @@ export default function DashboardCheckoutPage() {
                   <tr key={o.id} className="border-t border-[color:var(--line)]">
                     <td className="py-2 pr-3 whitespace-nowrap">{new Date(o.createdAt).toISOString().slice(0, 16).replace('T', ' ')}</td>
                     <td className="py-2 pr-3">{o.status}{o.funding ? ', buyer converting' : ''}{o.livemode ? '' : ' (test)'}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{o.amountUsdc} USDC{o.displayCurrency === 'EUR' ? ` (EUR ${o.displayAmount})` : ''}</td>
+                    <td className="py-2 pr-3 whitespace-nowrap">{o.amountUsdc} USDC{o.displayCurrency === 'EUR' ? ` (EUR ${o.displayAmount})` : ''}{o.status === 'paid' && o.received?.length && o.received[0].symbol !== 'USDC' ? `, received ${o.received.map((r) => `${r.amount} ${r.symbol}`).join(' + ')}` : ''}</td>
                     <td className="py-2 pr-3">{o.reference ?? ''}</td>
                     <td className="py-2 whitespace-nowrap">{o.txHash ? `${o.txHash.slice(0, 10)}...` : ''}</td>
                   </tr>

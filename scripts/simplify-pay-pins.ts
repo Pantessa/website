@@ -74,11 +74,13 @@ export async function simplifyPayPins(check: Check): Promise<void> {
   )
   check(
     'simplify pay (ways): the picked way is the server\'s pick, read from its answer (the plan\'s kind, its legs, the ticks it returned); the page ranks nothing of its own beyond putting unusable rows last',
-    /const legSources = legs\.filter\(\(l\) => !l\.gas\)\.map\(\(l\) => listed\.find\(\(s\) => s\.id === l\.sourceId\)\)/.test(focused) && /const pickedRow = \(s: WaySource\) => \(s\.kind === 'direct' \? \(heldCovers \? ticked\.size === 0 : true\) : ticked\.has\(s\.id\)\)/.test(focused) && !/\.sort\(\(a, b\) => (b|a)\.(valueUsd|spendableUsd)/.test(ways),
+    /const legSources = legs\.filter\(\(l\) => !l\.gas\)\.map\(\(l\) => listed\.find\(\(s\) => s\.id === l\.sourceId\)\)/.test(focused) && // RE-PINNED 2026-12-19 (website#1270): USDC on Base is not a picked row while shares are being SENT to a shop that takes them (`!sending`); every other case reads as before.
+    /const pickedRow = \(s: WaySource\) => \(s\.kind === 'direct' \? \(heldCovers \? ticked\.size === 0 : !sending\) : ticked\.has\(s\.id\)\)/.test(focused) && !/\.sort\(\(a, b\) => (b|a)\.(valueUsd|spendableUsd)/.test(ways),
   )
   check(
     'simplify pay (ways): picking and combining are unchanged: one toggle for both layouts, a way that covers it alone is picked alone, ways that cover part combine',
-    (ways.match(/const toggle = \(s: WaySource\) =>/g) ?? []).length === 1 && /pick\(s\.alone \|\| !combining \? \[s\.id\] : \[\.\.\.ticked, s\.id\]\)/.test(ways) && (ways.match(/onChange=\{\(\) => toggle\(s\)\}/g) ?? []).length === 1,
+    (ways.match(/const toggle = \(s: WaySource\) =>/g) ?? []).length === 1 && // RE-PINNED 2026-12-19 (website#1270): shares a shop takes as they are combine only with each other (`!sameWay` picks alone); the two rules above are unchanged.
+    /pick\(s\.alone \|\| !combining \|\| !sameWay \? \[s\.id\] : \[\.\.\.ticked, s\.id\]\)/.test(ways) && (ways.match(/onChange=\{\(\) => toggle\(s\)\}/g) ?? []).length === 1,
   )
   check(
     'simplify pay (ways): the order page asks for the checkout layout; the intent-link landing that shares the list keeps its own',

@@ -16,13 +16,15 @@ import { bodyOf, json } from '@/lib/crypto-pay/http'
 import { checkoutChoice } from '@/lib/checkout/door'
 import { sameOrigin } from '@/lib/checkout/auth'
 import { merchantOf, type MerchantRow } from '@/lib/checkout/pay'
-import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, quoteUrlChangeMessage, suggestedPayoutFor, usdcOn, type OrderRow } from '@/lib/checkout/spec'
+import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCreateMerchant, merchantNameOf, merchantOrder, payoutAddressOf, payoutChangeMessage, quoteUrlChangeMessage, stockSourcesOn, suggestedPayoutFor, usdcOn, type OrderRow } from '@/lib/checkout/spec'
 import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
+import { payeeCanHold } from '@/lib/checkout/stock-direct-server'
+import { STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const view = (m: MerchantRow) => ({ id: m.id, name: m.name, payoutAddress: m.payoutAddress, webhookUrl: m.webhookUrl, quoteUrl: m.quoteUrl ?? null, paused: m.paused, createdAt: m.createdAt.toISOString() })
+const view = (m: MerchantRow) => ({ id: m.id, name: m.name, payoutAddress: m.payoutAddress, webhookUrl: m.webhookUrl, quoteUrl: m.quoteUrl ?? null, paused: m.paused, acceptStocks: m.acceptStocks === true, createdAt: m.createdAt.toISOString() })
 
 export async function GET() {
   const owner = await getSessionAddress()
@@ -31,7 +33,7 @@ export async function GET() {
   const on = checkoutOn() && choice.kind !== 'none'
   const merchant = await merchantOf(owner)
   const orders = merchant ? ((await prisma.checkoutOrder.findMany({ where: { merchantId: merchant.id }, orderBy: { createdAt: 'desc' }, take: 25 })) as OrderRow[]) : []
-  return json({ on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
+  return json({ stocksOffered: stockSourcesOn(), on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
 }
 
 export async function POST(req: NextRequest) {
@@ -68,7 +70,7 @@ export async function PATCH(req: NextRequest) {
   if (!merchant) return json({ error: 'This wallet has no merchant yet.' }, 404)
   const body = await bodyOf(req)
   if (!body) return json({ error: 'Send a JSON object.' }, 400)
-  const data: { name?: string; payoutAddress?: string; webhookUrl?: string | null; quoteUrl?: string | null; paused?: boolean; webhookSecret?: string; changedAt: Date } = { changedAt: new Date() }
+  const data: { name?: string; payoutAddress?: string; webhookUrl?: string | null; quoteUrl?: string | null; paused?: boolean; acceptStocks?: boolean; webhookSecret?: string; changedAt: Date } = { changedAt: new Date() }
   if (body.name !== undefined) {
     const name = merchantNameOf(body.name)
     if (!name) return json({ error: 'Give the merchant a name of 2 to 60 characters.' }, 400)
@@ -111,6 +113,12 @@ export async function PATCH(req: NextRequest) {
     }
   }
   if (typeof body.paused === 'boolean') data.paused = body.paused
+  // The opt-in to receive Robinhood Chain stock tokens as they are (lib/checkout/stock-direct). Off unless the owner
+  // turns it on. It changes WHAT may arrive, never where: shares go to the same payout address, on Robinhood Chain.
+  if (typeof body.acceptStocks === 'boolean') {
+    if (body.acceptStocks && !(await payeeCanHold(data.payoutAddress ?? merchant.payoutAddress))) return json({ error: `The payout address is a contract wallet on Base that is not on ${STOCK_CHAIN_LABEL}, so shares sent there could be out of your reach. Use a plain wallet address to receive shares. Nothing was changed.` }, 400)
+    data.acceptStocks = body.acceptStocks
+  }
   let webhookSecret: string | undefined
   if (body.rotateSecret === true) {
     webhookSecret = mintWebhookSecret()

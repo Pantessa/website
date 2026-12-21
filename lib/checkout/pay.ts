@@ -56,6 +56,7 @@ import {
   webhookDue,
   type OrderRow,
 } from './spec'
+import { LATE_SCAN_MS } from './stock-direct'
 
 export interface MerchantRow {
   id: string
@@ -67,6 +68,8 @@ export interface MerchantRow {
   /** Where a pay link's price is asked (./links). Absent on rows read before the column existed. */
   quoteUrl?: string | null
   paused: boolean
+  /** The opt-in to receive Robinhood Chain stock tokens as they are (./stock-direct). Absent on rows read before the column existed. */
+  acceptStocks?: boolean
   createdAt: Date
 }
 
@@ -134,7 +137,7 @@ export async function overPublicRate(ip: string | null, call: 'pay' | 'read' | '
 
 /** The orders upkeep is owed: taken and not final, or paid with a webhook due. For the cron, oldest check first. */
 export async function sweepOrders(limit = 20): Promise<{ looked: number }> {
-  const rows = (await prisma.checkoutOrder.findMany({ where: { OR: [{ status: 'settling' }, { status: 'paid', webhookDeliveredAt: null, webhookAttempts: { lt: 6 } }] }, orderBy: [{ checkedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }], take: limit })) as OrderRow[]
+  const rows = (await prisma.checkoutOrder.findMany({ where: { OR: [{ status: 'settling' }, { status: 'paid', webhookDeliveredAt: null, webhookAttempts: { lt: 6 } }, { status: 'open', stockQuotedAt: { not: null }, expiresAt: { gt: new Date(Date.now() - LATE_SCAN_MS) } }] }, orderBy: [{ checkedAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }], take: limit })) as OrderRow[]
   const due = rows.filter(needsUpkeep)
   for (const o of due) await upkeep(o.id)
   return { looked: due.length }
@@ -461,6 +464,8 @@ export async function upkeep(id: string): Promise<void> {
     const o = await findOrder(id)
     if (!o) return
     if (o.status === 'settling') await reconcile(o)
+    // An order priced in shares: the transfer may be on chain with nobody having said so (./stock-direct-server).
+    else if (awaitsShares(o)) await (await import('./stock-direct-server')).reconcileDirect(o)
     await fireWebhook(id)
   } catch (err) {
     console.error(`[checkout] upkeep of ${id} failed: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}`)
@@ -468,4 +473,8 @@ export async function upkeep(id: string): Promise<void> {
 }
 
 /** Whether a read of this order should be followed by upkeep. Cheap and pure, so a list can ask it of every row. */
-export const needsUpkeep = (o: OrderRow): boolean => o.status === 'settling' || webhookDue(o)
+export const needsUpkeep = (o: OrderRow): boolean => o.status === 'settling' || webhookDue(o) || awaitsShares(o)
+/** An order priced in shares that nothing has paid yet, while a transfer for it could still turn up. */
+function awaitsShares(o: Pick<OrderRow, 'status' | 'expiresAt' | 'stockQuotedAt'>, now: number = Date.now()): boolean {
+  return o.status === 'open' && !!o.stockQuotedAt && now < o.expiresAt.getTime() + LATE_SCAN_MS
+}
