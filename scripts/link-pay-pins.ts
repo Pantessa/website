@@ -5,6 +5,10 @@
 //   linkPayDbPins    in this process, against the TEST database and the holdings double (no money, no network, no
 //                    chain): the plan is the server's whatever the page sends, an outbound link gets none, a link
 //                    that is not live gets none.
+//   payLinkPagePins  pure: a STORE's pay link page (/pay/l/<id>, components/checkout/OpenPayLink): the ways to pay it
+//                    names follow the stocks switch and the store's own choice, every state has a next step, the
+//                    press that opens nothing is told in a buyer's words, the chat preview carries no details, and
+//                    the home's drawing reads the page's own words. Run at the end of linkPayPins.
 // Called by `npm run test:api` and by `npm run pins:link-pay`. The landing pressed in a browser is scripts/link-pay-drive.mjs.
 import fs from 'node:fs'
 import os from 'node:os'
@@ -17,6 +21,8 @@ import type { FundChain, FundTarget } from '../lib/crypto-pay/fund-ask'
 import { canCarryGas, neededUsd, planFunding, planWays, sourcesOf, wayCost, type PaySource, type SourceRules } from '../lib/checkout/funding'
 import { orderSegment } from '../lib/checkout/order-step'
 import { LINK_BUY_COST, LINK_GAS_LEG_USD, linkBuyEnd, linkBuyOf, sameAsset, waysWorthShowing } from '../lib/link-pay/buy'
+import { amountStop, linkFacts, linkPreview, openRefusal } from '../lib/checkout/link-open'
+import { LINK_PAGE, PAID_WORDS, UNKNOWN_WORDS, stopWords, waysFor, waysLine } from '../components/checkout/link/words'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
 
@@ -247,6 +253,133 @@ export function linkPayPins(check: Check): void {
       waysWorthShowing({ available: true, amountUsdc: '50.00', sources: [], plan: { heldUsd: 0 }, coverable: false }) === false &&
       waysWorthShowing({ available: true, amountUsdc: '50.00', sources: [way('direct'), way('swap')], plan: { heldUsd: 80 }, coverable: true }) === true &&
       waysWorthShowing({ available: true, amountUsdc: '50.00', sources: [way('bridge')], plan: { heldUsd: 0 }, coverable: true }) === true,
+  )
+  payLinkPagePins(check)
+}
+
+// ── A store's pay link page (/pay/l/<id>) ───────────────────────────────
+
+const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8')
+const STOCK_WORDS = /stock|share|robinhood|aapl|tsla|nvda|spy\b/i
+
+export function payLinkPagePins(check: Check): void {
+  const tag = 'pay link page'
+  const all = (o: unknown): string[] => (typeof o === 'string' ? [o] : o && typeof o === 'object' ? Object.values(o as Record<string, unknown>).flatMap(all) : [])
+
+  // ── The ways to pay follow the server's switch and the store's choice ──
+  const off = waysFor('Casa Azul', false, false)
+  const sold = waysFor('Casa Azul', true, false)
+  const sent = waysFor('Casa Azul', true, true)
+  check(
+    `${tag} (ways): with stocks off the page names USDC on Base and other crypto and no stock, share or stock chain, in its list, its one-line form and every fixed sentence of the page`,
+    off.length === 2 && off[0].key === 'usdc' && off[0].name === 'USDC on Base' && off[1].key === 'crypto' && !STOCK_WORDS.test(all(off).join(' ')) && !STOCK_WORDS.test(waysLine(false)) && !STOCK_WORDS.test(all(LINK_PAGE).join(' ')) && !STOCK_WORDS.test(all(PAID_WORDS).join(' ') + all(UNKNOWN_WORDS).join(' ')),
+    JSON.stringify(off),
+  )
+  check(
+    `${tag} (ways): with stocks on, a store that did not choose shares is said to receive USDC (the shares are sold in the buyer's own wallet first); only a store that chose them is said to take shares as they are`,
+    sold.length === 3 && sold[2].key === 'stocks' && /Sold for USDC in your own wallet first/.test(sold[2].how) && !/takes shares|as they are/.test(all(sold).join(' ')) && sent.length === 3 && sent[2].how === 'Sent as they are: Casa Azul takes shares.' && STOCK_WORDS.test(waysLine(true)),
+    JSON.stringify([sold[2], sent[2]]),
+  )
+  const facts = (env: Record<string, string>, acceptStocks: boolean | undefined, over: Record<string, unknown> = {}) => linkFacts({ active: true, amount: '400.00', currency: 'USD', ...over } as never, { paused: false, acceptStocks, ...over } as never, env)
+  const on = { CHECKOUT_STOCK_SOURCES: '1' }
+  check(
+    `${tag} (ways): the page's facts read the stocks switch from the server (CHECKOUT_STOCK_SOURCES) and shares from the store's own opt-in, and shares are never said without the switch; the rule is the pay page's own (stock-direct-server directOn)`,
+    facts({}, true).stocks === false && facts({}, true).shares === false && facts(on, false).stocks === true && facts(on, false).shares === false && facts(on, undefined).shares === false && facts(on, true).shares === true && /export const directOn = \(merchant: \{ acceptStocks\?: boolean \| null \} \| null, env: Env = process\.env\): boolean => stockSourcesOn\(env\) && merchant\?\.acceptStocks === true/.test(read('lib/checkout/stock-direct-server.ts')),
+  )
+  const island = read('components/checkout/OpenPayLink.tsx')
+  const words = read('components/checkout/link/words.ts')
+  check(
+    `${tag} (ways): the page no longer carries a fixed "Paid in USDC on Base": its ways are drawn from waysFor with the server's facts, and the list is not a set of controls`,
+    !/Paid in USDC on Base/.test(island + words) && /waysFor\(store, facts\.stocks, facts\.shares\)/.test(island) && /data-ckl-stocks=\{facts\.stocks \? 'on' : 'off'\}/.test(island) && /data-ckl-shares=\{facts\.shares \? 'on' : 'off'\}/.test(island) && !/<input|<select/.test(island),
+  )
+
+  // ── Every state says what to do next ──
+  const stops = (['closed', 'paused', 'low', 'high'] as const).map((k) => stopWords(k, 'Casa Azul', '$0.50', '$1', '$50,000'))
+  check(
+    `${tag} (states): a closed link, a paused store and an amount under or over what an order may be each say nothing was charged and what to do next, and the limits said are the ones handed in`,
+    stops.every((w) => /Nothing was charged\./.test(w.says) && w.next.length > 10 && /Casa Azul/.test(w.next)) && /closed this link/.test(stops[0].says) && /not taking payments just now/.test(stops[1].says) && /\$0\.50/.test(stops[2].says) && /\$1\b/.test(stops[2].says) && /\$50,000/.test(stops[3].says) && /nothing more to pay on this link/.test(PAID_WORDS.says) && /\{store\}/.test(PAID_WORDS.next) && /Nothing was charged/.test(UNKNOWN_WORDS.says) && UNKNOWN_WORDS.next.length > 10,
+    JSON.stringify(stops).slice(0, 300),
+  )
+  check(
+    `${tag} (states): a fixed amount is called out of range only when no order could be made from it: dollars as an order compares them, euros only when it is so at every rate an order would accept; a paused store and a closed link come first`,
+    amountStop('0.50', 'USD') === 'low' && amountStop('1.00', 'USD') === null && amountStop('50000.00', 'USD') === null && amountStop('50000.01', 'USD') === 'high' && amountStop('0.60', 'EUR') === null && amountStop('0.40', 'EUR') === 'low' && amountStop('40000.00', 'EUR') === null && amountStop('120000.00', 'EUR') === 'high' && amountStop(null, null) === null &&
+      facts({}, false, { active: false, amount: '0.50' }).stop === 'closed' && facts({}, false, { paused: true }).stop === 'paused' && facts({}, false, { amount: '0.50' }).stop === 'low' && facts({}, false).stop === null && facts({}, false).min === '$1' && facts({}, false).max === '$50,000',
+  )
+  check(
+    `${tag} (states): the page draws a state for a paid link (with a way to see the payment), for a link that cannot be paid (no button to open it), and offers "Check again" only for a paused store`,
+    /state === 'paid' \? \(/.test(island) && /PAID_WORDS\.see/.test(island) && /\) : halted \? \(/.test(island) && /\{stop === 'paused' \? \(\s*<button type="button" className="btn ckl__again" onClick=\{\(\) => window\.location\.reload\(\)\}/.test(island) && (island.match(/data-cko-link-open/g) ?? []).length === 2,
+  )
+
+  // ── The press that opens nothing ──
+  const say = (o: Parameters<typeof openRefusal>[0]) => openRefusal(o, 'Casa Azul')
+  const told = {
+    closed: say({ http: 410, state: 'closed', error: 'Casa Azul closed this link. Nothing was charged.' }),
+    paused: say({ http: 403, state: 'closed', error: 'Casa Azul is not taking payments just now. Nothing was charged.' }),
+    pausedLate: say({ http: 502, log: 'This merchant is paused. Orders cannot be made until it is resumed on /dashboard/checkout.', error: "Casa Azul's price could not be made into an order. Nothing was charged." }),
+    busy: say({ http: 429, error: 'This link was opened too many times in the last hour. Nothing was charged. Try again within the hour.' }),
+    refused: say({ http: 409, says: 'Those dates were just taken.', error: 'Casa Azul did not give a price for this, so no order was made. Nothing was charged.' }),
+    unreachable: say({ http: 502, log: 'unsigned: the answer (HTTP 200) was not signed for this request', error: 'Casa Azul could not be reached for the price just now, so no order was made. Nothing was charged. Try again in a minute.' }),
+    range: say({ http: 502, log: 'An order is between $1 and $50,000 of USDC.', error: "Casa Azul's price could not be made into an order. Nothing was charged." }),
+    rate: say({ http: 503, log: 'The euro rate could not be read just now, so this order was not made. Try again in a minute, or price it in USD.', error: 'The euro rate could not be read just now, so this order was not made. Try again in a minute, or price it in USD.' }),
+    off: say({ http: 503, log: 'CHECKOUT_NETWORK is not set on this server.', error: 'CHECKOUT_NETWORK is not set on this server.' }),
+    later: say({ http: 503, error: 'The payment could not be opened just now. Nothing was charged. Try again in a moment.' }),
+  }
+  const reasons = Object.fromEntries(Object.entries(told).map(([k, v]) => [k, v.reason]))
+  check(
+    `${tag} (press): each way a press can open nothing has its own reason for the page (closed, paused, busy, refused, unreachable, range, rate, off, later)`,
+    JSON.stringify(reasons) === JSON.stringify({ closed: 'closed', paused: 'paused', pausedLate: 'paused', busy: 'busy', refused: 'refused', unreachable: 'unreachable', range: 'range', rate: 'rate', off: 'off', later: 'later' }),
+    JSON.stringify(reasons),
+  )
+  check(
+    `${tag} (press): every such answer says nothing was charged; the ones written for a store's developer are said again for a buyer (the limits in dollars, no "price it in USD", no setting's name, no dashboard address); the store's own words for a price that could not be reached are kept`,
+    Object.values(told).every((t) => /nothing was charged/i.test(t.error)) && /between \$1 and \$50,000/.test(told.range.error) && !/price it in USD/.test(told.rate.error) && !/CHECKOUT_|dashboard/.test(Object.values(told).map((t) => t.error + t.next).join(' ')) && /could not be reached for the price just now, so no order was made\. Nothing was charged\./.test(told.unreachable.error) && told.closed.next === 'Ask Casa Azul for a new link.' && told.later.next === '',
+    JSON.stringify(told).slice(0, 400),
+  )
+  const route = read('app/api/checkout/links/[id]/open/route.ts')
+  check(
+    `${tag} (press): the open route changes words only: the status is the link's own answer, the state and the store's words pass through, and the range sentence it listens for is still the order's own (lib/checkout/pay)`,
+    /const told = openRefusal\(opened, merchant\.name\)/.test(route) && /\}, opened\.http\)/.test(route) && /\.\.\.\(opened\.state \? \{ state: opened\.state \} : \{\}\)/.test(route) && /\.\.\.\(opened\.says \? \{ says: opened\.says \} : \{\}\)/.test(route) && /return bad\(`An order is between \$/.test(read('lib/checkout/pay.ts')),
+  )
+  check(
+    `${tag} (press): the page says a slow press out loud, stops waiting after a limit and says nothing was charged, and hands over to the pay page in place: only an address on this site's own pay page is followed`,
+    /SLOW_MS = \d+/.test(island) && /GIVE_UP_MS = \d+/.test(island) && /Nothing was charged/.test(LINK_PAGE.timedOut) && /Nothing was charged/.test(LINK_PAGE.offline) && /Nothing was charged/.test(LINK_PAGE.failed) && /const path = res\.ok \? payPath\(data\.url\) : null/.test(island) && /router\.push\(path\)/.test(island) && /window\.location\.assign\(path\)/.test(island) && !/router\.push\((?!path\))/.test(island) && (island.match(/location\.assign\(/g) ?? []).length === 1,
+  )
+
+  // ── The preview a chat app draws ──
+  const row = { title: 'Stay 12 to 15 March, 2 guests', amount: '400.00', currency: 'USD', params: { email: 'link-secret@example.com' }, successUrl: 'https://shop.example/done', cancelUrl: 'https://shop.example/back' }
+  const pv = linkPreview(row, 'Casa Azul', 'open', null)
+  const pvQuote = linkPreview({ ...row, amount: null, currency: null }, 'Casa Azul', 'open', null)
+  const pvPaid = linkPreview(row, 'Casa Azul', 'paid', null)
+  const pvClosed = linkPreview(row, 'Casa Azul', 'closed', 'closed')
+  const pvAll = JSON.stringify([pv, pvQuote, pvPaid, pvClosed])
+  check(
+    `${tag} (preview): pasted into a chat the link shows the store, what it is for and the amount, and that the money goes straight to the store; a link with no amount shows none; a paid or closed link says so`,
+    pv.title === 'Pay Casa Azul $400.00 · Stay 12 to 15 March, 2 guests' && /Casa Azul asks you to pay \$400\.00 for: Stay 12 to 15 March, 2 guests\./.test(pv.description) && /straight to Casa Azul's own wallet\. Pantessa never holds it\./.test(pv.description) && pvQuote.title === 'Pay Casa Azul · Stay 12 to 15 March, 2 guests' && !/\$/.test(pvQuote.title + pvQuote.description) && pvPaid.tag === 'Paid' && /^Paid: /.test(pvPaid.title) && pvClosed.tag === 'Closed' && !/\$400/.test(pvClosed.title),
+    pvAll.slice(0, 300),
+  )
+  const pageSrc = read('app/pay/l/[id]/page.tsx')
+  const og = read('app/pay/l/[id]/opengraph-image.tsx')
+  const reader = read('app/pay/l/[id]/read.ts')
+  check(
+    `${tag} (preview): the preview never carries the link's details, a return address or a stock word, a long title is cut, and the page, its title and its image read only the link's public view (never the stored row) and stay out of search`,
+    !/link-secret|shop\.example|params/.test(pvAll) && !STOCK_WORDS.test(pvAll) && linkPreview({ ...row, title: 'x'.repeat(120) }, 'Casa Azul', 'open', null).title.length < 130 && /return \{ view: publicLink\(link, store\.name, state\), facts: linkFacts\(link, store\) \}/.test(reader) && !/findLink|findMerchant|prisma|\.params\b|successUrl|cancelUrl|payoutAddress/.test(og + pageSrc.replace(/\{ params \}: \{ params: Promise<\{ id: string \}> \}|await params/g, '')) && /robots: \{ index: false, follow: false \}/.test(pageSrc) && /referrer: 'no-referrer'/.test(pageSrc) && /'x-robots-tag': 'noindex'/.test(og) && !STOCK_WORDS.test(og) && !/gradient|boxShadow|borderRadius|blur/.test(og),
+  )
+
+  // ── Honest words, and the home's drawing ──
+  const visible = [...all(LINK_PAGE), ...all(PAID_WORDS), ...all(UNKNOWN_WORDS), ...all(sold), ...all(sent), ...all(stops), ...Object.values(told).flatMap((t) => [t.error, t.next]), pvAll].join(' ')
+  check(
+    `${tag} (words): no price or fee for Checkout, no other payment company's name, no "instant", no em dash and no "merchant" or "shop" in what a buyer reads here: the word is store`,
+    !/\bfee\b|%|\bfree\b|stripe|paypal|instant|\u2014|\bmerchant\b|\bshop\b/i.test(visible.replace(/no gas/gi, '')),
+    (visible.match(/\bfee\b|%|\bfree\b|stripe|paypal|instant|\u2014|\bmerchant\b|\bshop\b/gi) ?? []).join(','),
+  )
+  check(
+    `${tag} (trust): above its one button the page says who is asking, what for, how much, and that the money goes straight to the store's own wallet and Pantessa never holds it; a caution to pay only a store you know sits in its foot`,
+    LINK_PAGE.from === 'Payment request from' && LINK_PAGE.goes === "Goes straight to {store}'s own wallet. Pantessa never holds it." && island.indexOf('LINK_PAGE.from') < island.indexOf('data-cko-what') && island.indexOf('data-cko-link-amount') < island.indexOf('data-ckl-goes') && island.indexOf('data-ckl-goes') < island.indexOf('data-cko-link-open') && /Only pay a store you know/.test(LINK_PAGE.care) && /Nothing is charged by continuing\./.test(LINK_PAGE.fine),
+  )
+  const tryIt = read('components/home/front/LinkTry.tsx')
+  check(
+    `${tag} (home): the home's drawing of this page has no sentences of its own: it reads the page's words file, draws the same ways to pay, and is handed the server's stocks switch`,
+    /import \{ LINK_PAGE, fill, waysFor \} from '@\/components\/checkout\/link\/words'/.test(tryIt) && /waysFor\(name, stocks, false\)/.test(tryIt) && /fill\(LINK_PAGE\.goes, name\)/.test(tryIt) && /\{LINK_PAGE\.fine\}/.test(tryIt) && !/w\.pagePaidIn|w\.pageFine|w\.pageFoot|w\.pagePay\b/.test(tryIt) && /stocks=\{stocks\}/.test(read('components/home/front/FrontLink.tsx')),
   )
 }
 
