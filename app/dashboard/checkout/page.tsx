@@ -12,60 +12,11 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAccount, useSignMessage } from 'wagmi'
 import { payoutChangeMessage, quoteUrlChangeMessage } from '@/lib/checkout/spec'
+import LinksPanel from '@/components/dashboard/checkout/LinksPanel'
+import OrdersPanel from '@/components/dashboard/checkout/OrdersPanel'
+import SignalsPanel from '@/components/dashboard/checkout/SignalsPanel'
+import { field, label, type CheckoutState as State, type Merchant } from '@/components/dashboard/checkout/types'
 
-interface Merchant {
-  id: string
-  name: string
-  payoutAddress: string
-  webhookUrl: string | null
-  quoteUrl?: string | null
-  paused: boolean
-  acceptStocks?: boolean
-}
-interface PayLink {
-  id: string
-  url: string
-  title: string
-  amount: string | null
-  currency: string | null
-  priced: 'fixed' | 'quote'
-  once: boolean
-  active: boolean
-  createdAt: string
-  livemode: boolean
-}
-interface Order {
-  id: string
-  url: string
-  status: string
-  /** The buyer is converting other holdings into USDC to pay this (step 3). */
-  funding?: boolean
-  amountUsdc: string
-  displayAmount: string
-  displayCurrency: string
-  reference: string | null
-  payer: string | null
-  txHash: string | null
-  /** What arrived: USDC on Base, or shares on Robinhood Chain. */
-  received?: { symbol: string; amount: string; chain: string }[] | null
-  createdAt: string
-  livemode: boolean
-}
-interface State {
-  /** Stocks are offered on this server at all. */
-  stocksOffered?: boolean
-  on: boolean
-  reason: string | null
-  chain: string | null
-  test: boolean
-  mayCreate: boolean
-  suggestedPayout?: string | null
-  merchant: Merchant | null
-  orders: Order[]
-}
-
-const field = 'w-full bg-transparent border border-[color:var(--line)] px-3 py-2 text-sm mono'
-const label = 'mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)] block mb-1 mt-4'
 
 export default function DashboardCheckoutPage() {
   const [state, setState] = useState<State | null>(null)
@@ -73,9 +24,6 @@ export default function DashboardCheckoutPage() {
   const [payout, setPayout] = useState('')
   const [hook, setHook] = useState('')
   const [quoteUrl, setQuoteUrl] = useState('')
-  const [links, setLinks] = useState<PayLink[]>([])
-  const [draft, setDraft] = useState({ title: '', amount: '', currency: 'USD', params: '', successUrl: '', once: true })
-  const [linkNote, setLinkNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
@@ -92,8 +40,6 @@ export default function DashboardCheckoutPage() {
       setPayout(s.merchant.payoutAddress)
       setHook(s.merchant.webhookUrl ?? '')
       setQuoteUrl(s.merchant.quoteUrl ?? '')
-      const lr = await fetch('/api/checkout/links', { cache: 'no-store' }).catch(() => null)
-      if (lr?.ok) setLinks(((await lr.json()) as { links: PayLink[] }).links)
     } else if (s.suggestedPayout) {
       // A default only: what is saved is what the owner submits.
       setPayout((now) => now || s.suggestedPayout || '')
@@ -124,45 +70,6 @@ export default function DashboardCheckoutPage() {
   }
 
   const m = state?.merchant ?? null
-
-  // A pay link: what is paid for, and a fixed amount or none (then the quote address prices it each time).
-  const makeLink = async () => {
-    setLinkNote(null)
-    let params: unknown = undefined
-    if (draft.params.trim()) {
-      try {
-        params = JSON.parse(draft.params)
-      } catch {
-        setLinkNote('The details are not valid JSON. Write them like {"checkIn":"2027-03-12","checkOut":"2027-03-15","guests":2}.')
-        return
-      }
-    }
-    setBusy(true)
-    try {
-      const res = await fetch('/api/checkout/links', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: draft.title, successUrl: draft.successUrl, once: draft.once, params, ...(draft.amount.trim() ? { amount: draft.amount.trim(), currency: draft.currency } : {}) }) })
-      const data = (await res.json().catch(() => ({}))) as { error?: string; url?: string }
-      if (!res.ok) setLinkNote(data.error ?? 'The link was not made.')
-      else {
-        setLinkNote(`Link made: ${data.url}`)
-        setDraft((d) => ({ ...d, title: '', amount: '', params: '' }))
-        await load()
-      }
-    } catch {
-      setLinkNote('The link was not made. Check your connection and try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  const setLinkActive = async (id: string, active: boolean) => {
-    setBusy(true)
-    try {
-      const res = await fetch(`/api/checkout/links/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ active }) })
-      setLinkNote(res.ok ? (active ? 'Link open again.' : 'Link closed: nobody can open it now. An order already made is untouched.') : 'That did not save.')
-      await load()
-    } finally {
-      setBusy(false)
-    }
-  }
 
   // Where the money goes, and where a link's price is asked, change only with a fresh signature from the owner's
   // wallet (the session is not enough). One signature each, asked only for the one that changed.
@@ -300,73 +207,9 @@ export default function DashboardCheckoutPage() {
 
       {m ? (
         <>
-          <h2 className="mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)] mb-2 mt-10">Pay links</h2>
-          <p className="text-sm text-[color:var(--muted)] max-w-xl">An address you can send to anyone. They see what it is for and the ways to pay from their wallet. Give it an amount, or leave the amount empty and your quote URL prices it each time it is opened.</p>
-          <form
-            className="max-w-xl"
-            data-checkout-link-form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void makeLink()
-            }}
-          >
-            <label className={label} htmlFor="cko-link-title">What it is for (the payer reads this)</label>
-            <input id="cko-link-title" className={field} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={120} placeholder="Stay 12 to 15 March, 2 guests" required />
-            <label className={label} htmlFor="cko-link-amount">Amount (leave empty to use your quote URL)</label>
-            <div className="flex gap-2">
-              <input id="cko-link-amount" className={field} value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder={m.quoteUrl ? 'priced by your quote URL' : '400.00'} inputMode="decimal" autoComplete="off" />
-              <select className={field} style={{ width: 112 }} value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} aria-label="Currency">
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-              </select>
-            </div>
-            <label className={label} htmlFor="cko-link-params">Details for your server (optional JSON, never shown to the payer)</label>
-            <textarea id="cko-link-params" className={field} rows={2} value={draft.params} onChange={(e) => setDraft({ ...draft, params: e.target.value })} placeholder={'{"checkIn":"2027-03-12","checkOut":"2027-03-15","guests":2}'} spellCheck={false} />
-            <label className={label} htmlFor="cko-link-success">Where the payer goes after paying (https)</label>
-            <input id="cko-link-success" className={field} value={draft.successUrl} onChange={(e) => setDraft({ ...draft, successUrl: e.target.value })} placeholder="https://yoursite.com/thanks" spellCheck={false} autoComplete="off" required />
-            <label className="flex items-center gap-2 text-sm mt-4">
-              <input type="checkbox" checked={draft.once} onChange={(e) => setDraft({ ...draft, once: e.target.checked })} />
-              One payment and the link is done
-            </label>
-            <button type="submit" className="btn btn--solid mt-4" disabled={busy}>Make link</button>
-          </form>
-          {linkNote ? <p className="mono text-xs mt-3 break-all" role="status" data-checkout-link-note>{linkNote}</p> : null}
-          {links.length ? (
-            <div className="overflow-x-auto mt-4">
-              <table className="w-full text-sm mono" data-checkout-links>
-                <tbody>
-                  {links.map((l) => (
-                    <tr key={l.id} className="border-t border-[color:var(--line)]">
-                      <td className="py-2 pr-3">{l.title}{l.livemode ? '' : ' (test)'}</td>
-                      <td className="py-2 pr-3 whitespace-nowrap">{l.priced === 'fixed' ? `${l.currency} ${l.amount}` : 'quoted'}{l.once ? ', once' : ''}</td>
-                      <td className="py-2 pr-3 break-all"><a className="underline" href={l.url}>{l.url}</a></td>
-                      <td className="py-2 whitespace-nowrap">
-                        <button type="button" className="underline" disabled={busy} onClick={() => void setLinkActive(l.id, !l.active)}>{l.active ? 'Close' : 'Open again'}</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-
-          <h2 className="mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)] mb-2 mt-10">Recent orders</h2>
-          {state && state.orders.length === 0 ? <p className="text-sm text-[color:var(--muted)]">No orders yet.</p> : null}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm mono" data-checkout-orders>
-              <tbody>
-                {state?.orders.map((o) => (
-                  <tr key={o.id} className="border-t border-[color:var(--line)]">
-                    <td className="py-2 pr-3 whitespace-nowrap">{new Date(o.createdAt).toISOString().slice(0, 16).replace('T', ' ')}</td>
-                    <td className="py-2 pr-3">{o.status}{o.funding ? ', buyer converting' : ''}{o.livemode ? '' : ' (test)'}</td>
-                    <td className="py-2 pr-3 whitespace-nowrap">{o.amountUsdc} USDC{o.displayCurrency === 'EUR' ? ` (EUR ${o.displayAmount})` : ''}{o.status === 'paid' && o.received?.length && o.received[0].symbol !== 'USDC' ? `, received ${o.received.map((r) => `${r.amount} ${r.symbol}`).join(' + ')}` : ''}</td>
-                    <td className="py-2 pr-3">{o.reference ?? ''}</td>
-                    <td className="py-2 whitespace-nowrap">{o.txHash ? `${o.txHash.slice(0, 10)}...` : ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SignalsPanel merchant={m} />
+          <LinksPanel merchant={m} />
+          <OrdersPanel merchant={m} orders={state?.orders ?? []} />
         </>
       ) : null}
     </>
