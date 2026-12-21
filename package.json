@@ -150,6 +150,7 @@
     "pins:arena": "tsx scripts/arena-pins.ts",
     "pins:pick-alerts": "tsx scripts/pick-alert-pins.ts",
     "pins:home-apps": "tsx scripts/home-apps-pins.ts",
+    "pins:home-front": "tsx scripts/home-front-pins.ts",
     "pins:landing": "tsx scripts/landing-coord-pins.ts",
     "pins:landing-hero": "tsx scripts/landing-hero-pins.ts",
     "pins:hero-mosaic": "tsx scripts/hero-mosaic-pins.ts",
