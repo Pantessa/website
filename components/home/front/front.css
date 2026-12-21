@@ -62,7 +62,8 @@
 .hf-sub { margin: 0; font-size: var(--fs-xs); font-weight: 400; line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 /* A heading inside a section: Geist, never the display face (one display line a section). */
 .hf-h3 { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--fg); text-wrap: balance; }
-/* Fine print: a caption under a drawing, a note beside a door. */
+/* Fine print: a caption under a drawing, a note beside a door. Every caption that says "an example" or "a preview"
+   is set in `--muted`, never the fainter `--muted-2`: it has to be read. */
 .hf-fine { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
 /* The one filled button of a section (components/sleek `.sk-btn`), the same size everywhere on the front. */

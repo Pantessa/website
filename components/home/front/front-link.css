@@ -63,7 +63,7 @@
 .hfl-page .hfl-page__fine { margin-top: 14px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 .hfl-page .hfl-page__foot { margin-top: var(--sp-6); padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); overflow-wrap: anywhere; }
 
-.hfl-caption { margin: var(--sp-4) 0 0; max-width: 62em; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+.hfl-caption { margin: var(--sp-4) 0 0; max-width: 62em; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
 /* ── What a real link is: four short facts on one hairline. ── */
 .hfl-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5) clamp(20px, 3cqi, 40px); margin: var(--hf-gap) 0 0; padding: var(--sp-5) 0 0; border-top: 1px solid var(--line); }
