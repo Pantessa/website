@@ -134,7 +134,7 @@ Then:
 1. Add a server route that creates an order with POST https://www.pantessa.com/api/checkout/orders,
    header "Authorization: Bearer $PANTESSA_API_KEY", and redirects the buyer (303) to the returned "url".
    Send amount (a string with at most two decimals), currency ("USD" or "EUR"), reference (your own id),
-   successUrl and cancelUrl (https). Price the order on the server, never from the browser.
+   description (one line the buyer reads), successUrl and cancelUrl (https). Price the order on the server, never from the browser.
 2. Add a webhook route. Read the RAW request body as text, verify the X-Pantessa-Signature header
    (t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>"> under PANTESSA_WEBHOOK_SECRET, refuse if t is
    more than five minutes old, compare in constant time) BEFORE parsing it. Answer 400 if it fails.

@@ -109,7 +109,7 @@ export async function simplifyDocsPins(check: Check): Promise<void> {
   const orderFields = [...new Set([...create.matchAll(/body\.(\w+)/g)].map((m) => m[1]))].sort()
   const table = page.slice(page.indexOf('<h2 id="make-an-order">'), page.indexOf('<h3>Read an order</h3>'))
   const tableFields = [...new Set([...table.matchAll(/<td>\s*<code>(\w+)<\/code>\s*<\/td>/g)].map((m) => m[1]))].sort()
-  check('simplify docs (checkout): the order table lists exactly the body fields createOrder reads', orderFields.join() === tableFields.join() && orderFields.length === 7, `code=${orderFields.join()} page=${tableFields.join()}`)
+  check('simplify docs (checkout): the order table lists exactly the body fields createOrder reads', orderFields.join() === tableFields.join() && orderFields.length === 8, `code=${orderFields.join()} page=${tableFields.join()}`)
   const curlBody = JSON.parse(rendered(constOf(page, 'CURL_ORDER'), vars).split("-d '")[1].replace(/'\s*$/, '')) as Record<string, unknown>
   check('simplify docs (checkout): the order curl sends only fields createOrder reads, and its body passes the code\'s own rules', Object.keys(curlBody).every((k) => orderFields.includes(k)) && S.centsOf(curlBody.amount) === 12050 && S.currencyOf(curlBody.currency) === 'USD' && S.returnUrlOf(curlBody.successUrl, {}).ok && S.metadataOf(curlBody.metadata).ok && S.referenceOf(curlBody.reference).ok, JSON.stringify(curlBody))
   const ordersRoute = src('app/api/checkout/orders/route.ts')

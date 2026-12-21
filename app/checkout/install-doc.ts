@@ -3,6 +3,7 @@
 // is app/checkout/snippets.ts, the same code /checkout and /docs/checkout show. No stock words here: the file is static
 // and cannot follow the server's switch, and an integration is the same whatever the buyer pays with.
 import { DEFAULT_LIFETIME_SECONDS, MAX_LIFETIME_SECONDS, MAX_ORDER_CENTS, METADATA_MAX_CHARS, METADATA_MAX_KEYS, MIN_LIFETIME_SECONDS, MIN_ORDER_CENTS, REFERENCE_MAX, WEBHOOK_EVENT, WEBHOOK_ROUND_GAPS_MIN } from '@/lib/checkout/spec'
+import { ORDER_DESCRIPTION_MAX } from '@/lib/checkout/description'
 import { CHECKOUT_AI_PROMPT } from './copy'
 import { SNIPPET_CURL_ORDER, SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PAY, SNIPPET_NEXT_THANKS, SNIPPET_NEXT_WEBHOOK, SNIPPET_VERIFY } from './snippets'
 
@@ -41,10 +42,11 @@ the order. A webhook is a request Pantessa's server sends to yours when somethin
 | \`successUrl\` | yes | https. A paid buyer is sent here with \`?order=<id>\` added. |
 | \`cancelUrl\` | no | https. The way back for a buyer who does not pay. |
 | \`reference\` | no | Your own id, up to ${REFERENCE_MAX} characters. Comes back on the order and the webhook. |
+| \`description\` | no | One line of plain text the buyer reads on the pay page: what the payment is for. At most ${ORDER_DESCRIPTION_MAX} characters. |
 | \`metadata\` | no | A flat object, up to ${METADATA_MAX_KEYS} keys, ${n(METADATA_MAX_CHARS)} characters. The buyer never sees it. |
 | \`expiresInSeconds\` | no | ${MIN_LIFETIME_SECONDS} to ${MAX_LIFETIME_SECONDS}, default ${DEFAULT_LIFETIME_SECONDS}. |
 
-The answer is 201 with \`{ id, url, amountUsdc, expiresAt, status, livemode }\`. Redirect the buyer to \`url\` (303).
+The answer is 201 with \`{ id, url, amountUsdc, expiresAt, status, livemode, description }\`. Redirect the buyer to \`url\` (303).
 There is no field for a receiving address: every order is paid to the store's payout address.
 
 ${fence('sh', SNIPPET_CURL_ORDER)}

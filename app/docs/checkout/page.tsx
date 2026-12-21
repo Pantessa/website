@@ -34,6 +34,7 @@ import {
   TITLE_MAX,
 } from '@/lib/checkout/link-spec'
 import { MAX_DIRECT_LEGS } from '@/lib/checkout/stock-direct'
+import { ORDER_DESCRIPTION_MAX } from '@/lib/checkout/description'
 import { CHECKOUT_INSTALL_PATH } from '@/app/checkout/copy'
 import { SNIPPET_CURL_ORDER, SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PAY, SNIPPET_NEXT_THANKS, SNIPPET_NEXT_WEBHOOK, SNIPPET_VERIFY } from '@/app/checkout/snippets'
 
@@ -105,6 +106,7 @@ const CURL_ORDER = `curl -s https://www.pantessa.com/api/checkout/orders \\
     "amount": "120.50",
     "currency": "USD",
     "reference": "order-1042",
+    "description": "Order 1042",
     "metadata": { "cart": "c_88" },
     "successUrl": "https://shop.example/thanks",
     "cancelUrl": "https://shop.example/cart"
@@ -116,7 +118,8 @@ const ORDER_ANSWER = `{
   "amountUsdc": "120.50",
   "expiresAt": "2026-12-18T12:15:00.000Z",
   "status": "open",
-  "livemode": true
+  "livemode": true,
+  "description": "Order 1042"
 }`
 
 const CURL_READ = `curl -s https://www.pantessa.com/api/checkout/orders/co_7k2m9q4x8w1r5t3y6u0p2s4d \\
@@ -309,6 +312,15 @@ export default function CheckoutDocsPage() {
                 <code>reference</code>
               </td>
               <td>Optional. Your own id for the order, text of at most {REFERENCE_MAX} characters.</td>
+            </tr>
+            <tr>
+              <td>
+                <code>description</code>
+              </td>
+              <td>
+                Optional. One line of plain text the buyer reads on the pay page: what the payment is for. At most{' '}
+                {ORDER_DESCRIPTION_MAX} characters.
+              </td>
             </tr>
             <tr>
               <td>
