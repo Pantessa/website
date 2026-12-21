@@ -7,8 +7,10 @@
 // copied or opened as a real one.
 //
 // What it draws is what a real link has, and no more:
-//   · the buyer's page is components/checkout/OpenPayLink's own states and words: the shop's name, what the payment
-//     is for, the amount when the link has one ("$400.00" or "€400.00", as that page writes money), one button;
+//   · the buyer's page is components/checkout/OpenPayLink's own states and WORDS, read from the same file that page
+//     reads (components/checkout/link/words), so this drawing has no sentence of its own to drift: who is asking,
+//     what the payment is for, the amount when the link has one ("$400.00" or "€400.00"), where the money goes, one
+//     button, and the ways to pay (stocks only when the server lists them, handed down as `stocks`);
 //   · with no amount a real link asks the shop's own server for the price, so the drawing switches to that state and
 //     the form says plainly that this needs a server;
 //   · the amount takes what lib/checkout/spec centsOf takes: digits, at most two decimals. The smallest and largest
@@ -19,6 +21,7 @@
 
 import { useId, useState } from 'react'
 import { PantessaMark } from '@/components/Logo'
+import { LINK_PAGE, fill, waysFor } from '@/components/checkout/link/words'
 import type { LinkTryWords } from './copy-start'
 
 type Currency = 'USD' | 'EUR'
@@ -34,7 +37,7 @@ const centsOf = (s: string): number | null => {
 /** lib/checkout/spec moneyText, and OpenPayLink's `money`. */
 const moneyText = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
 
-export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCents, titleMax, nameMax }: { words: LinkTryWords; shop: string; range: string; minCents: number; maxCents: number; titleMax: number; nameMax: number }) {
+export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCents, titleMax, nameMax, stocks = false }: { words: LinkTryWords; shop: string; range: string; minCents: number; maxCents: number; titleMax: number; nameMax: number; stocks?: boolean }) {
   const [shop, setShop] = useState(shop0)
   const [title, setTitle] = useState(w.titleExample)
   const [amount, setAmount] = useState(w.amountExample)
@@ -51,8 +54,11 @@ export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCen
   const note = !fixed ? w.noteQuote : outOfRange ? range : w.noteFixed
   // The dashboard's own row for a link: "USD 400.00, once" or "quoted".
   const meta = `${fixed ? `${currency} ${moneyText(cents)}` : w.cardQuoted}${once ? `, ${w.cardOnce}` : ''}`
-  const go = fixed ? w.pageGo : w.pageGoQuote
-  const alt = w.alt.replace('{merchant}', name).replace('{what}', what).replace('{amount}', money ?? w.pageQuote.replace('{merchant}', name)).replace('{go}', go)
+  // The page's own words (components/checkout/link/words), as OpenPayLink draws them for a link that can be paid.
+  const go = fixed ? LINK_PAGE.go : LINK_PAGE.goQuote
+  const sub = !money ? fill(LINK_PAGE.quote, name) : currency === 'EUR' ? LINK_PAGE.euro : null
+  const ways = waysFor(name, stocks, false)
+  const alt = w.alt.replace('{merchant}', name).replace('{what}', what).replace('{amount}', money ?? fill(LINK_PAGE.quote, name)).replace('{go}', go)
 
   return (
     <div className="hfl-try" data-hfl-try data-priced={fixed ? 'fixed' : 'quote'}>
@@ -135,7 +141,7 @@ export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCen
             <span className="hfl-page__chip">{w.pageChip}</span>
           </div>
           <div className="hfl-page__col">
-            <p className="hfl-page__to mono">{w.pagePay}</p>
+            <p className="hfl-page__to mono">{LINK_PAGE.from}</p>
             <p className="hfl-page__shop" data-empty={line(shop) ? undefined : ''}>
               {name}
             </p>
@@ -143,10 +149,20 @@ export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCen
               {what}
             </p>
             {money ? <p className="hfl-page__amount">{money}</p> : null}
-            <p className={money ? 'hfl-page__sub mono' : 'hfl-page__sub'}>{money ? w.pagePaidIn : w.pageQuote.replace('{merchant}', name)}</p>
+            {sub ? <p className="hfl-page__sub">{sub}</p> : null}
+            <p className="hfl-page__goes">{fill(LINK_PAGE.goes, name)}</p>
             <p className="hfl-page__go">{go}</p>
-            <p className="hfl-page__fine">{w.pageFine}</p>
-            <p className="hfl-page__foot mono">{w.pageFoot.replace('{merchant}', name)}</p>
+            <p className="hfl-page__fine">{LINK_PAGE.fine}</p>
+            <p className="hfl-page__wayshead mono">{LINK_PAGE.waysHead}</p>
+            <ul className="hfl-page__ways" data-hfl-ways={ways.length}>
+              {ways.map((way) => (
+                <li key={way.key}>
+                  <span>{way.name}</span>
+                  <span>{way.how}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="hfl-page__foot mono">{LINK_PAGE.foot}</p>
           </div>
         </div>
       </div>

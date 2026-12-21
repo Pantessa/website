@@ -1,0 +1,46 @@
+/* A pay link's page (components/checkout/OpenPayLink). Prefix `ckl`. It sits on the pay page's own column
+   (components/checkout/checkout.css, `.cko`), so the hand-over to /pay/<order> moves nothing above the amount.
+   Tokens only, so light mode comes free. Flat fills, hairlines, hard edges: no gradient, glow, drop shadow or blur. */
+
+/* The top block reads as one thing: who, what for, how much. The pay page's own type; only the gaps are this page's. */
+.ckl .cko__amount { overflow-wrap: anywhere; }
+.ckl__sub { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+
+/* Where the money goes: the one sentence a stranger needs before the button. A small square of the brand's violet
+   marks it; the words are the page's own colour, never green (nothing is done yet). */
+.ckl__goes { position: relative; margin: 0 0 24px; padding-left: 16px; font-size: 14px; line-height: 1.5; color: var(--fg); text-align: left; }
+.ckl__goes::before { content: ''; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--accent); }
+
+/* The line under the button keeps room for two lines, so the wait replacing it moves nothing below. */
+.ckl__fine { min-height: 3em; }
+.ckl__fine[data-ckl-wait] { color: var(--fg); }
+.ckl .cko__pay[aria-busy='true'] { cursor: progress; }
+
+/* A link that cannot be paid keeps its amount on the page, quietly: it is no longer the thing to act on. */
+.ckl[data-ckl-stop] .cko__amount { color: var(--muted-2); }
+
+/* What to do next, under a state or a note. */
+.ckl__next { margin: 12px 0 0; font-size: 14px; line-height: 1.5; color: var(--fg); }
+.ckl__again { justify-content: center; min-height: 44px; margin: 16px 0 0; padding: 0 20px; border: 1px solid var(--line-2, currentColor); background: transparent; color: var(--fg); cursor: pointer; }
+.ckl__again:hover { border-color: var(--accent); }
+.ckl .cko__state + .cko__pay { margin-top: 16px; }
+
+/* The ways to pay: one hairline per way, the name on the left and how it pays under it. Not controls. */
+.ckl__ways { margin: 32px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); text-align: left; }
+.ckl__wayshead { margin: 0 0 4px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
+.ckl__ways ul { list-style: none; margin: 0; padding: 0; }
+.ckl__ways li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ckl__wayname { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--fg); }
+.ckl__wayhow { font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.ckl__waystail { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted-2); }
+
+/* The foot: the caution in words a person reads, then the link's id and whose page this is. */
+.ckl__foot { margin-top: 32px; }
+.ckl__foot > span { display: block; }
+.ckl__care { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+.ckl__how { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ckl__how:hover { color: var(--fg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ckl .btn { transition: none; }
+}

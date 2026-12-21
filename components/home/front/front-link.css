@@ -58,10 +58,19 @@
 .hfl-page .hfl-page__what { margin-top: 6px; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .hfl-page [data-empty] { color: var(--muted-2); }
 .hfl-page .hfl-page__amount { margin-top: var(--sp-5); font-size: clamp(40px, 5cqi, 56px); font-weight: 600; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.hfl-page .hfl-page__sub { margin-top: 14px; padding-bottom: var(--sp-5); border-bottom: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hfl-page .hfl-page__sub { margin-top: 14px; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+/* Where the money goes (components/checkout/link/link.css `.ckl__goes`): the page's own colour, a violet square. */
+.hfl-page .hfl-page__goes { position: relative; margin-top: 14px; padding-left: var(--sp-4); font-size: var(--fs-md); line-height: 1.5; }
+.hfl-page__goes::before { content: ''; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--accent); }
+/* The ways to pay, as the page lists them: the name, and how it pays under it. */
+.hfl-page .hfl-page__wayshead { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
+.hfl-page__ways { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.hfl-page__ways li { display: grid; gap: 2px; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.4; }
+.hfl-page__ways li > span:first-child { font-weight: 600; }
+.hfl-page__ways li > span:last-child { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
 .hfl-page .hfl-page__go { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-top: var(--sp-5); padding: 0 var(--sp-4); background: var(--fg); color: var(--bg); font-size: var(--fs-base); font-weight: 600; text-align: center; }
 .hfl-page .hfl-page__fine { margin-top: 14px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
-.hfl-page .hfl-page__foot { margin-top: var(--sp-6); padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); overflow-wrap: anywhere; }
+.hfl-page .hfl-page__foot { margin-top: var(--sp-5); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); overflow-wrap: anywhere; }
 
 .hfl-caption { margin: var(--sp-4) 0 0; max-width: 62em; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
