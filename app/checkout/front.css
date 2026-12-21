@@ -1,0 +1,202 @@
+/* /checkout: Pantessa Checkout's front door. Prefix `pco` (checked against every sheet in the repo: Next's CSS is
+ * global once a chunk loads).
+ *
+ * The brand's rules: dark ground, flat fills, hard edges, hairlines, the tile's cut corner on the one filled button.
+ * Fraunces for headlines, Geist for text, Geist Mono for labels and numbers. Violet marks an action, magenta a
+ * highlight, green means paid or verified and nothing else.
+ */
+.pco { padding: 56px 0 96px; color: var(--fg); }
+.pco code { font-family: var(--font-mono); font-size: 0.92em; color: var(--fg); }
+.pco-label { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); }
+.pco-label--hot { color: var(--hot); }
+.pco-h1 { margin-top: 18px; font-family: var(--sk-display); font-weight: 600; font-size: clamp(2.3rem, 4.9vw, 4rem); line-height: 1.04; letter-spacing: -0.015em; text-wrap: balance; }
+.pco-h1 em { font-style: normal; color: var(--hot); }
+.pco-h2 { margin-top: 12px; max-width: 22ch; font-family: var(--sk-display); font-weight: 600; font-size: clamp(1.7rem, 3.2vw, 2.6rem); line-height: 1.08; letter-spacing: -0.015em; text-wrap: balance; }
+.pco-h3 { font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; }
+.pco-sub { margin-top: 22px; max-width: 52ch; font-size: var(--fs-lg); line-height: 1.55; color: var(--muted); text-wrap: pretty; }
+.pco-lede { margin-top: 14px; max-width: 64ch; font-size: var(--fs-base); line-height: 1.65; color: var(--muted); text-wrap: pretty; }
+.pco-fine { margin-top: 16px; max-width: 76ch; font-size: var(--fs-md); line-height: 1.55; color: var(--muted-2); }
+.pco-fine a, .pco-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.pco-fine a:hover, .pco-link:hover { color: var(--fg); }
+.pco-link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.pco :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.pco-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 24px; font-size: var(--fs-base); font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.pco-btn--solid { --cut: 9px; background: var(--accent); color: var(--ink); border: 0; clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.pco-btn--solid:hover { filter: brightness(1.08); }
+.pco-btn--ghost { color: var(--fg); border-color: var(--line-2); }
+.pco-btn--ghost:hover { border-color: var(--fg); }
+
+/* ── hero ── */
+.pco-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 64px; align-items: center; }
+.pco-hero__doors { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }
+.pco-hero__fine { margin-top: 22px; font-size: var(--fs-md); color: var(--muted-2); }
+
+/* The example pay page. */
+.pco-mock { margin: 0; }
+.pco-mock__card { border: 1px solid var(--line-2); background: var(--surf-1); }
+.pco-mock__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 22px 22px 18px; border-bottom: 1px solid var(--line); }
+.pco-mock__shop { font-size: var(--fs-md); color: var(--muted); }
+.pco-mock__what { margin-top: 4px; font-size: var(--fs-lg); font-weight: 600; }
+.pco-mock__amount { font-family: var(--sk-display); font-weight: 600; font-size: 2.2rem; line-height: 1; letter-spacing: -0.01em; }
+.pco-mock__ways { padding: 14px 22px 6px; font-size: var(--fs-sm); color: var(--muted-2); }
+.pco-mock__rows { list-style: none; margin: 0; padding: 0 10px 10px; }
+.pco-mock__row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 18px; align-items: center; gap: 12px; padding: 11px 12px; border-left: 2px solid transparent; }
+.pco-mock__row[data-picked='1'] { background: var(--surf-2); border-left-color: var(--accent); }
+.pco-mock__row img { width: 30px; height: 30px; border-radius: 50%; }
+.pco-mock__row[data-stock='1'] img { border-radius: 6px; }
+.pco-mock__name { font-size: var(--fs-base); font-weight: 600; }
+.pco-mock__meta { margin-top: 2px; font-size: var(--fs-sm); color: var(--muted); }
+.pco-mock__tick { width: 18px; height: 18px; border: 1px solid var(--line-2); }
+.pco-mock__row[data-picked='1'] .pco-mock__tick { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 4px var(--surf-2); }
+.pco-mock__pay { margin: 4px 22px 22px; display: flex; align-items: center; justify-content: center; min-height: 50px; background: var(--fg); color: var(--bg); font-weight: 600; }
+.pco-mock figcaption { margin-top: 12px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+
+/* Three facts. */
+.pco-facts { margin-top: 72px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pco-fact { padding: 26px 28px 28px 0; }
+.pco-fact + .pco-fact { padding-left: 28px; border-left: 1px solid var(--line); }
+.pco-fact strong { display: block; font-family: var(--sk-display); font-weight: 600; font-size: 1.55rem; letter-spacing: -0.01em; }
+.pco-fact span { display: block; margin-top: 8px; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); }
+
+/* ── sections ── */
+.pco-sec { margin-top: 120px; scroll-margin-top: 88px; }
+.pco-sec__head { margin-bottom: 36px; }
+.pco-split { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 64px; align-items: start; }
+
+/* How a payment moves: five numbered tiles on one rail. */
+.pco-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line); }
+.pco-flow li { padding: 22px 20px 26px; }
+.pco-flow li + li { border-left: 1px solid var(--line); }
+.pco-flow__n { display: flex; align-items: center; gap: 10px; }
+.pco-flow__n b { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; background: var(--surf-2); font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 500; }
+.pco-flow li:last-child .pco-flow__n b { background: var(--up); color: var(--ink); }
+.pco-flow__who { font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: 0.1em; color: var(--muted-2); }
+.pco-flow__title { margin-top: 16px; font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; }
+.pco-flow__text { margin-top: 8px; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+
+/* Lists of a title and a line. */
+.pco-points { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.pco-points li { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.pco-points strong { display: block; font-size: var(--fs-base); font-weight: 600; }
+.pco-points span { display: block; margin-top: 5px; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.pco-sources { margin-top: 28px; border: 1px solid var(--line); }
+.pco-source { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 16px; align-items: center; padding: 16px 18px; }
+.pco-source + .pco-source { border-top: 1px solid var(--line); }
+.pco-source__marks { display: flex; }
+.pco-source__marks img { width: 28px; height: 28px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--surf-1); }
+.pco-source__marks img + img { margin-left: -8px; }
+.pco-source[data-stock='1'] .pco-source__marks img { border-radius: 6px; }
+.pco-source dt { font-size: var(--fs-base); font-weight: 600; }
+.pco-source dd { margin: 4px 0 0; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.pco-sources { background: var(--surf-1); }
+
+/* Where it fits. */
+.pco-fits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.pco-fit { padding: 28px 28px 32px; background: var(--bg); }
+.pco-fit .pco-h3 { margin-top: 12px; font-family: var(--sk-display); font-size: 1.45rem; letter-spacing: -0.01em; }
+.pco-fit p { margin-top: 10px; max-width: 52ch; font-size: var(--fs-base); line-height: 1.6; color: var(--muted); }
+
+/* The live example. */
+.pco-live { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); border: 1px solid var(--line-2); }
+.pco-live__steps { list-style: none; margin: 0; padding: 12px 28px; counter-reset: live; }
+.pco-live__steps li { counter-increment: live; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; padding: 16px 0; }
+.pco-live__steps li + li { border-top: 1px solid var(--line); }
+.pco-live__steps li::before { content: counter(live); font-family: var(--font-mono); font-size: var(--fs-md); color: var(--muted-2); padding-top: 2px; }
+.pco-live__steps strong { display: block; font-size: var(--fs-base); font-weight: 600; }
+.pco-live__steps span { display: block; margin-top: 4px; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.pco-live__shot { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 32px 28px; background: #101434; border-left: 1px solid var(--line-2); }
+.pco-live__total { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 14px; margin-bottom: 6px; border-bottom: 1px solid rgba(251, 239, 225, 0.16); color: #f6ece0; }
+.pco-live__total b { font-family: var(--sk-display); font-weight: 400; font-size: 1.7rem; }
+.pco-live__btn { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 0 14px; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; }
+.pco-live__btn--card { background: #e8b48a; color: #1a0f08; }
+.pco-live__btn--pay { background: #fff; color: #000; font-weight: 600; }
+.pco-live__btn img { width: 18px; height: 18px; }
+.pco-live__btn span.pco-live__marks { display: inline-flex; gap: 5px; }
+.pco-live__site { margin-top: 10px; font-size: var(--fs-sm); color: #cfc4c0; }
+.pco-live__site a { color: #e8b48a; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Get your keys. */
+.pco-keys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.pco-keys li { padding: 22px 20px 26px; background: var(--bg); }
+.pco-keys__n { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--accent); }
+.pco-keys strong { display: block; margin-top: 12px; font-size: var(--fs-lg); font-weight: 600; }
+.pco-keys p { margin-top: 8px; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.pco-keys .pco-link { display: inline-block; margin-top: 12px; font-size: var(--fs-md); }
+
+/* Code. */
+.pco-code { position: relative; border: 1px solid var(--line); background: var(--surf-1); }
+.pco-code pre { margin: 0; padding: 18px 20px; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-md); line-height: 1.65; color: var(--fg); }
+.pco-code--wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pco-code--line pre { padding-right: 96px; }
+.pco-code--hot { border-color: var(--accent); }
+.pco-copy { position: absolute; top: 10px; right: 10px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); font-size: var(--fs-sm); cursor: pointer; }
+.pco-copy:hover { border-color: var(--fg); }
+.pco-copy[data-copied='1'] { border-color: var(--up); color: var(--up); }
+
+.pco-install { margin-top: 56px; }
+.pco-install__one { margin-top: 20px; }
+.pco-builders { margin-top: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.pco-builder { display: flex; flex-direction: column; padding: 22px 20px 24px; background: var(--bg); min-width: 0; }
+.pco-builder__tools { margin-top: 10px; font-family: var(--sk-display); font-weight: 600; font-size: 1.25rem; line-height: 1.2; letter-spacing: -0.01em; }
+.pco-builder p { margin-top: 10px; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+.pco-builder code { display: block; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); background: var(--surf-1); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.pco-ways3 { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.pco-ways3 > *, .pco-install__one { min-width: 0; }
+.pco-ways3 .pco-h3 { font-family: var(--sk-display); font-size: 1.45rem; letter-spacing: -0.01em; }
+.pco-ways3 .pco-code { margin-top: 16px; }
+.pco-ways3 .pco-code + .pco-code { margin-top: 10px; }
+
+/* What cannot happen. */
+.pco-rules { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; border-top: 1px solid var(--line); }
+.pco-rules li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 14px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.pco-rules li::before { content: ''; width: 10px; height: 10px; margin-top: 7px; background: var(--up); }
+.pco-rules strong { display: block; font-size: var(--fs-base); font-weight: 600; }
+.pco-rules span { display: block; margin-top: 5px; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+
+/* Questions. */
+.pco-faq { border-top: 1px solid var(--line); }
+.pco-faq details { border-bottom: 1px solid var(--line); }
+.pco-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; font-size: var(--fs-lg); font-weight: 600; cursor: pointer; list-style: none; }
+.pco-faq summary::-webkit-details-marker { display: none; }
+.pco-faq summary::after { content: '+'; font-family: var(--font-mono); font-weight: 400; color: var(--muted-2); }
+.pco-faq details[open] summary::after { content: '−'; }
+.pco-faq p { max-width: 72ch; padding: 0 0 22px; font-size: var(--fs-base); line-height: 1.65; color: var(--muted); }
+
+/* The closing band and the doors out. */
+.pco-close { margin-top: 120px; padding: 56px 40px; border: 1px solid var(--line-2); background: var(--surf-1); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 28px; }
+.pco-close .pco-h2 { margin-top: 0; max-width: 20ch; }
+.pco-doors { margin-top: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.pco-door { display: block; padding: 22px 20px 24px; background: var(--bg); }
+.pco-door:hover { background: var(--surf-1); }
+.pco-door__title { display: block; margin-top: 10px; font-size: var(--fs-lg); font-weight: 600; }
+
+@media (max-width: 1023px) {
+  .pco-hero, .pco-split, .pco-live { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .pco-live { gap: 0; }
+  .pco-live__shot { border-left: 0; border-top: 1px solid var(--line-2); }
+  .pco-flow { grid-template-columns: minmax(0, 1fr); }
+  .pco-flow li + li { border-left: 0; border-top: 1px solid var(--line); }
+  .pco-keys, .pco-builders, .pco-doors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pco-rules { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .pco { padding: 32px 0 72px; }
+  .pco-sec, .pco-close { margin-top: 80px; }
+  .pco-facts { margin-top: 48px; grid-template-columns: minmax(0, 1fr); }
+  .pco-fact, .pco-fact + .pco-fact { padding: 20px 0; border-left: 0; }
+  .pco-fact + .pco-fact { border-top: 1px solid var(--line); }
+  .pco-fits, .pco-keys, .pco-builders, .pco-doors { grid-template-columns: minmax(0, 1fr); }
+  .pco-btn { width: 100%; }
+  .pco-mock__head { padding: 18px 16px 14px; }
+  .pco-mock__ways { padding: 12px 16px 6px; }
+  .pco-mock__rows { padding: 0 4px 8px; }
+  .pco-mock__pay { margin: 4px 16px 16px; }
+  .pco-fit, .pco-live__shot { padding: 24px 18px; }
+  .pco-live__steps { padding: 8px 18px; }
+  .pco-live__btn { gap: 8px; font-size: 11px; letter-spacing: 0.06em; white-space: nowrap; }
+  .pco-live__btn img { width: 16px; height: 16px; }
+  .pco-live__btn span.pco-live__marks { gap: 3px; }
+  .pco-close { padding: 32px 20px; }
+  .pco-code--line pre { padding-right: 20px; padding-top: 52px; }
+}
