@@ -1,0 +1,142 @@
+/* "OPEN AN ACCOUNT" (components/home/front/FrontStart): the four steps and their drawings. Prefix `hfs`, checked
+   against every sheet in the repo. Sized by the front's own width (`@container front`), never the viewport.
+
+   Tokens only, so light mode comes free. Flat fills, hairlines, hard edges: no gradient, glow, drop shadow or blur.
+   Violet is chrome and the picked step; green is not used here (nothing on this seat is paid or done). */
+
+/* ── The steps. One grid: on a wide front the steps are a rail on the left and the picked step's drawing fills the
+      right; on a narrow one the steps are four cells in a row, the picked step's sentence under them, then its
+      drawing. Each `li` is `display: contents`, so its button, its sentence and its drawing are the grid's own items
+      and the same HTML makes both layouts. Every drawing (and, narrow, every sentence) sits in ONE cell: the tallest
+      sets the height, so picking a step moves nothing below. ── */
+.hfs-steps { margin-top: clamp(32px, 5cqi, 56px); }
+.hfs-steps__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: clamp(24px, 6cqi, 80px); }
+.hfs-step { display: contents; }
+.hfs-step__tab { position: relative; grid-column: 1; display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; margin: 0; padding: var(--sp-3) 0 var(--sp-1) var(--sp-5); border: 0; border-left: 2px solid var(--line); background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hfs-step__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hfs-step__num { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line-2); font-size: var(--fs-xs); line-height: 1; color: var(--muted); }
+.hfs-step__title { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; }
+.hfs-step__body { grid-column: 1; margin: 0; padding: 0 0 var(--sp-5) calc(var(--sp-5) + 24px + var(--sp-3)); border-left: 2px solid var(--line); max-width: 34em; font-size: var(--fs-base); line-height: 1.5; color: var(--muted-2); cursor: pointer; }
+.hfs-step:nth-child(1) > .hfs-step__tab { grid-row: 1; } .hfs-step:nth-child(1) > .hfs-step__body { grid-row: 2; }
+.hfs-step:nth-child(2) > .hfs-step__tab { grid-row: 3; } .hfs-step:nth-child(2) > .hfs-step__body { grid-row: 4; }
+.hfs-step:nth-child(3) > .hfs-step__tab { grid-row: 5; } .hfs-step:nth-child(3) > .hfs-step__body { grid-row: 6; }
+.hfs-step:nth-child(4) > .hfs-step__tab { grid-row: 7; } .hfs-step:nth-child(4) > .hfs-step__body { grid-row: 8; }
+.hfs-step__tab:hover, .hfs-step__tab:hover + .hfs-step__body { color: var(--fg); }
+/* The picked step: its number filled, its words lit, its stretch of the rail violet. */
+.hfs-step[data-on] > .hfs-step__tab { color: var(--fg); border-left-color: var(--accent); }
+.hfs-step[data-on] > .hfs-step__tab .hfs-step__num { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+.hfs-step[data-on] > .hfs-step__body { color: var(--muted); border-left-color: var(--accent); cursor: default; }
+.hfs-step__shot { grid-column: 2; grid-row: 1 / -1; display: flex; min-width: 0; visibility: hidden; opacity: 0; }
+.hfs-step[data-on] > .hfs-step__shot { visibility: visible; opacity: 1; }
+
+/* While the steps play by themselves the picked stretch of the rail fills, top to bottom, over the step's time
+   (components/home/front/StartSteps STEP_MS). It is drawn only then; at rest the stretch is simply violet. */
+.hfs-steps[data-playing] .hfs-step[data-on] > .hfs-step__tab, .hfs-steps[data-playing] .hfs-step[data-on] > .hfs-step__body { border-left-color: var(--line); }
+.hfs-step__run { grid-column: 1; justify-self: start; width: 2px; background: var(--accent); transform-origin: 0 0; animation: hfs-run-down 3.4s linear both; pointer-events: none; }
+.hfs-step:nth-child(1) > .hfs-step__run { grid-row: 1 / 3; }
+.hfs-step:nth-child(2) > .hfs-step__run { grid-row: 3 / 5; }
+.hfs-step:nth-child(3) > .hfs-step__run { grid-row: 5 / 7; }
+.hfs-step:nth-child(4) > .hfs-step__run { grid-row: 7 / 9; }
+@keyframes hfs-run-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes hfs-run-across { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.hfs-steps__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); min-height: 44px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+.hfs-steps__caption { flex: 1 1 22em; min-width: 0; }
+.hfs-steps__count { flex: none; display: inline-flex; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
+.hfs-steps__replay { flex: none; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
+.hfs-steps__replay:hover, .hfs-steps__replay:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+.hfs-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: var(--sp-5) 0 0; }
+.hfs-go__note { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+
+/* ── A drawing's frame: the cut corner, a slim top line saying it is a preview and where the real screen lives. ── */
+.hfs-shot { --sk-cut: 14px; display: flex; flex-direction: column; width: 100%; min-height: 440px; }
+.hfs-shot__top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) var(--sp-4); margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); line-height: 16px; color: var(--muted-2); }
+.hfs-shot__tag { letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.hfs-shot__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-width: 0; padding: clamp(20px, 4cqi, 40px); }
+.hfs-shot__body p { margin: 0; }
+
+/* 1 · the sign-in door */
+.hfs-door { display: grid; gap: var(--sp-2); width: min(100%, 304px); margin: 0 auto; text-align: center; }
+.hfs-door > svg { justify-self: center; }
+.hfs-door__title { margin-top: var(--sp-2); font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; }
+.hfs-door__promise { padding-bottom: var(--sp-2); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.hfs-door__promise strong { font-weight: 500; color: var(--fg); }
+.hfs-door__wallet { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 0 var(--sp-4); background: var(--accent); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.hfs-door__lanes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.hfs-door__lanes span { display: grid; place-items: center; min-height: 38px; border: 1px solid var(--line-2); font-size: var(--fs-md); }
+.hfs-door__email { display: flex; align-items: center; justify-content: space-between; min-height: 38px; padding-left: var(--sp-3); border: 1px solid var(--line-2); font-size: var(--fs-md); color: var(--muted-2); text-align: left; }
+.hfs-door__email i { align-self: stretch; display: grid; place-items: center; width: 38px; border-left: 1px solid var(--line-2); font-style: normal; color: var(--fg); }
+
+/* 2 · the merchant form */
+.hfs-form { width: min(100%, 460px); margin: 0 auto; text-align: left; }
+.hfs-form__h1 { font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; }
+.hfs-shot__body .hfs-form__label { margin: var(--sp-4) 0 var(--sp-1); font-size: 10px; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+.hfs-form__field { display: flex; align-items: center; min-height: 34px; padding: 6px 10px; border: 1px solid var(--line); font-size: var(--fs-sm); line-height: 1.4; color: var(--muted-2); overflow-wrap: anywhere; }
+.hfs-form__field--set { border-color: var(--line-2); color: var(--fg); }
+.hfs-form__caret { width: 1px; height: 14px; margin-left: 2px; background: var(--accent); }
+.hfs-shot__body .hfs-form__note { margin-top: 6px; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
+.hfs-shot__body .hfs-form__submit { display: inline-flex; align-items: center; min-height: 36px; margin-top: var(--sp-4); padding: 0 var(--sp-4); background: var(--fg); color: var(--bg); font-size: var(--fs-md); font-weight: 600; }
+
+/* 3 · the two secrets, each under the name of its dashboard page */
+.hfs-keys { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); width: min(100%, 460px); margin: 0 auto; text-align: left; }
+.hfs-keys__page { display: flex; align-items: center; gap: var(--sp-3); padding-bottom: var(--sp-2); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
+.hfs-keys__page::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.hfs-keys__status { padding-bottom: var(--sp-2); font-size: var(--fs-xs); line-height: 1.5; }
+.hfs-keys__box { padding: var(--sp-3); border: 1px solid var(--line-2); }
+.hfs-keys__box .hfs-form__label { margin-top: 0; }
+.hfs-keys__title { font-size: var(--fs-md); font-weight: 600; }
+.hfs-keys__note { padding: 2px 0 var(--sp-2); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.hfs-keys__row { display: flex; align-items: center; gap: var(--sp-2); }
+.hfs-keys__copy { flex: none; display: inline-flex; align-items: center; min-height: 28px; margin-left: auto; padding: 0 10px; background: var(--fg); color: var(--bg); font-size: var(--fs-sm); font-weight: 600; }
+.hfs-secret { display: flex; align-items: baseline; min-width: 0; max-width: 100%; font-size: var(--fs-md); line-height: 1.4; overflow: hidden; white-space: nowrap; }
+.hfs-secret__dots { font-size: 1.25em; line-height: 1; letter-spacing: 0.1em; color: var(--muted); }
+
+/* 4 · the two ways on: real links */
+.hfs-paths { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
+.hfs-path { display: flex; flex-direction: column; gap: 6px; min-height: 44px; padding: var(--sp-4); border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); text-decoration: none; }
+.hfs-path:hover, .hfs-path:focus-visible { border-color: var(--accent); }
+.hfs-path:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hfs-path__tag { font-size: 10px; letter-spacing: 0.12em; color: var(--muted-2); }
+.hfs-path__title { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.hfs-path__body { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hfs-path__go { margin-top: auto; padding-top: var(--sp-3); font-size: var(--fs-md); color: var(--accent); }
+.hfs-shot__body .hfs-paths__stocks { grid-column: 1 / -1; padding-top: var(--sp-1); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+
+/* ── A narrow front (a phone, a tablet's column): four cells in a row, the picked sentence, the picked drawing. ── */
+@container front (max-width: 859px) {
+  .hfs-steps__list { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto auto auto; column-gap: 0; }
+  .hfs-step__tab { grid-row: 1; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--sp-2); min-height: 72px; padding: var(--sp-2) var(--sp-1) var(--sp-3) 0; border-left: 0; border-bottom: 2px solid var(--line); }
+  .hfs-step[data-on] > .hfs-step__tab { border-bottom-color: var(--accent); }
+  .hfs-steps[data-playing] .hfs-step[data-on] > .hfs-step__tab { border-bottom-color: var(--line); }
+  .hfs-step__title { font-size: var(--fs-md); }
+  .hfs-step:nth-child(n) > .hfs-step__tab { grid-row: 1; }
+  .hfs-step:nth-child(1) > .hfs-step__tab, .hfs-step:nth-child(1) > .hfs-step__run { grid-column: 1; }
+  .hfs-step:nth-child(2) > .hfs-step__tab, .hfs-step:nth-child(2) > .hfs-step__run { grid-column: 2; }
+  .hfs-step:nth-child(3) > .hfs-step__tab, .hfs-step:nth-child(3) > .hfs-step__run { grid-column: 3; }
+  .hfs-step:nth-child(4) > .hfs-step__tab, .hfs-step:nth-child(4) > .hfs-step__run { grid-column: 4; }
+  .hfs-step:nth-child(n) > .hfs-step__run { grid-row: 1; align-self: end; justify-self: stretch; width: auto; height: 2px; animation-name: hfs-run-across; }
+  .hfs-step:nth-child(n) > .hfs-step__body { grid-row: 2; grid-column: 1 / -1; max-width: none; padding: var(--sp-4) 0 0; border-left: 0; visibility: hidden; cursor: default; }
+  .hfs-step[data-on] > .hfs-step__body { visibility: visible; }
+  .hfs-step__shot { grid-row: 3; grid-column: 1 / -1; margin-top: var(--sp-5); }
+  .hfs-shot { min-height: 0; }
+  .hfs-shot__top { padding-left: var(--sp-4); }
+}
+@container front (max-width: 519px) {
+  .hfs-paths { grid-template-columns: minmax(0, 1fr); }
+  .hfs-go .sk-btn { width: 100%; }
+}
+
+/* The shop's name is typed once while its step plays by itself: a mono face, so one character is one `ch`. At rest,
+   after a press, and for a visitor who asked for less motion, the name is simply there. */
+.hfs-form__typed { display: inline-block; overflow: hidden; white-space: nowrap; }
+@keyframes hfs-type { from { width: 0; } to { width: calc(var(--hfs-chars, 11) * 1ch); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hfs-steps[data-playing] .hfs-step[data-on] .hfs-form__typed { animation: hfs-type 1.2s steps(var(--hfs-chars, 11), end) 0.5s both; }
+  .hfs-step__tab, .hfs-step__body, .hfs-step__num { transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease; }
+  .hfs-step[data-on] > .hfs-step__shot { transition: opacity 0.22s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hfs-step__run { animation: none; }
+}

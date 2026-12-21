@@ -1,0 +1,90 @@
+/* "MAKE A PAY LINK" (components/home/front/FrontLink): the try-it, the facts, the door. Prefix `hfl`, checked against
+   every sheet in the repo. Sized by the front's own width (`@container front`), never the viewport.
+
+   Tokens only, so light mode comes free. Flat fills, hairlines, hard edges: no gradient, glow, drop shadow or blur.
+   Violet is chrome and the picked currency; green is not used (a preview is never "paid"). */
+
+/* ── The try-it. Wide: the form and, under it, the link on the left; the payer's page on the right. Narrow: the form,
+      the link, the page, in that order. `.hfl-out` is `display: contents`, so the link and the page are the grid's
+      own items and one HTML makes both layouts. ── */
+.hfl-try { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-areas: 'form page' 'card page'; grid-template-rows: auto 1fr; gap: var(--sp-5) clamp(24px, 6cqi, 80px); margin-top: clamp(32px, 5cqi, 56px); }
+.hfl-out { display: contents; }
+.hfl-form { grid-area: form; min-width: 0; }
+.hfl-card { grid-area: card; align-self: start; min-width: 0; }
+.hfl-page { grid-area: page; min-width: 0; }
+
+/* The form. Real fields: 16px type (a phone does not zoom), 48px tall. */
+.hfl-form__tag { margin: 0; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); }
+.hfl-label { display: block; margin: var(--sp-4) 0 6px; font-size: var(--fs-xs); line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
+.hfl-input { display: block; width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 0 var(--sp-3); border: 1px solid var(--line-2); border-radius: 0; background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: var(--fs-input); line-height: 1.3; appearance: none; -webkit-appearance: none; }
+.hfl-input.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.hfl-input::placeholder { color: var(--muted-2); opacity: 1; }
+.hfl-input:focus { outline: 0; }
+.hfl-input:focus-visible { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
+.hfl-amount { display: flex; gap: var(--sp-2); }
+.hfl-amount .hfl-input { flex: 1 1 0; }
+.hfl-seg { flex: none; }
+.hfl-seg > button { min-height: 46px; }
+.hfl-seg > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* The note under the amount keeps room for its longest sentence, so a change of state moves nothing below it. */
+.hfl-note { margin: 6px 0 var(--sp-1); min-height: 3em; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.hfl-note[data-hfl-note='quote'], .hfl-note[data-hfl-note='range'] { color: var(--fg); }
+.hfl-check { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; font-size: var(--fs-base); line-height: 1.3; cursor: pointer; }
+.hfl-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.hfl-hint { margin: 6px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+
+/* The link, as the dashboard lists it: its address, what it is for, its price. */
+.hfl-card { --sk-cut: 10px; padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5); }
+.hfl-card p { margin: 0; }
+.hfl-card__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sp-4); font-size: var(--fs-xs); line-height: 16px; color: var(--muted-2); }
+.hfl-card__label { letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.hfl-card .hfl-card__url { margin-top: var(--sp-3); font-size: var(--fs-md); line-height: 1.5; overflow-wrap: anywhere; }
+.hfl-card__host { color: var(--muted); }
+.hfl-card__dots { color: var(--muted-2); }
+.hfl-card .hfl-card__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sp-4); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.5; }
+.hfl-card__what { min-width: 0; overflow-wrap: anywhere; }
+.hfl-card__meta { color: var(--muted); white-space: nowrap; }
+
+/* The page a payer opens, drawn: one left edge from the mark down to the foot, the amount the only large thing. */
+.hfl-page { --sk-cut: 14px; display: flex; flex-direction: column; min-height: 560px; }
+.hfl-page p { margin: 0; }
+.hfl-page__bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) var(--sp-4); padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); line-height: 16px; color: var(--muted-2); }
+.hfl-page__label { letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.hfl-page__top, .hfl-page__col { width: min(100%, 440px); margin: 0 auto; padding: 0 clamp(20px, 4cqi, 32px); }
+.hfl-page__top { display: flex; align-items: center; justify-content: space-between; padding-top: var(--sp-4); }
+.hfl-page__chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--line-2); border-radius: var(--r-pill); font-size: var(--fs-sm); }
+.hfl-page__col { flex: 1; padding-top: var(--sp-6); padding-bottom: var(--sp-5); text-align: left; }
+.hfl-page__to { font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
+.hfl-page .hfl-page__shop { margin-top: 10px; font-size: var(--fs-xl); font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
+.hfl-page .hfl-page__what { margin-top: 6px; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.hfl-page [data-empty] { color: var(--muted-2); }
+.hfl-page .hfl-page__amount { margin-top: var(--sp-5); font-size: clamp(40px, 5cqi, 56px); font-weight: 600; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hfl-page .hfl-page__sub { margin-top: 14px; padding-bottom: var(--sp-5); border-bottom: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.hfl-page .hfl-page__go { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-top: var(--sp-5); padding: 0 var(--sp-4); background: var(--fg); color: var(--bg); font-size: var(--fs-base); font-weight: 600; text-align: center; }
+.hfl-page .hfl-page__fine { margin-top: 14px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.hfl-page .hfl-page__foot { margin-top: var(--sp-6); padding-top: 14px; border-top: 1px solid var(--line); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted-2); overflow-wrap: anywhere; }
+
+.hfl-caption { margin: var(--sp-4) 0 0; max-width: 62em; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+
+/* ── What a real link is: four short facts on one hairline. ── */
+.hfl-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5) clamp(20px, 3cqi, 40px); margin: clamp(32px, 5cqi, 56px) 0 0; padding: var(--sp-5) 0 0; border-top: 1px solid var(--line); }
+.hfl-fact { min-width: 0; }
+.hfl-fact dt { margin: 0; font-size: var(--fs-base); font-weight: 600; line-height: 1.35; }
+.hfl-fact dd { margin: 6px 0 0; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
+
+.hfl-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: clamp(28px, 4cqi, 40px) 0 0; }
+.hfl-go__note { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+
+@container front (max-width: 959px) {
+  .hfl-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container front (max-width: 859px) {
+  .hfl-try { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'form' 'card' 'page'; grid-template-rows: auto; }
+  .hfl-page { min-height: 0; }
+}
+@container front (max-width: 519px) {
+  .hfl-facts { grid-template-columns: minmax(0, 1fr); }
+  .hfl-go .sk-btn { width: 100%; }
+  .hfl-card { padding-left: var(--sp-4); }
+  .hfl-page__bar { padding-left: var(--sp-4); }
+}
