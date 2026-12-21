@@ -20,6 +20,7 @@ import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCre
 import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
 import { payeeCanHold } from '@/lib/checkout/stock-direct-server'
 import { STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
+import { listDeliveries, TEST_EVENT } from '@/lib/checkout/deliveries'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -46,7 +47,11 @@ export async function GET() {
         .then(([links, openLinks, all, paidOrders]) => ({ links, openLinks, orders: all, paidOrders }))
         .catch(() => undefined)
     : undefined
-  return json({ key: key ? { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: key.lastUsedAt ? key.lastUsedAt.toISOString() : null } : null, ...(counts ? { counts } : {}), stocksOffered: stockSourcesOn(), on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
+  // READ ONLY: the newest test event of this store (lib/checkout/deliveries), for the dashboard's "first test event"
+  // line. null = none sent yet; left out when the store does not exist. A missing table reads as none.
+  const lastTest = merchant ? (await listDeliveries(merchant.id, 50)).find((d) => d.eventType === TEST_EVENT) : undefined
+  const testEvent = merchant ? (lastTest ? { at: lastTest.at, ok: lastTest.status !== null && lastTest.status >= 200 && lastTest.status < 300 } : null) : undefined
+  return json({ ...(testEvent !== undefined ? { testEvent } : {}), key: key ? { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: key.lastUsedAt ? key.lastUsedAt.toISOString() : null } : null, ...(counts ? { counts } : {}), stocksOffered: stockSourcesOn(), on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
 }
 
 export async function POST(req: NextRequest) {

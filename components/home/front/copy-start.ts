@@ -189,5 +189,5 @@ export const LINK_FACTS: readonly [string, string][] = [
   ['A fixed price, in dollars or euros', 'You are paid in USDC on Base, at your own address. {range}'],
   ['One payment, or many', 'A link is done after one payment unless you say otherwise. Then the same link can be paid again and again.'],
   ['Close it when you like', 'Nobody can open a closed link. An order already made is untouched.'],
-  ['After paying', 'The buyer goes to an https page you name, such as your thank-you page. The payment shows under Recent orders in your dashboard.'],
+  ['After paying', 'The buyer lands on a thank-you page: your own https page if you name one, Pantessa’s if you do not. The payment shows under Recent orders in your dashboard.'],
 ]
