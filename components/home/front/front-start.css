@@ -127,7 +127,13 @@
   .hfs-go .sk-btn { width: 100%; }
 }
 
+/* The shop's name is typed once while its step plays by itself: a mono face, so one character is one `ch`. At rest,
+   after a press, and for a visitor who asked for less motion, the name is simply there. */
+.hfs-form__typed { display: inline-block; overflow: hidden; white-space: nowrap; }
+@keyframes hfs-type { from { width: 0; } to { width: calc(var(--hfs-chars, 11) * 1ch); } }
+
 @media (prefers-reduced-motion: no-preference) {
+  .hfs-steps[data-playing] .hfs-step[data-on] .hfs-form__typed { animation: hfs-type 1.2s steps(var(--hfs-chars, 11), end) 0.5s both; }
   .hfs-step__tab, .hfs-step__body, .hfs-step__num { transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease; }
   .hfs-step[data-on] > .hfs-step__shot { transition: opacity 0.22s ease; }
 }

@@ -82,7 +82,10 @@ export function ShotShop() {
         <p className="hfs-form__h1">{f.h1}</p>
         <p className="hfs-form__label mono">{f.name}</p>
         <p className="hfs-form__field mono hfs-form__field--set">
-          {EXAMPLE_SHOP}
+          {/* While the steps play by themselves the name is typed once (./front-start.css); at rest it is simply there. */}
+          <span className="hfs-form__typed" style={{ ['--hfs-chars' as string]: EXAMPLE_SHOP.length }}>
+            {EXAMPLE_SHOP}
+          </span>
           <i className="hfs-form__caret" aria-hidden />
         </p>
         <p className="hfs-form__label mono">{f.payout}</p>
