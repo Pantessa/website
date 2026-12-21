@@ -99,13 +99,19 @@ export function landingHeroPins(check: Check): void {
   check(
     'hero posture: the block holds NO state and reads nothing about the visitor — no useState, effect, session, wallet, guide record or storage — so the server HTML is the final HTML and the block cannot change height after it is drawn (the old post-hydration `data-compact` is gone)',
     !/useState|useEffect|useLayoutEffect|useReducer|useSyncExternalStore|useSession|useAccount|getGuideState|useGuideState|localStorage|sessionStorage|data-compact|window\.location|dataset\.home/.test(claim) &&
-      /<header className="mk-claim" data-splash-claim>/.test(claim) &&
+      /* RE-PINNED 2026-12-21 (checkout-home): the header carries `id="market"`, the anchor the Checkout front's bridge points at */
+      /<header className="mk-claim" data-splash-claim id="market">/.test(claim) &&
       /import '\.\/hero\.css'/.test(claim),
   )
   check(
-    'hero markup: ONE h1 (SPLASH.h1 as one text node, the class the harness reads), the sentence, the eyebrow before it and the proofs after — every piece of both postures is in the one render',
-    (claim.match(/<h1\b/g) ?? []).length === 1 &&
-      /<h1 className="mk-claim__h1">\{SPLASH\.h1\}<\/h1>/.test(claim) &&
+    // RE-PINNED 2026-12-21 (checkout-home): on `/` the Checkout front carries the page's one h1, so the claim takes a
+    // `heading` prop ('h1' by default, 'h2' from HomeSurface). Still ONE heading element, SPLASH.h1 as one text node.
+    'hero markup: ONE heading (h1 by default, h2 where HomeSurface passes heading="h2" under the Checkout front; SPLASH.h1 as one text node, the class the harness reads), the sentence, the eyebrow before it and the proofs after — every piece of both postures is in the one render',
+    !/<h1\b/.test(claim) &&
+      /heading: Heading = 'h1'/.test(claim) &&
+      (claim.match(/<Heading\b/g) ?? []).length === 1 &&
+      /<Heading className="mk-claim__h1">\{SPLASH\.h1\}<\/Heading>/.test(claim) &&
+      /<SplashClaim heading="h2" \/>/.test(code('components/home/HomeSurface.tsx')) &&
       /<p className="mk-claim__sub">\{SPLASH\.sub\}<\/p>/.test(claim) &&
       /\{SPLASH\.proofs\.map\(/.test(claim) &&
       ['mk-claim__eyebrow', 'mk-claim__h1', 'mk-claim__sub', 'mk-claim__doors', 'mk-claim__acts', 'mk-claim__tour', 'mk-claim__proofs'].every((c, i, a) => claim.indexOf(`"${c}`) >= 0 && (i === 0 || claim.indexOf(`"${a[i - 1]}`) < claim.indexOf(`"${c}`))),

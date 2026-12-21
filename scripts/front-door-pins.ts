@@ -134,7 +134,7 @@ export async function frontDoorPins(check: Check): Promise<void> {
   // RE-PINNED 2026-10-13 (apps row): the guide seat holds THE APPS ROW (components/home/AppsRow) — the fleet's marks, each a door into the chat's apps drawer.
   check(
     'front door: HomeSurface mounts the three seats — claim (SplashClaim), lead (SentHomeNotice + TheRead, the wall of tiles with the Called it shelf inside it), guide (AppsRow, the fleet\'s marks, under the boards) — and MarketsIndex renders the claim FIRST in the main column, standing in for its sr-only "Markets" h1 (one h1 per page)',
-    /claim=\{<SplashClaim \/>\}/.test(home) && /<SentHomeNotice \/>\s*<TheRead initial=\{read\} called=\{called\} \/>/.test(home) /* RE-PINNED 2026-11-09 (the read): the lead seat holds THE READ; the deck left the splash. RE-PINNED 2026-12-08 (simplify): the read takes the Called it shelf */ && /guide=\{<AppsRow \/>\}/.test(home) &&
+    /claim=\{<SplashClaim heading="h2" \/>\}/.test(home) /* RE-PINNED 2026-12-21 (checkout-home): an h2 under the front's h1 */ && /<SentHomeNotice \/>\s*<TheRead initial=\{read\} called=\{called\} \/>/.test(home) /* RE-PINNED 2026-11-09 (the read): the lead seat holds THE READ; the deck left the splash. RE-PINNED 2026-12-08 (simplify): the read takes the Called it shelf */ && /guide=\{<AppsRow \/>\}/.test(home) &&
       /\{claim \?\? <h1 className="sr-only">Markets<\/h1>\}/.test(index) &&
       index.indexOf('{claim ?? ') < index.indexOf('className="mkt-frame__bar"') && index.indexOf('className="mkt-frame__bar"') < index.indexOf('className="mk-lead-seat"'),
   )
@@ -144,9 +144,9 @@ export async function frontDoorPins(check: Check): Promise<void> {
   // holds no state at all. The hero's own pins are scripts/landing-hero-pins.ts.
   check(
     'front door: the claim is the visible h1 (HERO_LINE as one text node — the roster pin reads it), one sentence, and no /story door any more; the one-line version is NOT a post-hydration decision any more — the block holds no state and reads nothing about the visitor (no guide record, session, wallet or storage); the posture attribute and the hero\'s sheet fold it',
-    /<h1 className="mk-claim__h1">\{SPLASH\.h1\}<\/h1>/.test(claim) && /<p className="mk-claim__sub">\{SPLASH\.sub\}<\/p>/.test(claim) &&
+    /* RE-PINNED 2026-12-21 (checkout-home): the heading element is the `heading` prop (h2 on `/`) */ /<Heading className="mk-claim__h1">\{SPLASH\.h1\}<\/Heading>/.test(claim) && !/<h1\b/.test(claim) && /<p className="mk-claim__sub">\{SPLASH\.sub\}<\/p>/.test(claim) &&
       /* RE-PINNED 2026-11-19: the "What is this?" door left the hero (Nate); /story stays in the footer. */ !/data-splash-door/.test(claim) &&
-      /<header className="mk-claim" data-splash-claim>/.test(claim) && /import '\.\/hero\.css'/.test(claim) &&
+      /<header className="mk-claim" data-splash-claim id="market">/.test(claim) && /import '\.\/hero\.css'/.test(claim) &&
       !/getGuideState|useState|useEffect|useSession|useAccount|data-compact/.test(claim) &&
       !/SPLASH_SEEN_KEY|localStorage|useGuideState|useLayoutEffect|window\.location/.test(claim),
   )

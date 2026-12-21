@@ -134,7 +134,7 @@ export function heroMosaicPins(check: Check): void {
   const claim = code('components/home/SplashClaim.tsx')
   check(
     'hero mosaic (claim): the claim block is wrapped in the mosaic and the sentence sits between the claim\'s line and its doors; HomeSurface seeds the read\'s snapshot so the tiles are in the server HTML',
-    /<header className="mk-claim" data-splash-claim>\s*(?:\{\}\s*)?<HeroMosaic>/.test(claim) &&
+    /* RE-PINNED 2026-12-21 (checkout-home): id="market" */ /<header className="mk-claim" data-splash-claim id="market">\s*(?:\{\}\s*)?<HeroMosaic>/.test(claim) &&
       claim.indexOf('mk-claim__sub') < claim.indexOf('<HeroComposer />') &&
       claim.indexOf('<HeroComposer />') < claim.indexOf('"mk-claim__doors"') &&
       /<HeroReadSeed value=\{read\}>/.test(code('components/home/HomeSurface.tsx')),

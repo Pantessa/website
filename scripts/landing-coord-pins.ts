@@ -210,7 +210,8 @@ export function landingCoordPins(check: Check): void {
       /readTourSnapshotForRender\(\)/.test(page) &&
       !/searchParams|cookies\(\)|headers\(\)|force-dynamic/.test(page) &&
       page.indexOf('HOME_MODE_BOOTSTRAP }') >= 0 &&
-      page.indexOf('__html: HOME_MODE_BOOTSTRAP') < page.indexOf('<MarketsShell>'),
+      /* RE-PINNED 2026-12-21 (checkout-home): the shell carries the front's frame class, `<MarketsShell frameClass="mkt-frame--front">` */
+      page.indexOf('__html: HOME_MODE_BOOTSTRAP') >= 0 && page.indexOf('__html: HOME_MODE_BOOTSTRAP') < page.indexOf('<MarketsShell frameClass="mkt-frame--front">'),
   )
 
   check(
@@ -218,8 +219,8 @@ export function landingCoordPins(check: Check): void {
     /const hlPerps = liveHlPerpNames\(\)/.test(page) &&
       /window\.\$\{HL_PERPS_HANDOFF_GLOBAL\}=/.test(page) &&
       /\{hlHandoff && <script dangerouslySetInnerHTML=\{\{ __html: hlHandoff \}\} \/>\}/.test(page) &&
-      /<HlPerpsPrime hlPerps=\{hlPerps\}>\s*<MarketsShell>/.test(page) &&
-      page.indexOf('{hlHandoff &&') < page.indexOf('<MarketsShell>'),
+      /<HlPerpsPrime hlPerps=\{hlPerps\}>\s*<MarketsShell frameClass="mkt-frame--front">/.test(page) /* RE-PINNED 2026-12-21 (checkout-home): the front's frame class */ &&
+      page.indexOf('{hlHandoff &&') < page.indexOf('<MarketsShell frameClass='),
   )
 
   // ── The posture ──
