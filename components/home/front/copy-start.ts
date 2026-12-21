@@ -10,6 +10,7 @@
 //   · a sentence about paying with stocks is used only while the server lists them (the `stocks` prop).
 
 import { CHECKOUT_KEYS, CHECKOUT_MOCK } from '@/app/checkout/copy'
+import { KEYS, SETUP } from '@/components/dashboard/checkout/SetupWords'
 
 /** The example shop every preview on these two seats uses: the one /checkout's own example pay page names. */
 export const EXAMPLE_SHOP = CHECKOUT_MOCK.shop
@@ -19,10 +20,10 @@ export const EXAMPLE_SHOP = CHECKOUT_MOCK.shop
 export const START = {
   label: 'GET STARTED',
   h2: 'Open an account.',
-  lede: 'Sign in, name your shop and say where you want to be paid. Two fields make the account.',
+  lede: 'Sign in, name your store and say where you want to be paid. Two fields open it.',
   door: 'Open your dashboard',
-  doorNote: 'It asks you to sign in first, then opens Checkout settings.',
-  caption: 'Previews of the real screens, drawn here. The shop and the address are examples.',
+  doorNote: 'It asks you to sign in first, then opens Checkout.',
+  caption: 'Previews of the real screens, drawn here. The store and the address are examples.',
   replay: 'Play the steps again',
   /** Read by a screen reader as the steps' group name. */
   stepsLabel: 'The steps to a first payment',
@@ -40,13 +41,13 @@ export const START_STEPS: readonly StartStepCopy[] = [
   { key: 'signin', title: 'Sign in', body: `${CHECKOUT_KEYS[0].body} No wallet yet? Email, Google or Apple gives you one.` },
   {
     key: 'shop',
-    title: 'Your shop',
-    body: 'Give it the name buyers will see, and the address on Base you want to be paid at. Check the address twice: changing it later asks your wallet for a signature.',
+    title: 'Your store',
+    body: 'Give it the name buyers will see, then the address on Base you want to be paid at. One thing per step. Check the address twice: changing it later asks your wallet for a signature.',
   },
   {
     key: 'keys',
     title: 'Your keys',
-    body: 'Your webhook secret is shown once, when the account is made. Your one secret key, starting yf_, is made on the API key page. Both are for a server. A pay link needs neither.',
+    body: 'One press makes your secret key, starting yf_. It is shown beside your webhook secret, each with a copy button, and the two lines for your .env. Both are shown once and both are for a server. A pay link needs neither.',
   },
   {
     key: 'paid',
@@ -68,35 +69,32 @@ export const SHOT_DOOR = {
   alt: 'A preview of the sign-in screen: connect a wallet, or continue with Google, Apple or an email address.',
 }
 
-/** The merchant form, as app/dashboard/checkout/page.tsx draws it for an account with no merchant yet. */
+/** The first run's second step, as components/dashboard/checkout/SetupFlow draws it: the words are that screen's own (SetupWords). */
 export const SHOT_SHOP = {
   where: 'pantessa.com/dashboard/checkout',
-  h1: 'Checkout',
-  name: 'Name buyers see',
-  payout: 'Payout address (a wallet you control on Base)',
+  h1: SETUP.h1,
+  name: SETUP.nameLabel,
+  payout: SETUP.payoutLabel,
   payoutExample: '0x52e1…9c40',
-  payoutNote: 'Every order is paid here, in USDC on Base. Check it twice: a payment to a wrong address cannot be taken back.',
-  hook: 'Webhook URL (optional, https)',
-  hookPlaceholder: 'https://yoursite.com/api/pantessa/webhook',
-  quote: 'Quote URL (optional, https)',
-  quotePlaceholder: 'https://yoursite.com/api/pantessa/quote',
-  submit: 'Create merchant',
-  alt: 'A preview of the Checkout settings form. Two fields are required: the name buyers see, and the payout address on Base. A webhook URL and a quote URL are optional. The button reads Create merchant.',
+  payoutNote: SETUP.payoutNote,
+  submit: SETUP.create,
+  alt: `A preview of opening a store. Two fields: the name buyers see, and the payout address on Base. The button reads ${SETUP.create}.`,
 }
 
-/** The two secrets, as the dashboard shows them: one on Checkout settings, one on the API key page (components/ApiKeysPanel). */
+/** The two secrets, as the same page shows them together once the store is open (components/dashboard/checkout/KeysCard). */
 export const SHOT_KEYS = {
-  where: 'pantessa.com/dashboard',
-  hookPage: 'Checkout',
-  hookNote: 'Merchant created. Copy the webhook secret below now: it is not shown again.',
-  hookLabel: 'Webhook secret · shown once',
-  hookPrefix: 'whsec_',
-  keyPage: 'API key',
-  keyTitle: 'Your secret key',
-  keyNote: 'Copy it now. You won’t see it again.',
+  where: 'pantessa.com/dashboard/checkout',
+  title: KEYS.title,
+  once: KEYS.once,
+  keyLabel: KEYS.keyLabel,
+  keyEnv: KEYS.keyEnv,
   keyPrefix: 'yf_',
-  copy: 'Copy',
-  alt: 'A preview of the two secrets. The webhook secret, starting whsec_, is shown once on Checkout settings. The secret key, starting yf_, is made on the API key page and can be rolled for a new one.',
+  hookLabel: KEYS.hookLabel,
+  hookEnv: KEYS.hookEnv,
+  hookPrefix: 'whsec_',
+  copy: KEYS.copy,
+  envTitle: KEYS.envTitle,
+  alt: 'A preview of the two secrets on one screen. The secret key, starting yf_, and the webhook secret, starting whsec_, each with a copy button, and the two lines for a .env file. Each is shown once.',
 }
 
 /** The last step is not a screen: it is the two ways on, as real links to their sections of this page. */

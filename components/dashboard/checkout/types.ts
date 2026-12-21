@@ -10,6 +10,8 @@ export interface Merchant {
   quoteUrl?: string | null
   paused: boolean
   acceptStocks?: boolean
+  /** When the store was made (ISO). */
+  createdAt?: string
 }
 export interface PayLink {
   id: string
@@ -51,6 +53,12 @@ export interface CheckoutState {
   suggestedPayout?: string | null
   merchant: Merchant | null
   orders: Order[]
+  /** The account's one secret key, as the keys page lists it (never the secret). Null: none made yet. */
+  key?: { prefix: string; createdAt: string; lastUsedAt: string | null } | null
+  /** What the store has so far, counted on the server. Absent with no store. */
+  counts?: { links: number; openLinks: number; orders: number; paidOrders: number }
+  /** The last `checkout.test` event sent to the webhook address, once the server reads it. Null: none sent yet. */
+  testEvent?: { at: string; ok: boolean } | null
 }
 
 export const field = 'w-full bg-transparent border border-[color:var(--line)] px-3 py-2 text-sm mono'

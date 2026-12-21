@@ -6,8 +6,8 @@
 // those is one image to a screen reader, described in words (`role="img"`). The fourth is not a screen: it is the
 // two ways on, as real links to their sections of this page.
 //
-// Every label and note is the real screen's own wording (./copy-start names the source of each). The shop and the
-// address are examples; a secret is drawn as dots.
+// Every label and note is the real screen's own wording (./copy-start reads them from the dashboard's own words
+// file). The store and the address are examples; a secret is drawn as dots.
 
 import type { ReactNode } from 'react'
 import { PantessaMark } from '@/components/Logo'
@@ -73,7 +73,7 @@ export function ShotDoor() {
   )
 }
 
-/** 2. The merchant form. Two fields are filled in: the two it needs. */
+/** 2. Opening the store. Two fields, both filled in: the two it needs. */
 export function ShotShop() {
   const f = SHOT_SHOP
   return (
@@ -81,7 +81,7 @@ export function ShotShop() {
       <div className="hfs-form">
         <p className="hfs-form__h1">{f.h1}</p>
         <p className="hfs-form__label mono">{f.name}</p>
-        <p className="hfs-form__field mono hfs-form__field--set">
+        <p className="hfs-form__field hfs-form__field--set">
           {/* While the steps play by themselves the name is typed once (./front-start.css); at rest it is simply there. */}
           <span className="hfs-form__typed" style={{ ['--hfs-chars' as string]: EXAMPLE_SHOP.length }}>
             {EXAMPLE_SHOP}
@@ -91,40 +91,46 @@ export function ShotShop() {
         <p className="hfs-form__label mono">{f.payout}</p>
         <p className="hfs-form__field mono hfs-form__field--set">{f.payoutExample}</p>
         <p className="hfs-form__note">{f.payoutNote}</p>
-        <p className="hfs-form__label mono">{f.hook}</p>
-        <p className="hfs-form__field mono">{f.hookPlaceholder}</p>
-        <p className="hfs-form__label mono">{f.quote}</p>
-        <p className="hfs-form__field mono">{f.quotePlaceholder}</p>
         <p className="hfs-form__submit">{f.submit}</p>
       </div>
     </Frame>
   )
 }
 
-/** 3. The two secrets, each on its own dashboard page. */
+/** 3. The two secrets, together on the one page, with the two lines a server reads. */
 export function ShotKeys() {
   const k = SHOT_KEYS
   return (
     <Frame where={k.where} alt={k.alt}>
       <div className="hfs-keys">
         <div className="hfs-keys__block">
-          <p className="hfs-keys__page mono">{k.hookPage}</p>
-          <p className="hfs-keys__status mono">{k.hookNote}</p>
-          <div className="hfs-keys__box">
-            <p className="hfs-form__label mono">{k.hookLabel}</p>
-            <Dots prefix={k.hookPrefix} />
-          </div>
+          <p className="hfs-keys__title">{k.title}</p>
+          <p className="hfs-keys__once">{k.once}</p>
         </div>
-        <div className="hfs-keys__block">
-          <p className="hfs-keys__page mono">{k.keyPage}</p>
-          <div className="hfs-keys__box">
-            <p className="hfs-keys__title">{k.keyTitle}</p>
-            <p className="hfs-keys__note">{k.keyNote}</p>
+        {(
+          [
+            [k.keyLabel, k.keyPrefix],
+            [k.hookLabel, k.hookPrefix],
+          ] as const
+        ).map(([label, prefix]) => (
+          <div className="hfs-keys__box" key={label}>
+            <p className="hfs-form__label mono">{label}</p>
             <p className="hfs-keys__row">
-              <Dots prefix={k.keyPrefix} />
+              <Dots prefix={prefix} />
               <span className="hfs-keys__copy">{k.copy}</span>
             </p>
           </div>
+        ))}
+        <div className="hfs-keys__box hfs-keys__box--env">
+          <p className="hfs-form__label mono">{k.envTitle}</p>
+          <p className="hfs-keys__env mono">
+            <span>{k.keyEnv}=</span>
+            <Dots prefix={k.keyPrefix} />
+          </p>
+          <p className="hfs-keys__env mono">
+            <span>{k.hookEnv}=</span>
+            <Dots prefix={k.hookPrefix} />
+          </p>
         </div>
       </div>
     </Frame>
