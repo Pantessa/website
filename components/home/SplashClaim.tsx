@@ -59,7 +59,9 @@ export function ClaimEyebrow() {
   )
 }
 
-export default function SplashClaim() {
+/** `heading`: the claim is the page's h1 where it leads the page, and an h2 where something leads it (on `/` the
+ *  Checkout front carries the h1 since 2026-12-21, components/home/front). The class and the look are the same. */
+export default function SplashClaim({ heading: Heading = 'h1' }: { heading?: 'h1' | 'h2' } = {}) {
   // The stranger's primary door: the tour is already open under THE READ.
   const toTour = (e: MouseEvent<HTMLAnchorElement>) => {
     if (!glides(e) || !document.getElementById(TOUR_ANCHOR)) return
@@ -76,7 +78,7 @@ export default function SplashClaim() {
     requestAnimationFrame(glideToTour)
   }
   return (
-    <header className="mk-claim" data-splash-claim>
+    <header className="mk-claim" data-splash-claim id="market">
       {/* THE MOSAIC (2026-11-19, components/home/HeroMosaic): the tiles stand
           around this block and own every bit of state; the block itself still
           holds none. The sentence sits between the claim and its doors. */}
@@ -84,7 +86,7 @@ export default function SplashClaim() {
       <div className="mk-claim__in">
         <div className="mk-claim__main">
           <ClaimEyebrow />
-          <h1 className="mk-claim__h1">{SPLASH.h1}</h1>
+          <Heading className="mk-claim__h1">{SPLASH.h1}</Heading>
           <p className="mk-claim__sub">{SPLASH.sub}</p>
           <HeroComposer />
           <div className="mk-claim__doors">

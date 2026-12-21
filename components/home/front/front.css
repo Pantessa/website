@@ -1,0 +1,86 @@
+/* THE CHECKOUT FRONT (components/home/front/CheckoutFront): the frame row it sits in, the two postures, and the
+   classes every seat shares. A seat's own look lives in its own sheet beside its component, under its own prefix
+   (hfh hero, hff flow, hfs start, hfl link, hfa ai, hfr fits / trust / bridge). `hf` alone is this sheet's.
+
+   The one scale only: tokens for colour, space, type and radius, so light mode comes free. Flat fills, hairlines,
+   hard edges. No gradient, glow, drop shadow or blur. */
+
+/* ── The frame row. `/` adds `.mkt-frame--front` to the markets frame (app/page.tsx) and the front is the frame's own
+      row. Where it sits follows the frame's three layouts; each selector here carries one class more than the rule
+      it answers, so it wins whatever order the sheets load in.
+        · a stranger on a wide screen (components/home/mosaic.css: one column, the ask + account strip a bar across
+          the top, no rail): top, FRONT, main, foot;
+        · someone who uses the app, wide (the rail is back): the slim line sits over the main column, the rail beside;
+        · below 1024px (app/x402-design.css): top, FRONT, main, rail, foot. ── */
+.mkt-frame__front { grid-area: front; min-width: 0; }
+.mkt-frame.mkt-frame--front { grid-template-areas: "front rail" "main rail" "foot rail"; }
+@media (min-width: 1024px) {
+  :root:not([data-home='return']) .mkt-frame.mkt-frame--front:has(> .mkt-frame__main > .mk-claim) { grid-template-areas: "top" "front" "main" "foot"; }
+}
+@media (max-width: 1023px) {
+  .mkt-frame.mkt-frame--front { grid-template-areas: "top" "front" "main" "rail" "foot"; }
+  .mkt-frame.mkt-frame--front:not(.mkt-frame--sym):has(.mkt-frame__rail [data-rail-fund]),
+  .mkt-frame.mkt-frame--front:not(.mkt-frame--sym):has(.mkt-frame__rail .wl__row) { grid-template-areas: "top" "front" "rail" "main" "foot"; }
+}
+
+/* ── The block. Seats size themselves by ITS width (`@container front (...)`), never the viewport: the spine and a
+      phone frame both take their share first. Its gutter is the frame's own (`--mkt-pad-l`, app/x402-design.css),
+      so the front's text edge, the bar above it and the market under it are one left edge. ── */
+.hf { --hf-pad: var(--mkt-pad-l, clamp(16px, 4vw, 64px)); --hf-max: 1280px; --hf-gap: clamp(32px, 5cqi, 56px); container-type: inline-size; container-name: front; min-width: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+/* A stranger's front ends on its hairline, and the market starts after a breath, not right under the line. (The
+   block is its own container, so this one length follows the viewport.) */
+:root:not([data-home='return']) .hf { margin-bottom: clamp(16px, 2.5vw, 32px); }
+
+/* ── Two postures, one HTML (lib/home-mode). A stranger reads the whole front; someone who uses the app gets the
+      slim line. The attribute is set before first paint, so nothing here moves a drawn page. ── */
+.hf__slim { display: none; margin: 0; padding: var(--sp-3) var(--hf-pad); font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
+/* The door is one line of small type: the padding makes it a 44px press target without moving the line. */
+.hf__slim a { display: inline-block; margin: -14px 0; padding: 14px 0; color: var(--accent); white-space: nowrap; }
+.hf__slim a:hover, .hf__slim a:focus-visible { text-decoration: underline; }
+:root[data-home='return'] .hf__slim { display: block; }
+:root[data-home='return'] .hf__full { display: none; }
+
+/* ── What every seat shares. This sheet loads before the seats' own (./CheckoutFront imports it first), so a seat
+      tunes any of these with one class of its own. ── */
+
+/* The section, its measure, its label, its one display line and its lede. `--hf-gap` is the air between a
+   section's heading and its body, and between the body's parts. */
+.hf-sec { padding: clamp(48px, 6.5cqi, 88px) var(--hf-pad); border-top: 1px solid var(--line); }
+.hf-sec:first-child, .hf-sec--hero { border-top: 0; }
+/* A door on this page lands its section, and the market's hero (`#market`, components/home/SplashClaim), clear of
+   the bar that stays at the top of the screen. */
+.hf-sec { scroll-margin-top: var(--sp-5); }
+.mkt-frame--front #market { scroll-margin-top: 72px; }
+.hf-wrap { max-width: var(--hf-max); margin: 0 auto; min-width: 0; }
+.hf-label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.hf-h1 { margin: 0; font-family: var(--mk-font-display, 'Fraunces', Georgia, serif); font-weight: 600; font-size: clamp(2.25rem, 6.4cqi, 4.25rem); line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+.hf-h2 { margin: 0; font-family: var(--mk-font-display, 'Fraunces', Georgia, serif); font-weight: 600; font-size: clamp(1.625rem, 3.6cqi, 2.5rem); line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; }
+.hf-lede { margin: var(--sp-3) 0 0; max-width: 38em; font-size: var(--fs-lg); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+
+/* A small label inside a section (a card's tag, a column's head): the section label's shape, without its violet.
+   Violet stays for the section's own label and for the tag on a drawing. */
+.hf-sub { margin: 0; font-size: var(--fs-xs); font-weight: 400; line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+/* A heading inside a section: Geist, never the display face (one display line a section). */
+.hf-h3 { margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--fg); text-wrap: balance; }
+/* Fine print: a caption under a drawing, a note beside a door. Every caption that says "an example" or "a preview"
+   is set in `--muted`, never the fainter `--muted-2`: it has to be read. */
+.hf-fine { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+
+/* The one filled button of a section (components/sleek `.sk-btn`), the same size everywhere on the front. */
+.hf .sk-btn { min-height: 48px; padding: 0 22px; }
+.hf .sk-btn:hover { filter: brightness(1.08); }
+/* The row a section's filled door sits in, with a short note beside it. */
+.hf-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: var(--sp-6) 0 0; }
+.hf-go__note { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+/* A quiet door: one line of text and an arrow, a 44px press target. Violet for the way on; `--quiet` for a second
+   one beside it. */
+.hf-door { display: inline-flex; align-items: center; gap: 0.4em; min-height: 44px; font-size: var(--fs-base); font-weight: 600; color: var(--accent); text-decoration: none; }
+.hf-door:hover, .hf-door:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+.hf-door--quiet { font-weight: 500; color: var(--muted); }
+.hf-door--quiet:hover, .hf-door--quiet:focus-visible { color: var(--fg); }
+.hf-doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); margin: var(--sp-6) 0 0; }
+
+@container front (max-width: 519px) {
+  .hf-go .sk-btn { width: 100%; }
+  .hf-doors { gap: 0 var(--sp-5); }
+}

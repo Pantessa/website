@@ -99,13 +99,19 @@ export function landingHeroPins(check: Check): void {
   check(
     'hero posture: the block holds NO state and reads nothing about the visitor — no useState, effect, session, wallet, guide record or storage — so the server HTML is the final HTML and the block cannot change height after it is drawn (the old post-hydration `data-compact` is gone)',
     !/useState|useEffect|useLayoutEffect|useReducer|useSyncExternalStore|useSession|useAccount|getGuideState|useGuideState|localStorage|sessionStorage|data-compact|window\.location|dataset\.home/.test(claim) &&
-      /<header className="mk-claim" data-splash-claim>/.test(claim) &&
+      /* RE-PINNED 2026-12-21 (checkout-home): the header carries `id="market"`, the anchor the Checkout front's bridge points at */
+      /<header className="mk-claim" data-splash-claim id="market">/.test(claim) &&
       /import '\.\/hero\.css'/.test(claim),
   )
   check(
-    'hero markup: ONE h1 (SPLASH.h1 as one text node, the class the harness reads), the sentence, the eyebrow before it and the proofs after — every piece of both postures is in the one render',
-    (claim.match(/<h1\b/g) ?? []).length === 1 &&
-      /<h1 className="mk-claim__h1">\{SPLASH\.h1\}<\/h1>/.test(claim) &&
+    // RE-PINNED 2026-12-21 (checkout-home): on `/` the Checkout front carries the page's one h1, so the claim takes a
+    // `heading` prop ('h1' by default, 'h2' from HomeSurface). Still ONE heading element, SPLASH.h1 as one text node.
+    'hero markup: ONE heading (h1 by default, h2 where HomeSurface passes heading="h2" under the Checkout front; SPLASH.h1 as one text node, the class the harness reads), the sentence, the eyebrow before it and the proofs after — every piece of both postures is in the one render',
+    !/<h1\b/.test(claim) &&
+      /heading: Heading = 'h1'/.test(claim) &&
+      (claim.match(/<Heading\b/g) ?? []).length === 1 &&
+      /<Heading className="mk-claim__h1">\{SPLASH\.h1\}<\/Heading>/.test(claim) &&
+      /<SplashClaim heading="h2" \/>/.test(code('components/home/HomeSurface.tsx')) &&
       /<p className="mk-claim__sub">\{SPLASH\.sub\}<\/p>/.test(claim) &&
       /\{SPLASH\.proofs\.map\(/.test(claim) &&
       ['mk-claim__eyebrow', 'mk-claim__h1', 'mk-claim__sub', 'mk-claim__doors', 'mk-claim__acts', 'mk-claim__tour', 'mk-claim__proofs'].every((c, i, a) => claim.indexOf(`"${c}`) >= 0 && (i === 0 || claim.indexOf(`"${a[i - 1]}`) < claim.indexOf(`"${c}`))),
@@ -262,13 +268,15 @@ export async function landingHeroPinsServed(check: Check, base: string): Promise
   const from = html.indexOf('class="mk-claim"')
   const hero = from < 0 ? '' : html.slice(from, html.indexOf('class="mkt-frame__bar"', from))
   const at = (s: string) => hero.indexOf(s)
-  const order = ['class="mk-claim__eyebrow', `<h1 class="mk-claim__h1">${SPLASH.h1}</h1>`, 'class="mk-claim__sub"', 'data-hero-door="tour"', 'data-hero-door="chart"', 'data-hero-door="reopen"', 'class="mk-claim__proofs"']
+  // RE-PINNED 2026-12-21 (checkout-home): the Checkout front above carries `/`'s one h1 (components/home/front), so
+  // the claim is an h2 with the same class and words, and its header carries `id="market"` (the front's bridge).
+  const order = ['class="mk-claim__eyebrow', `<h2 class="mk-claim__h1">${SPLASH.h1}</h2>`, 'class="mk-claim__sub"', 'data-hero-door="tour"', 'data-hero-door="chart"', 'data-hero-door="reopen"', 'class="mk-claim__proofs"']
   check(
-    "hero (served): `/` opens on the hero in the stranger's posture — the header keeps `mk-claim` + data-splash-claim, SPLASH.h1 is the page's ONE h1 (one text node), and the eyebrow, the sentence, both doors, the door back to the tour and the proofs are all in the server HTML in reading order, above the tool strip; no post-hydration flag is rendered",
+    "hero (served): `/` draws the market's hero right under the Checkout front in the stranger's posture — the header keeps `mk-claim` + data-splash-claim + id=\"market\", SPLASH.h1 is its h2 (one text node) and the page's ONE h1 is the front's, and the eyebrow, the sentence, both doors, the door back to the tour and the proofs are all in the server HTML in reading order, above the tool strip; no post-hydration flag is rendered",
     res.status === 200 &&
       hero.length > 0 &&
-      /<header class="mk-claim" data-splash-claim="true">/.test(html) &&
-      (html.match(/<h1[\s>]/g) ?? []).length === 1 &&
+      /<header class="mk-claim" data-splash-claim="true" id="market">/.test(html) &&
+      (html.match(/<h1[\s>]/g) ?? []).length === 1 && /<h1 class="hf-h1 hfh__h1">/.test(html) && html.indexOf('data-home-front') < from &&
       order.every((s, i) => at(s) >= 0 && (i === 0 || at(order[i - 1]) < at(s))) &&
       hero.includes(SPLASH.sub) &&
       hero.includes(SPLASH.eyebrow[0]) &&

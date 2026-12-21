@@ -309,6 +309,14 @@ function useRowKeys() {
       const rows = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-mk-row]'))
       if (rows.length === 0) return
       const at = rows.findIndex((r) => r === document.activeElement)
+      // The Checkout front sits above the boards on `/` (components/home/front). A key pressed on one of its
+      // controls is that control's, and while the front is still on screen with no row picked, an arrow is the
+      // page's own scroll: the rows take the keys once a row is focused or the front has scrolled away.
+      const front = document.querySelector<HTMLElement>('[data-home-front] .hf__full')
+      if (front && front.getClientRects().length > 0) {
+        if (t && front.contains(t)) return
+        if (at < 0 && front.getBoundingClientRect().bottom > 0) return
+      }
       const next = at < 0 ? (down ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, at + (down ? 1 : -1)))
       e.preventDefault()
       rows[next].focus()

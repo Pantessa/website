@@ -244,7 +244,7 @@ async function homeScreen({ w, h, theme, posture }) {
   check(`${tag}: no text under 12 px (11 px only for labels) in the landing`, tiny.length === 0, tiny.slice(0, 6).join(' · '))
 
   // Heights and the fold.
-  const m = await ev(`(() => ({ hero: __mob.rect('[data-splash-claim]'), tour: __mob.rect('[data-seat="Tour"]'), how: __mob.rect('[data-seat="How"]'), close: __mob.rect('[data-seat="Close"]'), readEyebrow: __mob.rect('.read__eyebrow'), bar: __mob.barTop(), firstLine: (() => { const l = document.querySelector('.read__eyebrow'); if (!l) return null; return Math.round(l.getBoundingClientRect().bottom) })() }))()`)
+  const m = await ev(`(() => ({ hero: __mob.rect('[data-splash-claim]'), tour: __mob.rect('[data-seat="Tour"]'), how: __mob.rect('[data-seat="How"]'), close: __mob.rect('[data-seat="Close"]'), readEyebrow: __mob.rect('.read__eyebrow'), bar: __mob.barTop(), firstLine: (() => { const l = document.querySelector('.read__eyebrow'); if (!l) return null; return Math.round(l.getBoundingClientRect().bottom) })(), claimTop: (() => { const c = document.querySelector('[data-splash-claim]'); return c ? Math.round(c.getBoundingClientRect().top) : null })(), frontH1: (() => { const t = document.querySelector('[data-home-front] h1'); return t ? Math.round(t.getBoundingClientRect().bottom) : null })() }))()`)
   const row = { screen: tag, hero: m.hero?.h, tour: m.tour?.h, how: m.how?.h, close: m.close?.h, readEyebrowY: m.readEyebrow?.y, readFirstLineBottom: m.firstLine, barTop: m.bar }
   if (p.mobile && posture === 'new') {
     // RE-PINNED 2026-11-24 (squad mobile-sleek): 240 px was the claim block's budget before the mosaic hero
@@ -254,7 +254,11 @@ async function homeScreen({ w, h, theme, posture }) {
     // a line of slack; the check that matters for the first screen is the next one (THE READ's first line).
     check(`${tag}: stranger hero ≤ 444 px`, (m.hero?.h ?? 999) <= 444, `${m.hero?.h}px`)
     // RE-PINNED 2026-12-08 (simplify): the read's sentence is gone; its first line is the eyebrow (whose read it is).
-    check(`${tag}: THE READ's first line above the bottom bar`, m.firstLine != null && m.firstLine <= m.bar, `line bottom ${m.firstLine}, bar ${m.bar}`)
+    // RE-PINNED 2026-12-21 (checkout-home): the Checkout front leads `/` now and the market sits under it, so the
+    // first screen's line is the front's h1; THE READ's first line must still be on the first screen of the market,
+    // counted from the market's hero (`[data-splash-claim]`, `#market`) instead of from the top of the page.
+    check(`${tag}: the Checkout front's h1 above the bottom bar`, m.frontH1 != null && m.frontH1 <= m.bar, `h1 bottom ${m.frontH1}, bar ${m.bar}`)
+    check(`${tag}: THE READ's first line within one screen of the market's hero`, m.firstLine != null && m.claimTop != null && m.firstLine - m.claimTop <= m.bar, `line bottom ${m.firstLine} - claim top ${m.claimTop} = ${m.firstLine - m.claimTop}, bar ${m.bar}`)
   }
   if (p.mobile && posture === 'return') check(`${tag}: returning claim ≤ 48 px`, (m.hero?.h ?? 999) <= 48, `${m.hero?.h}px`)
   await p.shootViewport(`${stem}-first-screen`)

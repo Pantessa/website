@@ -21,6 +21,8 @@ import { HeroCalledSeed } from '@/components/home/HeroMosaic'
 import { heroCalledFrom } from '@/lib/hero-mosaic'
 import SuggestionsBoard from '@/components/home/SuggestionsBoard'
 import { readSuggestions } from '@/lib/suggestions-server'
+import CheckoutFront from '@/components/home/front/CheckoutFront'
+import { stockSourcesOn } from '@/lib/checkout/spec'
 
 // `/` — THE FRONT DOOR IS THE APP (squad front-door, 2026-10-06, Nate: "the
 // landing page falls a bit flat and our new live page feels more alive …
@@ -149,7 +151,13 @@ export default async function HomePage() {
           visitor's page is folded by CSS before a pixel is drawn. */}
       <script dangerouslySetInnerHTML={{ __html: HOME_MODE_BOOTSTRAP }} />
       <HlPerpsPrime hlPerps={hlPerps}>
-        <MarketsShell>
+        <MarketsShell frameClass="mkt-frame--front">
+          {/* THE CHECKOUT FRONT (2026-12-21, components/home/front): Checkout leads the home, in the frame's own
+              row above the main column and the rail. The market's hero and everything under it are unchanged.
+              Stocks are named only while this server lists them as a way to pay (lib/checkout/spec). */}
+          <div className="mkt-frame__front">
+            <CheckoutFront stocks={stockSourcesOn()} />
+          </div>
           {/* The hero's Called it tile wears the record's own photo and tally (2026-11-19):
               read once above with the shelf, handed down beside it. */}
           <HeroCalledSeed value={heroCalledFrom(called)}>

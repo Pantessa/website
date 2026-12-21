@@ -60,7 +60,7 @@ export default function HomeSurface({ trending = [], tradable, read = EMPTY_READ
       <MarketsIndex
         trending={trending}
         tradable={tradable}
-        claim={<SplashClaim />}
+        claim={<SplashClaim heading="h2" />}
         stripLead={<ClaimEyebrow />}
         lead={
           <div data-home-lead className="min-w-0">
