@@ -30,6 +30,7 @@ import { TRANSFER_WITH_AUTHORIZATION_TYPES, prepareBrowserPayment } from '@/lib/
 import { readStableBalances } from '@/lib/use-stable-balances'
 import { reportWalletRefusal, walletErrorWords, isReportableWalletError } from '@/lib/wallet-refusal'
 import { explorerTxFor } from '@/lib/community/proof-words'
+import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { androidChromeIntent, inAppBrowserOf, inAppEscapeCopy, safeStorage, type InAppBrowser } from '@/lib/inapp-browser'
 import FundOrder from './FundOrder'
 import './checkout.css'
@@ -121,7 +122,7 @@ const PHASES: { key: Phase; label: string }[] = [
 ]
 
 export default function PayOrder({ order: first, step, what }: { order: PublicOrder; step?: { onPaid: () => void }; /** What is being paid for when the order has no words of its own: the title of the pay link it was opened from, read by the server. */ what?: string | null }) {
-  const { address, isConnected, chainId: walletChainId, connector } = useAccount()
+  const { address, isConnected, chainId: walletChainId, connector, status: walletStatus } = useAccount()
   const { signTypedDataAsync } = useSignTypedData()
   const { switchChainAsync } = useSwitchChain()
   const [order, setOrder] = useState(first)
@@ -143,6 +144,8 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
   // Other ways this wallet can pay, as the server read them (null until read).
   const [otherWays, setOtherWays] = useState<number | null>(null)
   const [inApp, setInApp] = useState<InAppBrowser | null>(null)
+  // Wallet state exists only in the browser: the words for a visitor with no wallet wait until it is known there is none.
+  const [mounted, setMounted] = useState(false)
   const inFlight = useRef(false)
   const { act, door } = useConnectToAct({
     run: () => setWanted(true),
@@ -184,6 +187,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
 
   // What only the browser knows: whether this is an app's own browser, and a receipt this device kept.
   useEffect(() => {
+    setMounted(true)
     const b = inAppBrowserOf(navigator.userAgent)
     if (b.inApp && !b.walletInjected) setInApp(b)
     setReceipt((r) => r ?? kept(first.id))
@@ -335,6 +339,8 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
   }
 
   const here = isConnected && address ? address : null
+  // Known to have no wallet (not a wallet that is still coming back after a reload).
+  const nobody = mounted && !here && walletStatus === 'disconnected'
   const back = hostOf(order.returnUrl)
   const fiat = order.displayCurrency === 'EUR' ? `€${order.displayAmount}` : `$${order.displayAmount}`
   const whatFor = order.description ?? what ?? null
@@ -387,7 +393,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
             ? `From ${short(here)}. One signature, no gas. The USDC goes straight to ${order.merchant}'s own wallet. Pantessa never holds it.`
             : step
               ? `One signature, no gas. The USDC goes straight to ${order.merchant}.`
-              : `Nothing is charged when you connect. You see what the wallet can pay with, then sign once. The money goes straight to ${order.merchant}'s own wallet. Pantessa never holds it.`}
+              : `Nothing is charged when you connect. You see what the wallet can pay with before you sign anything. The money goes straight to ${order.merchant}'s own wallet. Pantessa never holds it.`}
         </p>
       )}
     </>
@@ -419,7 +425,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       {open && (
         <>
           {/* An app's own browser (a link opened inside a social app): wallets rarely open from there. Said before the press. */}
-          {inApp && !here && !step ? (
+          {inApp && nobody && !step ? (
             <div className="cko__inapp" data-cko-inapp={inApp.vendor ?? 'webview'}>
               <p>
                 You are inside {inAppEscapeCopy(inApp).app === 'this app' ? "an app's own browser" : `${inAppEscapeCopy(inApp).app}'s browser`}. A wallet app usually cannot open from here. To pay with one, {inAppEscapeCopy(inApp).where}.
@@ -459,10 +465,11 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
           ) : (
             payBlock
           )}
-          {!here && !step ? (
+          {nobody && !step ? (
             <ol className="cko__how" data-cko-how>
               <li>
-                <strong>Connect a wallet.</strong> Any wallet works. No wallet yet? Make one at the same step with your email, Google or Apple. A new wallet starts empty.
+                {/* The email, Google and Apple lanes are promised only where the door has them (lib/embedded-wallet). */}
+                <strong>Connect a wallet.</strong> Any wallet works. {embeddedEnabled ? 'No wallet yet? Make one at the same step with your email, Google or Apple. A new wallet starts empty.' : `It needs to hold USDC on ${order.chain}, or something that can be converted into it.`}
               </li>
               <li>
                 <strong>See how it can pay.</strong> USDC on {order.chain} pays in one signature with no gas. Short of that, {others} can be converted in your own wallet first.
@@ -493,7 +500,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
         </p>
       )}
       {order.status === 'paid' && !step && (
-        <div className="cko__receipt" data-cko-receipt role="status">
+        <div className="cko__receipt cko__state--done" data-cko-receipt role="status">
           <p className="cko__receipthead">
             <span className="cko__tick" aria-hidden>
               ✓
@@ -602,11 +609,12 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
           <a className="btn btn--ghost cko__pay cko__go" href={order.returnUrl} data-cko-back>
             Back to {back}
           </a>
-        ) : (
+        ) : order.status !== 'processing' ? (
+          // Not while a payment is being confirmed: the way back then is the store's own page for a finished order.
           <a className="cko__back" href={order.returnUrl} data-cko-back>
-            {order.status === 'processing' ? `Back to ${back}` : `Cancel and go back to ${back}`}
+            Cancel and go back to {back}
           </a>
-        )
+        ) : null
       ) : null}
       <p className="cko__foot mono">Order {order.id}. Payments by Pantessa: the money goes from your wallet straight to the store and never passes through us.</p>
     </section>
