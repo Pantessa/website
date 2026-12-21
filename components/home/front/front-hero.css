@@ -1,0 +1,64 @@
+/* THE HERO of the Checkout front (./FrontHero). Prefix `hfh-`. The words on the left, the picture of one payment
+   (./FrontFlow, front-flow.css) on the right; one column under 900px of the front's own width.
+
+   Sized by the front's width (`@container front`), never the viewport. Tokens only, so light mode comes free.
+   Flat fills, hairlines, hard edges: no gradient, glow, shadow or blur. */
+
+/* (Two classes: front.css loads after this sheet and sets the shared section padding with one.) */
+.hf-sec.hfh-sec { padding-top: clamp(32px, 5.5cqi, 80px); padding-bottom: clamp(40px, 6cqi, 88px); }
+
+/* Wide: the words and the facts are one column, centred against the picture, which spans every row. */
+.hfh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-rows: 1fr auto auto 1fr; grid-template-areas: ". flow" "text flow" "facts flow" ". flow"; column-gap: clamp(32px, 5cqi, 72px); }
+.hfh__text { grid-area: text; min-width: 0; }
+.hfh > .hff { grid-area: flow; }
+.hfh__facts { grid-area: facts; }
+
+/* The one headline. The words it is about take the brand's magenta: the block's one hot moment. */
+/* A step under the shared display size, so the claim sets in two lines beside the picture. */
+.hf-h1.hfh__h1 { font-size: clamp(2.25rem, 5.4cqi, 3.75rem); }
+.hfh__lead { color: var(--hot); }
+.hf-lede.hfh__lede { margin-top: var(--sp-5); max-width: 30em; text-wrap: pretty; }
+
+/* Two doors: the one filled thing in the block, and a quiet way down the page. */
+.hfh__doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-6); }
+.hfh__go { min-height: 48px; padding: 0 22px; }
+.hfh__go:hover { filter: brightness(1.08); }
+.hfh__how { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; font-size: var(--fs-base); font-weight: 600; color: var(--fg); text-decoration: none; outline: none; }
+.hfh__how span { color: var(--accent); }
+.hfh__how:hover, .hfh__how:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Three facts on one hairline. */
+.hfh__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); margin: clamp(32px, 4.5cqi, 56px) 0 0; padding: var(--sp-5) 0 0; border-top: 1px solid var(--line); list-style: none; }
+.hfh__fact { min-width: 0; font-size: var(--fs-md); line-height: 1.5; }
+.hfh__fact b { display: block; font-weight: 600; color: var(--fg); }
+.hfh__fact span { display: block; margin-top: 2px; color: var(--muted); text-wrap: pretty; }
+
+/* One column: the picture goes under the words. */
+@container front (max-width: 900px) {
+  .hfh { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "text" "flow" "facts"; }
+  .hfh > .hff { justify-self: center; width: 100%; max-width: 520px; margin-top: var(--sp-6); }
+}
+
+/* A phone: tighter air, and the primary door as wide as the column. */
+@container front (max-width: 560px) {
+  .hf-lede.hfh__lede { margin-top: 20px; }
+  .hfh > .hff { margin-top: var(--sp-5); }
+  .hfh__doors { margin-top: var(--sp-5); }
+  .hfh__go { flex: 1 1 auto; }
+}
+
+/* A narrow column for the facts (a phone, or the words beside the picture on a small laptop): three short lines,
+   each on its own hairline, instead of three thin columns. */
+@container front (max-width: 560px) {
+  .hfh__facts { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: var(--sp-5); padding-top: 0; }
+  .hfh__fact { padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
+  .hfh__fact b, .hfh__fact span { display: inline; }
+  .hfh__fact b::after { content: ' '; }
+}
+@container front (min-width: 900.02px) and (max-width: 1180px) {
+  .hf-h1.hfh__h1 { font-size: clamp(2.25rem, 4.3cqi, 3.75rem); }
+  .hfh__facts { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: var(--sp-6); padding-top: 0; }
+  .hfh__fact { padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
+  .hfh__fact b, .hfh__fact span { display: inline; }
+  .hfh__fact b::after { content: ' '; }
+}
