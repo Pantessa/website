@@ -195,6 +195,8 @@
 .cko__rows dt { margin: 0; color: var(--muted); }
 .cko__rows dd { margin: 0; overflow-wrap: anywhere; color: var(--fg); }
 .cko__receipt .cko__fine { margin-top: 12px; font-size: 12px; }
+/* Stays on a printed or saved receipt: a receipt names a store, and the name is the store's own word. */
+.cko__vouch { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .cko__receiptacts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0 0; font-size: 12px; color: var(--muted); }
 .cko__receipt .cko__go { color: var(--bg); }
 .cko__receiptacts .cko__link { min-height: 32px; }

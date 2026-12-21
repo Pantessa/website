@@ -98,7 +98,8 @@ A store that has no server can make a pay link on https://www.pantessa.com/dashb
 - **Parsing the body before the check.** \`request.json()\`, \`express.json()\` or any body parser changes the bytes, and
   the signature no longer matches. Read the raw text, verify, then \`JSON.parse\`.
 - **Trusting the return page.** Anyone can open \`successUrl?order=...\`. Fulfil on the verified webhook, or after reading
-  the order and seeing \`status: "paid"\`.
+  the order and seeing \`status: "paid"\`. Either way, check that its \`reference\` is the one you made for this
+  buyer, and fulfil each order id once: an old paid order's id can be pasted onto the return address.
 - **Putting a secret in the browser.** Both secrets stay on the server. Never in client code, a public env var
   (\`NEXT_PUBLIC_...\`, \`VITE_...\`) or the page.
 - **Fulfilling twice.** A webhook can arrive more than once. Record \`event.id\` and do the work once.

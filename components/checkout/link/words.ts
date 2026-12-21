@@ -4,7 +4,7 @@
 // drawing cannot drift from the page: it has no sentences of its own. `{store}` is the store's name, filled by the
 // reader. Plain strings and pure functions only: this file is safe in a client component and in a pin.
 
-export const fill = (s: string, store: string) => s.replace(/\{store\}/g, store)
+export const fill = (s: string, store: string) => s.replace(/\{store\}/g, () => store)
 
 export const LINK_PAGE = {
   /** Over the store's name: who is asking. */

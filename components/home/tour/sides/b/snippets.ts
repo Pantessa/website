@@ -75,7 +75,7 @@ export const BUILD_TABS: readonly BuildTab[] = [
     label: 'Order',
     says: 'Your server makes an order with your secret API key.',
     blocks: [{ where: 'your server', code: ORDER_SNIPPET }],
-    points: ['One secret key per account, made on your dashboard.', 'Price it in USD or EUR. The buyer always pays in USDC on Base.', 'There is no field for where the money goes: every order pays your own payout address.'],
+    points: ['One secret key per account, made on your dashboard.', 'Price it in USD or EUR. You are paid in USDC on Base.', 'There is no field for where the money goes: every order pays your own payout address.'],
   },
   {
     id: 'pay',

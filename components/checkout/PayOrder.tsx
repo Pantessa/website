@@ -364,6 +364,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
     `Order: ${order.id}`,
     ...(txUrl ? [`Transaction: ${txUrl}`] : []),
     'Paid through Pantessa Checkout, straight to the store\'s own wallet.',
+    'A store picks its own name. Pantessa does not check who a store is.',
   ].join('\n')
 
   const payBlock = (
@@ -551,6 +552,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
               </div>
             ) : null}
           </dl>
+          <p className="cko__vouch" data-cko-vouch>A store picks its own name. Pantessa does not check who a store is.</p>
           {httpUrl(onward) ? (
             <a className="btn btn--solid cko__pay cko__go" href={onward} data-cko-continue>
               Back to {hostOf(onward)}

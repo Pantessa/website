@@ -174,7 +174,7 @@ npm install pantessa`
 export const CHECKOUT_NPM_NOTE = 'The pantessa package wraps the same two calls, with a typed client and route handlers that read the raw body and verify it. It needs version 1.3.0 or later: check with npm view pantessa version. If it answers anything older, use the plain HTTP above.'
 
 export const CHECKOUT_SDK = `// pantessa 1.3.0 or later. Server side only.
-import { createCheckout, isPaidEvent, nextWebhookHandler } from 'pantessa/checkout'
+import { createCheckout, nextWebhookHandler } from 'pantessa/checkout'
 
 const checkout = createCheckout({ apiKey: process.env.PANTESSA_API_KEY! }) // yf_...
 
@@ -187,14 +187,12 @@ const order = await checkout.orders.create({
   cancelUrl: 'https://shop.example/cart',
 })
 
-// 2. app/api/pantessa/webhook/route.ts: reads the RAW body and verifies before onEvent runs
+// 2. app/api/pantessa/webhook/route.ts: reads the RAW body and verifies. onPaid runs for a paid order only
 export const POST = nextWebhookHandler({
   secret: process.env.PANTESSA_WEBHOOK_SECRET,
-  onEvent: async (event) => {
-    if (isPaidEvent(event)) await fulfilOnce(event.id, event.data.reference)
-  },
+  onPaid: async (event) => fulfilOnce(event.id, event.data.reference),
 })
-// Express: expressWebhookHandler({ secret, onEvent }) behind express.raw({ type: 'application/json' })`
+// Express: expressWebhookHandler({ secret, onPaid }) behind express.raw({ type: 'application/json' })`
 
 export const CHECKOUT_CURL = `curl -s https://www.pantessa.com/api/checkout/orders \\
   -H "authorization: Bearer $PANTESSA_API_KEY" \\
