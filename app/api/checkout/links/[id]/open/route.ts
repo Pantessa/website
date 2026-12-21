@@ -10,6 +10,7 @@ import type { NextRequest } from 'next/server'
 import { connectionKey } from '@/lib/called-it/connection'
 import { clientIpFrom } from '@/lib/turn-limits'
 import { json } from '@/lib/crypto-pay/http'
+import { describeOrder } from '@/lib/checkout/description'
 import { openRefusal } from '@/lib/checkout/link-open'
 import { findLink, openLink } from '@/lib/checkout/links'
 import { findMerchant, overPublicRate } from '@/lib/checkout/pay'
@@ -35,5 +36,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const told = openRefusal(opened, merchant.name)
     return json({ error: told.error, reason: told.reason, next: told.next, ...(opened.state ? { state: opened.state } : {}), ...(opened.says ? { says: opened.says } : {}) }, opened.http)
   }
+  // What the order is for: the shop's signed quote's own words, else the link's title. Words only, written once,
+  // and never a reason to fail the opening (lib/checkout/description).
+  await describeOrder(opened.orderId, opened.description ?? link.title)
   return json({ url: opened.url, reused: opened.reused }, 200)
 }
