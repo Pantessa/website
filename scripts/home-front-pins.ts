@@ -60,6 +60,9 @@ const BANNED: [string, RegExp][] = [
   ['a percentage', /\d\s?%/],
   ['card payments', /\bcredit card|debit card|pay(ing)? by card\b/i],
   ['partner', /\bpartner/i],
+  // No promise about time (polish removed "about a minute"): a minute, seconds, fast, immediately. The pay page's own
+  // per-route estimates ("about 6 min") are the real page's words for one way to pay, not a promise about Checkout.
+  ['a time promise', /\b(?:\d+|a|one|few|in|within|under|about a)\s+(?:minutes?|seconds?)\b|\bimmediately\b|\bfast(?:er|est)?\b|\bquick(?:ly)?\b/i],
 ]
 
 export function homeFrontPins(check: Check) {
@@ -117,8 +120,9 @@ export function homeFrontPins(check: Check) {
 
   // ── The hand-over to the market ──
   check(
-    "the bridge: SplashClaim's header keeps `id=\"market\"` (CheckoutFront MARKET_ANCHOR) and FrontBridge links down to `#market` with a plain anchor",
-    /<header className="mk-claim" data-splash-claim id="market">/.test(claim) && /export const MARKET_ANCHOR = 'market'/.test(front) && /<a href="#market" /.test(code(`${DIR}/FrontBridge.tsx`)),
+    "the bridge: SplashClaim's header keeps `id=\"market\"` (CheckoutFront MARKET_ANCHOR) and FrontBridge and the hero's quiet door link down to `#market` with a plain anchor",
+    /<header className="mk-claim" data-splash-claim id="market">/.test(claim) && /export const MARKET_ANCHOR = 'market'/.test(front) && /<a href="#market" /.test(code(`${DIR}/FrontBridge.tsx`)) &&
+      /* polish 2026-12-21: the hero has a quiet door down to the market too */ /<a href="#market" className="hf-door hf-door--quiet"/.test(code(`${DIR}/FrontHero.tsx`)),
   )
 
   // ── Doors ──
@@ -146,7 +150,7 @@ export function homeFrontPins(check: Check) {
     for (const s of [...visibleStrings, ...jsxText, ...literalProps]) if (re.test(s) && !(name === 'card payments' && s === FLOW_COPY.cardButton)) hits.push(`${name}: "${s.slice(0, 70)}"`)
   }
   check(
-    'honest words: no string a visitor can read on the front (every copy export, imported vetted sentences included, JSX text and literal labels) says Stripe, Yeetful, tax-free, instant, free, a fee or a percentage, card payments or partner, or carries an em dash',
+    'honest words: no string a visitor can read on the front (every copy export, imported vetted sentences included, JSX text and literal labels) says Stripe, Yeetful, tax-free, instant, free, a fee or a percentage, card payments, partner or a promise about time (a minute, seconds, fast, quick, immediately), or carries an em dash',
     hits.length === 0 && visibleStrings.length > 100,
     hits.slice(0, 6).join(' | ') || `${visibleStrings.length} strings, ${jsxText.length} text nodes`,
   )
@@ -169,7 +173,7 @@ export function homeFrontPins(check: Check) {
   plain('FLOW_PLAIN', FLOW_PLAIN)
   plain('FLOW_COPY', FLOW_COPY)
   plain('REST_FITS', REST_FITS)
-  plain('REST_TRUST (not takesStocks)', { ...REST_TRUST, takesStocks: [] })
+  plain('REST_TRUST (not takesStocks / stocksLabel)', { ...REST_TRUST, takesStocks: [], stocksLabel: '' })
   plain('REST_BRIDGE (not bodyStocks, not the chart door)', { ...REST_BRIDGE, bodyStocks: '', chartSymbol: '' })
   plain('copy-ai', AI)
   const { SHOT_PATHS, START_STEPS, LINK, ...startRest } = START_COPY
@@ -178,9 +182,9 @@ export function homeFrontPins(check: Check) {
   plain('SHOT_PATHS (not .stocks)', { ...SHOT_PATHS, stocks: '' })
   plain('LINK (not nextStocks)', { ...LINK, nextStocks: '' })
   check(
-    'stocks behind the switch (copy): every stock sentence lives in its own separately named place (h1Stocks, FLOW_STOCKS, takesStocks, bodyStocks, SHOT_PATHS.stocks, LINK.nextStocks); everything else in the copy names no stock, share, AAPL, TSLA, NVDA, SPY or Robinhood',
+    'stocks behind the switch (copy): every stock sentence lives in its own separately named place (h1Stocks, FLOW_STOCKS, takesStocks + stocksLabel, bodyStocks, SHOT_PATHS.stocks, LINK.nextStocks); everything else in the copy names no stock, share, AAPL, TSLA, NVDA, SPY or Robinhood',
     plainLeaks.length === 0 &&
-      STOCK_WORD.test(strings(FLOW_STOCKS).join(' ')) && REST_TRUST.takesStocks.length > 0 && STOCK_WORD.test(REST_BRIDGE.bodyStocks) && STOCK_WORD.test(SHOT_PATHS.stocks) && STOCK_WORD.test(LINK.nextStocks) &&
+      STOCK_WORD.test(strings(FLOW_STOCKS).join(' ')) && REST_TRUST.takesStocks.length > 0 && STOCK_WORD.test(REST_TRUST.stocksLabel) && STOCK_WORD.test(REST_BRIDGE.bodyStocks) && STOCK_WORD.test(SHOT_PATHS.stocks) && STOCK_WORD.test(LINK.nextStocks) &&
       START_STEPS.some((s) => s.bodyStocks && STOCK_WORD.test(s.bodyStocks)),
     plainLeaks.slice(0, 4).join(' | ') || undefined,
   )
@@ -194,7 +198,8 @@ export function homeFrontPins(check: Check) {
   const gates: [string, RegExp][] = [
     ['FrontHero h1', /stocks \? HERO_COPY\.h1Stocks : HERO_COPY\.h1/],
     ['FrontFlow script', /stocks \? FLOW_STOCKS : FLOW_PLAIN/],
-    ['FrontTrust rows', /stocks \? \[\.\.\.REST_TRUST\.takes, \.\.\.REST_TRUST\.takesStocks\] : REST_TRUST\.takes/],
+    // Polish (2026-12-21) moved the stock rows into their own band, drawn inside `{stocks ? (…) : null}`.
+    ['FrontTrust stock band', /\{stocks \? \(\s*<div className="hfr-col hfr-col--stocks">[\s\S]*?\{REST_TRUST\.stocksLabel\}[\s\S]*?REST_TRUST\.takesStocks\.map[\s\S]*?\) : null\}/],
     ['FrontBridge body', /stocks \? REST_BRIDGE\.bodyStocks : REST_BRIDGE\.body/],
     ['FrontStart steps', /stocks && s\.bodyStocks \?/],
     ['StartShots paths', /stocks \? <p className="hfs-paths__stocks">\{p\.stocks\}<\/p> : null/],
@@ -203,7 +208,7 @@ export function homeFrontPins(check: Check) {
   ]
   const allSrc = TSX.map(code).join('\n')
   const ungated = gates.filter(([, re]) => !re.test(allSrc)).map(([n]) => n)
-  const stockRefs = TSX.flatMap((p) => (code(p).match(/\b(?:h1Stocks|FLOW_STOCKS|takesStocks|bodyStocks|nextStocks|p\.stocks)\b/g) ?? []).map((m) => `${p.split('/').pop()}:${m}`))
+  const stockRefs = TSX.flatMap((p) => (code(p).match(/\b(?:h1Stocks|FLOW_STOCKS|takesStocks|stocksLabel|bodyStocks|nextStocks|p\.stocks)\b/g) ?? []).map((m) => `${p.split('/').pop()}:${m}`))
   check(
     'stocks behind the switch (components): each stock export is read only on the `stocks ?` side of a choice, in each seat that has one',
     ungated.length === 0 && stockRefs.length <= 12,
