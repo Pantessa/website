@@ -58,7 +58,7 @@
 /* A button drawn in the picture (not a real one), and the pointer that presses it. */
 .hff-btn { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 var(--sp-4); border: 1px solid var(--line-2); font-size: var(--fs-base); font-weight: 600; color: var(--muted); }
 .hff-btn--ours, .hff-btn--sign { border-color: var(--accent); background: var(--accent); color: var(--ink); }
-.hff-ptr { position: absolute; right: 16%; top: 52%; z-index: 2; fill: var(--fg); stroke: var(--bg); stroke-width: 1.5; stroke-linejoin: miter; opacity: 0; pointer-events: none; }
+.hff-ptr { position: absolute; right: 7%; top: 54%; z-index: 2; fill: var(--fg); stroke: var(--bg); stroke-width: 1.5; stroke-linejoin: miter; opacity: 0; pointer-events: none; }
 
 /* ── 1 · the shop's own checkout ── */
 .hff-shop__name { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; }
