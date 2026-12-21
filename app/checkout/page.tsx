@@ -15,7 +15,9 @@ import {
   CHECKOUT_DESCRIPTION_STOCKS,
   CHECKOUT_EXAMPLE,
   CHECKOUT_FACTS,
+  CHECKOUT_FACTS_STOCKS,
   CHECKOUT_FAQ,
+  CHECKOUT_FAQ_RECEIVE_STOCKS,
   CHECKOUT_FAQ_STOCK,
   CHECKOUT_FITS,
   CHECKOUT_FLOW,
@@ -24,17 +26,20 @@ import {
   CHECKOUT_KEYS,
   CHECKOUT_MOCK,
   CHECKOUT_NPM,
+  CHECKOUT_NPM_NOTE,
   CHECKOUT_ONE_LINE,
   CHECKOUT_PATH,
   CHECKOUT_REVERSE,
   CHECKOUT_RULES,
   CHECKOUT_SDK,
+  CHECKOUT_SHARES_STEPS,
   CHECKOUT_SOURCES,
   CHECKOUT_STOCK_OFF,
   CHECKOUT_STOCK_SOURCE,
   CHECKOUT_TITLE,
   CHECKOUT_TITLE_STOCKS,
 } from './copy'
+import { SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PAY, SNIPPET_NEXT_THANKS, SNIPPET_NEXT_WEBHOOK, SNIPPET_VERIFY } from './snippets'
 import './front.css'
 
 // /checkout: Pantessa Checkout, for a stranger with a site to take payments on (2026-12-19). The reference at
@@ -115,7 +120,9 @@ export default function CheckoutPage() {
   const stocks = stockSourcesOn()
   const sources = stocks ? [...CHECKOUT_SOURCES, CHECKOUT_STOCK_SOURCE] : CHECKOUT_SOURCES
   const rows = CHECKOUT_MOCK.rows.filter((r) => stocks || !r.stock)
-  const faq = stocks ? [CHECKOUT_FAQ_STOCK, ...CHECKOUT_FAQ] : CHECKOUT_FAQ
+  // While stocks are on, the stock question leads and "What does the store receive?" says shares can arrive too.
+  const faq = stocks ? [CHECKOUT_FAQ_STOCK, CHECKOUT_FAQ_RECEIVE_STOCKS, ...CHECKOUT_FAQ.slice(1)] : CHECKOUT_FAQ
+  const facts = stocks ? CHECKOUT_FACTS_STOCKS : CHECKOUT_FACTS
 
   return (
     <>
@@ -127,7 +134,7 @@ export default function CheckoutPage() {
             <div>
               <span className="pco-label pco-label--hot">{CHECKOUT_HERO.eyebrow}</span>
               <h1 className="pco-h1">{stocks ? CHECKOUT_HERO.h1Stocks : CHECKOUT_HERO.h1}</h1>
-              <p className="pco-sub">{CHECKOUT_HERO.sub}</p>
+              <p className="pco-sub">{stocks ? CHECKOUT_HERO.subStocks : CHECKOUT_HERO.sub}</p>
               <div className="pco-hero__doors">
                 <a className="pco-btn pco-btn--solid" href="#install" data-journey="Checkout: integrate">
                   Add it to your site
@@ -169,7 +176,7 @@ export default function CheckoutPage() {
           </section>
 
           <div className="pco-facts">
-            {CHECKOUT_FACTS.map(([lead, rest]) => (
+            {facts.map(([lead, rest]) => (
               <p className="pco-fact" key={lead}>
                 <strong>{lead}</strong>
                 <span>{rest}</span>
@@ -181,8 +188,8 @@ export default function CheckoutPage() {
           <section className="pco-sec" id="how">
             <div className="pco-sec__head">
               <span className="pco-label">01 · HOW A PAYMENT MOVES</span>
-              <h2 className="pco-h2">One order, one signature, one webhook.</h2>
-              <p className="pco-lede">The shape is the hosted card checkout you already know: make a session, redirect, wait for the webhook. The money is USDC and it never stops at Pantessa.</p>
+              <h2 className="pco-h2">One order, one pay page, one webhook.</h2>
+              <p className="pco-lede">The shape is the hosted card checkout you already know: make a session, redirect, wait for the webhook. The money goes from the buyer&rsquo;s wallet to yours and never stops at Pantessa.</p>
             </div>
             <ol className="pco-flow">
               {CHECKOUT_FLOW.map((s, i) => (
@@ -223,7 +230,7 @@ export default function CheckoutPage() {
                     )
                   })}
                 </dl>
-                {!stocks && <p className="pco-fine">{CHECKOUT_STOCK_OFF}</p>}
+                {stocks ? <p className="pco-fine">{CHECKOUT_SHARES_STEPS}</p> : <p className="pco-fine">{CHECKOUT_STOCK_OFF}</p>}
               </div>
               <ul className="pco-points">
                 {CHECKOUT_REVERSE.points.map(([lead, rest]) => (
@@ -351,16 +358,36 @@ export default function CheckoutPage() {
                   <Code text={CHECKOUT_AI_PROMPT} wrap copy="Copy prompt" />
                 </div>
               </div>
+              <div id="with-link">
+                <h3 className="pco-h3">No code: a pay link</h3>
+                <p className="pco-lede">
+                  Make a pay link on <SpineLink className="pco-link" href="/dashboard/checkout">Checkout settings</SpineLink> and send its address to anyone, by message, email or a button on your
+                  page. It carries a fixed price, or asks your own server for the price each time it is opened. It leads to the same pay page, and the same webhook tells you it was paid.
+                </p>
+              </div>
               <div id="with-http">
                 <h3 className="pco-h3">By hand, with plain HTTP</h3>
-                <p className="pco-lede">Any language that can send a request and check an HMAC can use Checkout. This is the whole call that makes an order.</p>
+                <p className="pco-lede">Any language that can send a request and check an HMAC can use Checkout. A webhook is a request Pantessa&rsquo;s server sends to yours when an order is paid. Three pieces: make the order, check the webhook on the raw body, read the order on your thank-you page.</p>
                 <Code text={CHECKOUT_CURL} />
+                <Code text={SNIPPET_CURL_READ} />
+                <p className="pco-lede">The webhook check, with nothing to install. Run it on the raw body, before anything parses it:</p>
+                <Code text={SNIPPET_VERIFY} />
+              </div>
+              <div id="with-next">
+                <h3 className="pco-h3">Next.js</h3>
+                <p className="pco-lede">Three files in the App Router: the order, the webhook, the thank-you page.</p>
+                <Code text={SNIPPET_NEXT_PAY} />
+                <Code text={SNIPPET_NEXT_WEBHOOK} />
+                <Code text={SNIPPET_NEXT_THANKS} />
+              </div>
+              <div id="with-express">
+                <h3 className="pco-h3">Express</h3>
+                <p className="pco-lede">One file. The webhook route comes before <code>express.json()</code>, so it sees the raw body.</p>
+                <Code text={SNIPPET_EXPRESS} />
               </div>
               <div id="with-npm">
-                <h3 className="pco-h3">By hand, with the npm package</h3>
-                <p className="pco-lede">
-                  The <code>pantessa</code> package has a typed client and a webhook check under <code>pantessa/checkout</code>. It needs version 1.2.0 or later.
-                </p>
+                <h3 className="pco-h3">With the npm package</h3>
+                <p className="pco-lede">{CHECKOUT_NPM_NOTE}</p>
                 <Code text={CHECKOUT_NPM} />
                 <Code text={CHECKOUT_SDK} />
               </div>
@@ -412,7 +439,7 @@ export default function CheckoutPage() {
             <h2 className="pco-h2">Take your first order today.</h2>
             <div className="pco-hero__doors" style={{ marginTop: 0 }}>
               <SpineLink className="pco-btn pco-btn--solid" href="/dashboard/checkout" data-journey="Checkout: settings">
-                Create your merchant
+                Create your store
               </SpineLink>
               <Link className="pco-btn pco-btn--ghost" href="/docs/checkout" data-journey="Checkout: read the reference">
                 Read the reference

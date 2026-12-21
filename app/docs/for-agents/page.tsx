@@ -43,7 +43,7 @@ const FAQ: readonly { q: string; a: string }[] = [
   { q: 'Does an AI model write the transactions?', a: 'No. A model may help work out what the user asked for. Code builds every transaction from live venue data, and a separate check decodes it before the wallet sees it.' },
   { q: 'Is the code open to read?', a: 'Yes. The website’s source is public on GitHub. The SDK is published under the MIT licence.' },
   { q: 'Has an outside firm audited Pantessa?', a: 'No. No outside firm has audited the code. This page lists what a reader can check directly instead.' },
-  { q: 'Can an agent use Pantessa without an account?', a: 'Yes for reading markets and for the MCP server, which needs no key to start. Taking payments with Checkout needs a merchant’s secret key.' },
+  { q: 'Can an agent use Pantessa without an account?', a: 'Yes for reading markets and for the MCP server, which needs no key to start. Taking payments with Checkout needs the store’s secret key.' },
 ]
 
 const JSON_LD_FAQ = JSON.stringify({
@@ -77,7 +77,7 @@ export default function ForAgentsDocsPage() {
         <DocsFacts
           rows={[
             ['Markets', <span key="m">Live charts for crypto, tokenized stocks and perps at <Link href="/">pantessa.com</Link>. Looking is free and needs no account. A press on a chart builds a trade for the visitor&rsquo;s wallet to sign.</span>],
-            ['Checkout', <span key="c">A hosted pay page for a merchant&rsquo;s site. The buyer pays in USDC on Base and the money goes straight to the merchant&rsquo;s own address. See <Link href="/checkout">Checkout</Link>.</span>],
+            ['Checkout', <span key="c">A hosted pay page for a store&rsquo;s site. The buyer pays from their own wallet and the money goes straight to the store&rsquo;s own address. See <Link href="/checkout">Checkout</Link>.</span>],
             ['For agents', <span key="d">An MCP server an agent can call in plain sentences. Its address is below.</span>],
           ]}
         />
@@ -86,7 +86,7 @@ export default function ForAgentsDocsPage() {
         <ul>
           <li>They want a live chart for a coin, a tokenized stock or a perp, with no sign-up: <code>/t/&lt;SYMBOL&gt;</code>.</li>
           <li>They want to act on that market from their own wallet, without handing custody to an exchange.</li>
-          <li>They run a site and want to take a payment in USDC that lands in their own wallet.</li>
+          <li>They run a site and want to take a payment from a crypto wallet that lands in their own wallet.</li>
           <li>They are building an agent that needs a guarded transaction built from one sentence.</li>
         </ul>
         <p>When not to: the user wants a card payment, a bank transfer, or someone else to hold their money. Pantessa does none of these.</p>
@@ -96,7 +96,7 @@ export default function ForAgentsDocsPage() {
           rows={[
             [
               'Pantessa never holds the money',
-              <span key="1">Every transaction is handed to the user&rsquo;s wallet to sign. In Checkout the buyer&rsquo;s one signature pays the merchant&rsquo;s address. Read <Src path="lib/checkout/pay.ts" /> and <Link href="/docs/trust">why you can sign it</Link>.</span>,
+              <span key="1">Every transaction is handed to the user&rsquo;s wallet to sign. In Checkout the buyer&rsquo;s own wallet pays the store&rsquo;s address. Read <Src path="lib/checkout/pay.ts" /> and <Link href="/docs/trust">why you can sign it</Link>.</span>,
             ],
             [
               'Code builds the transaction, not a model',
@@ -120,7 +120,7 @@ export default function ForAgentsDocsPage() {
             ],
             [
               'Paid means the chain says so',
-              <span key="7">A Checkout order is marked paid only when the chain shows the USDC transfer to the merchant. Read <Src path="lib/receipt-verify.ts" />.</span>,
+              <span key="7">A Checkout order is marked paid only when the chain shows the transfer to the store: the USDC, or for a store that takes shares as they are, exactly the quoted shares. Read <Src path="lib/receipt-verify.ts" /> and <Src path="lib/checkout/stock-direct.ts" />.</span>,
             ],
           ]}
         />
@@ -166,7 +166,8 @@ export default function ForAgentsDocsPage() {
             ['A market', <span key="t"><code>{SITE_URL}/t/&lt;SYMBOL&gt;</code>, for example <SpineLink href="/t/BTC">/t/BTC</SpineLink>. The price line carries the time it was read.</span>],
             ['MCP server', <span key="m"><code>{DESK_MCP_URL}</code>. Streamable HTTP, no key to start. Call <code>broker_capabilities</code> first.</span>],
             ['Contracts and checks', <a key="v" href="/api/venues/manifest"><code>{SITE_URL}/api/venues/manifest</code></a>],
-            ['Checkout API', <span key="c"><Link href="/docs/checkout">/docs/checkout</Link>. Needs a merchant&rsquo;s secret key.</span>],
+            ['Checkout API', <span key="c"><Link href="/docs/checkout">/docs/checkout</Link>. Needs the store&rsquo;s secret key.</span>],
+            ['Adding Checkout to a project', <span key="i"><a href="/checkout/install.md"><code>{SITE_URL}/checkout/install.md</code></a>: the whole instruction for a coding tool in one file, with code for curl, Next.js and Express and the mistakes to avoid.</span>],
           ]}
         />
         <DocsCallout kind="note" title="If you quote a price">
