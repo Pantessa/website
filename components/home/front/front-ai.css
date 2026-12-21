@@ -7,12 +7,12 @@
    Colour roles: --accent is chrome and the address inside the line; --up appears only where something is DONE (the
    log's last row, a copy that landed). */
 
-.hfa { --hfa-gap: clamp(32px, 5cqi, 56px); }
+.hfa { --hfa-gap: var(--hf-gap); }
 
 /* ── The line: the section's one hero object. The cut card with the brand edge; the line in mono, large. ── */
-.hfa-line { --sk-edge: var(--accent); --sk-fill: var(--surf-1); --sk-cut: 14px; display: flex; flex-direction: column; gap: var(--sp-5); margin-top: var(--sp-6); padding: var(--sp-5) 20px; }
+.hfa-line { --sk-edge: var(--accent); --sk-fill: var(--surf-1); --sk-cut: 14px; display: flex; flex-direction: column; gap: var(--sp-5); margin-top: var(--hf-gap); padding: var(--sp-5) 20px; }
 .hfa-line__main { min-width: 0; }
-.hfa-line__label { margin: 0 0 var(--sp-2); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted); }
+.hfa-line__label { margin-bottom: var(--sp-2); }
 .hfa-line__text { margin: 0; font-size: clamp(17px, 2.15cqi, 24px); line-height: 1.42; letter-spacing: -0.01em; color: var(--fg); overflow-wrap: break-word; text-wrap: balance; }
 .hfa-line__url { color: var(--accent); }
 .hfa-line__copy { width: 100%; min-height: 48px; }
@@ -25,7 +25,7 @@
 .hfa-copy--line { min-height: 44px; padding: 0 var(--sp-4); border: 0; background: none; color: var(--fg); font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .hfa-copy--line:hover { color: var(--accent); }
 .hfa-copy--line[data-copied='1'] { color: var(--up); }
-.hfa-copy--line:focus-visible, .hfa-term__replay:focus-visible, .hfa-ways__seg > button:focus-visible, .hfa-way__prompt > summary:focus-visible, .hfa-code pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hfa-copy--line:focus-visible, .hfa-term__replay:focus-visible, .hfa-ways__seg > button:focus-visible, .hfa-way__prompt > summary:focus-visible, .hfa-code > summary:focus-visible, .hfa-code pre:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .hfa-fine { margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
 .hfa-link { color: var(--accent); }
@@ -64,7 +64,7 @@
 
 /* ── The ways in: the kit's segmented control, four equal cells, and one panel at a time. Every panel is in the
       layout (the unpicked ones only invisible), so the block is as tall as its tallest panel and never jumps. ── */
-.hfa-ways__label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted); }
+.hfa-ways__label { margin-bottom: var(--sp-3); }
 .hfa-ways__seg { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); width: 100%; }
 .hfa-ways__seg > button { min-height: 44px; padding: 0 6px; font-size: var(--fs-xs); white-space: nowrap; }
 .hfa-ways__panels { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--sp-5); }
@@ -85,24 +85,30 @@
 .hfa-way__prompt > pre { margin: 0; max-height: 320px; padding: var(--sp-3) var(--sp-4) var(--sp-4); overflow: auto; border-top: 1px solid var(--line); font-size: var(--fs-sm); line-height: 1.6; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .hfa-left { margin-top: var(--sp-6); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
-.hfa-left__label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted); }
+.hfa-left__label { margin-bottom: var(--sp-3); }
 .hfa-left__list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); }
 .hfa-left__list > li { display: grid; grid-template-columns: 2ch minmax(0, 1fr); column-gap: var(--sp-3); }
 .hfa-left__n { color: var(--muted-2); }
-.hfa-left__link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: var(--sp-1); font-size: var(--fs-base); }
+.hfa-left__link { margin-top: var(--sp-1); }
 
-/* ── Read it first: the two calls, and the door to the reference. Code scrolls inside its own box. ── */
+/* ── Read it first: the door to the reference, and the two calls folded behind one press (a closed bar until
+      asked for). On a wide front no line of the code scrolls; on a narrow one its long lines wrap. ── */
 .hfa-read { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-top: var(--hfa-gap); padding-top: var(--hfa-gap); border-top: 1px solid var(--line); align-items: start; }
 .hfa-read__words { min-width: 0; }
-.hfa-read__label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted); }
-.hfa-read__h3 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
+.hfa-read__label { margin-bottom: var(--sp-3); }
 .hfa-read__body { margin: var(--sp-3) 0 0; max-width: 34em; font-size: var(--fs-base); line-height: 1.55; color: var(--muted); }
-.hfa-door { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: var(--sp-2); font-size: var(--fs-base); font-weight: 600; color: var(--accent); }
-.hfa-door:hover, .hfa-door:focus-visible { text-decoration: underline; }
+.hfa-door { margin-top: var(--sp-2); }
 .hfa-code { min-width: 0; border: 1px solid var(--line); background: var(--surf-1); }
-.hfa-code__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-left: var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-.hfa-code__bar > .hfa-copy { flex: none; border-left: 1px solid var(--line); }
-.hfa-code pre { margin: 0; padding: var(--sp-4); overflow-x: auto; overscroll-behavior-x: contain; font-size: var(--fs-sm); line-height: 1.7; color: var(--fg); white-space: pre; tab-size: 2; }
+.hfa-code__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--sp-4); min-height: 48px; padding: var(--sp-3) var(--sp-4); list-style: none; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hfa-code__bar::-webkit-details-marker { display: none; }
+.hfa-code__show { color: var(--fg); white-space: nowrap; }
+.hfa-code__show::after { content: '+'; display: inline-block; width: 1.4em; text-align: right; font-size: var(--fs-base); letter-spacing: 0; }
+.hfa-code[open] .hfa-code__show::after { content: '−'; }
+.hfa-code__bar:hover .hfa-code__show { color: var(--accent); }
+.hfa-code[open] > .hfa-code__bar { border-bottom: 1px solid var(--line); }
+.hfa-code__foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); }
+.hfa-code__foot > .hfa-copy { border-left: 1px solid var(--line); }
+.hfa-code pre { margin: 0; padding: var(--sp-4); font-size: var(--fs-sm); line-height: 1.7; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 .hfa-code__c { color: var(--muted); }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -121,7 +127,7 @@
   .hfa-line__copy { width: auto; min-width: 168px; flex: none; }
   .hfa-ways__seg > button { padding: 0 var(--sp-3); font-size: var(--fs-sm); }
   .hfa-term__body { padding: var(--sp-5); }
-  .hfa-code pre { padding: 20px var(--sp-5); font-size: var(--fs-md); }
+  .hfa-code pre { padding: 20px var(--sp-5); overflow-x: auto; overscroll-behavior-x: contain; font-size: var(--fs-md); white-space: pre; overflow-wrap: normal; }
 }
 
 /* ── Wide: the terminal beside the ways in. ── */
@@ -135,4 +141,5 @@
 /* ── The words beside the code only where the code's longest line still fits its box without scrolling. ── */
 @container front (min-width: 1200px) {
   .hfa-read { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr); column-gap: 56px; }
+  .hfa-read__words { grid-row: 1; }
 }

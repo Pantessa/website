@@ -1,13 +1,13 @@
 'use client'
 
-// The try-it of "Make a pay link" (./FrontLink): type a title and an amount, watch the link and the payer's page.
+// The try-it of "Make a pay link" (./FrontLink): type a title and an amount, watch the link and the buyer's page.
 //
 // IT CREATES NOTHING. There is no fetch in this file and no form is submitted: the fields are local state, and
 // the two drawings are redrawn from it. The link's address is drawn with dots where an id would be, so it cannot be
 // copied or opened as a real one.
 //
 // What it draws is what a real link has, and no more:
-//   · the payer's page is components/checkout/OpenPayLink's own states and words: the shop's name, what the payment
+//   · the buyer's page is components/checkout/OpenPayLink's own states and words: the shop's name, what the payment
 //     is for, the amount when the link has one ("$400.00" or "€400.00", as that page writes money), one button;
 //   · with no amount a real link asks the shop's own server for the price, so the drawing switches to that state and
 //     the form says plainly that this needs a server;
@@ -57,7 +57,7 @@ export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCen
   return (
     <div className="hfl-try" data-hfl-try data-priced={fixed ? 'fixed' : 'quote'}>
       <form className="hfl-form" onSubmit={(e) => e.preventDefault()} noValidate>
-        <p className="hfl-form__tag mono">{w.tag}</p>
+        <p className="hf-sub hfl-form__tag mono">{w.tag}</p>
         <label className="hfl-label mono" htmlFor={`${id}-shop`}>
           {w.shop}
         </label>
@@ -124,7 +124,7 @@ export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCen
           </p>
         </div>
 
-        {/* The page a payer opens. */}
+        {/* The page a buyer opens. */}
         <div className="hfl-page sk-card sk-card--raised" role="img" aria-label={alt}>
           <p className="hfl-page__bar mono">
             <span className="hfl-page__label">{w.pageLabel}</span>

@@ -27,7 +27,7 @@ export default function AiWays() {
 
   return (
     <div className="hfa-ways">
-      <p className="hfa-ways__label mono" id="hfa-ways-label">
+      <p className="hf-sub hfa-ways__label mono" id="hfa-ways-label">
         {AI_WAYS_LABEL}
       </p>
       <div className="hfa-ways__seg sk-seg" role="tablist" aria-labelledby="hfa-ways-label" onKeyDown={onKey}>

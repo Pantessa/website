@@ -13,6 +13,8 @@
 // Each seat below is one file with one owner. A seat keeps its exported props.
 
 import LandingLink from '@/components/home/LandingLink'
+// The shared sheet first: a seat's own sheet loads after it and tunes a shared class with one class of its own.
+import './front.css'
 import FrontHero from './FrontHero'
 import FrontStart from './FrontStart'
 import FrontAi from './FrontAi'
@@ -20,7 +22,6 @@ import FrontLink from './FrontLink'
 import FrontFits from './FrontFits'
 import FrontTrust from './FrontTrust'
 import FrontBridge from './FrontBridge'
-import './front.css'
 
 export interface FrontSeatProps {
   /** lib/checkout/spec stockSourcesOn(): tokenized stocks are a way to pay on this server. */

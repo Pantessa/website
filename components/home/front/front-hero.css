@@ -4,14 +4,15 @@
    Sized by the front's width (`@container front`), never the viewport. Tokens only, so light mode comes free.
    Flat fills, hairlines, hard edges: no gradient, glow, shadow or blur. */
 
-/* (Two classes: front.css loads after this sheet and sets the shared section padding with one.) */
 .hf-sec.hfh-sec { padding-top: clamp(32px, 5.5cqi, 80px); padding-bottom: clamp(40px, 6cqi, 88px); }
 
 /* Wide: the words and the facts are one column, centred against the picture, which spans every row. */
-.hfh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-rows: 1fr auto auto 1fr; grid-template-areas: ". flow" "text flow" "facts flow" ". flow"; column-gap: clamp(32px, 5cqi, 72px); }
+.hfh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-rows: 1fr auto auto auto 1fr; grid-template-areas: ". flow" "text flow" "facts flow" "market flow" ". flow"; column-gap: clamp(32px, 5cqi, 72px); }
 .hfh__text { grid-area: text; min-width: 0; }
 .hfh > .hff { grid-area: flow; }
 .hfh__facts { grid-area: facts; }
+.hfh__market { grid-area: market; margin: var(--sp-3) 0 0; font-size: var(--fs-md); }
+.hfh__market .hf-door { font-size: inherit; }
 
 /* The one headline. The words it is about take the brand's magenta: the block's one hot moment. */
 /* A step under the shared display size, so the claim sets in two lines beside the picture. */
@@ -21,11 +22,6 @@
 
 /* Two doors: the one filled thing in the block, and a quiet way down the page. */
 .hfh__doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-6); }
-.hfh__go { min-height: 48px; padding: 0 22px; }
-.hfh__go:hover { filter: brightness(1.08); }
-.hfh__how { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; font-size: var(--fs-base); font-weight: 600; color: var(--fg); text-decoration: none; outline: none; }
-.hfh__how span { color: var(--accent); }
-.hfh__how:hover, .hfh__how:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
 
 /* Three facts on one hairline. */
 .hfh__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); margin: clamp(32px, 4.5cqi, 56px) 0 0; padding: var(--sp-5) 0 0; border-top: 1px solid var(--line); list-style: none; }
@@ -35,7 +31,7 @@
 
 /* One column: the picture goes under the words. */
 @container front (max-width: 900px) {
-  .hfh { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "text" "flow" "facts"; }
+  .hfh { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "text" "flow" "facts" "market"; }
   .hfh > .hff { justify-self: center; width: 100%; max-width: 520px; margin-top: var(--sp-6); }
 }
 
