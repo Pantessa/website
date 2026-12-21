@@ -103,6 +103,43 @@ export async function checkoutLinkPins(check: Check): Promise<void> {
   )
   const css = src('components/checkout/checkout.css')
   check('pay link (styles): the new classes keep the pay page\'s own prefix', /\.cko__what \{/.test(css) && /\.cko__says \{/.test(css))
+
+  // ── No return page: Pantessa's thank-you page, decided on the server (merchant-start, 2026-12-21) ──
+  const T = 'https://www.pantessa.com/pay/thanks'
+  const noReturn = L.linkDraftOf({ title: 'A stay', amount: '40', currency: 'USD' }, false, env, { thanksUrl: T })
+  const blankReturn = L.linkDraftOf({ title: 'A stay', amount: '40', currency: 'USD', successUrl: '   ' }, false, env, { thanksUrl: T })
+  const ownReturn = L.linkDraftOf({ title: 'A stay', amount: '40', currency: 'USD', successUrl: 'https://shop.example/done' }, false, env, { thanksUrl: T })
+  const noThanks = L.linkDraftOf({ title: 'A stay', amount: '40', currency: 'USD' }, false, env)
+  check(
+    'pay link (thank-you page): a link with no return page (missing or blank) is stored with this site\'s thank-you page as its full https address; a return page given is kept; with no thank-you address handed in, a missing return page is still refused; the address passes the same check every order\'s success address meets, and the pay page\'s ?order= lands on it',
+    noReturn.ok && noReturn.data.successUrl === T && blankReturn.ok && blankReturn.data.successUrl === T && ownReturn.ok && ownReturn.data.successUrl === 'https://shop.example/done' && !noThanks.ok &&
+      S.returnUrlOf(T, env).ok && S.successRedirect(T, 'co_abc') === `${T}?order=co_abc` && L.thanksUrlOf('https://www.pantessa.com/') === T &&
+      L.isThanksUrl(T, ['https://www.pantessa.com']) && !L.isThanksUrl('https://evil.example/pay/thanks', ['https://www.pantessa.com']) && !L.isThanksUrl('https://shop.example/done', ['https://www.pantessa.com']),
+    JSON.stringify([noReturn, blankReturn, noThanks]).slice(0, 240),
+  )
+  const tooSmall = L.linkDraftOf({ title: 'A stay', amount: '0.50', currency: 'USD' }, false, env, { thanksUrl: T })
+  const tooBig = L.linkDraftOf({ title: 'A stay', amount: '50000.01', currency: 'USD' }, false, env, { thanksUrl: T })
+  const euroSmall = L.linkDraftOf({ title: 'A stay', amount: '0.90', currency: 'EUR' }, false, env, { thanksUrl: T, usdPerEur: 1.05 })
+  const euroOk = L.linkDraftOf({ title: 'A stay', amount: '0.96', currency: 'EUR' }, false, env, { thanksUrl: T, usdPerEur: 1.05 })
+  const edges = [L.linkDraftOf({ title: 'A stay', amount: '1', currency: 'USD' }, false, env, { thanksUrl: T }), L.linkDraftOf({ title: 'A stay', amount: '50000', currency: 'USD' }, false, env, { thanksUrl: T })]
+  check(
+    'pay link (limits): a link nobody could pay is refused when it is MADE, with a plain sentence (too small under 1 dollar, too large over 50,000); a euro amount is weighed at the rate handed in; the edges themselves are fine',
+    !tooSmall.ok && /too small to pay\. A payment is at least 1 US dollar\./.test(tooSmall.error) && !tooBig.ok && /too large for one payment\. A payment is at most 50,000 US dollars\./.test(tooBig.error) && !euroSmall.ok && /euros/.test(euroSmall.error) && euroOk.ok && edges.every((e) => e.ok) && S.MIN_ORDER_CENTS === 100 && S.MAX_ORDER_CENTS === 5_000_000,
+    JSON.stringify([tooSmall, tooBig, euroSmall, euroOk]).slice(0, 240),
+  )
+  const route = src('app/api/checkout/links/route.ts')
+  check('pay link (thank-you page, route): the route hands linkDraftOf the thank-you address built on the server from this site\'s origin (a local drill only on localhost), never from the request body', /linkDraftOf\(body, !!who\.merchant\.quoteUrl, process\.env, \{ thanksUrl: thanksUrlOf\(origin\), usdPerEur: rate \}\)/.test(route) && /const origin = linkOrigin\(req\.nextUrl\)/.test(route) && /localUrlsOk\(env\) && requestUrl\.protocol === 'http:' && \(requestUrl\.hostname === 'localhost' \|\| requestUrl\.hostname === '127\.0\.0\.1'\)\) return requestUrl\.origin\s+return SITE_URL/.test(links))
+  const thanks = src('app/pay/thanks/ThanksView.tsx') + src('app/pay/thanks/page.tsx')
+  check(
+    'pay link (thank-you page, sources): it reads only the order\'s public view, from an id it checks first; it never names the metadata, the reference, the payer or the payout address, names no payment company and no fee, is not indexed, and has a screen for paid, being confirmed, not paid yet, ran out of time, did not go through, and not found',
+    (thanks.match(/fetch\(/g) ?? []).length === 1 && /fetch\(`\/api\/checkout\/orders\/\$\{orderId\}\/public`/.test(thanks) && /\^co_\[a-z0-9\]\{24\}\$/.test(thanks) && !/metadata|reference|payer|payoutAddress|txHash|prisma|findOrder/i.test(thanks.replace(/^\s*\/\/.*$/gm, '').replace("import type { Metadata } from 'next'", '').replace('export const metadata: Metadata', '')) && !/stripe|paypal|visa|mastercard|coinbase|robinhood|\bfee\b|instant/i.test(thanks) && /index: false/.test(thanks) &&
+      ['paid', 'processing', 'expired', 'failed', 'unknown', 'unreachable'].every((st) => thanks.includes(`state="${st}"`)) && /o\.status === 'open' \|\| o\.status === 'funding'/.test(thanks),
+  )
+  const panel = ['LinksPanel', 'LinkForm', 'LinkMade', 'LinkList'].map((f) => src(`components/dashboard/checkout/${f}.tsx`)).join('\n')
+  check(
+    'pay link (dashboard): the QR code is drawn in the browser by qrcode.react (no request to anyone), the return page is optional, and no stock word, payment company or fee is on the form',
+    /from 'qrcode\.react'/.test(panel) && /<QRCodeSVG /.test(panel) && !/api\.qrserver|chart\.googleapis|quickchart|<img[^>]+qr/i.test(panel) && !/id="cko-link-success"[^>]*required/.test(panel) && /\(optional\)/.test(panel) && !/stripe|paypal|robinhood|\bstock|\bshares?\b|\bfee\b|instant/i.test(panel),
+  )
 }
 
 /** The money path, against the TEST database and the payment double, with this file's own quote server. */
@@ -319,6 +356,49 @@ export async function checkoutQuoteSignPins(check: Check, BASE: string): Promise
   }
 }
 
+/**
+ * Making a link from the dashboard, against a running server: a throwaway wallet's session (minted with the server's
+ * own SESSION_SECRET) and a store for it. A link with no return page is stored with this server's thank-you page, a
+ * link below the minimum is refused at creation, the list counts payments, and the thank-you page answers with no
+ * order. Nothing here moves money; the store and its links are removed.
+ */
+export async function checkoutLinkMakeServedPins(check: Check, BASE: string): Promise<void> {
+  const NAME = 'pay link (make, served): the owner\'s session makes a link with no return page, stored with this server\'s own /pay/thanks; a link for 0.50 is refused when it is made, with the plain sentence; the list says how many times each link was paid; the thank-you page with no order says it cannot find the payment and is not indexed'
+  let sessionSecret = process.env.SESSION_SECRET ?? ''
+  if (!sessionSecret && existsSync('.env.local')) sessionSecret = (/^SESSION_SECRET=(.*)$/m.exec(readFileSync('.env.local', 'utf8'))?.[1] ?? '').trim().replace(/^"|"$/g, '')
+  if (!sessionSecret) return check(NAME, false, 'no SESSION_SECRET to mint a session with')
+  const { SignJWT } = await import('jose')
+  const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts')
+  const prisma = (await import('../lib/db')).default
+  const owner = privateKeyToAccount(generatePrivateKey())
+  const merchantId = `cm_pinm${randomBytes(6).toString('hex')}`
+  const token = await new SignJWT({ address: owner.address.toLowerCase() }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('10m').sign(new TextEncoder().encode(sessionSecret))
+  const H = { 'content-type': 'application/json', cookie: `yf_session=${token}`, 'x-yf-internal-run': '1' }
+  try {
+    await prisma.checkoutMerchant.create({ data: { id: merchantId, owner: owner.address.toLowerCase(), name: 'Pin Links', payoutAddress: addr(), webhookUrl: null, quoteUrl: null, webhookSecret: 'whsec_pinm' } })
+    const made = await fetch(`${BASE}/api/checkout/links`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pin: a table for two', amount: '40', currency: 'USD', successUrl: '' }) })
+    const link = (await made.json().catch(() => ({}))) as { url?: string; successUrl?: string; thanksPage?: boolean; paidCount?: number }
+    const small = await fetch(`${BASE}/api/checkout/links`, { method: 'POST', headers: H, body: JSON.stringify({ title: 'Pin: too small', amount: '0.50', currency: 'USD' }) })
+    const smallBody = (await small.json().catch(() => ({}))) as { error?: string }
+    const list = (await (await fetch(`${BASE}/api/checkout/links`, { headers: H })).json().catch(() => ({}))) as { links?: { paidCount?: number }[] }
+    const thanks = await fetch(`${BASE}/pay/thanks`)
+    const thanksHtml = await thanks.text()
+    const origin = new URL(BASE).origin
+    const wantThanks = [`${origin}/pay/thanks`, 'https://www.pantessa.com/pay/thanks']
+    check(
+      NAME,
+      made.status === 201 && wantThanks.includes(link.successUrl ?? '') && link.thanksPage === true && link.paidCount === 0 &&
+        small.status === 400 && /too small to pay/.test(smallBody.error ?? '') && (await prisma.checkoutPayLink.count({ where: { merchantId } })) === 1 &&
+        list.links?.length === 1 && list.links[0].paidCount === 0 &&
+        thanks.status === 200 && /noindex/.test(thanksHtml) && /data-cko-thanks="unknown"/.test(thanksHtml) && /We cannot find this payment/.test(thanksHtml),
+      `made ${made.status} ${link.successUrl} small ${small.status} ${smallBody.error ?? ''} thanks ${thanks.status}`,
+    )
+  } finally {
+    await prisma.checkoutPayLink.deleteMany({ where: { merchantId } }).catch(() => {})
+    await prisma.checkoutMerchant.deleteMany({ where: { id: merchantId } }).catch(() => {})
+  }
+}
+
 // ── On its own ──
 if (process.argv[1]?.endsWith('checkout-link-pins.ts')) {
   if (!process.env.DATABASE_URL && existsSync('.env.local')) {
@@ -340,6 +420,7 @@ if (process.argv[1]?.endsWith('checkout-link-pins.ts')) {
     const BASE = (process.env.BASE ?? '').replace(/\/+$/, '')
     if (BASE) await checkoutLinkServedPins(check, BASE)
     if (BASE) await checkoutQuoteSignPins(check, BASE)
+    if (BASE) await checkoutLinkMakeServedPins(check, BASE)
     console.log(`\ncheckout link pins: ${pass} passed, ${fail} failed${BASE ? '' : ' (served routes not walked: no BASE)'}\n`)
     process.exit(fail ? 1 : 0)
   })().catch((e) => {

@@ -22,6 +22,12 @@ export interface PayLink {
   active: boolean
   createdAt: string
   livemode: boolean
+  /** Where the buyer goes after paying. */
+  successUrl?: string
+  /** The buyer ends on Pantessa's own thank-you page (no return page was given). */
+  thanksPage?: boolean
+  /** Orders paid through this link, when the server could count them. */
+  paidCount?: number
 }
 export interface Order {
   id: string
