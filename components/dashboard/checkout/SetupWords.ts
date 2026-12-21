@@ -1,0 +1,173 @@
+// The words of the store's first run and its settled view (/dashboard/checkout). One file so the page, its cards and
+// the home page's drawings of these screens (components/home/front/copy-start.ts) read the same sentences.
+//
+// Rules these words keep: the visible word is "store" (the API and the database say merchant); no price for
+// Checkout; nothing about how long a payment takes; a word about stock tokens only where the server offers them;
+// plain words, and "webhook" is explained the first time it is met.
+
+/** The four steps of the first run, as the stepper names them. */
+export const SETUP_STEPS = ['Name', 'Payout', 'Keys', 'Next'] as const
+
+export const SETUP = {
+  h1: 'Checkout',
+  sub: 'Take a payment in USDC on your own site, or with a pay link and no site at all. The money goes from the buyer straight to your address. Pantessa never holds it.',
+  // Step 1
+  nameTitle: 'Name your store',
+  nameLabel: 'Name buyers see',
+  nameHint: 'Buyers read this on the pay page, beside the amount. Use the name they know you by. You can change it later.',
+  namePreview: 'On the pay page',
+  nameNext: 'Next',
+  nameShort: 'Give the store a name of 2 to 60 characters.',
+  // Step 2
+  payoutTitle: 'Where the money goes',
+  payoutLabel: 'Payout address (a wallet you control on Base)',
+  payoutNote: 'Every order is paid here, in USDC on Base. Check it twice: a payment to a wrong address cannot be taken back.',
+  payoutLater: 'Changing it later asks your wallet for a signature.',
+  payoutFromSession: 'Filled in with the wallet you signed in with. Paste another address if you want to be paid somewhere else.',
+  payoutUseMine: 'Use the wallet I signed in with',
+  payoutCheck: 'Read it back',
+  payoutBad: 'That is not a full address. It starts with 0x and has 40 more characters.',
+  back: 'Back',
+  create: 'Open my store',
+  creating: 'Opening your store',
+  failed: 'The store was not opened. Nothing was saved.',
+  offline: 'That did not reach Pantessa. Check your connection and try again. Nothing was saved.',
+} as const
+
+export const KEYS = {
+  title: 'Your two secrets',
+  lede: 'Your server needs two things to take orders: a secret key to make them, and a webhook secret to check that a message saying "paid" is really from Pantessa. A pay link needs neither.',
+  once: 'Each is shown once. Copy both now, into your server only, never into a page or an app.',
+  keyLabel: 'Secret key',
+  keyEnv: 'PANTESSA_API_KEY',
+  keyMake: 'Make my secret key',
+  keyMaking: 'Making your key',
+  keyNone: 'No key yet. One press makes it and shows it here.',
+  keyExists: 'This account already has its key. It was shown when it was made. If you do not have it, roll it for a new one.',
+  keyRoll: 'Roll key',
+  keyRollConfirm: 'Rolling makes a new key and stops the old one at once. Anything that uses the old key will need the new one.',
+  keyRollYes: 'Roll it now',
+  keyFailed: 'The key was not made. Nothing changed.',
+  hookLabel: 'Webhook secret',
+  hookEnv: 'PANTESSA_WEBHOOK_SECRET',
+  hookHidden: 'Shown once, when it was made. If you do not have it, make a new one.',
+  hookNew: 'New webhook secret',
+  hookNewConfirm: 'A new secret stops the old one at once. Until your server has the new one it will refuse every message from Pantessa.',
+  hookNewYes: 'Make a new one now',
+  hookFailed: 'A new secret was not made. Nothing changed.',
+  cancel: 'Cancel',
+  copy: 'Copy',
+  copied: 'Copied',
+  envTitle: 'Ready to paste into your .env',
+  envCopy: 'Copy both lines',
+  envPartKey: 'paste-your-secret-key',
+  envPartHook: 'paste-your-webhook-secret',
+  envPartNote: 'One of the two is not on screen, so its line holds a placeholder. Put your own value there.',
+  aiTitle: 'Or hand it to your AI coding tool',
+  aiNote: 'Paste this one line into the tool, in your project. It reads the two names above from your .env.',
+  lost: 'Lost one later? Roll key makes a new secret key. New webhook secret makes a new webhook secret. The old one stops at once.',
+  saved: 'I have saved them',
+  savedNote: 'After this they are not shown again.',
+  skip: 'I only want pay links',
+} as const
+
+export const NEXT = {
+  title: 'Your store',
+  justOpened: 'Your store is open. Here is what you have, and what is next.',
+  live: 'Open',
+  paused: 'Paused',
+  test: 'Test mode',
+  nextLabel: 'Next',
+  done: 'Done',
+  todo: 'Not yet',
+  optional: 'Optional',
+  store: 'Store opened',
+  key: 'Secret key made',
+  keyUsed: 'Your server has used the key',
+  hook: 'Webhook address set',
+  hookWhat: 'A webhook is a message Pantessa sends to your server the moment an order is paid.',
+  test1: 'First test event received',
+  test1What: 'Send a test event to see that your server hears Pantessa, before a buyer is involved.',
+  goTest: 'Send a test event',
+  link: 'First pay link made',
+  paid: 'First paid order',
+  paidNone: 'No order has been paid yet.',
+  goKey: 'Make the key',
+  goHook: 'Add the address',
+  goLink: 'Make a pay link',
+  goOrders: 'See orders',
+  paidTo: 'Paid to',
+} as const
+
+export const SETTINGS = {
+  title: 'Store settings',
+  save: 'Save',
+  saved: 'Saved.',
+  failed: 'That did not save. Nothing changed.',
+  offline: 'That did not save. Check your connection and try again.',
+  nameTitle: 'Name',
+  nameWhat: 'The name buyers see on the pay page.',
+  payoutTitle: 'Payout address',
+  payoutWhat: 'Where every new order is paid, in USDC on Base. Orders already made keep the address they were made with.',
+  payoutChange: 'Change address',
+  payoutNew: 'New payout address',
+  payoutConfirmTitle: 'Check the new address',
+  payoutConfirm: 'Orders made from now on are paid to the new address. A payment to a wrong address cannot be taken back. Your wallet signs this change, so a stolen sign-in alone cannot move your money.',
+  payoutFrom: 'Now',
+  payoutTo: 'New',
+  payoutYes: 'Sign and change',
+  payoutDone: 'Saved. Orders made from now on are paid to the new address. Orders already made keep the old one.',
+  payoutNoWallet: 'Your wallet is not connected in this tab, so it cannot sign the change. Reload the page, sign in again, then try once more. Nothing was changed.',
+  payoutNoSign: 'You did not sign, so nothing was changed.',
+  payoutBad: 'The payout address is not a full address.',
+  hookTitle: 'Webhook address',
+  hookWhat: 'A webhook is a message Pantessa sends to your server the moment an order is paid. Give the https address on your server that should receive it. Leave it empty if you have no server: paid orders still show on this page.',
+  hookLabel: 'Webhook address (optional, https)',
+  quoteTitle: 'Quote address',
+  quoteWhat: 'Only for a pay link with no fixed amount. When someone opens one, Pantessa asks this address on your server for the price. It never decides where the money goes. Changing it asks your wallet for a signature.',
+  quoteLabel: 'Quote address (optional, https)',
+  quoteNoWallet: 'Your wallet is not connected in this tab, so it cannot sign the change. Reload the page, sign in again, then try once more. Nothing was changed.',
+  quoteAscii: 'The quote address must be written in plain ASCII characters.',
+  pauseTitle: 'Pause the store',
+  pauseWhat: 'While paused, no new order can be made and an open order cannot be paid. Nothing is deleted, and you can resume at any time.',
+  pause: 'Pause the store',
+  resume: 'Resume the store',
+  pausedNow: 'Paused. No new orders, and open orders cannot be paid.',
+  resumedNow: 'Resumed. The store takes orders again.',
+} as const
+
+/** Words about stock tokens. Drawn only while the server offers stocks, or while this store already has them on. */
+export const SETTINGS_STOCKS = {
+  title: 'Accept stock tokens as they are',
+  what: 'Off unless you turn it on. When it is on, a buyer who holds tokenized stocks on Robinhood Chain may send you the shares themselves in place of USDC. They arrive at this same payout address on Robinhood Chain, so it must be a plain wallet you control there. The number of shares is set from the last price read when the buyer presses, and after that the price risk is yours: the shares are not converted for you.',
+  on: 'Accept stock tokens',
+  off: 'Stop accepting stock tokens',
+  nowOn: 'On. A buyer may now pay with shares, sent to your payout address on Robinhood Chain.',
+  nowOff: 'Off. Every order is paid in USDC on Base again.',
+  stateOn: 'On',
+  stateOff: 'Off',
+  notHere: 'Stocks are not switched on on this server yet, so this has no effect for now.',
+} as const
+
+export const STATES = {
+  loading: 'Opening your store',
+  loadFailed: 'This page could not load your store.',
+  loadFailedWhat: 'Nothing was changed. Check your connection and try again.',
+  retry: 'Try again',
+  signedOut: 'Your sign-in has run out.',
+  signedOutWhat: 'Sign in again to see your store. Nothing was changed.',
+  signIn: 'Reload and sign in',
+  off: 'Checkout is not switched on on this server.',
+  offWhat: 'No store can be opened and no order can be paid here until it is. Nothing you see below can take a payment.',
+  invite: 'Checkout is by invitation on this server.',
+  inviteWhat: 'This wallet is not on the list yet. Write to hello@pantessa.com from the email you use for your business, and say which wallet you signed in with.',
+  inviteMail: 'Write to hello@pantessa.com',
+  test: (chain: string | null) => `Test mode on this server${chain ? ` (${chain})` : ''}. Orders made here are not real payments.`,
+  paused: 'This store is paused. No new order can be made and an open order cannot be paid.',
+} as const
+
+/** 0x52e1…9c40 */
+export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a)
+
+/** The two lines of the .env block. A value that is not on screen is a placeholder. */
+export const envBlock = (key: string | null, hook: string | null) => `${KEYS.keyEnv}=${key ?? KEYS.envPartKey}\n${KEYS.hookEnv}=${hook ?? KEYS.envPartHook}`
