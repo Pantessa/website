@@ -58,4 +58,6 @@
 @container front (max-width: 720px) {
   .hfr-fits, .hfr-cols { grid-template-columns: minmax(0, 1fr); }
   .hfr-h3 { font-size: 1.25rem; }
+  .hfr-list li { grid-template-columns: 24px minmax(0, 1fr); padding: var(--sp-4) 0; }
+  .hfr-doors { gap: 0 var(--sp-5); }
 }
