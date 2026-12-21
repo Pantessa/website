@@ -32,16 +32,17 @@ export default function FrontHero({ stocks }: FrontSeatProps) {
               {HERO_COPY.how} <span aria-hidden>↓</span>
             </a>
           </div>
-          <ul className="hfh__facts">
-            {HERO_COPY.facts.map(([term, rest]) => (
-              <li key={term} className="hfh__fact">
-                <b>{term}</b>
-                <span>{rest}</span>
-              </li>
-            ))}
-          </ul>
         </div>
+        {/* Between the doors and the facts in the HTML, so on a phone the picture comes before the fine print. */}
         <FrontFlow stocks={stocks} />
+        <ul className="hfh__facts">
+          {HERO_COPY.facts.map(([term, rest]) => (
+            <li key={term} className="hfh__fact">
+              <b>{term}</b>
+              <span>{rest}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )

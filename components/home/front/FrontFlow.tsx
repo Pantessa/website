@@ -56,6 +56,8 @@ export default function FrontFlow({ stocks }: FrontSeatProps) {
   return (
     <FlowPlayer className="hff" stocks={stocks} title={c.title} replayLabel={c.replay} pauseLabel={c.pause} ariaLabel={c.aria}>
       <div className="hff-stage sk-card">
+        {/* How far along the payment is: one line that grows a seventh with each beat. */}
+        <i className="hff-prog" aria-hidden />
         {/* 1 · THE SHOP: its own checkout, with a second button. */}
         <div className="hff-frame hff-a" data-beats="1">
           <Bar who={c.screens.shop} n="1" />
@@ -155,7 +157,7 @@ export default function FrontFlow({ stocks }: FrontSeatProps) {
         <div className="hff-frame hff-d" data-beats="5">
           <Bar who={c.screens.wallet} n="5" />
           <div className="hff-body">
-            <p className="hff-sign__title">{c.sign.title}</p>
+            <p className="hff-kicker mono">{c.sign.kicker}</p>
             <dl className="hff-sign__rows">
               {c.sign.rows.map(([k, v]) => (
                 <div key={k}>
@@ -230,7 +232,7 @@ export default function FrontFlow({ stocks }: FrontSeatProps) {
             <ol className="hff-col__does">
               {a.does.map((d) => (
                 <li key={d.n}>
-                  <button type="button" className="hff-do" data-flow-go={d.n} data-n={d.n}>
+                  <button type="button" className="hff-do" data-flow-go={d.n} data-n={d.n} aria-label={c.stepAria(d.n, d.text)}>
                     <span className="hff-do__n mono" aria-hidden>
                       <span>{d.n}</span>
                       <Tick />

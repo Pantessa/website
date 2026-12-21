@@ -4,13 +4,18 @@
    Sized by the front's width (`@container front`), never the viewport. Tokens only, so light mode comes free.
    Flat fills, hairlines, hard edges: no gradient, glow, shadow or blur. */
 
-.hfh-sec { padding-top: clamp(32px, 5.5cqi, 80px); padding-bottom: clamp(40px, 6cqi, 88px); }
+/* (Two classes: front.css loads after this sheet and sets the shared section padding with one.) */
+.hf-sec.hfh-sec { padding-top: clamp(32px, 5.5cqi, 80px); padding-bottom: clamp(40px, 6cqi, 88px); }
 
-.hfh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); align-items: center; column-gap: clamp(32px, 5cqi, 72px); row-gap: var(--sp-6); }
-.hfh__text { min-width: 0; }
+/* Wide: the words and the facts are one column, centred against the picture, which spans every row. */
+.hfh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); grid-template-rows: 1fr auto auto 1fr; grid-template-areas: ". flow" "text flow" "facts flow" ". flow"; column-gap: clamp(32px, 5cqi, 72px); }
+.hfh__text { grid-area: text; min-width: 0; }
+.hfh > .hff { grid-area: flow; }
+.hfh__facts { grid-area: facts; }
 
 /* The one headline. The words it is about take the brand's magenta: the block's one hot moment. */
-.hfh__h1 { max-width: 11em; }
+/* A step under the shared display size, so the claim sets in two lines beside the picture. */
+.hfh__h1 { font-size: clamp(2.25rem, 5.4cqi, 3.75rem); }
 .hfh__lead { color: var(--hot); }
 .hfh__lede { margin-top: var(--sp-5); max-width: 30em; text-wrap: pretty; }
 
@@ -30,14 +35,14 @@
 
 /* One column: the picture goes under the words. */
 @container front (max-width: 900px) {
-  .hfh { grid-template-columns: minmax(0, 1fr); }
-  .hfh__h1 { max-width: none; }
-  .hfh > .hff { justify-self: center; width: 100%; max-width: 520px; }
+  .hfh { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "text" "flow" "facts"; }
+  .hfh > .hff { justify-self: center; width: 100%; max-width: 520px; margin-top: var(--sp-6); }
 }
 
 /* A phone: the facts become three short lines, each on its own hairline. */
 @container front (max-width: 560px) {
-  .hfh__lede { margin-top: var(--sp-4); }
+  .hfh__lede { margin-top: 20px; }
+  .hfh > .hff { margin-top: var(--sp-5); }
   .hfh__doors { margin-top: var(--sp-5); }
   .hfh__go { flex: 1 1 auto; }
   .hfh__facts { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: var(--sp-5); padding-top: 0; }

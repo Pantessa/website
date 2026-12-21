@@ -30,6 +30,16 @@
 .hff[data-step='6'] .hff-e,
 .hff[data-step='7'] .hff-f { opacity: 1; visibility: visible; }
 
+/* How far along: a line on the bar's own hairline, a seventh longer each beat. Gone at rest. */
+.hff-prog { position: absolute; top: 37px; left: 1px; right: 1px; z-index: 1; height: 2px; background: var(--accent); transform: scaleX(1); transform-origin: 0 50%; opacity: 0; }
+.hff:not([data-state='rest']) .hff-prog { opacity: 1; }
+.hff[data-step='1'] .hff-prog { transform: scaleX(0.1429); }
+.hff[data-step='2'] .hff-prog { transform: scaleX(0.2857); }
+.hff[data-step='3'] .hff-prog { transform: scaleX(0.4286); }
+.hff[data-step='4'] .hff-prog { transform: scaleX(0.5714); }
+.hff[data-step='5'] .hff-prog { transform: scaleX(0.7143); }
+.hff[data-step='6'] .hff-prog { transform: scaleX(0.8571); }
+
 /* Whose screen this is, and which beat. */
 .hff-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); height: 38px; padding: 0 var(--sp-4) 0 18px; border-bottom: 1px solid var(--line); font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted-2); }
 .hff-bar__who { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); white-space: nowrap; }
@@ -97,8 +107,7 @@
 .hff-tile[data-used] { border-color: var(--accent); }
 
 /* ── 5 · the buyer's wallet: one signature ── */
-.hff-sign__title { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; }
-.hff-sign__rows { display: grid; margin: var(--sp-3) 0 0; border-top: 1px solid var(--line); }
+.hff-sign__rows { display: grid; margin: 0; border-top: 1px solid var(--line); }
 .hff-sign__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 9px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.4; }
 .hff-sign__rows dt { color: var(--muted); }
 .hff-sign__rows dd { margin: 0; font-weight: 500; text-align: right; }
@@ -117,7 +126,8 @@
 .hff-hook { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px var(--sp-3); border: 1px solid var(--line); background: var(--surf-1); font-size: var(--fs-sm); line-height: 16px; }
 .hff-hook__ev { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 .hff-hook__ok { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--up); white-space: nowrap; }
-.hff-done { margin-top: 22px; }
+.hff-done { margin: auto 0; }
+.hff-f .hff-say { margin-top: 0; }
 .hff-done__chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px var(--sp-2); background: var(--up); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; }
 .hff-done__title { margin-top: var(--sp-3); font-size: 1.75rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
 
@@ -191,6 +201,11 @@
   .hff-paid__word { font-size: 1.75rem; }
 }
 
+/* A finger anywhere: every line of the board is a 44px press. */
+@media (pointer: coarse) {
+  .hff-do { min-height: 44px; }
+}
+
 /* ── Movement. Only for a visitor who has not asked for less, and only while it plays or a beat was pressed. ── */
 @media (prefers-reduced-motion: no-preference) {
   .hff-frame { transition: opacity 0.28s ease, visibility 0s linear 0.28s; }
@@ -202,6 +217,7 @@
   .hff[data-step='6'] .hff-e,
   .hff[data-step='7'] .hff-f { transition: opacity 0.32s ease 0.14s, visibility 0s; }
   .hff-do { transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+  .hff-prog { transition: transform 0.5s cubic-bezier(0.3, 0, 0.2, 1), opacity 0.3s ease; }
 
   /* 1 · the pointer comes to the second button and presses it. */
   .hff:not([data-state='rest'])[data-step='1'] .hff-a .hff-ptr { animation: hff-ptr 1.5s cubic-bezier(0.3, 0, 0.2, 1) 0.5s both; }

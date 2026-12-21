@@ -31,7 +31,7 @@ export type FlowActor = 'shop' | 'buyer' | 'pantessa'
 /** Who does what, in the order it happens. `n` is the beat of the picture that shows it. */
 export const FLOW_ACTORS: readonly { id: FlowActor; name: string; does: readonly { n: number; text: string }[] }[] = [
   { id: 'shop', name: 'THE SHOP', does: [{ n: 1, text: 'Adds one button' }, { n: 7, text: 'Gets a signed webhook' }] },
-  { id: 'buyer', name: 'THE BUYER', does: [{ n: 3, text: 'Picks a way to pay' }, { n: 5, text: 'Signs once' }] },
+  { id: 'buyer', name: 'THE BUYER', does: [{ n: 3, text: 'Picks a way to pay' }, { n: 5, text: 'Signs the payment' }] },
   { id: 'pantessa', name: 'PANTESSA', does: [{ n: 2, text: 'Reads the wallet' }, { n: 4, text: 'Converts just enough' }, { n: 6, text: 'Checks the chain' }] },
 ]
 
@@ -81,7 +81,7 @@ export const FLOW_STOCKS: FlowScript = {
   tiles: [1, 1, 0.3],
   holding: 'THE BUYER’S AAPL',
   used: '2.3 OF 10 SOLD',
-  convertSay: 'Just enough to cover the order, sold in the buyer’s own wallet. The other shares stay where they are.',
+  convertSay: 'Just enough to cover the order, sold in the buyer’s own wallet once the buyer approves. The other shares stay where they are.',
 }
 
 /** The picture without stocks: the buyer pays from ETH on another chain. Nothing in it names a stock. */
@@ -94,7 +94,7 @@ export const FLOW_PLAIN: FlowScript = {
   tiles: [1, 0.9],
   holding: 'THE BUYER’S ETH',
   used: '0.19 OF 1 CONVERTED',
-  convertSay: 'Just enough to cover the order, converted in the buyer’s own wallet. The rest stays where it is.',
+  convertSay: 'Just enough to cover the order, converted in the buyer’s own wallet once the buyer approves. The rest stays where it is.',
 }
 
 export const FLOW_COPY = {
@@ -104,6 +104,8 @@ export const FLOW_COPY = {
   /** The visible label that says this is not a receipt (README: a made-up figure is labelled). */
   caption: 'An example. The shop’s figures and the buyer’s holdings are made up.',
   aria: 'An example of one payment, in seven steps, from the shop’s button to paid.',
+  /** A board button's name for a screen reader. */
+  stepAria: (n: number, text: string) => `Show step ${n}: ${text}`,
   shop: CHECKOUT_MOCK.shop,
   what: CHECKOUT_MOCK.what,
   amount: CHECKOUT_MOCK.amount,
@@ -113,13 +115,14 @@ export const FLOW_COPY = {
   payWith: 'PAY WITH',
   converting: 'CONVERTING JUST ENOUGH',
   sign: {
-    title: 'Pay Sunset Deck',
+    kicker: 'ONE SIGNATURE PAYS THE ORDER',
     rows: [
-      ['Amount', '€550 in USDC on Base'],
+      ['Pay', CHECKOUT_MOCK.shop],
+      ['Amount', `${CHECKOUT_MOCK.amount} in USDC on Base`],
       ['To', 'The shop’s own address'],
       ['Gas', 'None for the buyer'],
     ] as readonly [string, string][],
-    button: 'Sign once',
+    button: 'Sign to pay',
   },
   checking: 'CHECKING THE CHAIN',
   checks: ['The chain shows the transfer', 'To the shop’s own address', 'For the full amount'],
