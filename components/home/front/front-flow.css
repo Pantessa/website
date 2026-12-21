@@ -1,0 +1,261 @@
+/* THE PICTURE OF ONE PAYMENT (./FrontFlow, driven by ./FlowPlayer). Prefix `hff-`.
+
+   The figure carries `data-step` (1 to 7) and `data-state` (rest, play, hold). Everything below reads those two:
+   which beat's screen shows, which line of the board is lit, which are ticked. Every beat's DEFAULT look is its
+   finished look; the movement inside a beat is an animation that ends there. So the rest still, a no-script
+   browser and reduced motion all get finished screens, and nothing is ever left half way.
+
+   The stage has a fixed height (`--hff-h`): beats swap inside it and the page never shifts.
+   Tokens only. Flat fills, hairlines, hard edges, the cut corner on the stage. No gradient, glow, shadow or blur.
+   Green (`--up`) only says paid, done or checked. */
+
+.hff { --hff-h: 348px; min-width: 0; margin: 0; }
+
+/* ── The line over the stage: what this is, and the one control ── */
+.hff__top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 44px; }
+.hff__title { margin: 0; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted-2); }
+.hff__replay { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 44px; margin-right: calc(var(--sp-3) * -1); padding: 0 var(--sp-3); border: 0; background: none; color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hff__replay:hover, .hff__replay:focus-visible { color: var(--fg); }
+.hff__replay:focus-visible { outline: 1px solid var(--accent); outline-offset: -6px; }
+.hff__replay svg { color: var(--accent); }
+
+/* ── The stage: a cut-corner hairline card (sleek.css `.sk-card`) that holds every beat in one place ── */
+.hff-stage { --sk-cut: 14px; --sk-edge: var(--line-2); height: var(--hff-h); }
+.hff-frame { position: absolute; inset: 1px; display: flex; flex-direction: column; opacity: 0; visibility: hidden; }
+.hff[data-step='1'] .hff-a,
+.hff[data-step='2'] .hff-b,
+.hff[data-step='3'] .hff-b,
+.hff[data-step='4'] .hff-c,
+.hff[data-step='5'] .hff-d,
+.hff[data-step='6'] .hff-e,
+.hff[data-step='7'] .hff-f { opacity: 1; visibility: visible; }
+
+/* Whose screen this is, and which beat. */
+.hff-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); height: 38px; padding: 0 var(--sp-4) 0 18px; border-bottom: 1px solid var(--line); font-size: var(--fs-xs); letter-spacing: 0.14em; color: var(--muted-2); }
+.hff-bar__who { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); white-space: nowrap; }
+.hff-bar__dot { width: 9px; height: 9px; border: 1px solid var(--muted-2); }
+.hff-bar__n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hff-bars > .hff-bar:nth-child(2) { display: none; }
+.hff[data-step='3'] .hff-bars > .hff-bar:first-child { display: none; }
+.hff[data-step='3'] .hff-bars > .hff-bar:nth-child(2) { display: flex; }
+
+.hff-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 20px; }
+:where(.hff-body) p { margin: 0; }
+.hff-kicker { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted-2); }
+.hff-say { margin-top: auto; padding-top: var(--sp-3); font-size: var(--fs-md); line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.hff-tick { flex: none; }
+
+/* A button drawn in the picture (not a real one), and the pointer that presses it. */
+.hff-btn { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 var(--sp-4); border: 1px solid var(--line-2); font-size: var(--fs-base); font-weight: 600; color: var(--muted); }
+.hff-btn--ours, .hff-btn--sign { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+.hff-ptr { position: absolute; right: 16%; top: 52%; z-index: 2; fill: var(--fg); stroke: var(--bg); stroke-width: 1.5; stroke-linejoin: miter; opacity: 0; pointer-events: none; }
+
+/* ── 1 · the shop's own checkout ── */
+.hff-shop__name { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; }
+.hff-shop__line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-top: 6px; font-size: var(--fs-base); color: var(--muted); }
+.hff-shop__line .mono { color: var(--fg); font-variant-numeric: tabular-nums; }
+.hff-shop__total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-base); font-weight: 600; }
+.hff-shop__total .mono { font-variant-numeric: tabular-nums; }
+.hff-a .hff-kicker { margin-top: auto; }
+.hff-shop__btns { display: grid; gap: 10px; }
+
+/* ── 2 and 3 · the pay page: what this wallet can pay from, then the pick ── */
+.hff-body--list { padding: var(--sp-4) var(--sp-3) var(--sp-3); }
+.hff-pay__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); padding: 0 var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.hff-pay__shop { display: block; font-size: var(--fs-sm); color: var(--muted); }
+.hff-pay__what { display: block; margin-top: 2px; font-size: var(--fs-base); font-weight: 600; }
+.hff-pay__amount { font-family: var(--sk-display); font-weight: 600; font-size: 1.75rem; line-height: 1; letter-spacing: -0.01em; }
+.hff-pay__ways { padding: 10px var(--sp-2) 6px; font-size: var(--fs-sm); color: var(--muted-2); }
+.hff-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.hff-row { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) 16px; align-items: center; gap: var(--sp-3); padding: 7px var(--sp-2) 7px 6px; border-left: 2px solid transparent; }
+.hff-row img { display: block; width: 26px; height: 26px; border-radius: var(--r-round); }
+.hff-row[data-stock] img, .hff-conv__side[data-stock] img { border-radius: var(--r-sm); }
+.hff-row__txt { min-width: 0; }
+.hff-row__name, .hff-row__meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hff-row__name { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.hff-row__meta { font-size: var(--fs-sm); line-height: 1.35; color: var(--muted); }
+.hff-row__box { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line-2); color: transparent; }
+.hff-row .hff-ptr { right: 30px; top: 46%; }
+.hff[data-step='3'] .hff-row[data-pick] { border-left-color: var(--accent); background: var(--surf-2); }
+.hff[data-step='3'] .hff-row[data-pick] .hff-row__box { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+
+/* ── 4 · just enough of it becomes USDC on Base ── */
+.hff-conv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(24px, 0.36fr) minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
+.hff-conv__side { display: grid; justify-items: start; gap: 2px; min-width: 0; padding: var(--sp-3); border: 1px solid var(--line); }
+.hff-conv__side img { display: block; width: 28px; height: 28px; margin-bottom: 6px; border-radius: var(--r-round); }
+.hff-conv__side b { font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.hff-conv__side span { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.hff-conv__track { position: relative; height: 2px; background: var(--line); }
+.hff-conv__track i { position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; }
+.hff-conv__track::after { content: ''; position: absolute; top: -4px; right: -2px; width: 8px; height: 10px; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+/* Ten tiles are the holding. The lit ones are what the order needs; the rest are not touched. */
+.hff-hold { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-top: 22px; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted-2); }
+.hff-hold b { font-weight: 500; color: var(--accent); }
+.hff-tiles { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; margin-top: var(--sp-2); }
+.hff-tile { position: relative; height: 14px; border: 1px solid var(--line-2); }
+.hff-tile i { position: absolute; top: -1px; bottom: -1px; left: -1px; width: calc((100% + 2px) * var(--u, 1)); background: var(--accent); transform-origin: 0 50%; }
+.hff-tile[data-used] { border-color: var(--accent); }
+
+/* ── 5 · the buyer's wallet: one signature ── */
+.hff-sign__title { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.01em; }
+.hff-sign__rows { display: grid; margin: var(--sp-3) 0 0; border-top: 1px solid var(--line); }
+.hff-sign__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 9px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.4; }
+.hff-sign__rows dt { color: var(--muted); }
+.hff-sign__rows dd { margin: 0; font-weight: 500; text-align: right; }
+.hff-btn--sign { margin-top: auto; }
+
+/* ── 6 · Pantessa checks the chain, then says paid ── */
+.hff-checks { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-base); line-height: 1.3; }
+.hff-checks li { display: flex; align-items: center; gap: 10px; }
+.hff-checks .hff-tick { color: var(--up); }
+.hff-paid { --sk-cut: 12px; display: flex; align-items: center; gap: var(--sp-3); margin-top: auto; padding: 18px 20px; background: var(--up); color: var(--ink); }
+.hff-paid .hff-tick { width: 22px; height: 22px; }
+.hff-paid__word { font-family: var(--sk-display); font-weight: 600; font-size: 2rem; line-height: 1; letter-spacing: -0.015em; }
+.hff-paid__amt { margin-left: auto; font-size: var(--fs-lg); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ── 7 · the shop: the signed webhook lands and the booking is confirmed. The rest still. ── */
+.hff-hook { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px var(--sp-3); border: 1px solid var(--line); background: var(--surf-1); font-size: var(--fs-sm); line-height: 16px; }
+.hff-hook__ev { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.hff-hook__ok { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--up); white-space: nowrap; }
+.hff-done { margin-top: 22px; }
+.hff-done__chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px var(--sp-2); background: var(--up); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; letter-spacing: 0.12em; text-transform: uppercase; }
+.hff-done__title { margin-top: var(--sp-3); font-size: 1.75rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
+
+/* ── The board: who does what. Three columns on one hairline box; each line is a button for its beat. ── */
+.hff-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--sp-3); border: 1px solid var(--line); }
+.hff-col { min-width: 0; padding: 10px 0 6px; border-left: 1px solid var(--line); }
+.hff-col:first-child { border-left: 0; }
+.hff-col__who { margin: 0; padding: 0 var(--sp-3) 6px; font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted-2); }
+.hff-col[data-actor='pantessa'] .hff-col__who { color: var(--accent); }
+.hff-col__does { margin: 0; padding: 0; list-style: none; }
+.hff-do { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 32px; padding: 5px 6px 5px 10px; border: 0; border-left: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); line-height: 1.35; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hff-do:hover { color: var(--fg); }
+.hff-do:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+.hff-do__n { flex: none; display: grid; place-items: center; width: 14px; height: 16px; font-size: var(--fs-xs); color: var(--muted-2); }
+.hff-do__n .hff-tick { display: none; color: var(--up); }
+.hff-do__t { min-width: 0; }
+
+/* The beat that is showing. */
+.hff:not([data-state='rest'])[data-step='1'] .hff-do[data-n='1'],
+.hff:not([data-state='rest'])[data-step='2'] .hff-do[data-n='2'],
+.hff:not([data-state='rest'])[data-step='3'] .hff-do[data-n='3'],
+.hff:not([data-state='rest'])[data-step='4'] .hff-do[data-n='4'],
+.hff:not([data-state='rest'])[data-step='5'] .hff-do[data-n='5'],
+.hff:not([data-state='rest'])[data-step='6'] .hff-do[data-n='6'],
+.hff:not([data-state='rest'])[data-step='7'] .hff-do[data-n='7'] { border-left-color: var(--accent); background: var(--surf-2); color: var(--fg); }
+.hff:not([data-state='rest'])[data-step='1'] .hff-do[data-n='1'] .hff-do__n,
+.hff:not([data-state='rest'])[data-step='2'] .hff-do[data-n='2'] .hff-do__n,
+.hff:not([data-state='rest'])[data-step='3'] .hff-do[data-n='3'] .hff-do__n,
+.hff:not([data-state='rest'])[data-step='4'] .hff-do[data-n='4'] .hff-do__n,
+.hff:not([data-state='rest'])[data-step='5'] .hff-do[data-n='5'] .hff-do__n,
+.hff:not([data-state='rest'])[data-step='6'] .hff-do[data-n='6'] .hff-do__n,
+.hff:not([data-state='rest'])[data-step='7'] .hff-do[data-n='7'] .hff-do__n { color: var(--accent); }
+
+/* The beats already done: the number gives way to a tick. At rest, all seven. */
+.hff[data-step='2'] .hff-do[data-n='1'],
+.hff[data-step='3'] .hff-do:is([data-n='1'], [data-n='2']),
+.hff[data-step='4'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3']),
+.hff[data-step='5'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4']),
+.hff[data-step='6'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4'], [data-n='5']),
+.hff[data-step='7'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4'], [data-n='5'], [data-n='6']),
+.hff[data-state='rest'] .hff-do { color: var(--fg); }
+.hff[data-step='2'] .hff-do[data-n='1'] .hff-do__n > span,
+.hff[data-step='3'] .hff-do:is([data-n='1'], [data-n='2']) .hff-do__n > span,
+.hff[data-step='4'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3']) .hff-do__n > span,
+.hff[data-step='5'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4']) .hff-do__n > span,
+.hff[data-step='6'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4'], [data-n='5']) .hff-do__n > span,
+.hff[data-step='7'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4'], [data-n='5'], [data-n='6']) .hff-do__n > span,
+.hff[data-state='rest'] .hff-do .hff-do__n > span { display: none; }
+.hff[data-step='2'] .hff-do[data-n='1'] .hff-tick,
+.hff[data-step='3'] .hff-do:is([data-n='1'], [data-n='2']) .hff-tick,
+.hff[data-step='4'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3']) .hff-tick,
+.hff[data-step='5'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4']) .hff-tick,
+.hff[data-step='6'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4'], [data-n='5']) .hff-tick,
+.hff[data-step='7'] .hff-do:is([data-n='1'], [data-n='2'], [data-n='3'], [data-n='4'], [data-n='5'], [data-n='6']) .hff-tick,
+.hff[data-state='rest'] .hff-do .hff-tick { display: block; }
+
+/* The label that says this is an example, in visible words. */
+.hff__cap { margin-top: 10px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+
+/* ── A phone: the same three columns, tighter, every line a 44px press ── */
+@container front (max-width: 560px) {
+  .hff { --hff-h: 344px; }
+  .hff-body { padding: var(--sp-4); }
+  .hff-body--list { padding: var(--sp-3) var(--sp-2) var(--sp-2); }
+  .hff-bar { padding: 0 var(--sp-3) 0 var(--sp-4); }
+  .hff-col__who { padding: 0 var(--sp-2) 4px 10px; letter-spacing: 0.1em; }
+  .hff-do { align-items: flex-start; min-height: 44px; padding: 6px 6px 6px var(--sp-2); font-size: var(--fs-sm); gap: 6px; }
+  .hff-conv { gap: var(--sp-2); }
+  .hff-conv__side { padding: 10px; }
+  .hff-conv__side b { font-size: var(--fs-base); }
+  .hff-paid__word { font-size: 1.75rem; }
+}
+
+/* ── Movement. Only for a visitor who has not asked for less, and only while it plays or a beat was pressed. ── */
+@media (prefers-reduced-motion: no-preference) {
+  .hff-frame { transition: opacity 0.28s ease, visibility 0s linear 0.28s; }
+  .hff[data-step='1'] .hff-a,
+  .hff[data-step='2'] .hff-b,
+  .hff[data-step='3'] .hff-b,
+  .hff[data-step='4'] .hff-c,
+  .hff[data-step='5'] .hff-d,
+  .hff[data-step='6'] .hff-e,
+  .hff[data-step='7'] .hff-f { transition: opacity 0.32s ease 0.14s, visibility 0s; }
+  .hff-do { transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease; }
+
+  /* 1 · the pointer comes to the second button and presses it. */
+  .hff:not([data-state='rest'])[data-step='1'] .hff-a .hff-ptr { animation: hff-ptr 1.5s cubic-bezier(0.3, 0, 0.2, 1) 0.5s both; }
+  .hff:not([data-state='rest'])[data-step='1'] .hff-btn--ours { animation: hff-press 0.2s ease 1.75s both; }
+
+  /* 2 · the rows arrive one by one, as the wallet is read. */
+  .hff:not([data-state='rest'])[data-step='2'] .hff-row { animation: hff-in 0.36s ease both; }
+  .hff:not([data-state='rest'])[data-step='2'] .hff-row:nth-child(1) { animation-delay: 0.45s; }
+  .hff:not([data-state='rest'])[data-step='2'] .hff-row:nth-child(2) { animation-delay: 0.7s; }
+  .hff:not([data-state='rest'])[data-step='2'] .hff-row:nth-child(3) { animation-delay: 0.95s; }
+  .hff:not([data-state='rest'])[data-step='2'] .hff-row:nth-child(4) { animation-delay: 1.2s; }
+
+  /* 3 · the pointer picks a row. */
+  .hff:not([data-state='rest'])[data-step='3'] .hff-row .hff-ptr { animation: hff-ptr 1.1s cubic-bezier(0.3, 0, 0.2, 1) 0.15s both; }
+  .hff:not([data-state='rest'])[data-step='3'] .hff-row[data-pick] { animation: hff-pick 0.2s ease 1s both; }
+  .hff:not([data-state='rest'])[data-step='3'] .hff-row[data-pick] .hff-row__box { animation: hff-box 0.2s ease 1s both; }
+
+  /* 4 · the track fills, then the tiles the order needs. */
+  .hff:not([data-state='rest'])[data-step='4'] .hff-conv__track i { animation: hff-grow 1.3s cubic-bezier(0.3, 0, 0.2, 1) 0.4s both; }
+  .hff:not([data-state='rest'])[data-step='4'] .hff-conv__track::after { animation: hff-show 0.2s ease 1.6s both; }
+  .hff:not([data-state='rest'])[data-step='4'] .hff-tile i { animation: hff-grow 0.3s ease both; }
+  .hff:not([data-state='rest'])[data-step='4'] .hff-conv__side:last-child { animation: hff-in 0.36s ease 1.5s both; }
+
+  /* 5 · one press, one signature. */
+  .hff:not([data-state='rest'])[data-step='5'] .hff-d .hff-ptr { animation: hff-ptr 1.3s cubic-bezier(0.3, 0, 0.2, 1) 0.4s both; }
+  .hff:not([data-state='rest'])[data-step='5'] .hff-btn--sign { animation: hff-press 0.2s ease 1.45s both; }
+
+  /* 6 · three checks, then the word. */
+  .hff:not([data-state='rest'])[data-step='6'] .hff-checks li { animation: hff-in 0.3s ease both; }
+  .hff:not([data-state='rest'])[data-step='6'] .hff-checks li:nth-child(1) { animation-delay: 0.4s; }
+  .hff:not([data-state='rest'])[data-step='6'] .hff-checks li:nth-child(2) { animation-delay: 0.75s; }
+  .hff:not([data-state='rest'])[data-step='6'] .hff-checks li:nth-child(3) { animation-delay: 1.1s; }
+  .hff:not([data-state='rest'])[data-step='6'] .hff-paid { animation: hff-in 0.36s ease 1.55s both; }
+
+  /* 7 · the webhook lands, then the shop confirms. */
+  .hff[data-state='play'][data-step='7'] .hff-hook, .hff[data-state='hold'][data-step='7'] .hff-hook { animation: hff-in 0.36s ease 0.4s both; }
+  .hff[data-state='play'][data-step='7'] .hff-done, .hff[data-state='hold'][data-step='7'] .hff-done { animation: hff-in 0.4s ease 1.15s both; }
+  .hff[data-state='play'][data-step='7'] .hff-f .hff-say, .hff[data-state='hold'][data-step='7'] .hff-f .hff-say { animation: hff-show 0.4s ease 1.6s both; }
+}
+
+@keyframes hff-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes hff-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hff-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes hff-press { from { background-color: transparent; color: var(--fg); } to { background-color: var(--accent); color: var(--ink); } }
+@keyframes hff-pick { from { border-left-color: transparent; background-color: transparent; } to { border-left-color: var(--accent); background-color: var(--surf-2); } }
+@keyframes hff-box { from { border-color: var(--line-2); background-color: transparent; color: transparent; } to { border-color: var(--accent); background-color: var(--accent); color: var(--ink); } }
+@keyframes hff-ptr {
+  0% { opacity: 0; transform: translate(46px, 54px); }
+  18% { opacity: 1; }
+  72% { opacity: 1; transform: translate(0, 0); }
+  82% { opacity: 1; transform: translate(0, 0) scale(0.84); }
+  100% { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hff *, .hff *::before, .hff *::after { animation: none !important; transition: none !important; }
+}

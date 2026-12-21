@@ -1,15 +1,46 @@
-// The hero seat of the Checkout front (./CheckoutFront): the page's one h1, the doors, and the picture of a payment
-// (./FrontFlow). Empty until its lane fills it; the props stay.
+// The hero seat of the Checkout front (./CheckoutFront): the label, the page's ONE h1, one sentence, two doors,
+// three facts, and beside them (under them on a phone) the picture of one payment (./FrontFlow).
+//
+// A server component: every word is in the HTML. The primary door leads into the signed-in app, so it is a
+// LandingLink (the unified sign-in door for a signed-out visitor, engineering rule 6). The quiet door is an anchor
+// on this page. `stocks` chooses the headline; nothing else here names a stock.
 
+import LandingLink from '@/components/home/LandingLink'
 import type { FrontSeatProps } from './CheckoutFront'
 import FrontFlow from './FrontFlow'
+import { HERO_COPY } from './copy-hero'
+import './front-hero.css'
 
 export default function FrontHero({ stocks }: FrontSeatProps) {
+  const h1 = stocks ? HERO_COPY.h1Stocks : HERO_COPY.h1
   return (
-    <section className="hf-sec hf-sec--hero" id="front-hero" data-front-seat="front-hero" data-stocks={stocks ? 'on' : 'off'}>
-      <div className="hf-wrap">
-        <p className="hf-label mono">PANTESSA CHECKOUT</p>
-        <h1 className="hf-h1">{stocks ? 'Accept stocks and USDC on your site.' : 'Accept USDC on your site.'}</h1>
+    <section className="hf-sec hf-sec--hero hfh-sec" id="front-hero" data-front-seat="front-hero" data-stocks={stocks ? 'on' : 'off'}>
+      <div className="hf-wrap hfh">
+        <div className="hfh__text">
+          <p className="hf-label mono">{HERO_COPY.label}</p>
+          <h1 className="hf-h1 hfh__h1">
+            {h1.before}
+            <span className="hfh__lead">{h1.lead}</span>
+            {h1.after}
+          </h1>
+          <p className="hf-lede hfh__lede">{HERO_COPY.lede}</p>
+          <div className="hfh__doors">
+            <LandingLink href="/dashboard/checkout" prefetch={false} className="sk-btn hfh__go" data-journey="Front hero: start">
+              {HERO_COPY.go}
+            </LandingLink>
+            <a href="#front-start" className="hfh__how" data-journey="Front hero: how">
+              {HERO_COPY.how} <span aria-hidden>↓</span>
+            </a>
+          </div>
+          <ul className="hfh__facts">
+            {HERO_COPY.facts.map(([term, rest]) => (
+              <li key={term} className="hfh__fact">
+                <b>{term}</b>
+                <span>{rest}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
         <FrontFlow stocks={stocks} />
       </div>
     </section>
