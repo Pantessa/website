@@ -211,8 +211,9 @@ export default function OpenPayLink({ link, facts }: { link: PublicLink; facts: 
             {LINK_PAGE.care}
           </span>
         ) : null}
+        <span className="mono">Link {link.id}</span>
         <span className="mono">
-          Link {link.id}. {LINK_PAGE.foot}{' '}
+          {LINK_PAGE.foot}{' '}
           <a className="ckl__how" href="/checkout" target="_blank" rel="noopener">
             {LINK_PAGE.how}
           </a>

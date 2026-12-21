@@ -59,7 +59,7 @@
 .hfl-page [data-empty] { color: var(--muted-2); }
 .hfl-page .hfl-page__amount { margin-top: var(--sp-5); font-size: clamp(40px, 5cqi, 56px); font-weight: 600; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .hfl-page .hfl-page__sub { margin-top: 14px; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
-/* Where the money goes (components/checkout/link/link.css `.ckl__goes`): the page's own colour, a violet square. */
+/* Where the money goes, as the real page draws it (components/checkout/link/link.css): its own colour, a violet square. */
 .hfl-page .hfl-page__goes { position: relative; margin-top: 14px; padding-left: var(--sp-4); font-size: var(--fs-md); line-height: 1.5; }
 .hfl-page__goes::before { content: ''; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--accent); }
 /* The ways to pay, as the page lists them: the name, and how it pays under it. */
