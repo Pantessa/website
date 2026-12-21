@@ -81,7 +81,6 @@
 @container front (max-width: 859px) {
   .hfl-try { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'form' 'card' 'page'; grid-template-rows: auto; }
   .hfl-page { min-height: 0; }
-  .hfl-note { min-height: 4.5em; }
 }
 @container front (max-width: 519px) {
   .hfl-facts { grid-template-columns: minmax(0, 1fr); }

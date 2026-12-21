@@ -38,7 +38,7 @@ function Dots({ prefix }: { prefix: string }) {
     <span className="hfs-secret mono">
       {prefix}
       <span className="hfs-secret__dots" aria-hidden>
-        {'•'.repeat(20)}
+        {'•'.repeat(16)}
       </span>
     </span>
   )

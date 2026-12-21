@@ -128,7 +128,7 @@ export const LINK = {
   currency: 'Currency',
   once: 'One payment and the link is done',
   // What the try-it says back.
-  noteQuote: 'With no amount, a real link asks your own server for the price each time it is opened. That needs a quote URL, so it is not no-code.',
+  noteQuote: 'No amount: a real link then asks your own server for the price. That needs a quote URL, so it is not no-code.',
   // The link, as the dashboard lists it.
   cardLabel: 'Your link',
   cardHost: 'pantessa.com/pay/l/',

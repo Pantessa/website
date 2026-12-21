@@ -74,9 +74,16 @@ export default function StartSteps({ steps, shots, label, replay, caption }: { s
   }, [])
 
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? steps.length - 1 : -1
-    if (to < 0 || to >= steps.length || to === i) return
+    const last = steps.length - 1
+    const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? Math.min(i + 1, last) : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? Math.max(i - 1, 0) : e.key === 'Home' ? 0 : e.key === 'End' ? last : -1
+    if (to < 0) {
+      if (e.key === 'j' || e.key === 'k') e.stopPropagation()
+      return
+    }
+    // The market below walks its rows on j, k and the arrow keys from anywhere on the page: on a step, these keys are the stepper's.
     e.preventDefault()
+    e.stopPropagation()
+    if (to === i) return
     pick(to)
     tabs.current[to]?.focus()
   }

@@ -53,7 +53,7 @@
 .hfs-shot { --sk-cut: 14px; display: flex; flex-direction: column; width: 100%; min-height: 440px; }
 .hfs-shot__top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) var(--sp-4); margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--line); font-size: var(--fs-xs); line-height: 16px; color: var(--muted-2); }
 .hfs-shot__tag { letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
-.hfs-shot__body { flex: 1; display: grid; align-content: center; min-width: 0; padding: clamp(20px, 4cqi, 40px); }
+.hfs-shot__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-width: 0; padding: clamp(20px, 4cqi, 40px); }
 .hfs-shot__body p { margin: 0; }
 
 /* 1 · the sign-in door */
@@ -79,7 +79,7 @@
 .hfs-shot__body .hfs-form__submit { display: inline-flex; align-items: center; min-height: 36px; margin-top: var(--sp-4); padding: 0 var(--sp-4); background: var(--fg); color: var(--bg); font-size: var(--fs-md); font-weight: 600; }
 
 /* 3 · the two secrets, each under the name of its dashboard page */
-.hfs-keys { display: grid; gap: var(--sp-5); width: min(100%, 460px); margin: 0 auto; text-align: left; }
+.hfs-keys { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); width: min(100%, 460px); margin: 0 auto; text-align: left; }
 .hfs-keys__page { display: flex; align-items: center; gap: var(--sp-3); padding-bottom: var(--sp-2); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
 .hfs-keys__page::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .hfs-keys__status { padding-bottom: var(--sp-2); font-size: var(--fs-xs); line-height: 1.5; }
@@ -89,7 +89,7 @@
 .hfs-keys__note { padding: 2px 0 var(--sp-2); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 .hfs-keys__row { display: flex; align-items: center; gap: var(--sp-2); }
 .hfs-keys__copy { flex: none; display: inline-flex; align-items: center; min-height: 28px; margin-left: auto; padding: 0 10px; background: var(--fg); color: var(--bg); font-size: var(--fs-sm); font-weight: 600; }
-.hfs-secret { display: inline-flex; align-items: baseline; min-width: 0; font-size: var(--fs-md); line-height: 1.4; overflow: hidden; white-space: nowrap; }
+.hfs-secret { display: flex; align-items: baseline; min-width: 0; max-width: 100%; font-size: var(--fs-md); line-height: 1.4; overflow: hidden; white-space: nowrap; }
 .hfs-secret__dots { font-size: 1.25em; line-height: 1; letter-spacing: 0.1em; color: var(--muted); }
 
 /* 4 · the two ways on: real links */

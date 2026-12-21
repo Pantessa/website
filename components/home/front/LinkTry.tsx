@@ -87,7 +87,8 @@ export default function LinkTry({ words: w, shop: shop0, range, minCents, maxCen
             enterKeyHint="done"
             aria-describedby={`${id}-note`}
           />
-          <div className="sk-seg hfl-seg" role="group" aria-label={w.currency}>
+          {/* The market below walks its rows on j, k and the arrow keys from anywhere on the page: on these two buttons the keys stay here. */}
+          <div className="sk-seg hfl-seg" role="group" aria-label={w.currency} onKeyDown={(e) => (['ArrowUp', 'ArrowDown', 'j', 'k'].includes(e.key) ? e.stopPropagation() : undefined)}>
             {(['USD', 'EUR'] as const).map((c) => (
               <button key={c} type="button" aria-pressed={currency === c} onClick={() => setCurrency(c)}>
                 {c}
