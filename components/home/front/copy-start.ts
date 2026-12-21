@@ -148,16 +148,46 @@ export const LINK = {
   nextStocks: 'On the next screen the payer picks what to pay from: USDC on Base, other crypto they hold, or tokenized stocks they hold, converted to USDC in their own wallet first.',
 }
 
-/** `{merchant} confirms the price when you continue.` (OpenPayLink) */
-export const linkQuoteLine = (merchant: string) => `${merchant} confirms the price when you continue.`
-/** The foot of a real link's page (OpenPayLink), with the id left out: the preview has none. */
-export const linkFootLine = (merchant: string) => `Payments by Pantessa: the money goes straight to ${merchant}, never through us.`
+/** What the try-it (./LinkTry, a client component) is handed: plain strings only. `{merchant}` is filled in the browser. */
+export const LINK_TRY_WORDS = {
+  tag: LINK.tag,
+  shop: LINK.shop,
+  shopHint: LINK.shopHint,
+  title: LINK.title,
+  titleExample: LINK.titleExample,
+  amount: LINK.amount,
+  amountExample: LINK.amountExample,
+  currency: LINK.currency,
+  once: LINK.once,
+  noteFixed: 'In dollars or euros. You are paid in USDC on Base.',
+  noteQuote: LINK.noteQuote,
+  cardLabel: LINK.cardLabel,
+  cardHost: LINK.cardHost,
+  cardQuoted: LINK.cardQuoted,
+  cardOnce: LINK.cardOnce,
+  cardNot: 'Not a real link',
+  pageLabel: LINK.pageLabel,
+  pageChip: LINK.pageChip,
+  pagePay: LINK.pagePay,
+  pagePaidIn: LINK.pagePaidIn,
+  pageGo: LINK.pageGo,
+  pageGoQuote: LINK.pageGoQuote,
+  pageFine: LINK.pageFine,
+  // components/checkout/OpenPayLink.tsx, with the link's id left out of the foot: a preview has none.
+  pageQuote: '{merchant} confirms the price when you continue.',
+  pageFoot: 'Payments by Pantessa: the money goes straight to {merchant}, never through us.',
+  emptyShop: LINK.emptyShop,
+  emptyTitle: LINK.emptyTitle,
+  alt: 'A preview of the page a payer opens: {merchant}, {what}, {amount}. One button, {go}.',
+} as const
+export type LinkTryWords = { readonly [K in keyof typeof LINK_TRY_WORDS]: string }
+
 /** lib/checkout/pay.ts refuses an order outside these, in these words. */
 export const linkRangeLine = (min: string, max: string) => `An order is between $${min} and $${max} of USDC.`
 
-/** What a real link is, each line read from lib/checkout/link-spec.ts and the dashboard. `{min}` and `{max}` are filled from lib/checkout/spec. */
+/** What a real link is, each line read from lib/checkout/link-spec.ts and the dashboard. `{range}` is linkRangeLine, filled from lib/checkout/spec. */
 export const LINK_FACTS: readonly [string, string][] = [
-  ['A fixed price, in dollars or euros', 'You are paid in USDC on Base, at your own address. An order is between ${min} and ${max} of USDC.'],
+  ['A fixed price, in dollars or euros', 'You are paid in USDC on Base, at your own address. {range}'],
   ['One payment, or many', 'A link is done after one payment unless you say otherwise. Then the same link can be paid again and again.'],
   ['Close it when you like', 'Nobody can open a closed link. An order already made is untouched.'],
   ['After paying', 'The payer goes to an https page you name, such as your thank-you page. The payment shows under Recent orders in your dashboard.'],
