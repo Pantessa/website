@@ -39,6 +39,12 @@ export interface Order {
   received?: { symbol: string; amount: string; chain: string }[] | null
   createdAt: string
   livemode: boolean
+  /** CAIP-2 network of the order, e.g. eip155:8453 (lane signals: the explorer link). */
+  network?: string
+  /** When it was paid (lane signals). */
+  paidAt?: string | null
+  /** When an unpaid order stops taking payment (lane signals). */
+  expiresAt?: string
 }
 export interface CheckoutState {
   /** Stocks are offered on this server at all. */
