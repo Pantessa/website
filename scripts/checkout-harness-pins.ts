@@ -229,7 +229,9 @@ export function checkoutPins(check: Check): void {
     'checkout (source): an unclear settle keeps the order taken (never reopened by guesswork), a missing log is never read as a cancel, and a new payout address is written only after the owner\'s signature verifies',
     /if \(!err\.transaction && definiteRefusal\(err\.errorReason\)\)/.test(paySrc) && /if \(!settle\.success && !settle\.transaction && definiteRefusal\(settle\.errorReason\)\)/.test(paySrc) && (paySrc.match(/await reopen\(/g) ?? []).length === 4 &&
       /\(await find\(USDC_EVENTS\[2\]\)\) \? \{ kind: 'cancelled' \} : \{ kind: 'unknown' \}/.test(read('lib/checkout/chain.ts')) &&
-      merchantRoute.indexOf('publicClient.verifyMessage({ address: owner') > 0 && merchantRoute.indexOf('publicClient.verifyMessage({ address: owner') < merchantRoute.indexOf('data.payoutAddress = payout.address') && (merchantRoute.match(/data\.payoutAddress = /g) ?? []).length === 1,
+      merchantRoute.indexOf('publicClient.verifyMessage({ address: owner') > 0 && merchantRoute.indexOf('publicClient.verifyMessage({ address: owner') < merchantRoute.indexOf('payoutTo = payout.address') &&
+      // The signed address is held in `payoutTo`; the row gets it on one line only, and only for a store never paid (lib/checkout/changes payoutChangeFor).
+      merchantRoute.indexOf('payoutTo = payout.address') < merchantRoute.indexOf("if (change.kind === 'now') data.payoutAddress = payoutTo") && (merchantRoute.match(/data\.payoutAddress = /g) ?? []).length === 1 && (merchantRoute.match(/payoutTo = /g) ?? []).length === 1,
   )
   check(
     'checkout (source): the public checkout calls count against their own hourly buckets, never the credits door\'s, and an already-paid answer names no transaction',

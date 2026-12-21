@@ -69,13 +69,19 @@ export default function ChangeView() {
   }
 
   useEffect(() => {
-    // Read once. A second run of this effect (a remount) finds the fragment already gone and keeps what was read.
-    if (token.current === null) {
+    // Read the fragment, then take it out of the address bar at once. A second run of this effect (a remount) finds
+    // it already gone and keeps what was read. A link opened again in this same tab arrives as a `hashchange`.
+    const read = () => {
       const raw = window.location.hash.replace(/^#/, '')
-      if (raw) window.history.replaceState(null, '', window.location.pathname)
-      token.current = CANCEL_TOKEN_RE.test(raw) ? raw : ''
+      if (raw) {
+        window.history.replaceState(null, '', window.location.pathname)
+        token.current = CANCEL_TOKEN_RE.test(raw) ? raw : ''
+      } else if (token.current === null) token.current = ''
+      void look()
     }
-    void look()
+    read()
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

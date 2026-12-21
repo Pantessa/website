@@ -347,7 +347,10 @@ export async function checkoutChangeServedPins(check: Check, base: string): Prom
       held.status === 200 && held.data.merchant?.payoutAddress === P2 && held.data.pendingPayout?.address === P3 && Math.abs(wait - 24 * 3600 * 1000) < 120_000 && at2.payoutHold?.applies === true && at2.payoutHold?.seconds === 24 * 3600 && at2.merchant?.payoutAddress === P2 && at2.pendingPayout?.address === P3,
       `${held.status} ${held.text.slice(0, 160)}`,
     )
-    check('served: neither the answer to the change nor the store\'s read carries a cancel secret or its hash', !/cc_[A-Za-z0-9_-]{20}|cancel_hash|cancelHash|token/i.test(held.text + JSON.stringify(at2)))
+    const heldHash = (await prisma.$queryRawUnsafe<{ cancel_hash: string }[]>(`SELECT cancel_hash FROM checkout_merchant_changes WHERE merchant_id = $1 AND status = 'pending'`, merchantId))[0]?.cancel_hash ?? ''
+    const shown = held.text + JSON.stringify(at2)
+    const tokenWords = (shown.match(/"[^"]*(?:cancel|secret|hash)[^"]*":/gi) ?? []).filter((w) => w !== '"cancelUrl":' && w !== '"txHash":') // an order's own way back and its transaction
+    check('served: neither the answer to the change nor the store\'s read carries a cancel secret, its hash, or a field for either', /^[0-9a-f]{64}$/.test(heldHash) && !shown.includes(heldHash) && !/cc_[A-Za-z0-9_-]{20}/.test(shown) && tokenWords.length === 0 && Object.keys(held.data.pendingPayout ?? {}).sort().join() === 'address,effectiveAt,notified,requestedAt', tokenWords.join(' ') || shown.match(/.{30}token.{30}/i)?.[0])
     const meanwhile = await order()
     check('served: an order made while the change waits is challenged for the OLD address', meanwhile.status === 402 && meanwhile.payTo === P2, `${meanwhile.status} ${meanwhile.payTo}`)
 

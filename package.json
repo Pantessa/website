@@ -52,6 +52,7 @@
     "pins:checkout-merchant": "tsx scripts/checkout-merchant-pins.ts",
     "pins:checkout-change": "tsx scripts/checkout-change-pins.ts",
     "drive:checkout-merchant": "node scripts/checkout-merchant-drive.mjs",
+    "drive:checkout-change": "node scripts/checkout-change-drive.mjs",
     "pins:checkout-buyer": "tsx scripts/checkout-buyer-pins.ts",
     "drive:crypto-pay": "tsx scripts/crypto-pay-drive.ts",
     "drive:pack-step": "node scripts/pack-step-drive.mjs",
