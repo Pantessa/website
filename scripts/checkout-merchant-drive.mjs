@@ -1,0 +1,332 @@
+// A store owner's first run of /dashboard/checkout, pressed in a real browser (squad merchant-start, 2026-12-21).
+//
+// A signed-in owner with NO store names a store, says where the money goes, makes the secret key, copies both secrets
+// (the clipboard is read back), reaches the settled view, sets a webhook address that points at a small server this
+// script runs, presses "Send a test event" and that server receives a correctly signed `checkout.test` (never
+// `checkout.order.paid`), watches the checklist's test line turn done, makes a pay link with two fields, sees the link
+// with its QR code, and finds it in the list. Once at 390 wide and once at 1440, each with its own fresh owner.
+//
+//   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 npx next start -p <port>
+//   BASE=http://localhost:<port> [CDP_PORT=9645] [SHOP_PORT=4598] [SHOTS=<dir>] node scripts/checkout-merchant-drive.mjs
+//
+// No money anywhere: the owner is an address nobody holds a key to (a session cookie is minted for it on the TEST
+// database), the mock wallet signs NOTHING, and no order is paid. Every press is a real mouse event at the element's
+// centre after checking it is the element on top there (a drive that calls element.click() proves nothing). Every
+// request the page makes carries `x-yf-internal-run: 1`, and everything the owner made is removed at the end
+// (scripts/checkout-merchant-drive-seed.ts --clean).
+import { spawn, spawnSync } from 'node:child_process'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+const PORT = Number(process.env.CDP_PORT ?? 9645)
+const SHOP_PORT = Number(process.env.SHOP_PORT ?? 4598)
+const BASE = process.env.BASE ?? 'http://localhost:4845'
+const SHOTS = process.env.SHOTS ?? path.join(os.tmpdir(), 'checkout-merchant-drive')
+const PROFILE = path.join(os.tmpdir(), `checkout-merchant-drive-profile-${PORT}`)
+const HDR = { 'x-yf-internal-run': '1' }
+const WIDTHS = (process.env.WIDTHS ?? '390,1440').split(',').map(Number)
+
+if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE)) {
+  console.error('BASE must be a local server started with CHECKOUT_LOCAL_URLS=1.')
+  process.exit(1)
+}
+fs.mkdirSync(SHOTS, { recursive: true })
+
+let pass = 0
+let fail = 0
+const check = (name, ok, extra = '') => {
+  console.log(`${ok ? '✅' : '❌'} merchant drive: ${name}${extra ? ` — ${extra}` : ''}`)
+  ok ? pass++ : fail++
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const seedRun = (...args) => {
+  const r = spawnSync('npx', ['tsx', 'scripts/checkout-merchant-drive-seed.ts', ...args], { encoding: 'utf8' })
+  const line = (r.stdout ?? '').trim().split('\n').filter((l) => l.startsWith('{')).pop()
+  if (!line) throw new Error(`seed ${args[0]} failed: ${(r.stderr ?? '').slice(-300)}`)
+  return JSON.parse(line)
+}
+
+// ── the store's own server: it receives the webhook ──
+const hooks = []
+const shop = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/hook') {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      hooks.push({ raw, signature: String(req.headers['x-pantessa-signature'] ?? ''), event: req.headers['x-pantessa-event'], delivery: req.headers['x-pantessa-delivery'], at: Date.now() })
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"received":true}')
+    })
+    return
+  }
+  res.writeHead(404).end()
+})
+await new Promise((r) => shop.listen(SHOP_PORT, '127.0.0.1', r))
+const HOOK_URL = `http://localhost:${SHOP_PORT}/hook`
+
+/** The receiver's check, as a careful handler does it: HMAC-SHA256(secret, "<t>.<raw>"), timing-safe, fresh t. */
+const signedBy = (hook, secret) => {
+  const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(hook.signature)
+  if (!m || !secret) return false
+  const want = createHmac('sha256', secret).update(`${m[1]}.${hook.raw}`).digest()
+  return Math.abs(Date.now() / 1000 - Number(m[1])) < 300 && timingSafeEqual(want, Buffer.from(m[2], 'hex'))
+}
+
+// A wallet that is connected as the owner and signs nothing at all.
+const mockWallet = (addr) => `(() => {
+  const ADDR='${addr}'; let chain='0x2105'; const listeners={};
+  const emit=(ev,arg)=>(listeners[ev]||[]).forEach((fn)=>{try{fn(arg)}catch{}});
+  const provider={
+    isMockWallet:true,
+    request:async({method,params})=>{
+      if(method==='eth_accounts'||method==='eth_requestAccounts')return[ADDR];
+      if(method==='eth_chainId')return chain;
+      if(method==='net_version')return String(parseInt(chain,16));
+      if(method==='wallet_switchEthereumChain'){chain=params[0].chainId;setTimeout(()=>emit('chainChanged',chain),0);return null}
+      if(method==='wallet_addEthereumChain')return null;
+      if(method==='wallet_requestPermissions'||method==='wallet_getPermissions')return[{parentCapability:'eth_accounts'}];
+      window.__asked=(window.__asked||[]).concat(method);
+      const e=new Error('User rejected the request.'); e.code=4001; throw e;
+    },
+    on:(ev,fn)=>{(listeners[ev]=listeners[ev]||[]).push(fn)},
+    removeListener:(ev,fn)=>{listeners[ev]=(listeners[ev]||[]).filter((f)=>f!==fn)},
+  };
+  const detail=Object.freeze({info:{uuid:'mock-0001-0000-0000-000000000045',name:'Mock Wallet',icon:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',rdns:'dev.mock.wallet'},provider});
+  const announce=()=>window.dispatchEvent(new CustomEvent('eip6963:announceProvider',{detail}));
+  window.addEventListener('eip6963:requestProvider',announce); announce();
+})()`
+
+// ── Chrome over CDP ─────────────────────────────────────────────────────
+fs.rmSync(PROFILE, { recursive: true, force: true })
+const chrome = spawn(CHROME, [`--remote-debugging-port=${PORT}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore' })
+let v = null
+for (let i = 0; i < 50 && !v; i++) {
+  try {
+    v = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()
+  } catch {
+    await sleep(200)
+  }
+}
+if (!v) throw new Error('chrome did not start')
+const ws = new WebSocket(v.webSocketDebuggerUrl)
+await new Promise((r) => (ws.onopen = r))
+let seq = 0
+const pending = new Map()
+const pageErrors = []
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data)
+  if (d.id && pending.has(d.id)) {
+    pending.get(d.id)(d)
+    pending.delete(d.id)
+    return
+  }
+  if (d.method === 'Runtime.exceptionThrown') pageErrors.push((d.params.exceptionDetails?.exception?.description ?? d.params.exceptionDetails?.text ?? 'exception').slice(0, 200))
+}
+const send = (method, params = {}, sessionId) =>
+  new Promise((res) => {
+    const i = ++seq
+    pending.set(i, res)
+    ws.send(JSON.stringify({ id: i, method, params, sessionId }))
+  })
+
+const owners = []
+let sessionId = null
+const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true }, sessionId)).result?.result?.value
+const until = async (expr, ms = 20000) => {
+  const t0 = Date.now()
+  while (Date.now() - t0 < ms) {
+    const val = await ev(expr).catch(() => null)
+    if (val) return val
+    await sleep(250)
+  }
+  return null
+}
+const Q = (sel) => `document.querySelector(${JSON.stringify(sel)})`
+/** A real press: mouse events at the element's centre, only if the element is what is on top there. */
+const press = async (sel) => {
+  const at = await ev(`(() => { const el = ${Q(sel)}; if (!el) return null; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; const top = document.elementFromPoint(x, y); return { x, y, hit: !!top && (top === el || el.contains(top)), disabled: !!el.disabled } })()`)
+  if (!at || !at.hit || at.disabled) return false
+  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 }, sessionId)
+  return true
+}
+/** Focus a field by a real press, empty it, and type into it. */
+const type = async (sel, text) => {
+  if (!(await press(sel))) return false
+  await ev(`${Q(sel)}.select()`)
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }, sessionId)
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }, sessionId)
+  await send('Input.insertText', { text }, sessionId)
+  await sleep(150)
+  return (await ev(`${Q(sel)}.value`)) === text
+}
+const clip = () => ev(`navigator.clipboard.readText().catch((e) => 'ERR ' + e.message)`)
+const sideways = () => ev(`(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, over: [...document.querySelectorAll('.ckd *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1 }).map((e) => e.tagName + '.' + String(e.className).slice(0, 30)).slice(0, 4) }))()`)
+const shot = async (name, full = false) => {
+  let clip
+  if (full) {
+    const h = await ev('document.documentElement.scrollHeight')
+    const w = await ev('window.innerWidth')
+    clip = { x: 0, y: 0, width: w, height: Math.min(h, 16000), scale: 1 }
+  }
+  const r = await send('Page.captureScreenshot', { format: 'png', ...(full ? { captureBeyondViewport: true, clip } : {}) }, sessionId)
+  const file = path.join(SHOTS, `${name}.png`)
+  fs.writeFileSync(file, Buffer.from(r.result.data, 'base64'))
+  console.log(`   shot ${file}`)
+}
+const PAGE = `document.querySelector('[data-cko-page]')?.getAttribute('data-cko-page')`
+const TEXT = `document.querySelector('.ckd')?.innerText ?? ''`
+
+async function run(width) {
+  const W = `${width}`
+  const height = width < 600 ? 844 : 900
+  hooks.length = 0
+  const seed = seedRun('--owner')
+  owners.push(seed.owner)
+  const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })).result
+  sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).result.sessionId
+  for (const [m, p] of [
+    ['Page.enable', {}],
+    ['Runtime.enable', {}],
+    ['Network.enable', {}],
+    ['Network.setExtraHTTPHeaders', { headers: HDR }],
+    ['Page.addScriptToEvaluateOnNewDocument', { source: mockWallet(seed.owner) }],
+    ['Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('wagmi.recentConnectorId','"dev.mock.wallet"')}catch{}` }],
+    ['Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 }],
+    ['Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }],
+    ['Emulation.setFocusEmulationEnabled', { enabled: true }],
+  ]) await send(m, p, sessionId)
+  await send('Browser.grantPermissions', { origin: BASE, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
+  await send('Network.setCookie', { name: 'yf_session', value: seed.cookie, url: BASE }, sessionId)
+  console.log(`── ${W} wide · owner ${seed.owner} (fresh, no store)`)
+
+  // ── 1. No store: the first run opens on the name ─────────────────────
+  await send('Page.navigate', { url: `${BASE}/dashboard/checkout` }, sessionId)
+  const opened = await until(`${PAGE} === 'setup' && ${Q('#cko-name')} ? 1 : null`, 40000)
+  check(`${W}: a signed-in owner with no store lands on the first run, step 1 of 4`, opened === 1 && (await ev(`${Q('[data-cko-steps]')}?.getAttribute('data-cko-steps')`)) === '1', String(await ev(PAGE)))
+  await shot(`qa-${W}-01-name`)
+  check(`${W}: typed the store's name`, await type('#cko-name', 'Casa da Drive QA'))
+  check(`${W}: "Next" takes a real press`, await press('[data-cko-next]'))
+  const payout = await until(`${Q('[data-cko-setup="payout"]')} && ${Q('#cko-payout')} ? ${Q('#cko-payout')}.value : null`, 10000)
+  check(`${W}: step 2 prefills the payout with the wallet signed in with, and reads it back in groups`, String(payout).toLowerCase() === seed.owner && !!(await ev(`!!${Q('[data-cko-readback]')}`)), String(payout))
+  await shot(`qa-${W}-02-payout`)
+
+  // ── 2. Open my store: the secret, then the key ───────────────────────
+  check(`${W}: "Open my store" takes a real press`, await press('[data-cko-create]'))
+  const hookSecret = await until(`${PAGE} === 'keys' ? (${Q('[data-cko-hook-secret]')}?.textContent ?? null) : null`, 20000)
+  check(`${W}: the store is open and the webhook secret is on screen once`, /^whsec_/.test(String(hookSecret)), String(hookSecret).slice(0, 10))
+  check(`${W}: "Make my secret key" takes a real press`, await press('[data-cko-make-key]'))
+  const key = await until(`${Q('[data-cko-key-secret]')}?.textContent || null`, 20000)
+  check(`${W}: the yf_ key is made right here, beside the secret`, /^yf_[0-9a-f]{20,}$/.test(String(key)), String(key).slice(0, 6))
+  await shot(`qa-${W}-03-keys`)
+  check(`${W}: Copy (secret key) takes a real press`, await press('[data-cko-key] [data-cko-copy]'))
+  await sleep(250)
+  check(`${W}: the clipboard holds the key`, (await clip()) === key)
+  check(`${W}: Copy (webhook secret) takes a real press`, await press('[data-cko-hook-secret-box] [data-cko-copy]'))
+  await sleep(250)
+  check(`${W}: the clipboard holds the webhook secret`, (await clip()) === hookSecret)
+  check(`${W}: "Copy both lines" takes a real press`, await press('[data-cko-copy=".env"]'))
+  await sleep(250)
+  const env = String(await clip())
+  check(`${W}: the clipboard holds both .env lines with the real values`, env.includes(`PANTESSA_API_KEY=${key}`) && env.includes(`PANTESSA_WEBHOOK_SECRET=${hookSecret}`), env.replace(/=\S+/g, '=…'))
+  check(`${W}: "I have saved them" takes a real press`, await press('[data-cko-saved]'))
+  const settled = await until(`${PAGE} === 'store' && ${Q('[data-cko-facts]')} ? 1 : null`, 15000)
+  const html = String(await ev('document.documentElement.outerHTML'))
+  check(`${W}: the settled view opens, and neither secret is anywhere in the page any more`, settled === 1 && !html.includes(String(key)) && !html.includes(String(hookSecret)))
+  const facts = async () => ev(`[...document.querySelectorAll('[data-fact]')].map((f) => f.getAttribute('data-fact') + ':' + (f.hasAttribute('data-done') ? 'done' : 'todo')).join(' ')`)
+  const f0 = await facts()
+  check(`${W}: the checklist reads the server: store and key done, webhook, test, link and paid not yet`, f0 === 'store:done key:done hook:todo test:todo link:todo paid:todo', f0)
+  await shot(`qa-${W}-04-settled`)
+
+  // ── 3. The webhook address and a test event ──────────────────────────
+  check(`${W}: typed the webhook address`, await type('#cko-hook', HOOK_URL))
+  check(`${W}: Save (webhook address) takes a real press`, await press('[data-cko-hook-save]'))
+  const using = await until(`(${Q('code[data-checkout-webhook-url]')}?.textContent ?? '') === ${JSON.stringify(HOOK_URL)} ? 1 : null`, 15000)
+  check(`${W}: the payment messages panel now says where it sends`, using === 1)
+  check(`${W}: "Send a test event" takes a real press`, await press('[data-checkout-test-send]'))
+  const result = await until(`${Q('[data-checkout-test-result]')}?.getAttribute('data-checkout-test-result') ?? null`, 20000)
+  const resultText = String(await ev(`${Q('[data-checkout-test-result]')}?.innerText ?? ''`))
+  check(`${W}: the panel says it was delivered, with the status`, result === 'ok' && /200/.test(resultText), resultText.replace(/\n/g, ' | '))
+  const got = hooks.filter((h) => h.event === 'checkout.test')
+  const body = got[0] ? JSON.parse(got[0].raw) : {}
+  check(`${W}: the store's server received exactly one checkout.test, and no paid event at all`, got.length === 1 && hooks.every((h) => h.event === 'checkout.test') && body.type === 'checkout.test' && !hooks.some((h) => /checkout\.order\.paid/.test(h.raw)), JSON.stringify(hooks.map((h) => h.event)))
+  check(`${W}: its signature verifies with the webhook secret that was shown once`, !!got[0] && signedBy(got[0], hookSecret), got[0]?.signature.slice(0, 20))
+  check(`${W}: the test event names no order and no amount`, !!got[0] && !/"(order|orderId|amount|amountUsdc|payoutAddress)"/.test(got[0].raw), got[0]?.raw.slice(0, 160))
+  const testDone = await until(`${Q('[data-fact="test"]')}?.hasAttribute('data-done') ? 1 : null`, 8000)
+  check(`${W}: the checklist's test line turns done without a reload`, testDone === 1, String(await facts()))
+  await shot(`qa-${W}-05-test-event`)
+
+  // ── 4. A pay link with two fields ────────────────────────────────────
+  const visibleFields = await ev(`[...${Q('[data-checkout-link-form]')}.querySelectorAll('input, select, textarea')].filter((e) => !e.closest('details:not([open])') && e.offsetParent !== null).map((e) => e.id || e.getAttribute('aria-label')).join(',')`)
+  check(`${W}: the link form shows two fields (what it is for, the amount and its currency) and nothing else until More`, visibleFields === 'cko-link-title,cko-link-amount,Currency', String(visibleFields))
+  check(`${W}: typed what it is for`, await type('#cko-link-title', 'Stay 12 to 15 March (QA drive)'))
+  check(`${W}: typed 0.50`, await type('#cko-link-amount', '0.50'))
+  check(`${W}: "Make link" takes a real press`, await press('[data-checkout-link-make]'))
+  await sleep(800)
+  const tooSmall = String(await ev(`${Q('[data-checkout-links-panel]')}?.innerText ?? ''`))
+  check(`${W}: 0.50 is refused in a sentence and no link is made`, /at least 1 US dollar/.test(tooSmall) && !(await ev(`!!${Q('[data-checkout-link-made]')}`)))
+  check(`${W}: typed 40`, await type('#cko-link-amount', '40'))
+  check(`${W}: "Make link" takes a real press again`, await press('[data-checkout-link-make]'))
+  const linkUrl = await until(`${Q('[data-checkout-link-url]')}?.textContent || null`, 15000)
+  check(`${W}: the link is shown large, on this server's /pay/l/ path`, new RegExp(`^${BASE.replace(/[/.]/g, '\\$&')}/pay/l/[A-Za-z0-9_-]+$`).test(String(linkUrl)), String(linkUrl))
+  const qr = await ev(`(() => { const s = ${Q('[data-checkout-link-qr] svg')}; if (!s) return null; const b = s.getBoundingClientRect(); return { w: Math.round(b.width), paths: s.querySelectorAll('path').length } })()`)
+  check(`${W}: with a QR code drawn on the page`, !!qr && qr.w >= 96 && qr.paths > 0, JSON.stringify(qr))
+  await shot(`qa-${W}-06-link-made`)
+  check(`${W}: Copy link takes a real press`, await press('[data-checkout-link-copy]'))
+  await sleep(250)
+  check(`${W}: the clipboard holds the link`, (await clip()) === linkUrl)
+  const row = await until(`[...document.querySelectorAll('[data-checkout-link-row]')].find((r) => r.innerText.includes('QA drive'))?.innerText || null`, 10000)
+  check(`${W}: the list shows the link, its amount, not paid yet`, !!row && /40/.test(row) && /Not paid yet/i.test(row), String(row).replace(/\n/g, ' | '))
+  const linkFact = await until(`${Q('[data-fact="link"]')}?.hasAttribute('data-done') ? 1 : null`, 5000)
+  check(`${W}: the checklist's pay link line turns done without a reload`, linkFact === 1, String(await facts()))
+
+  // ── 5. What the server stored ────────────────────────────────────────
+  const rows = seedRun('--rows', seed.owner)
+  const link = rows.links[0] ?? {}
+  check(`${W}: the server stored one store, one key, one internal link with Pantessa's own thank-you page`, rows.stores.length === 1 && rows.keys.length === 1 && rows.links.length === 1 && link.isInternal === true && link.successUrl === `${BASE}/pay/thanks` && link.amount === '40.00', JSON.stringify({ s: rows.stores.length, k: rows.keys.length, l: rows.links.length, internal: link.isInternal, successUrl: link.successUrl, amount: link.amount }))
+  check(`${W}: the store's stored secret is the one the receiver verified with`, rows.stores[0]?.webhookSecret === hookSecret)
+  const dRow = rows.deliveries[0] ?? {}
+  check(`${W}: one delivery record: checkout.test, no order, host only, 200, and no secret in it`, rows.deliveries.length === 1 && dRow.event_type === 'checkout.test' && dRow.order_id === null && dRow.url_host === 'localhost' && Number(dRow.status_code) === 200 && !JSON.stringify(rows.deliveries).includes(String(hookSecret)), JSON.stringify(dRow).slice(0, 220))
+
+  // ── 6. The integrated page, looked at whole ──────────────────────────
+  await ev('window.scrollTo(0, 0)')
+  const s = await sideways()
+  check(`${W}: no sideways scroll, nothing past the right edge`, s.sw <= s.iw && s.over.length === 0, JSON.stringify(s))
+  const text = String(await ev(TEXT))
+  const heads = await ev(`[...document.querySelectorAll('.ckd h1, .ckd h2, .ckd h3')].map((h) => h.innerText.trim().toLowerCase())`)
+  const dup = heads.filter((h, i) => heads.indexOf(h) !== i)
+  check(`${W}: no heading is said twice`, dup.length === 0, JSON.stringify(heads))
+  check(`${W}: the visible words say "store", never "merchant"; "webhook address" and "quote address", never "URL"`, !/\bmerchants?\b/i.test(text) && !/\b(webhook|quote) URL\b/i.test(text), (text.match(/.{0,40}\b(merchants?|webhook URL|quote URL)\b.{0,40}/gi) ?? []).join(' || '))
+  check(`${W}: no price, no "Stripe", no "instant", no "subscription" on the page`, !/stripe|instant|subscri|\$\s?\d+(\.\d+)?\s*(\/|a|per)\s*(month|mo)|\bfee\b/i.test(text), (text.match(/.{0,30}(stripe|instant|subscri|\bfee\b).{0,30}/gi) ?? []).join(' || '))
+  check(`${W}: the mock wallet was asked to sign nothing`, ((await ev('window.__asked || []')) ?? []).length === 0, JSON.stringify(await ev('window.__asked || []')))
+  // The whole integrated page, seat by seat (the dashboard scrolls inside its own frame, so one tall shot is not it).
+  for (const seat of ['links', 'orders', 'signals', 'keys', 'settings']) {
+    await ev(`document.querySelector('[data-cko-seat="${seat}"]')?.scrollIntoView({ block: 'start' })`)
+    await sleep(200)
+    await shot(`qa-${W}-08-seat-${seat}`)
+  }
+  await send('Target.closeTarget', { targetId })
+}
+
+try {
+  for (const w of WIDTHS) await run(w)
+  check('no page error in any run', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
+} catch (e) {
+  check('the drive ran to the end', false, String(e?.stack ?? e).slice(0, 400))
+} finally {
+  for (const o of owners) {
+    try {
+      console.log(`   clean ${JSON.stringify(seedRun('--clean', o))}`)
+    } catch (e) {
+      console.log(`   ❌ clean failed for ${o}: ${String(e).slice(0, 200)}`)
+      fail++
+    }
+  }
+  ws.close()
+  chrome.kill()
+  shop.close()
+}
+console.log(`\nmerchant drive: ${pass} passed, ${fail} failed`)
+process.exit(fail ? 1 : 0)

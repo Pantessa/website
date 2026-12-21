@@ -61,6 +61,8 @@ export default function LinksPanel({ merchant: m }: { merchant: Merchant }) {
         setMade(data)
         setDraft(EMPTY_DRAFT)
         await load()
+        // The page's checklist ("First pay link") reads its counts from the server: tell it to read again.
+        window.dispatchEvent(new Event('pantessa:checkout-links'))
       }
     } catch {
       setNote('The link was not made. Check your connection and try again.')
@@ -75,6 +77,7 @@ export default function LinksPanel({ merchant: m }: { merchant: Merchant }) {
       const res = await fetch(`/api/checkout/links/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ active }) })
       setNote(res.ok ? (active ? 'The link is open again.' : 'Link closed: nobody can open it now. A payment already started is not touched.') : 'That did not save. Try again.')
       await load()
+      if (res.ok) window.dispatchEvent(new Event('pantessa:checkout-links'))
     } catch {
       setNote('That did not save. Check your connection and try again.')
     } finally {

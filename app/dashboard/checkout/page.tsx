@@ -53,6 +53,17 @@ export default function DashboardCheckoutPage() {
   useEffect(() => {
     void read()
   }, [read])
+  // The checklist's facts come from the server: a panel that just made a link or sent a test event says so with a
+  // window event (SignalsShared nudgeDeliveries, LinksPanel), and the page reads its state again.
+  useEffect(() => {
+    const again = () => void read()
+    window.addEventListener('pantessa:checkout-deliveries', again)
+    window.addEventListener('pantessa:checkout-links', again)
+    return () => {
+      window.removeEventListener('pantessa:checkout-deliveries', again)
+      window.removeEventListener('pantessa:checkout-links', again)
+    }
+  }, [read])
 
   const m = state?.merchant ?? null
   const toTop = () => top.current?.scrollIntoView({ block: 'start' })
