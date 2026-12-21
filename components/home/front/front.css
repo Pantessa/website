@@ -1,0 +1,45 @@
+/* THE CHECKOUT FRONT (components/home/front/CheckoutFront): the frame row it sits in, the two postures, and the few
+   classes every seat shares. A seat's own look lives in its own sheet beside its component, under its own prefix
+   (hfh hero, hff flow, hfs start, hfl link, hfa ai, hfr fits / trust / bridge). `hf` alone is this sheet's.
+
+   The one scale only: tokens for colour, space, type and radius, so light mode comes free. Flat fills, hairlines,
+   hard edges. No gradient, glow, drop shadow or blur. */
+
+/* ── The frame row. `/` adds `.mkt-frame--front` to the markets frame (app/page.tsx) and the front is the frame's own
+      row. Where it sits follows the frame's three layouts; each selector here carries one class more than the rule
+      it answers, so it wins whatever order the sheets load in.
+        · a stranger on a wide screen (components/home/mosaic.css: one column, the ask + account strip a bar across
+          the top, no rail): top, FRONT, main, foot;
+        · someone who uses the app, wide (the rail is back): the slim line sits over the main column, the rail beside;
+        · below 1024px (app/x402-design.css): top, FRONT, main, rail, foot. ── */
+.mkt-frame__front { grid-area: front; min-width: 0; }
+.mkt-frame.mkt-frame--front { grid-template-areas: "front rail" "main rail" "foot rail"; }
+@media (min-width: 1024px) {
+  :root:not([data-home='return']) .mkt-frame.mkt-frame--front:has(> .mkt-frame__main > .mk-claim) { grid-template-areas: "top" "front" "main" "foot"; }
+}
+@media (max-width: 1023px) {
+  .mkt-frame.mkt-frame--front { grid-template-areas: "top" "front" "main" "rail" "foot"; }
+  .mkt-frame.mkt-frame--front:not(.mkt-frame--sym):has(.mkt-frame__rail [data-rail-fund]),
+  .mkt-frame.mkt-frame--front:not(.mkt-frame--sym):has(.mkt-frame__rail .wl__row) { grid-template-areas: "top" "front" "rail" "main" "foot"; }
+}
+
+/* ── The block. Seats size themselves by ITS width (`@container front (...)`), never the viewport: the spine and a
+      phone frame both take their share first. ── */
+.hf { --hf-pad: clamp(16px, 4vw, 64px); --hf-max: 1120px; container-type: inline-size; container-name: front; min-width: 0; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+
+/* ── Two postures, one HTML (lib/home-mode). A stranger reads the whole front; someone who uses the app gets the
+      slim line. The attribute is set before first paint, so nothing here moves a drawn page. ── */
+.hf__slim { display: none; margin: 0; padding: var(--sp-3) var(--hf-pad); font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
+.hf__slim a { color: var(--accent); white-space: nowrap; }
+.hf__slim a:hover, .hf__slim a:focus-visible { text-decoration: underline; }
+:root[data-home='return'] .hf__slim { display: block; }
+:root[data-home='return'] .hf__full { display: none; }
+
+/* ── What every seat shares: the section, its measure, its label, its one display line and its lede. ── */
+.hf-sec { padding: clamp(48px, 7cqi, 96px) var(--hf-pad); border-top: 1px solid var(--line); }
+.hf-sec:first-child, .hf-sec--hero { border-top: 0; }
+.hf-wrap { max-width: var(--hf-max); margin: 0 auto; min-width: 0; }
+.hf-label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.hf-h1 { margin: 0; font-family: var(--mk-font-display, 'Fraunces', Georgia, serif); font-weight: 600; font-size: clamp(2.25rem, 6.4cqi, 4.25rem); line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+.hf-h2 { margin: 0; font-family: var(--mk-font-display, 'Fraunces', Georgia, serif); font-weight: 600; font-size: clamp(1.625rem, 3.6cqi, 2.5rem); line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; }
+.hf-lede { margin: var(--sp-3) 0 0; max-width: 38em; font-size: var(--fs-lg); line-height: 1.5; color: var(--muted); }
