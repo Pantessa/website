@@ -58,7 +58,7 @@ export default function LinkForm({ draft, setDraft, busy, hasQuoteUrl, onSubmit 
     >
       <label className={label} htmlFor="cko-link-title">What it is for</label>
       <input id="cko-link-title" className={field} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={120} placeholder="Example: Stay 12 to 15 March, 2 guests" autoComplete="off" />
-      <p className={hint}>The payer reads this on the link.</p>
+      <p className={hint}>The buyer reads this on the link.</p>
 
       {quoted ? (
         <p className="text-sm mt-4 p-3 border border-[color:var(--line)]" data-checkout-link-quoted>
@@ -86,7 +86,7 @@ export default function LinkForm({ draft, setDraft, busy, hasQuoteUrl, onSubmit 
             </select>
           </div>
           <p id="cko-link-amount-hint" className={hint} style={showProblem ? { color: 'var(--down, #ff3b47)' } : undefined} data-checkout-link-limit>
-            {showProblem ? problem : `From ${MIN} to ${MAX} US dollars, or about the same in euros. The payer sends digital dollars (USDC).`}
+            {showProblem ? problem : `From ${MIN} to ${MAX} US dollars, or about the same in euros. The buyer sends digital dollars (USDC).`}
           </p>
         </>
       )}
@@ -96,7 +96,7 @@ export default function LinkForm({ draft, setDraft, busy, hasQuoteUrl, onSubmit 
 
         <label className={label} htmlFor="cko-link-success">Your page after paying (optional)</label>
         <input id="cko-link-success" className={field} value={draft.successUrl} onChange={(e) => setDraft({ ...draft, successUrl: e.target.value })} placeholder="https://yoursite.com/thanks" spellCheck={false} autoComplete="off" inputMode="url" />
-        <p className={hint}>Left empty, the payer sees a Pantessa page that says the payment arrived. Yours must start with https://.</p>
+        <p className={hint}>Left empty, the buyer sees a Pantessa page that says the payment arrived. Yours must start with https://.</p>
 
         <label className="flex items-start gap-2 text-sm mt-4">
           <input type="checkbox" className="mt-1" checked={draft.once} onChange={(e) => setDraft({ ...draft, once: e.target.checked })} />
@@ -108,7 +108,7 @@ export default function LinkForm({ draft, setDraft, busy, hasQuoteUrl, onSubmit 
 
         <label className={label} htmlFor="cko-link-params">Details for your own server (optional)</label>
         <textarea id="cko-link-params" className={field} rows={2} value={draft.params} onChange={(e) => setDraft({ ...draft, params: e.target.value })} placeholder={'{"checkIn":"2027-03-12","guests":2}'} spellCheck={false} />
-        <p className={hint}>Written as JSON. Kept on every order this link makes and never shown to the payer. Most stores leave it empty.</p>
+        <p className={hint}>Written as JSON. Kept on every order this link makes and never shown to the buyer. Most stores leave it empty.</p>
 
         <p className={label}>No fixed amount</p>
         {hasQuoteUrl ? (

@@ -35,7 +35,7 @@ export default function LinkMade({ link, onAnother }: { link: PayLink; onAnother
           </div>
           <p className="text-[13px] leading-relaxed text-[color:var(--muted)] mt-4">
             Send it by message or email, or show the code. {link.once ? 'One payment and the link is done.' : 'It can be paid again and again until you close it.'}{' '}
-            {link.thanksPage ? 'After paying, the payer sees a Pantessa page that says the payment arrived.' : host ? `After paying, the payer goes to ${host}.` : ''}
+            {link.thanksPage ? 'After paying, the buyer sees a Pantessa page that says the payment arrived.' : host ? `After paying, the buyer goes to ${host}.` : ''}
           </p>
         </div>
         <figure className="m-0 flex flex-col items-center sm:items-start flex-none">

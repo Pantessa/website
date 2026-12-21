@@ -129,7 +129,7 @@ export default function ThanksView({ orderId }: { orderId: string | null }) {
         <p className="ckt__amount mono">{amount}</p>
         <p className="ckt__sub mono">Sent as {usdc}</p>
         <p className="ckt__box ckt__box--done">Paid. {o.merchant} has your payment.</p>
-        <p className="ckt__fine">The money went from your wallet straight to {o.merchant}. Pantessa never held it. Keep the order number below if you need to ask {o.merchant} about it.</p>
+        <p className="ckt__fine">The money went from your wallet straight to {o.merchant}. Pantessa never held it. Keep the order number below if you need to ask {o.merchant} about it. A store picks its own name: Pantessa does not check who a store is.</p>
         {ref}
         <p className="ckt__fine">You can close this page.</p>
       </Frame>

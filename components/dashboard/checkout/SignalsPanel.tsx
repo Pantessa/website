@@ -67,7 +67,7 @@ export default function SignalsPanel({ merchant: m }: { merchant: Merchant }) {
 
   return (
     <section data-checkout-signals>
-      <h2 className={heading}>Payment messages</h2>
+      <h2 className={heading}>Webhook messages</h2>
       <p className="text-sm text-[color:var(--muted)] max-w-xl">A webhook is a message Pantessa sends to your server the moment an order is paid, so your site can confirm it without anyone checking. Each one is signed with your webhook secret.</p>
 
       <div className="max-w-xl mt-4 border border-[color:var(--line)] p-3">

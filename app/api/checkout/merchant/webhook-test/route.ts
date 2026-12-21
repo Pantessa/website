@@ -13,6 +13,8 @@ import { TESTS_PER_STORE_HOURLY, overSignalRate, sendTest } from '@/lib/checkout
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+// One try is at most five seconds, a round of three at most about nineteen.
+export const maxDuration = 30
 
 export async function POST(req: NextRequest) {
   if (req.headers.get('authorization')) return json({ error: 'A test event is sent from your signed-in dashboard, not with an API key.' }, 403)

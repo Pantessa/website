@@ -94,6 +94,8 @@ export interface DeliveryContext {
   round?: number | null
   /** Sent by the owner's press ("Send again"), not by the rounds. */
   manual?: boolean
+  /** Stop after this many tries (a test event is one try). Never more than the three a round makes. */
+  maxTries?: number
 }
 
 function errorWord(e: unknown): TryOutcome['error'] {
@@ -130,7 +132,7 @@ export async function deliverWithOutcome(url: string, secret: string, event: { i
     }
     if (!fenced) {
       let attempt = 0
-      for (const wait of [0, 750, 3000]) {
+      for (const wait of [0, 750, 3000].slice(0, Math.max(1, Math.min(3, ctx.maxTries ?? 3)))) {
         if (wait) await sleep(wait)
         attempt++
         const { body, headers } = buildDelivery(secret, event, Math.floor(Date.now() / 1000))

@@ -30,7 +30,7 @@ export default function LinksPanel({ merchant: m }: { merchant: Merchant }) {
 
   const makeLink = async () => {
     setNote(null)
-    if (draft.title.trim().length < 2) return setNote('Say what the link is for, in a few words. The payer reads it.')
+    if (draft.title.trim().length < 2) return setNote('Say what the link is for, in a few words. The buyer reads it.')
     const quoted = draft.quoted && hasQuoteUrl
     if (!quoted) {
       const problem = amountProblem(draft.amount, draft.currency)

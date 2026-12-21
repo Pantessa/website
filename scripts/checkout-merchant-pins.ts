@@ -50,7 +50,7 @@ export async function checkoutMerchantPins(check: Check): Promise<void> {
   const D = await import('../lib/checkout/deliveries')
   const { WEBHOOK_EVENT } = await import('../lib/checkout/spec')
   const ev = D.testEvent(new Date('2026-12-21T12:00:00Z'))
-  check('test event: its type is checkout.test, never the paid event; it names no order, no amount and no address', D.TEST_EVENT === 'checkout.test' && ev.type === 'checkout.test' && ev.type !== WEBHOOK_EVENT && !/"(order|orderId|amount|amountUsdc|payoutAddress|payer|txHash)"/.test(JSON.stringify(ev)) && ev.data.livemode === false, JSON.stringify(ev).slice(0, 160))
+  check('test event: its type is checkout.test, never the paid event; it names no order, no amount and no address', D.TEST_EVENT === 'checkout.test' && ev.type === 'checkout.test' && (ev.type as string) !== WEBHOOK_EVENT && !/"(order|orderId|amount|amountUsdc|payoutAddress|payer|txHash)"/.test(JSON.stringify(ev)) && ev.data.livemode === false, JSON.stringify(ev).slice(0, 160))
   const testRoute = code(TEST_ROUTE)
   const sendTest = fnText(code('lib/checkout/deliveries.ts'), 'sendTest') ?? ''
   check('test route: it sends through sendTest only, and neither it nor sendTest builds, names or resends a paid event', /\bsendTest\(/.test(testRoute) && !/WEBHOOK_EVENT|checkout\.order\.paid|paidEvent|resendPaid|PAID_EVENT/.test(testRoute) && /\btestEvent\(\)/.test(sendTest) && !/WEBHOOK_EVENT|checkout\.order\.paid|paidEvent/.test(sendTest), sendTest.slice(0, 120))

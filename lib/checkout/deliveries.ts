@@ -178,7 +178,7 @@ const resultOf = (event: { id: string; type: string }, out: DeliveryOutcome): Si
 export async function sendTest(m: MerchantRow): Promise<SignalResult | null> {
   if (!m.webhookUrl) return null
   const event = testEvent()
-  const out = await deliverWithOutcome(m.webhookUrl, m.webhookSecret, event, process.env, { merchantId: m.id, orderId: null, round: null, manual: true })
+  const out = await deliverWithOutcome(m.webhookUrl, m.webhookSecret, event, process.env, { merchantId: m.id, orderId: null, round: null, manual: true, maxTries: 1 })
   return resultOf(event, out)
 }
 

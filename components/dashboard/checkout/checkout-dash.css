@@ -127,3 +127,8 @@
 .ckd-wait i:nth-child(1) { width: 40%; height: 22px; }
 .ckd-wait i:nth-child(2) { width: 88%; }
 .ckd-wait i:nth-child(3) { width: 62%; }
+
+/* The three panels sit in the page's seats: one column width with the cards above them, and the page's one colour
+   for a main button. */
+.ckd-anchor .max-w-xl, .ckd-anchor .max-w-3xl { max-width: 720px; }
+.ckd-anchor .btn--solid { background: var(--accent); border-color: var(--accent); color: var(--ink); }
