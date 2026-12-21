@@ -19,6 +19,7 @@ import {
   WEBHOOK_EVENT,
   WEBHOOK_ROUND_GAPS_MIN,
   paidEvent,
+  stockSourcesOn,
   type OrderRow,
 } from '@/lib/checkout/spec'
 import {
@@ -32,12 +33,18 @@ import {
   REFUSAL_MAX,
   TITLE_MAX,
 } from '@/lib/checkout/link-spec'
+import { MAX_DIRECT_LEGS } from '@/lib/checkout/stock-direct'
+import { CHECKOUT_INSTALL_PATH } from '@/app/checkout/copy'
+import { SNIPPET_CURL_ORDER, SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PAY, SNIPPET_NEXT_THANKS, SNIPPET_NEXT_WEBHOOK, SNIPPET_VERIFY } from '@/app/checkout/snippets'
 
 // /docs/checkout (squad simplify, lane docs, 2026-12-18): Pantessa Checkout,
 // the first page in BUILD. EVERY number, header, event and path on this page
 // is read from lib/checkout/* (imported above, or pinned against the source by
 // scripts/simplify-docs-pins.ts), so the page cannot drift from the code. The
 // sample webhook body is built by spec paidEvent itself from a sample row.
+//
+// Stock words follow the server's switch (spec stockSourcesOn), read when the page is rendered. The quickstarts are
+// app/checkout/snippets.ts, the same code /checkout and /checkout/install.md show (lane sdk-docs, 2026-12-21).
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'checkout')!
 
@@ -173,15 +180,17 @@ const CURL_LINK = `curl -s https://www.pantessa.com/api/checkout/links \\
   }'`
 
 export default function CheckoutDocsPage() {
+  const stocks = stockSourcesOn()
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: docsJsonLd(PAGE) }} />
       <DocsCrumbs slug="checkout" />
       <h1 className="docs__h1">Take a payment</h1>
       <p className="docs__lead">
-        Pantessa Checkout takes a payment in USDC on Base for you. Your server makes an order with your secret API key,
-        the buyer pays on Pantessa&rsquo;s pay page from whatever they hold, and the money goes straight to your own
-        address. You learn it was paid from a signed webhook.
+        Pantessa Checkout takes a payment from a buyer&rsquo;s crypto wallet for you. Your server makes an order with
+        your secret API key, the buyer pays on Pantessa&rsquo;s pay page from what they hold, and the money goes
+        straight to your own address{stocks ? ': USDC on Base, or the shares themselves if you opt in' : ', in USDC on Base'}. You learn it was paid from a signed webhook:
+        a request Pantessa&rsquo;s server sends to yours.
       </p>
 
       <DocsCallout kind="note" title="Early access">
@@ -196,7 +205,7 @@ export default function CheckoutDocsPage() {
           One call makes an order: <code>POST /api/checkout/orders</code> with your secret key. Send the buyer to the{' '}
           <code>url</code> it returns.
         </li>
-        <li>The buyer signs one USDC payment on Base. No gas, and it pays your address directly.</li>
+        <li>From USDC on Base the buyer signs one payment, with no gas, and it pays your address directly.</li>
         <li>
           A buyer with no USDC on Base can pay from ETH, USDC or USDT they hold on Base, Arbitrum, Optimism or Ethereum.
         </li>
@@ -205,14 +214,18 @@ export default function CheckoutDocsPage() {
           the order.
         </li>
         <li>Pay links take payments with no code: a fixed price, or a price your own server sets each time.</li>
+        <li>
+          Quickstarts below for a pay link, curl, Next.js and Express. An AI coding tool can read{' '}
+          <a href={CHECKOUT_INSTALL_PATH}>{CHECKOUT_INSTALL_PATH}</a>, the whole instruction in one file.
+        </li>
       </DocsSummary>
 
       <div className="docs__prose">
         <h2>Set up</h2>
         <DocsSteps>
-          <DocsStep title="Create your merchant">
+          <DocsStep title="Create your store">
             <p>
-              Sign in and open <SpineLink href="/dashboard/checkout">/dashboard/checkout</SpineLink>. Give the merchant
+              Sign in and open <SpineLink href="/dashboard/checkout">/dashboard/checkout</SpineLink>. Give the store
               a name (buyers see it on the pay page), the address on Base you want to be paid at, and, if you want one, a
               webhook URL. The webhook secret is shown once, when the merchant is made: keep it.
             </p>
@@ -361,16 +374,29 @@ export default function CheckoutDocsPage() {
             buyer&rsquo;s own wallet, then asks for the same one payment. When they start, the order is held once, until{' '}
             {FUND_MINUTES} minutes after it was made.
           </li>
-          <li>
-            <strong>Tokenized stocks.</strong>{' '}Paying by selling a tokenized stock is built and switched off for now.
-          </li>
+          {stocks ? (
+            <li>
+              <strong>Tokenized stocks.</strong>{' '}A buyer can sell some of a stock token on Robinhood Chain for USDC to
+              cover the order, in their own wallet, and you receive USDC as usual. The page says first that a sale can be
+              a taxable event. If you opt in, the buyer can send the shares themselves instead: see{' '}
+              <a href="#shares">receive shares as they are</a>.
+            </li>
+          ) : (
+            <li>
+              <strong>Tokenized stocks.</strong>{' '}Paying with tokenized stocks is built and switched off for now.
+            </li>
+          )}
         </ul>
 
+        {stocks ? (
+          <>
         <h2 id="shares">Receive shares as they are (opt-in)</h2>
         <p>
           Off by default. A merchant who turns on <strong>Accept stock tokens as they are</strong>{' '}in the dashboard can
           be paid with tokenized stocks on Robinhood Chain: the buyer sends the shares themselves to the same payout
-          address, one holding or several together in a single transaction, and nothing is converted. The number of
+          address, one holding or several together in a single transaction, and nothing is converted. One holding is one
+          transaction from the buyer&rsquo;s wallet, paid for with a little ETH on Robinhood Chain. Several (up to{' '}
+          {MAX_DIRECT_LEGS}) take an approval for each, then one signature and one transaction that moves them all or none. The number of
           shares comes from the last price Pantessa read when the buyer pressed, and it stands for the order&rsquo;s
           hold. An order is marked paid only when the chain shows every quoted transfer, from the listed token
           contracts, to your address.
@@ -381,9 +407,11 @@ export default function CheckoutDocsPage() {
           <code>amount</code>, <code>amountAtomic</code>, <code>chain</code>, <code>chainId</code> and <code>txHash</code>,
           and for shares the <code>priceUsd</code>, <code>priceAsOf</code> and <code>valueUsd</code> they were valued
           at. <code>amountUsdc</code> is still the order&rsquo;s price in dollars; when <code>paidWith</code> is{' '}
-          <code>stock</code> no USDC moved. A merchant who has not opted in is always paid in USDC on Base, and{' '}
+          <code>stock</code> no USDC moved. A store that has not opted in is always paid in USDC on Base, and{' '}
           <code>received</code> then lists that one transfer.
         </p>
+          </>
+        ) : null}
 
         <h2>The webhook</h2>
         <p>
@@ -404,10 +432,40 @@ export default function CheckoutDocsPage() {
         <pre>{NODE_WEBHOOK}</pre>
         <p>
           The timestamp is inside the signature, so a captured delivery cannot be sent again later. The secret is shown
-          once, when your merchant is made: store it with your other server secrets.
+          once, when your store is made: keep it with your other server secrets. New event types may be added: answer
+          2xx to every verified event, and act only on the ones you handle.
         </p>
 
-        <h2>Pay links</h2>
+        <h2 id="quickstarts">Quickstarts</h2>
+        <p>
+          Each one does the same three things: make the order and send the buyer to its <code>url</code>, check the
+          webhook on the RAW body before parsing it, and read the order on your thank-you page. Never fulfil on the
+          redirect alone, and keep both secrets on your server. The same code, with the mistakes to avoid, is in{' '}
+          <a href={CHECKOUT_INSTALL_PATH}>{CHECKOUT_INSTALL_PATH}</a>.
+        </p>
+        <h3 id="quickstart-link">No code: a pay link</h3>
+        <p>
+          Make a link on <SpineLink href="/dashboard/checkout">/dashboard/checkout</SpineLink> and send its address to
+          anyone. It needs no server. See <a href="#pay-links">pay links</a>.
+        </p>
+        <h3 id="quickstart-curl">Any server: curl and an HMAC</h3>
+        <pre>{SNIPPET_CURL_ORDER}</pre>
+        <pre>{SNIPPET_CURL_READ}</pre>
+        <p>The webhook check, in TypeScript with node:crypto (drop the types for JavaScript):</p>
+        <pre>{SNIPPET_VERIFY}</pre>
+        <h3 id="quickstart-next">Next.js (App Router)</h3>
+        <pre>{SNIPPET_NEXT_PAY}</pre>
+        <pre>{SNIPPET_NEXT_WEBHOOK}</pre>
+        <pre>{SNIPPET_NEXT_THANKS}</pre>
+        <h3 id="quickstart-express">Express</h3>
+        <pre>{SNIPPET_EXPRESS}</pre>
+        <p>
+          The <code>pantessa</code> npm package wraps the same calls, with route handlers that read the raw body for you.
+          It needs version 1.3.0 or later: check with <code>npm view pantessa version</code>, and use the plain HTTP
+          above if it answers anything older.
+        </p>
+
+        <h2 id="pay-links">Pay links</h2>
         <p>
           A pay link is an address you can hand to anyone: <code>/pay/l/&lt;id&gt;</code>. The visitor presses continue,
           Pantessa makes an ordinary order, and from there it is the same pay page, the same ways to pay and the same
@@ -477,7 +535,7 @@ export default function CheckoutDocsPage() {
         <h2>What Pantessa never does</h2>
         <ul>
           <li>
-            <strong>Hold the money.</strong>{' '}The buyer&rsquo;s one signature pays your address. Nothing passes through a
+            <strong>Hold the money.</strong>{' '}The buyer&rsquo;s own wallet pays your address. Nothing passes through a
             Pantessa account on the way.
           </li>
           <li>

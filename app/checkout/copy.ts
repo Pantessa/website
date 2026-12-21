@@ -137,7 +137,7 @@ Then:
    successUrl and cancelUrl (https). Price the order on the server, never from the browser.
 2. Add a webhook route. Read the RAW request body as text, verify the X-Pantessa-Signature header
    (t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>"> under PANTESSA_WEBHOOK_SECRET, refuse if t is
-   more than 300 seconds old, compare in constant time) BEFORE parsing it. Answer 400 if it fails.
+   more than five minutes old, compare in constant time) BEFORE parsing it. Answer 400 if it fails.
    On the event "checkout.order.paid", fulfil the order named by event.data.reference, once per event.id.
    Answer 2xx to every verified event, including types you do not handle.
 3. On the success page (the buyer arrives with ?order=<id>), read the order with
