@@ -58,6 +58,9 @@
 /* A button drawn in the picture (not a real one), and the pointer that presses it. */
 .hff-btn { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 var(--sp-4); border: 1px solid var(--line-2); font-size: var(--fs-base); font-weight: 600; color: var(--muted); }
 .hff-btn--ours, .hff-btn--sign { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+/* The marks on the shop's own button: what it takes. Flat tiles, the token art as it is. */
+.hff-btn__marks { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; }
+.hff-btn__marks img { display: block; width: 20px; height: 20px; }
 .hff-ptr { position: absolute; right: 7%; top: 54%; z-index: 2; fill: var(--fg); stroke: var(--bg); stroke-width: 1.5; stroke-linejoin: miter; opacity: 0; pointer-events: none; }
 
 /* ── 1 · the shop's own checkout ── */
@@ -77,8 +80,8 @@
 .hff-pay__amount { font-family: var(--sk-display); font-weight: 600; font-size: 1.75rem; line-height: 1; letter-spacing: -0.01em; }
 .hff-pay__ways { padding: 10px var(--sp-2) 6px; font-size: var(--fs-sm); color: var(--muted-2); }
 .hff-rows { display: grid; margin: 0; padding: 0; list-style: none; }
-.hff-row { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) 16px; align-items: center; gap: var(--sp-3); padding: 7px var(--sp-2) 7px 6px; border-left: 2px solid transparent; }
-.hff-row img { display: block; width: 26px; height: 26px; border-radius: var(--r-round); }
+.hff-row { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; align-items: center; gap: var(--sp-3); padding: 7px var(--sp-2) 7px 6px; border-left: 2px solid transparent; }
+.hff-row img { display: block; width: 30px; height: 30px; border-radius: var(--r-round); }
 .hff-row[data-stock] img, .hff-conv__side[data-stock] img { border-radius: var(--r-sm); }
 .hff-row__txt { min-width: 0; }
 .hff-row__name, .hff-row__meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -191,6 +194,9 @@
 @container front (max-width: 560px) {
   .hff { --hff-h: 344px; }
   .hff-body { padding: var(--sp-4); }
+  .hff-btn--ours { padding: 0 var(--sp-3); white-space: nowrap; }
+  .hff-btn__marks { gap: 2px; margin-right: 8px; }
+  .hff-btn__marks img { width: 17px; height: 17px; }
   .hff-body--list { padding: var(--sp-3) var(--sp-2) var(--sp-2); }
   .hff-bar { padding: 0 var(--sp-3) 0 var(--sp-4); }
   .hff-col__who { padding: 0 var(--sp-2) 4px 10px; letter-spacing: 0.1em; }

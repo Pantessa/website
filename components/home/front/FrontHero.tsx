@@ -38,7 +38,7 @@ export default function FrontHero({ stocks }: FrontSeatProps) {
             <span className="hfh__paylabel mono">{HERO_COPY.payLabel}</span>
             <span className="hfh__marks" aria-hidden>
               {pay.marks.map((src) => (
-                <img key={src} src={src} alt="" width={28} height={28} className="hfh__mark" loading="eager" decoding="async" />
+                <img key={src} src={src} alt="" width={40} height={40} className="hfh__mark" loading="eager" decoding="async" />
               ))}
             </span>
             <span className="hfh__paytext">{pay.text}</span>

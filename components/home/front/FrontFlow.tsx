@@ -75,6 +75,11 @@ export default function FrontFlow({ stocks }: FrontSeatProps) {
             <div className="hff-shop__btns">
               <span className="hff-btn hff-btn--card">{c.cardButton}</span>
               <span className="hff-btn hff-btn--ours">
+                <span className="hff-btn__marks" aria-hidden>
+                  {s.payMarks.map((src) => (
+                    <img key={src} src={src} alt="" width={20} height={20} loading="lazy" decoding="async" />
+                  ))}
+                </span>
                 {s.payButton}
                 <Pointer />
               </span>
@@ -100,7 +105,7 @@ export default function FrontFlow({ stocks }: FrontSeatProps) {
             <ul className="hff-rows">
               {s.rows.map((r) => (
                 <li key={r.name} className="hff-row" data-pick={r.pick ? '1' : undefined} data-stock={r.stock ? '1' : undefined}>
-                  <img src={r.logo} alt="" width={26} height={26} loading="lazy" decoding="async" />
+                  <img src={r.logo} alt="" width={30} height={30} loading="lazy" decoding="async" />
                   <span className="hff-row__txt">
                     <span className="hff-row__name">{r.name}</span>
                     <span className="hff-row__meta">{r.meta}</span>

@@ -23,16 +23,17 @@
 /* Two doors: the one filled thing in the block, and a quiet way down the page. */
 .hfh__doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-6); }
 
-/* What a buyer can pay with: a small label, the marks, one sentence. The marks are flat tiles with a hairline, so a
-   black tile still has an edge on the black ground. */
-.hfh__pay { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-6) 0 0; font-size: var(--fs-md); line-height: 1.4; color: var(--muted); }
+/* What a buyer can pay with: a small label, a row of marks, one sentence under them. The marks are flat tiles with
+   a hairline, so a black tile still has an edge on the black ground. */
+.hfh__pay { display: grid; gap: var(--sp-3); margin: clamp(28px, 4cqi, 44px) 0 0; font-size: var(--fs-md); line-height: 1.45; color: var(--muted); }
 .hfh__paylabel { font-size: var(--fs-xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); }
-.hfh__marks { display: inline-flex; align-items: center; gap: 6px; }
-.hfh__mark { display: block; width: 28px; height: 28px; outline: 1px solid var(--line); outline-offset: -1px; }
-.hfh__paytext { min-width: 0; }
+.hfh__marks { display: flex; align-items: center; gap: 8px; }
+/* One row always: the tiles give up width together before any of them drops to a second line. */
+.hfh__mark { display: block; flex: 0 1 40px; min-width: 0; width: auto; height: auto; aspect-ratio: 1; outline: 1px solid var(--line-2); outline-offset: -1px; }
+.hfh__paytext { min-width: 0; max-width: 34em; text-wrap: pretty; }
 @container front (max-width: 560px) {
   .hfh__pay { margin-top: var(--sp-5); }
-  .hfh__paytext { flex-basis: 100%; }
+  .hfh__marks { gap: 6px; }
 }
 
 /* Three facts on one hairline. */

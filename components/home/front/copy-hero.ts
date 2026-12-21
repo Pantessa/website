@@ -20,8 +20,17 @@ export const HERO_COPY = {
   payLabel: 'Buyers pay with',
   pay: { marks: ['/tokens/USDC.svg', '/tokens/ETH.svg', '/tokens/USDT.svg'], text: 'USDC, ETH or USDT they already hold.' },
   payStocks: {
-    marks: ['/tokens/USDC.svg', '/tokens/ETH.svg', '/tokens/stocks/NVDA.svg', '/tokens/stocks/AAPL.svg', '/tokens/stocks/TSLA.svg'],
-    text: 'USDC, ETH, and tokenized stocks such as NVDA, AAPL and TSLA.',
+    marks: [
+      '/tokens/USDC.svg',
+      '/tokens/ETH.svg',
+      '/tokens/stocks/NVDA.svg',
+      '/tokens/stocks/AAPL.svg',
+      '/tokens/stocks/TSLA.svg',
+      '/tokens/stocks/GOOGL.svg',
+      '/tokens/stocks/AMZN.svg',
+      '/tokens/stocks/MSFT.svg',
+    ],
+    text: 'USDC, ETH, and tokenized stocks such as NVDA, AAPL, TSLA, GOOGL, AMZN and MSFT.',
   },
   lede: 'Add one button to your checkout. The buyer pays from what they already hold, Pantessa converts just enough of it, and the money goes straight to your own address.',
   go: 'Start taking payments',
@@ -59,6 +68,8 @@ export interface FlowRow {
 
 export interface FlowScript {
   payButton: string
+  /** The marks on the shop's button in beat 1: what that button takes. */
+  payMarks: readonly string[]
   rows: readonly FlowRow[]
   ways: string
   /** The conversion: what is sold or converted, and what it becomes. */
@@ -79,6 +90,7 @@ const ETH_ARBITRUM: FlowRow = { logo: '/tokens/ETH.svg', name: 'ETH on Arbitrum'
 /** The picture while the server lists tokenized stocks: the buyer pays from AAPL. */
 export const FLOW_STOCKS: FlowScript = {
   payButton: 'Pay with USDC or stocks',
+  payMarks: ['/tokens/USDC.svg', '/tokens/stocks/NVDA.svg', '/tokens/stocks/AAPL.svg', '/tokens/stocks/TSLA.svg'],
   rows: [
     USDC_BASE_SHORT,
     ETH_ARBITRUM,
@@ -97,6 +109,7 @@ export const FLOW_STOCKS: FlowScript = {
 /** The picture without stocks: the buyer pays from ETH on another chain. Nothing in it names a stock. */
 export const FLOW_PLAIN: FlowScript = {
   payButton: 'Pay with USDC',
+  payMarks: ['/tokens/USDC.svg'],
   rows: [USDC_BASE_SHORT, USDC_ETHEREUM, { ...ETH_ARBITRUM, pick: true }],
   ways: '3 ways to pay from this wallet.',
   from: { logo: '/tokens/ETH.svg', amount: '0.19 ETH', where: 'Arbitrum' },
