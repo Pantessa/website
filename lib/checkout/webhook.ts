@@ -132,7 +132,9 @@ export async function deliverWithOutcome(url: string, secret: string, event: { i
     }
     if (!fenced) {
       let attempt = 0
-      for (const wait of [0, 750, 3000].slice(0, Math.max(1, Math.min(3, ctx.maxTries ?? 3)))) {
+      const most = Math.max(1, Math.min(3, ctx.maxTries ?? 3))
+      for (const wait of [0, 750, 3000]) {
+        if (attempt >= most) break
         if (wait) await sleep(wait)
         attempt++
         const { body, headers } = buildDelivery(secret, event, Math.floor(Date.now() / 1000))
