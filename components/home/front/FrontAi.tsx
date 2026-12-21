@@ -8,26 +8,12 @@
 
 import LandingLink from '@/components/home/LandingLink'
 import type { FrontSeatProps } from './CheckoutFront'
+import AiBreakable from './AiBreakable'
 import AiCopy from './AiCopy'
 import AiTerminal from './AiTerminal'
 import AiWays from './AiWays'
 import { AI_CODE, AI_HEAD, AI_LEFT, AI_LINE, AI_READ } from './copy-ai'
 import './front-ai.css'
-
-/** The address inside the line, with a break allowed after each slash so a phone never cuts it mid-word. */
-function Breakable({ url }: { url: string }) {
-  const parts = url.split(/(?<=\/)(?=[^/])/)
-  return (
-    <>
-      {parts.map((part, i) => (
-        <span key={i}>
-          {part}
-          {i < parts.length - 1 ? <wbr /> : null}
-        </span>
-      ))}
-    </>
-  )
-}
 
 export default function FrontAi({ stocks }: FrontSeatProps) {
   return (
@@ -44,7 +30,7 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
             <p className="hfa-line__text mono" data-front-ai-line>
               {AI_LINE.before}
               <span className="hfa-line__url">
-                <Breakable url={AI_LINE.url} />
+                <AiBreakable text={AI_LINE.url} />
               </span>
               {AI_LINE.after}
             </p>

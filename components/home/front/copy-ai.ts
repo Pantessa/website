@@ -100,7 +100,7 @@ function pick(b: { where: string; tools: string; how: string }) {
 export const AI_LEFT = {
   label: 'LEFT FOR YOU',
   items: [
-    'Open your account and name your shop.',
+    'Open your account, name your shop and set where you are paid.',
     'Put the two secrets on your server, and point your webhook at the new route.',
     'Review the diff like any other change.',
   ],
@@ -108,10 +108,11 @@ export const AI_LEFT = {
   href: '#front-start',
 }
 
-/** For a developer who reads first: the order call and the webhook check, as /docs/checkout states them. */
+/** For a developer who reads first: the order call and the webhook check, as /docs/checkout states them. The check
+ *  was run against a real lib/checkout/webhook buildDelivery (good, wrong secret, changed body, stale) before it shipped. */
 export const AI_READ = {
   label: 'READ IT FIRST',
-  h3: 'Two calls, and no code of ours on your page.',
+  h3: 'One call and one webhook. No code of ours on your page.',
   body: 'Your server makes an order and sends the buyer to the pay page. Your webhook route checks the signature on the raw body, then fulfils. That is the whole integration.',
   fine: 'Plain HTTP. Nothing to install.',
   door: 'Read the reference',
@@ -130,10 +131,10 @@ const order = await fetch('https://www.pantessa.com/api/checkout/orders', {
     successUrl: 'https://shop.example/thanks', cancelUrl: 'https://shop.example/cart' }),
 }).then((r) => r.json())
 
-// 2. Your webhook route checks x-pantessa-signature on the RAW body, then fulfils
+// 2. Your webhook route checks the x-pantessa-signature header on the RAW body
 const { t, v1 } = Object.fromEntries(header.split(',').map((p) => p.split('=')))
 const want = createHmac('sha256', SECRET).update(\`\${t}.\${rawBody}\`).digest('hex')
 const signed = v1?.length === want.length &&
   timingSafeEqual(Buffer.from(v1), Buffer.from(want))
 const fresh = Math.abs(Date.now() / 1000 - Number(t)) < 300
-if (signed && fresh && JSON.parse(rawBody).type === 'checkout.order.paid') await fulfil()`
+if (signed && fresh && JSON.parse(rawBody).type === 'checkout.order.paid') fulfil()`

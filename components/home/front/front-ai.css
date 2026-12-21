@@ -74,7 +74,7 @@
 .hfa-way__tools { margin: var(--sp-2) 0 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--fg); }
 .hfa-way__how { margin: var(--sp-3) 0 0; font-size: var(--fs-base); line-height: 1.55; color: var(--muted); }
 .hfa-way__code, .hfa-way__long { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: var(--sp-4); border: 1px solid var(--line); background: var(--surf-1); }
-.hfa-way__code > code { display: block; padding: 14px var(--sp-4); font-size: var(--fs-md); line-height: 1.55; color: var(--fg); overflow-wrap: anywhere; }
+.hfa-way__code > code { display: block; padding: 14px var(--sp-4); font-size: var(--fs-md); line-height: 1.55; color: var(--fg); overflow-wrap: break-word; }
 .hfa-way__code > .hfa-copy, .hfa-way__long > .hfa-copy { justify-items: start; border-top: 1px solid var(--line); }
 .hfa-way__long > .hfa-copy { border-top: 0; }
 .hfa-way__prompt { border-top: 1px solid var(--line); }
@@ -88,7 +88,7 @@
 .hfa-left__label { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); line-height: 16px; letter-spacing: 0.14em; color: var(--muted); }
 .hfa-left__list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); }
 .hfa-left__list > li { display: grid; grid-template-columns: 2ch minmax(0, 1fr); column-gap: var(--sp-3); }
-.hfa-left__n { font-size: var(--fs-md); line-height: inherit; color: var(--muted-2); }
+.hfa-left__n { color: var(--muted-2); }
 .hfa-left__link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: var(--sp-1); font-size: var(--fs-base); }
 
 /* ── Read it first: the two calls, and the door to the reference. Code scrolls inside its own box. ── */
@@ -124,11 +124,15 @@
   .hfa-code pre { padding: 20px var(--sp-5); font-size: var(--fs-md); }
 }
 
-/* ── Wide: the terminal beside the ways in; the words beside the code. ── */
+/* ── Wide: the terminal beside the ways in. ── */
 @container front (min-width: 960px) {
   .hfa-grid { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); column-gap: 56px; align-items: stretch; }
   /* The ways in start level with the terminal's top; what is left for you ends level with its foot. */
   .hfa-side { display: flex; flex-direction: column; justify-content: space-between; }
   .hfa-term { align-self: start; }
+}
+
+/* ── The words beside the code only where the code's longest line still fits its box without scrolling. ── */
+@container front (min-width: 1200px) {
   .hfa-read { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr); column-gap: 56px; }
 }

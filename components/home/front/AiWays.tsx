@@ -7,6 +7,7 @@
 // others are only invisible, so a crawler reads every way and the block keeps the height of its tallest panel.
 
 import { useRef, useState, type KeyboardEvent } from 'react'
+import AiBreakable from './AiBreakable'
 import AiCopy from './AiCopy'
 import { AI_PROMPT_SUMMARY, AI_WAYS, AI_WAYS_LABEL, type AiWayId } from './copy-ai'
 
@@ -63,7 +64,9 @@ export default function AiWays() {
               </div>
             ) : (
               <div className="hfa-way__code">
-                <code className="mono">{w.code}</code>
+                <code className="mono">
+                  <AiBreakable text={w.code} />
+                </code>
                 <AiCopy text={w.code} label={w.copy} className="hfa-copy--line" journey={`Front AI: copy ${w.id}`} />
               </div>
             )}
