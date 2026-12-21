@@ -14,7 +14,15 @@ export const HERO_COPY = {
   label: 'PANTESSA CHECKOUT',
   /** The page's one h1. `lead` is the words the headline is about; the rest follows it on the same line. */
   h1: { lead: 'USDC', before: 'Accept ', after: ' on your site.' },
-  h1Stocks: { lead: 'stocks', before: 'Accept ', after: ' and USDC on your site.' },
+  h1Stocks: { lead: 'stocks', before: 'Accept USDC and ', after: ' on your site.' },
+  /** What a buyer can pay with, drawn as marks under the doors: the site's own token art (public/tokens), each a
+   *  thing a buyer holds. `pay` names no stock; `payStocks` is drawn only while stocks are a way to pay. */
+  payLabel: 'Buyers pay with',
+  pay: { marks: ['/tokens/USDC.svg', '/tokens/ETH.svg', '/tokens/USDT.svg'], text: 'USDC, ETH or USDT they already hold.' },
+  payStocks: {
+    marks: ['/tokens/USDC.svg', '/tokens/ETH.svg', '/tokens/stocks/NVDA.svg', '/tokens/stocks/AAPL.svg', '/tokens/stocks/TSLA.svg'],
+    text: 'USDC, ETH, and tokenized stocks such as NVDA, AAPL and TSLA.',
+  },
   lede: 'Add one button to your checkout. The buyer pays from what they already hold, Pantessa converts just enough of it, and the money goes straight to your own address.',
   go: 'Start taking payments',
   how: 'See how it works',

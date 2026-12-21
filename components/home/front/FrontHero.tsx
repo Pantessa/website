@@ -13,6 +13,7 @@ import './front-hero.css'
 
 export default function FrontHero({ stocks }: FrontSeatProps) {
   const h1 = stocks ? HERO_COPY.h1Stocks : HERO_COPY.h1
+  const pay = stocks ? HERO_COPY.payStocks : HERO_COPY.pay
   return (
     <section className="hf-sec hf-sec--hero hfh-sec" id="front-hero" data-front-seat="front-hero" data-stocks={stocks ? 'on' : 'off'}>
       <div className="hf-wrap hfh">
@@ -32,6 +33,16 @@ export default function FrontHero({ stocks }: FrontSeatProps) {
               {HERO_COPY.how} <span aria-hidden>↓</span>
             </a>
           </div>
+          {/* What a buyer can pay with: the marks are decoration, the sentence beside them says the same thing. */}
+          <p className="hfh__pay">
+            <span className="hfh__paylabel mono">{HERO_COPY.payLabel}</span>
+            <span className="hfh__marks" aria-hidden>
+              {pay.marks.map((src) => (
+                <img key={src} src={src} alt="" width={28} height={28} className="hfh__mark" loading="eager" decoding="async" />
+              ))}
+            </span>
+            <span className="hfh__paytext">{pay.text}</span>
+          </p>
         </div>
         {/* Between the doors and the facts in the HTML, so on a phone the picture comes before the fine print. */}
         <FrontFlow stocks={stocks} />

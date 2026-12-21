@@ -23,6 +23,18 @@
 /* Two doors: the one filled thing in the block, and a quiet way down the page. */
 .hfh__doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-6); }
 
+/* What a buyer can pay with: a small label, the marks, one sentence. The marks are flat tiles with a hairline, so a
+   black tile still has an edge on the black ground. */
+.hfh__pay { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: var(--sp-6) 0 0; font-size: var(--fs-md); line-height: 1.4; color: var(--muted); }
+.hfh__paylabel { font-size: var(--fs-xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); }
+.hfh__marks { display: inline-flex; align-items: center; gap: 6px; }
+.hfh__mark { display: block; width: 28px; height: 28px; outline: 1px solid var(--line); outline-offset: -1px; }
+.hfh__paytext { min-width: 0; }
+@container front (max-width: 560px) {
+  .hfh__pay { margin-top: var(--sp-5); }
+  .hfh__paytext { flex-basis: 100%; }
+}
+
 /* Three facts on one hairline. */
 .hfh__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-5); margin: clamp(32px, 4.5cqi, 56px) 0 0; padding: var(--sp-5) 0 0; border-top: 1px solid var(--line); list-style: none; }
 .hfh__fact { min-width: 0; font-size: var(--fs-md); line-height: 1.5; }

@@ -169,6 +169,7 @@ export function homeFrontPins(check: Check) {
     for (const s of strings(v)) if (STOCK_WORD.test(s)) plainLeaks.push(`${label}: "${s.slice(0, 60)}"`)
   }
   plain('HERO_COPY.h1', HERO_COPY.h1)
+  plain('HERO_COPY.pay (not payStocks)', [HERO_COPY.payLabel, HERO_COPY.pay])
   plain('HERO_COPY.lede/facts', [HERO_COPY.lede, HERO_COPY.facts, HERO_COPY.go, HERO_COPY.how, HERO_COPY.label])
   plain('FLOW_PLAIN', FLOW_PLAIN)
   plain('FLOW_COPY', FLOW_COPY)
@@ -182,8 +183,8 @@ export function homeFrontPins(check: Check) {
   plain('SHOT_PATHS (not .stocks)', { ...SHOT_PATHS, stocks: '' })
   plain('LINK (not nextStocks)', { ...LINK, nextStocks: '' })
   check(
-    'stocks behind the switch (copy): every stock sentence lives in its own separately named place (h1Stocks, FLOW_STOCKS, takesStocks + stocksLabel, bodyStocks, SHOT_PATHS.stocks, LINK.nextStocks); everything else in the copy names no stock, share, AAPL, TSLA, NVDA, SPY or Robinhood',
-    plainLeaks.length === 0 &&
+    'stocks behind the switch (copy): every stock sentence lives in its own separately named place (h1Stocks, payStocks, FLOW_STOCKS, takesStocks + stocksLabel, bodyStocks, SHOT_PATHS.stocks, LINK.nextStocks); everything else in the copy names no stock, share, AAPL, TSLA, NVDA, SPY or Robinhood',
+    plainLeaks.length === 0 && STOCK_WORD.test(strings(HERO_COPY.payStocks).join(' ')) &&
       STOCK_WORD.test(strings(FLOW_STOCKS).join(' ')) && REST_TRUST.takesStocks.length > 0 && STOCK_WORD.test(REST_TRUST.stocksLabel) && STOCK_WORD.test(REST_BRIDGE.bodyStocks) && STOCK_WORD.test(SHOT_PATHS.stocks) && STOCK_WORD.test(LINK.nextStocks) &&
       START_STEPS.some((s) => s.bodyStocks && STOCK_WORD.test(s.bodyStocks)),
     plainLeaks.slice(0, 4).join(' | ') || undefined,
@@ -197,6 +198,7 @@ export function homeFrontPins(check: Check) {
   )
   const gates: [string, RegExp][] = [
     ['FrontHero h1', /stocks \? HERO_COPY\.h1Stocks : HERO_COPY\.h1/],
+    ['FrontHero accepted marks', /stocks \? HERO_COPY\.payStocks : HERO_COPY\.pay/],
     ['FrontFlow script', /stocks \? FLOW_STOCKS : FLOW_PLAIN/],
     // Polish (2026-12-21) moved the stock rows into their own band, drawn inside `{stocks ? (…) : null}`.
     ['FrontTrust stock band', /\{stocks \? \(\s*<div className="hfr-col hfr-col--stocks">[\s\S]*?\{REST_TRUST\.stocksLabel\}[\s\S]*?REST_TRUST\.takesStocks\.map[\s\S]*?\) : null\}/],
@@ -208,10 +210,10 @@ export function homeFrontPins(check: Check) {
   ]
   const allSrc = TSX.map(code).join('\n')
   const ungated = gates.filter(([, re]) => !re.test(allSrc)).map(([n]) => n)
-  const stockRefs = TSX.flatMap((p) => (code(p).match(/\b(?:h1Stocks|FLOW_STOCKS|takesStocks|stocksLabel|bodyStocks|nextStocks|p\.stocks)\b/g) ?? []).map((m) => `${p.split('/').pop()}:${m}`))
+  const stockRefs = TSX.flatMap((p) => (code(p).match(/\b(?:h1Stocks|payStocks|FLOW_STOCKS|takesStocks|stocksLabel|bodyStocks|nextStocks|p\.stocks)\b/g) ?? []).map((m) => `${p.split('/').pop()}:${m}`))
   check(
     'stocks behind the switch (components): each stock export is read only on the `stocks ?` side of a choice, in each seat that has one',
-    ungated.length === 0 && stockRefs.length <= 12,
+    ungated.length === 0 && stockRefs.length <= 13,
     ungated.join(',') || stockRefs.join(' '),
   )
 
