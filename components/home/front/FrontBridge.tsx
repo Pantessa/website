@@ -9,6 +9,7 @@ import { REST_BRIDGE } from './copy-rest'
 import './front-rest.css'
 
 export default function FrontBridge({ stocks }: FrontSeatProps) {
+  const symbol = stocks ? REST_BRIDGE.chartSymbol : REST_BRIDGE.chartSymbolPlain
   return (
     <section className="hf-sec hfr-bridge" id="front-bridge" data-front-seat="front-bridge" data-stocks={stocks ? 'on' : 'off'}>
       <div className="hf-wrap hfr-bridge__in">
@@ -23,8 +24,8 @@ export default function FrontBridge({ stocks }: FrontSeatProps) {
           <a href="#market" className="hf-door" data-journey="Front: bridge to market">
             {REST_BRIDGE.down} <span aria-hidden>↓</span>
           </a>
-          <SpineLink href={`/t/${REST_BRIDGE.chartSymbol}`} className="hf-door hf-door--quiet" prefetch={false} data-journey={`Front: bridge chart ${REST_BRIDGE.chartSymbol}`}>
-            {REST_BRIDGE.chartDoor} <span className="mono">{REST_BRIDGE.chartSymbol}</span> <span aria-hidden>→</span>
+          <SpineLink href={`/t/${symbol}`} className="hf-door hf-door--quiet" prefetch={false} data-journey={`Front: bridge chart ${symbol}`}>
+            {REST_BRIDGE.chartDoor} <span className="mono">{symbol}</span> <span aria-hidden>→</span>
           </SpineLink>
         </p>
       </div>

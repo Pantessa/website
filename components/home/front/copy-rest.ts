@@ -90,5 +90,8 @@ export const REST_BRIDGE = {
   more: 'Every price there is a button, and looking needs no account.',
   down: 'See the market',
   chartDoor: 'Open a chart',
+  /** The chart the quiet door opens: a stock while this server lists stocks as a way to pay, a coin otherwise, so the
+   *  front names no stock while the switch is off. */
   chartSymbol: 'AAPL',
+  chartSymbolPlain: 'ETH',
 }
