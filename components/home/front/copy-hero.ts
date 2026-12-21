@@ -98,7 +98,7 @@ export const FLOW_PLAIN: FlowScript = {
 }
 
 export const FLOW_COPY = {
-  title: 'ONE PAYMENT, START TO PAID',
+  title: 'AN EXAMPLE: ONE PAYMENT',
   replay: 'Replay',
   pause: 'Pause',
   /** The visible label that says this is not a receipt (README: a made-up figure is labelled). */

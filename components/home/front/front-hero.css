@@ -15,9 +15,9 @@
 
 /* The one headline. The words it is about take the brand's magenta: the block's one hot moment. */
 /* A step under the shared display size, so the claim sets in two lines beside the picture. */
-.hfh__h1 { font-size: clamp(2.25rem, 5.4cqi, 3.75rem); }
+.hf-h1.hfh__h1 { font-size: clamp(2.25rem, 5.4cqi, 3.75rem); }
 .hfh__lead { color: var(--hot); }
-.hfh__lede { margin-top: var(--sp-5); max-width: 30em; text-wrap: pretty; }
+.hf-lede.hfh__lede { margin-top: var(--sp-5); max-width: 30em; text-wrap: pretty; }
 
 /* Two doors: the one filled thing in the block, and a quiet way down the page. */
 .hfh__doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-6); }
@@ -39,13 +39,25 @@
   .hfh > .hff { justify-self: center; width: 100%; max-width: 520px; margin-top: var(--sp-6); }
 }
 
-/* A phone: the facts become three short lines, each on its own hairline. */
+/* A phone: tighter air, and the primary door as wide as the column. */
 @container front (max-width: 560px) {
-  .hfh__lede { margin-top: 20px; }
+  .hf-lede.hfh__lede { margin-top: 20px; }
   .hfh > .hff { margin-top: var(--sp-5); }
   .hfh__doors { margin-top: var(--sp-5); }
   .hfh__go { flex: 1 1 auto; }
+}
+
+/* A narrow column for the facts (a phone, or the words beside the picture on a small laptop): three short lines,
+   each on its own hairline, instead of three thin columns. */
+@container front (max-width: 560px) {
   .hfh__facts { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: var(--sp-5); padding-top: 0; }
+  .hfh__fact { padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
+  .hfh__fact b, .hfh__fact span { display: inline; }
+  .hfh__fact b::after { content: ' '; }
+}
+@container front (min-width: 900.02px) and (max-width: 1180px) {
+  .hf-h1.hfh__h1 { font-size: clamp(2.25rem, 4.3cqi, 3.75rem); }
+  .hfh__facts { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: var(--sp-6); padding-top: 0; }
   .hfh__fact { padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); }
   .hfh__fact b, .hfh__fact span { display: inline; }
   .hfh__fact b::after { content: ' '; }
