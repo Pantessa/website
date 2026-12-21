@@ -69,7 +69,7 @@ export default function LinkList({ links, loaded, busy, onActive }: { links: Pay
   return (
     <div className="mt-8" data-checkout-links>
       <h3 className="mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)] mb-2">Your links ({links.length})</h3>
-      <ul className="max-w-3xl border-t border-[color:var(--line)] list-none m-0 p-0">
+      <ul className="max-w-xl border-t border-[color:var(--line)] list-none m-0 p-0">
         {links.map((l) => {
           const st = stateOf(l)
           const paid = paidLine(l)
