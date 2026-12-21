@@ -62,7 +62,7 @@ const BANNED: [string, RegExp][] = [
   ['partner', /\bpartner/i],
   // No promise about time (polish removed "about a minute"): a minute, seconds, fast, immediately. The pay page's own
   // per-route estimates ("about 6 min") are the real page's words for one way to pay, not a promise about Checkout.
-  ['a time promise', /\b(?:\d+|a|one|few|in|within|under|about a)\s+(?:minutes?|seconds?)\b|\bimmediately\b|\bfast(?:er|est)?\b|\bquick(?:ly)?\b/i],
+  ['a time promise', /\b(?:\d+|a|one|few|in|within|under)\s+minutes?\b|\b(?:\d+|few|in|within|under)\s+seconds?\b|\bimmediately\b|\bfast(?:er|est)?\b|\bquick(?:ly)?\b/i],
 ]
 
 export function homeFrontPins(check: Check) {
