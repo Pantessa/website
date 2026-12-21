@@ -24,11 +24,11 @@ export default function FrontStart({ stocks }: FrontSeatProps) {
         <h2 className="hf-h2">{START.h2}</h2>
         <p className="hf-lede">{START.lede}</p>
         <StartSteps steps={steps} label={START.stepsLabel} replay={START.replay} caption={START.caption} shots={[<ShotDoor key="signin" />, <ShotShop key="shop" />, <ShotKeys key="keys" />, <ShotPaths key="paid" stocks={stocks} />]} />
-        <p className="hfs-go">
+        <p className="hf-go">
           <LandingLink href="/dashboard/checkout" prefetch={false} className="sk-btn" data-journey="Front: open the dashboard">
-            {START.door} <span aria-hidden>→</span>
+            {START.door}
           </LandingLink>
-          <span className="hfs-go__note">{START.doorNote}</span>
+          <span className="hf-go__note">{START.doorNote}</span>
         </p>
       </div>
     </section>

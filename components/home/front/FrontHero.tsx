@@ -1,5 +1,5 @@
 // The hero seat of the Checkout front (./CheckoutFront): the label, the page's ONE h1, one sentence, two doors,
-// three facts, and beside them (under them on a phone) the picture of one payment (./FrontFlow).
+// three facts, a quiet way down to the market, and beside them (under them on a phone) the picture of one payment (./FrontFlow).
 //
 // A server component: every word is in the HTML. The primary door leads into the signed-in app, so it is a
 // LandingLink (the unified sign-in door for a signed-out visitor, engineering rule 6). The quiet door is an anchor
@@ -28,7 +28,7 @@ export default function FrontHero({ stocks }: FrontSeatProps) {
             <LandingLink href="/dashboard/checkout" prefetch={false} className="sk-btn hfh__go" data-journey="Front hero: start">
               {HERO_COPY.go}
             </LandingLink>
-            <a href="#front-start" className="hfh__how" data-journey="Front hero: how">
+            <a href="#front-start" className="hf-door hfh__how" data-journey="Front hero: how">
               {HERO_COPY.how} <span aria-hidden>↓</span>
             </a>
           </div>
@@ -43,6 +43,12 @@ export default function FrontHero({ stocks }: FrontSeatProps) {
             </li>
           ))}
         </ul>
+        {/* The market the page has always been is under the front: one quiet way straight to it. */}
+        <p className="hfh__market">
+          <a href="#market" className="hf-door hf-door--quiet" data-journey="Front hero: to the market">
+            {HERO_COPY.market} <span aria-hidden>↓</span>
+          </a>
+        </p>
       </div>
     </section>
   )

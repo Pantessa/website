@@ -61,7 +61,8 @@ export const REST_TRUST = {
     ['It converts just enough, in the buyer’s own wallet.', 'ETH, USDC or USDT on Base, Arbitrum, Optimism or Ethereum becomes just enough USDC on Base before the one payment. If a conversion stops halfway, the buyer still holds their money and the order is unpaid.'],
     ['It checks the chain before it says paid.', 'An order is marked paid only when the chain shows the transfer to your address, for the full amount. Then the signed webhook goes out.'],
   ] as readonly [string, string][],
-  /** Drawn only while stocks are on. */
+  /** Drawn only while stocks are on: its own band under the two columns. */
+  stocksLabel: 'WHEN A BUYER PAYS WITH STOCKS',
   takesStocks: [
     ['It can sell a tokenized stock to cover the order.', 'A buyer can sell some of a stock token on Robinhood Chain, such as AAPL or TSLA. The page says first that this is a sale and that a sale can be a taxable event.'],
     ['Or it sends the shares as they are.', 'A shop that opts in can receive the shares themselves at its payout address on Robinhood Chain. The order is paid only when the chain shows exactly the quoted shares arrived.'],
@@ -71,7 +72,7 @@ export const REST_TRUST = {
     // The vetted body says "the buyer’s one signature": a payment in shares can take more than one.
     ['Pantessa never holds the money.', 'The buyer’s own wallet pays your address. Nothing passes through a Pantessa account on the way.'],
     rule('A leaked key cannot redirect a payment.'),
-    rule('Paid means the chain says so.'),
+    // The vetted rule "Paid means the chain says so." is the third row of `takes` above, said once.
     // The vetted body ("a payment takes the order before it settles") describes the USDC path only.
     ['An order is paid once.', 'An order is marked paid one time, and one transaction can pay only one order.'],
   ] as readonly (readonly [string, string])[],

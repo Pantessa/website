@@ -9,7 +9,7 @@
       drawing. Each `li` is `display: contents`, so its button, its sentence and its drawing are the grid's own items
       and the same HTML makes both layouts. Every drawing (and, narrow, every sentence) sits in ONE cell: the tallest
       sets the height, so picking a step moves nothing below. ── */
-.hfs-steps { margin-top: clamp(32px, 5cqi, 56px); }
+.hfs-steps { margin-top: var(--hf-gap); }
 .hfs-steps__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: clamp(24px, 6cqi, 80px); }
 .hfs-step { display: contents; }
 .hfs-step__tab { position: relative; grid-column: 1; display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; margin: 0; padding: var(--sp-3) 0 var(--sp-1) var(--sp-5); border: 0; border-left: 2px solid var(--line); background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -40,14 +40,11 @@
 @keyframes hfs-run-down { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes hfs-run-across { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-.hfs-steps__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); min-height: 44px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted-2); }
+.hfs-steps__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); min-height: 44px; margin: var(--sp-3) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 .hfs-steps__caption { flex: 1 1 22em; min-width: 0; }
 .hfs-steps__count { flex: none; display: inline-flex; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
 .hfs-steps__replay { flex: none; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
 .hfs-steps__replay:hover, .hfs-steps__replay:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
-
-.hfs-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: var(--sp-5) 0 0; }
-.hfs-go__note { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
 
 /* ── A drawing's frame: the cut corner, a slim top line saying it is a preview and where the real screen lives. ── */
 .hfs-shot { --sk-cut: 14px; display: flex; flex-direction: column; width: 100%; min-height: 440px; }
@@ -124,7 +121,6 @@
 }
 @container front (max-width: 519px) {
   .hfs-paths { grid-template-columns: minmax(0, 1fr); }
-  .hfs-go .sk-btn { width: 100%; }
 }
 
 /* The shop's name is typed once while its step plays by itself: a mono face, so one character is one `ch`. At rest,

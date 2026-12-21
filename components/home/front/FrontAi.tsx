@@ -1,6 +1,6 @@
 // The "Add it with AI" seat of the Checkout front (./CheckoutFront): one line, handed to an AI coding tool, adds
 // Pantessa Checkout to a site. A server component: the line, the four ways in, the terminal's finished log and the
-// code are all in the HTML. Only the moving parts are client children (the copy buttons, the terminal that types,
+// code (folded behind one press) are all in the HTML. Only the moving parts are client children (the copy buttons, the terminal that types,
 // the control that swaps the way in), and each of those is drawn by the server first.
 //
 // Nothing here follows `stocks`: the install is the same either way, so the section reads complete in both states.
@@ -26,7 +26,7 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
         {/* The line itself: the section's one hero object and its one primary action. */}
         <div className="hfa-line sk-card">
           <div className="hfa-line__main">
-            <p className="hfa-line__label mono">{AI_LINE.label}</p>
+            <p className="hf-sub hfa-line__label mono">{AI_LINE.label}</p>
             <p className="hfa-line__text mono" data-front-ai-line>
               {AI_LINE.before}
               <span className="hfa-line__url">
@@ -49,7 +49,7 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
           <div className="hfa-side">
             <AiWays />
             <div className="hfa-left">
-              <p className="hfa-left__label mono">{AI_LEFT.label}</p>
+              <p className="hf-sub hfa-left__label mono">{AI_LEFT.label}</p>
               <ol className="hfa-left__list">
                 {AI_LEFT.items.map((item, i) => (
                   <li key={item}>
@@ -60,7 +60,7 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
                   </li>
                 ))}
               </ol>
-              <a className="hfa-link hfa-left__link" href={AI_LEFT.href} data-journey="Front AI: to open an account">
+              <a className="hf-door hf-door--quiet hfa-left__link" href={AI_LEFT.href} data-journey="Front AI: to open an account">
                 {AI_LEFT.link} <span aria-hidden>↑</span>
               </a>
             </div>
@@ -69,18 +69,20 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
 
         <div className="hfa-read">
           <div className="hfa-read__words">
-            <p className="hfa-read__label mono">{AI_READ.label}</p>
-            <h3 className="hfa-read__h3">{AI_READ.h3}</h3>
+            <p className="hf-sub hfa-read__label mono">{AI_READ.label}</p>
+            <h3 className="hf-h3 hfa-read__h3">{AI_READ.h3}</h3>
             <p className="hfa-read__body">{AI_READ.body}</p>
-            <LandingLink className="hfa-door" href={AI_READ.href} prefetch={false} data-journey="Front AI: the reference">
+            <LandingLink className="hf-door hfa-door" href={AI_READ.href} prefetch={false} data-journey="Front AI: the reference">
               {AI_READ.door} <span aria-hidden>→</span>
             </LandingLink>
           </div>
-          <div className="hfa-code">
-            <div className="hfa-code__bar mono">
+          {/* The code is one press away, and in the HTML either way: a shop owner scrolls past a closed bar, a
+              developer opens it. */}
+          <details className="hfa-code">
+            <summary className="hfa-code__bar mono" data-journey="Front AI: show the two calls">
               <span>{AI_READ.fine}</span>
-              <AiCopy text={AI_CODE} label={AI_READ.copy} className="hfa-copy--line" journey="Front AI: copy the two calls" />
-            </div>
+              <span className="hfa-code__show">{AI_READ.show}</span>
+            </summary>
             <pre className="mono" tabIndex={0} aria-label="The order call and the webhook check">
               {AI_CODE.split('\n').map((line, i) => (
                 <span key={i} className={line.startsWith('//') ? 'hfa-code__c' : undefined}>
@@ -89,7 +91,10 @@ export default function FrontAi({ stocks }: FrontSeatProps) {
                 </span>
               ))}
             </pre>
-          </div>
+            <div className="hfa-code__foot">
+              <AiCopy text={AI_CODE} label={AI_READ.copy} className="hfa-copy--line" journey="Front AI: copy the two calls" />
+            </div>
+          </details>
         </div>
       </div>
     </section>

@@ -21,8 +21,8 @@ export default function FrontFits({ stocks }: FrontSeatProps) {
         <ul className="hfr-fits" role="list">
           {REST_FITS.cards.map((f) => (
             <li className="hfr-fit" key={f.tag}>
-              <p className="hfr-tag mono">{f.tag}</p>
-              <h3 className="hfr-h3">{f.title}</h3>
+              <p className="hf-sub mono">{f.tag}</p>
+              <h3 className="hf-h3 hfr-h3">{f.title}</h3>
               <p className="hfr-body">{f.body}</p>
             </li>
           ))}
@@ -30,12 +30,12 @@ export default function FrontFits({ stocks }: FrontSeatProps) {
 
         <div className="hfr-example sk-card">
           <div className="hfr-example__text">
-            <p className="hfr-tag hfr-tag--live mono">{ex.label}</p>
-            <h3 className="hfr-h3">{ex.title}</h3>
+            <p className="hf-sub hfr-tag--live mono">{ex.label}</p>
+            <h3 className="hf-h3 hfr-h3">{ex.title}</h3>
             <p className="hfr-body">{ex.body}</p>
           </div>
           <div className="hfr-example__side">
-            <a className="hfr-door" href={ex.href} target="_blank" rel="noopener" data-journey="Front: open the example site">
+            <a className="hf-door" href={ex.href} target="_blank" rel="noopener" data-journey="Front: open the example site">
               {ex.door} <span aria-hidden>↗</span>
             </a>
             <p className="hfr-fine">{ex.fine}</p>
