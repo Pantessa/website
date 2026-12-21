@@ -59,9 +59,9 @@ export default function OrdersPanel({ merchant: m, orders }: { merchant: Merchan
                   {o.reference ? <span className="break-all">Your reference: <span className="mono">{o.reference}</span></span> : null}
                   <span className="mono break-all">{o.id}</span>
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  <a className="underline" href={o.url} target="_blank" rel="noreferrer">Pay page</a>
-                  {href ? <a className="underline" href={href} target="_blank" rel="noreferrer">Transaction</a> : null}
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <a className="underline inline-flex items-center min-h-[44px] sm:min-h-0" href={o.url} target="_blank" rel="noreferrer">Pay page</a>
+                  {href ? <a className="underline inline-flex items-center min-h-[44px] sm:min-h-0" href={href} target="_blank" rel="noreferrer">Transaction</a> : null}
                   {hook ? <span style={{ color: hook.ok === true ? 'var(--done)' : hook.ok === false ? 'var(--fail)' : 'var(--muted)' }} data-checkout-order-hook={hook.ok === true ? 'delivered' : hook.ok === false ? 'pending' : 'none'}>{deliveries === null && hook.ok === null && m.webhookUrl ? 'Webhook: reading...' : hook.text}</span> : null}
                 </div>
               </li>

@@ -110,7 +110,7 @@ export default function SignalsPanel({ merchant: m }: { merchant: Merchant }) {
                 <span className="mono text-xs" style={{ color: s.ok ? 'var(--done)' : 'var(--fail)' }}>{s.ok ? 'delivered' : 'not delivered'}: {s.text}{tries[d.eventId] > 1 ? ` (${tries[d.eventId]} tries)` : ''}</span>
                 {d.host ? <span className="mono text-xs text-[color:var(--muted)] break-all">{d.host}</span> : null}
                 {canResend ? (
-                  <button type="button" className="underline text-xs" disabled={busy !== null} onClick={() => void post('/api/checkout/merchant/deliveries', { resend: d.orderId }, 'resend', d.id)} data-checkout-resend>
+                  <button type="button" className="underline text-xs inline-flex items-center min-h-[44px] sm:min-h-0" disabled={busy !== null} onClick={() => void post('/api/checkout/merchant/deliveries', { resend: d.orderId }, 'resend', d.id)} data-checkout-resend>
                     {busy === d.id ? 'Sending...' : 'Send again'}
                   </button>
                 ) : null}
