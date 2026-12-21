@@ -150,3 +150,58 @@
   .ckof .cko:has(.cko__ways) .cko__ways .cko__fundhead { margin-top: 0; }
   .ckof .cko:has(.cko__ways) .cko__foot { grid-column: 1 / -1; }
 }
+
+/* Every state says what comes next (2026-12-21). The receipt, the three steps of a payment, the words for a visitor
+   with no wallet yet, an app's own browser, and the one main way on. Flat, hairlines, tokens only. */
+.cko__state p { margin: 0; }
+.cko__state p + p { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.cko__statehead { font-weight: 600; }
+.cko__go { display: flex; align-items: center; margin-top: 20px; text-decoration: none; text-align: center; }
+.cko__state + .cko__go, .cko__note + .cko__go { margin-top: 16px; }
+.ckof .cko__back { display: block; margin-top: 20px; }
+
+/* Paying: three named steps. The one in hand is in full ink, with a line about what it asks. */
+.cko__steps { list-style: none; counter-reset: ckostep; margin: 14px 0 0; padding: 0; text-align: left; }
+.cko__steps li { counter-increment: ckostep; position: relative; padding: 0 0 10px 30px; font-size: 13px; line-height: 1.5; color: var(--muted-2); }
+.cko__steps li:last-child { padding-bottom: 0; }
+.cko__steps li::before { content: counter(ckostep); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border: 1px solid var(--line); font-size: 10px; line-height: 16px; text-align: center; font-family: var(--font-mono, ui-monospace, monospace); }
+.cko__steps li[data-cko-step='done'] { color: var(--muted); }
+.cko__steps li[data-cko-step='done']::before { content: '\2713'; border-color: var(--up); color: var(--up); }
+.cko__steps li[data-cko-step='now'] { color: var(--fg); }
+.cko__steps li[data-cko-step='now']::before { border-color: var(--accent); color: var(--accent); }
+.cko__stepname { display: block; font-weight: 600; }
+.cko__stepwhat { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Nobody connected: what the three presses are. */
+.cko__how { list-style: none; counter-reset: ckohow; margin: 28px 0 0; padding: 20px 0 0; border-top: 1px solid var(--line); text-align: left; }
+.cko__how li { counter-increment: ckohow; position: relative; padding: 0 0 14px 30px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.cko__how li:last-child { padding-bottom: 0; }
+.cko__how li::before { content: counter(ckohow); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border: 1px solid var(--line); font-size: 10px; line-height: 16px; text-align: center; color: var(--muted); font-family: var(--font-mono, ui-monospace, monospace); }
+.cko__how strong { font-weight: 600; color: var(--fg); }
+
+/* An app's own browser: said before the press, with the way out. */
+.cko__inapp { margin: 0 0 16px; padding: 12px; border: 1px solid var(--hot, currentColor); font-size: 13px; line-height: 1.5; text-align: left; }
+.cko__inapp p { margin: 0; }
+.cko__inappacts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px !important; }
+.cko__inappacts .cko__link { min-height: 32px; }
+
+/* Paid: the receipt. One green line that says it, the facts in rows, the way back as the one button. */
+.cko__receipt { padding: 20px; border: 1px solid var(--up); text-align: left; }
+.cko__receipthead { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; font-size: 16px; line-height: 1.4; font-weight: 600; color: var(--up); }
+.cko__tick { flex: none; width: 22px; height: 22px; border: 1px solid var(--up); font-size: 13px; line-height: 20px; text-align: center; }
+.cko__rows { margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.cko__rows > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+.cko__rows dt { margin: 0; color: var(--muted); }
+.cko__rows dd { margin: 0; overflow-wrap: anywhere; color: var(--fg); }
+.cko__receipt .cko__fine { margin-top: 12px; font-size: 12px; }
+.cko__receiptacts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+.cko__receiptacts .cko__link { min-height: 32px; }
+@media (max-width: 420px) {
+  .cko__receipt { padding: 16px; }
+  .cko__rows > div { grid-template-columns: 84px minmax(0, 1fr); }
+}
+/* On paper the receipt is the page: no chip, no buttons. */
+@media print {
+  .ckof__top, .cko__go, .cko__receiptacts, .cko__receipt .cko__fine, .cko__back { display: none !important; }
+  .cko__receipt, .cko__receipthead, .cko__tick { border-color: currentColor; color: inherit; }
+}

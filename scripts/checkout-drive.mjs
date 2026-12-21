@@ -278,13 +278,22 @@ try {
   console.log(`   buyer ${account.address} (fresh, unfunded) · merchant payout ${seed.payout}`)
 
   // ── The merchant's server makes an order ───────────────────────────────
-  const made = await makeOrder({ payTo: ME, payoutAddress: ME })
+  // What it is for, as a shop might send it: markup and a direction mark ride along and must come out as plain words.
+  const made = await makeOrder({ payTo: ME, payoutAddress: ME, description: 'Stay 1 to 4 June,  <b>2 guests</b>\u202e' })
   const order = made.body
   check('the merchant\'s key makes an order and gets the pay page\'s address', made.status === 201 && /^co_[a-z0-9]{24}$/.test(order.id ?? '') && order.url?.endsWith(`/pay/${order.id}`) && order.amountUsdc === '123.45' && order.livemode === false, JSON.stringify(made).slice(0, 200))
   expect = { to: seed.payout, value: '123450000' }
   const pub = await (await fetch(`${BASE}/api/checkout/orders/${order.id}/public`, { headers: HDR })).json()
   const pubText = JSON.stringify(pub)
   check('the public read shows the name, the amount and the way back, and none of the metadata, the reference or the payout address', pub.merchant === 'Casa do Drive' && pub.status === 'open' && pub.amountUsdc === '123.45' && pub.returnUrl === `${SHOP}/back` && !pubText.includes('guest-secret') && !pubText.includes('stay-2027') && !pubText.includes(seed.payout) && !/metadata|reference|payout/i.test(pubText), pubText.slice(0, 200))
+  const WHAT = 'Stay 1 to 4 June, 2 guests'
+  const mine = await (await api(`/api/checkout/orders/${order.id}`)).json()
+  check('what the order is for: made with a description, it comes back as plain text on the answer, on the order and on the public read', order.description === WHAT && mine.description === WHAT && pub.description === WHAT && mine.reference === 'stay-2027-06-01' && mine.metadata?.kind === 'stay', JSON.stringify({ made: order.description, read: mine.description, pub: pub.description }))
+  const longWords = await makeOrder({ description: 'x'.repeat(161) })
+  const notWords = await makeOrder({ description: { html: '<b>no</b>' } })
+  const noWords = await makeOrder({ description: '   ' })
+  check('a description is one short line: 161 characters and a non-string are refused, a blank one is no description', longWords.status === 400 && /description must be plain text of at most 160 characters/.test(longWords.body.error ?? '') && notWords.status === 400 && noWords.status === 201 && noWords.body.description === null, JSON.stringify({ long: longWords.status, obj: notWords.status, blank: noWords.status }))
+  check('the public read says when it was paid only once it is, whether the store is paused, and names no transaction', pub.paidAt === null && pub.paused === false && typeof pub.stocks === 'boolean' && !/txHash|payer/i.test(pubText), pubText.slice(0, 200))
   const ch = await fetch(`${BASE}/api/checkout/orders/${order.id}/pay`, { method: 'POST', headers: { ...HDR, 'content-type': 'application/json' }, body: JSON.stringify({ payTo: ME, amount: '1' }) })
   const chBody = await ch.json()
   check('the 402 challenge names the merchant\'s stored payout address and the exact amount, whatever the caller sends in a body', ch.status === 402 && chBody.accepts?.length === 1 && chBody.accepts[0].payTo.toLowerCase() === seed.payout && chBody.accepts[0].amount === '123450000' && !!ch.headers.get('payment-required'), JSON.stringify(chBody.accepts?.[0] ?? chBody).slice(0, 200))
@@ -299,12 +308,13 @@ try {
   await until(`${PAY} && !${PAY}.disabled && document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
   const text = await ev(TEXT)
   check('A: the page shows the merchant, the amount, USDC on Base and a countdown', text.includes('Casa do Drive') && text.includes('$123.45') && text.includes('123.45 USDC on Base') && /This price is held for \d+:\d\d/.test(text), text.replace(/\n/g, ' | ').slice(0, 220))
+  check('A: the page says what the order is for, in plain text, and that the money goes straight to the store\'s own wallet', (await ev(`document.querySelector('[data-cko-what]')?.textContent`)) === WHAT && (await ev(`document.querySelector('[data-cko-what]')?.children.length`)) === 0 && /straight to Casa do Drive's own wallet\. Pantessa never holds it\./.test(text), text.replace(/\n/g, ' | ').slice(0, 260))
   check('A: nothing on the page shows the payout address, the metadata or the reference', !(await ev(`document.documentElement.outerHTML.toLowerCase().includes(${JSON.stringify(seed.payout)}) || document.documentElement.outerHTML.includes('guest-secret') || document.documentElement.outerHTML.includes('stay-2027')`)))
   check('A: nothing asks the wallet before a press', asked.length === 0 && payCalls.length === 0)
   await shot('checkout-A-open.png')
   check('A: the Pay button takes a real press', await press(PAY))
   const shortNote = await until(`(${NOTE}) || null`, 20000)
-  check('A: a wallet short of USDC is told what it holds and what the order needs, and is not asked to sign', shortNote?.startsWith('This wallet holds 20.00 USDC on Base, and this order needs 123.45 USDC on Base. Nothing was charged.') && signs() === 0, `${shortNote} · asked ${JSON.stringify(asked)}`)
+  check('A: a wallet short of USDC is told what it holds and what the order needs, and is not asked to sign', shortNote?.startsWith('This wallet holds 20.00 USDC on Base. This order needs 123.45, so 103.45 USDC is missing. Nothing was charged.') && signs() === 0, `${shortNote} · asked ${JSON.stringify(asked)}`)
   await shot('checkout-A-short.png')
 
   // ── B: the wallet says no ──────────────────────────────────────────────
@@ -324,6 +334,9 @@ try {
   const paidSeen = await until(`${STATUS} === 'paid' || location.href.startsWith(${JSON.stringify(SHOP)}) ? 1 : null`, 30000)
   check('C: one signature, to the merchant\'s payout address, for the exact amount, in pure ASCII typed data', signedTyped.length === 1 && signedTyped[0].to === seed.payout && signedTyped[0].value === '123450000', JSON.stringify(signedTyped))
   check('C: the pay call asked for the price (402) and then settled (200)', paidSeen === 1 && payCalls.join() === '402,200', JSON.stringify(payCalls))
+  const rc = await ev(`(() => { const r = document.querySelector('[data-cko-receipt]'); return r ? { text: r.innerText, tx: document.querySelector('[data-cko-tx]')?.getAttribute('href') ?? null, back: document.querySelector('[data-cko-continue]')?.getAttribute('href') ?? null, wait: document.querySelector('[data-cko-return]')?.textContent ?? null, at: location.href } : null })()`)
+  check('C: paid shows a receipt before anything moves: the store, what for, the amount, the time, the order, the transaction on the explorer, and the way back as a button', !!rc && rc.text.includes('Paid. 123.45 USDC went straight to Casa do Drive.') && rc.text.includes(WHAT) && rc.text.includes('$123.45') && rc.text.includes(order.id) && /When/.test(rc.text) && /^https:\/\/basescan\.org\/tx\/0x[0-9a-f]{64}$/.test(rc.tx ?? '') && rc.back === `${SHOP}/done?order=${order.id}`, JSON.stringify(rc ?? null).replace(/\\n/g, ' | ').slice(0, 320))
+  check('C: the return to the store is counted down in sight and can be stopped', /^Taking you back in [1-8] s\./.test(rc?.wait ?? '') && (await ev(`!!document.querySelector('[data-cko-stay]')`)) === true, String(rc?.wait))
   if ((await ev(`location.href.startsWith(${JSON.stringify(BASE)})`)) === true) await shot('checkout-C-paid.png')
   const landed = await until(`location.href.startsWith(${JSON.stringify(`${SHOP}/done`)}) ? location.href : null`, 15000)
   check('C: the buyer lands on the merchant\'s success address with order=<id>', landed === `${SHOP}/done?order=${order.id}`, String(landed))
@@ -347,19 +360,71 @@ try {
   const before = signs()
   await goto(`${BASE}/pay/${order.id}`)
   const paidText = await until(`${STATUS} === 'paid' ? ${TEXT} : null`, 20000)
-  check('D: the paid order\'s page says Paid, offers no Pay button and goes on to the merchant', !!paidText && paidText.includes('Paid. 123.45 USDC went to Casa do Drive.') && (await ev(`${PAY} === null`)) === true, String(paidText).replace(/\n/g, ' | ').slice(0, 160))
-  await until(`location.href.startsWith(${JSON.stringify(SHOP)}) ? 1 : null`, 8000)
+  check('D: an order found already paid says so, with its receipt and no Pay button', !!paidText && paidText.includes('This order is paid. 123.45 USDC went straight to Casa do Drive. Nothing more is owed.') && paidText.includes(order.id) && (await ev(`${PAY} === null`)) === true, String(paidText).replace(/\n/g, ' | ').slice(0, 200))
+  check('D: the receipt on this device still links to its transaction after a reload', /^https:\/\/basescan\.org\/tx\/0x[0-9a-f]{64}$/.test((await ev(`document.querySelector('[data-cko-tx]')?.getAttribute('href') ?? ''`)) ?? ''))
+  await sleep(9500)
+  check('D: an order found already paid is not left by itself: the receipt stays until the buyer presses', (await ev(`location.href`)) === `${BASE}/pay/${order.id}` && (await ev(`document.querySelector('[data-cko-return]') === null`)) === true)
+  await shot('checkout-D-receipt.png')
+  check('D: the way back takes a real press', await press(`document.querySelector('[data-cko-continue]')`))
+  check('D: and lands on the store\'s success address', (await until(`location.href.startsWith(${JSON.stringify(`${SHOP}/done`)}) ? location.href : null`, 10000)) === `${SHOP}/done?order=${order.id}`)
   const second = (await makeOrder()).body
   seedRun('--expire', second.id)
   await goto(`${BASE}/pay/${second.id}`)
   const expText = await until(`${STATUS} === 'expired' ? ${TEXT} : null`, 20000)
-  check('D: an expired order says so, offers no Pay button, and links back to the shop', !!expText && expText.includes('This order expired before it was paid. Nothing was charged.') && (await ev(`${PAY} === null`)) === true && (await ev(`document.querySelector('.cko__back')?.getAttribute('href')`)) === `${SHOP}/back`, String(expText).replace(/\n/g, ' | ').slice(0, 160))
+  check('D: an expired order says so, offers no Pay button, and links back to the shop', !!expText && expText.includes('This order expired before it was paid. Nothing was charged.') && (await ev(`${PAY} === null`)) === true && (await ev(`document.querySelector('[data-cko-back]')?.getAttribute('href')`)) === `${SHOP}/back` && /Back to localhost/.test(expText), String(expText).replace(/\n/g, ' | ').slice(0, 160))
   await shot('checkout-D-expired.png')
   const expPay = await fetch(`${BASE}/api/checkout/orders/${second.id}/pay`, { method: 'POST', headers: HDR })
   check('D: the expired order gives no challenge', expPay.status === 410, String(expPay.status))
   await goto(`${BASE}/pay/co_aaaaaaaaaaaaaaaaaaaaaaaa`)
   check('D: an address with no order has its own screen', (await until(`${STATUS} === 'unknown' ? ${TEXT} : null`, 15000))?.includes('There is no order at this address') === true)
+  // A store that stopped taking payments: said before a press, with no button to press.
+  const held = (await makeOrder()).body
+  seedRun('--pause', seed.merchantId, 'on')
+  await goto(`${BASE}/pay/${held.id}`)
+  const pausedText = await until(`document.querySelector('[data-cko-paused-note]') ? ${TEXT} : null`, 20000)
+  check('D: a paused store\'s order says so before any press, offers no Pay button, and gives the way back', !!pausedText && pausedText.includes('Casa do Drive is not taking payments just now. Nothing was charged.') && (await ev(`${PAY} === null`)) === true && (await ev(`document.querySelector('[data-cko-back]')?.getAttribute('href')`)) === `${SHOP}/back`, String(pausedText).replace(/\n/g, ' | ').slice(0, 200))
+  await shot('checkout-D-paused.png')
+  seedRun('--pause', seed.merchantId, 'off')
   check('D: none of those screens asked the wallet for anything', signs() === before)
+
+  // ── N: nobody connected, and an app's own browser ──────────────────────
+  // A second tab with no wallet in it at all: what a stranger with nothing installed meets.
+  {
+    const t2 = (await send('Target.createTarget', { url: 'about:blank' })).result.targetId
+    const s2 = (await send('Target.attachToTarget', { targetId: t2, flatten: true })).result.sessionId
+    for (const [m, p] of [['Page.enable', {}], ['Runtime.enable', {}], ['Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }], ['Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }]]) await send(m, p, s2)
+    const ev2 = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }, s2)).result?.result?.value
+    const until2 = async (expr, ms = 20000) => {
+      const t0 = Date.now()
+      while (Date.now() - t0 < ms) {
+        const val = await ev2(expr).catch(() => null)
+        if (val) return val
+        await sleep(300)
+      }
+      return null
+    }
+    const fresh = (await makeOrder({ description: WHAT })).body
+    await send('Page.navigate', { url: `${BASE}/pay/${fresh.id}` }, s2)
+    const noWallet = await until2(`document.querySelector('[data-cko-wallet="none"] [data-cko-how]') && !${PAY}.disabled ? ${TEXT} : null`, 40000)
+    const stocksOn = (await (await fetch(`${BASE}/api/checkout/orders/${fresh.id}/public`, { headers: HDR })).json()).stocks === true
+    check('N: with no wallet the button says what a press does, and the page says who is paid, how much, in what, and that connecting charges nothing', !!noWallet && /Connect a wallet to pay/.test(noWallet) && noWallet.includes('Casa do Drive') && noWallet.includes('$123.45') && noWallet.includes('123.45 USDC on Base') && noWallet.includes('Nothing is charged when you connect.') && noWallet.includes("straight to Casa do Drive's own wallet"), String(noWallet).replace(/\n/g, ' | ').slice(0, 300))
+    check('N: it says a wallet can be made with email, Google or Apple, and that a new one starts empty', /Make one at the same step with your email, Google or Apple\. A new wallet starts empty\./.test(noWallet ?? ''))
+    check('N: shares are named only when the server\'s stocks switch is on', /stocks/i.test(noWallet ?? '') === stocksOn, `stocks ${stocksOn}`)
+    check('N: at 390 wide the page does not scroll sideways', (await ev2(`document.documentElement.scrollWidth`)) <= 390)
+    const shot2 = async (name) => {
+      const r = await send('Page.captureScreenshot', { format: 'png' }, s2)
+      fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64'))
+      console.log(`   📸 ${path.join(SHOTS, name)}`)
+    }
+    await shot2('checkout-N-no-wallet.png')
+    // The same page inside Instagram's browser on an iPhone.
+    await send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 359.0.0.28.89 (iPhone15,2; iOS 18_1; en_US; en; scale=3.00; 1179x2556; 665236729)' }, s2)
+    await send('Page.navigate', { url: `${BASE}/pay/${fresh.id}` }, s2)
+    const inApp = await until2(`document.querySelector('[data-cko-inapp]')?.innerText ?? null`, 40000)
+    check('N: inside an app\'s own browser the page says so before the press, names the way out and offers the address to carry', /You are inside Instagram's browser\. A wallet app usually cannot open from here\./.test(inApp ?? '') && /Open in browser/.test(inApp ?? '') && (await ev2(`!!document.querySelector('[data-cko-copy-page]')`)) === true && (await ev2(`document.documentElement.scrollWidth`)) <= 390, String(inApp).replace(/\n/g, ' | ').slice(0, 240))
+    await shot2('checkout-N-in-app.png')
+    await send('Target.closeTarget', { targetId: t2 })
+  }
 
 
   // ── F, G, H: pay with anything you hold (step 3) ───────────────────────
@@ -461,7 +526,7 @@ try {
   const signsH = signs()
   const kindH = await openShort(oH)
   const textH = await ev(`${FUNDP}?.innerText ?? ''`)
-  check('H: a wallet with nothing sufficient is told plainly, is offered no conversion and no start, and is asked for nothing', kindH === 'none' && /Nothing else in this wallet can cover it: what could be converted comes to about \$1\.20, and \$50\.47 is needed\. Nothing was charged\./.test(textH) && (await ev(`${START} ? 1 : 0`)) === 0 && signs() === signsH, `${kindH} ${textH.slice(0, 200)}`)
+  check('H: a wallet with nothing sufficient is told plainly, is offered no conversion and no start, and is asked for nothing', kindH === 'none' && /This wallet is 49\.00 USDC short\./.test(textH) && /What else it holds comes to about \$1\.20 once converted, and \$50\.47 is needed\. Nothing was charged\. Add 49\.00 USDC on Base to this wallet/.test(textH) && (await ev(`${START} ? 1 : 0`)) === 0 && signs() === signsH, `${kindH} ${textH.slice(0, 200)}`)
   const stillOpen = await (await api(`/api/checkout/orders/${oH.id}`)).json()
   check('H: its order is untouched: open, not funding, its hold not extended', stillOpen.status === 'open' && stillOpen.funding === false && Math.round((new Date(stillOpen.expiresAt) - new Date(stillOpen.createdAt)) / 60000) === 15, JSON.stringify(stillOpen).slice(0, 160))
   await shot('checkout-H-nothing.png')
