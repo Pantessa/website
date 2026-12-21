@@ -11,6 +11,15 @@ import { LINK_ID_RE, QUOTE_MAX_CHARS, QUOTE_TIMEOUT_MS, orderBodyFor, quoteAnswe
 
 type Env = Record<string, string | undefined>
 
+/**
+ * The origin a link's own addresses are written on: this site's canonical one. A local drill (CHECKOUT_LOCAL_URLS,
+ * never on Vercel) served from localhost writes its own, so its thank-you page and link open on the server under test.
+ */
+export function linkOrigin(requestUrl: { protocol: string; hostname: string; origin: string }, env: Env = process.env): string {
+  if (localUrlsOk(env) && requestUrl.protocol === 'http:' && (requestUrl.hostname === 'localhost' || requestUrl.hostname === '127.0.0.1')) return requestUrl.origin
+  return SITE_URL
+}
+
 export const findLink = async (id: string): Promise<PayLinkRow | null> => (LINK_ID_RE.test(id) ? ((await prisma.checkoutPayLink.findUnique({ where: { id } })) as PayLinkRow | null) : null)
 
 type Db = Pick<typeof prisma, 'checkoutOrder'>

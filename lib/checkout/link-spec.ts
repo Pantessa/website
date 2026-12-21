@@ -17,7 +17,7 @@
 //
 // No I/O here: the reading and the calling are in ./links.
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { METADATA_MAX_KEYS, centsOf, currencyOf, lifetimeOf, metadataOf, moneyText, referenceOf, returnUrlOf, type DisplayCurrency } from './spec'
+import { MAX_ORDER_CENTS, METADATA_MAX_KEYS, MIN_ORDER_CENTS, centsOf, currencyOf, lifetimeOf, metadataOf, moneyText, referenceOf, returnUrlOf, usdcCentsFor, type DisplayCurrency } from './spec'
 
 type Env = Record<string, string | undefined>
 
@@ -67,8 +67,45 @@ export const REFUSAL_MAX = 200
 
 export type LinkDraft = { ok: true; data: { title: string; params: Record<string, string | number | boolean | null> | null; amount: string | null; currency: DisplayCurrency | null; successUrl: string; cancelUrl: string | null; once: boolean } } | { ok: false; error: string }
 
-/** A link as its merchant may make it. `hasQuoteUrl`: a link with no amount needs somewhere to ask the price. */
-export function linkDraftOf(body: Record<string, unknown>, hasQuoteUrl: boolean, env: Env = process.env): LinkDraft {
+/** Where a buyer ends when the link names no return page of its own: Pantessa's thank-you page (app/pay/thanks). */
+export const THANKS_PATH = '/pay/thanks'
+export const thanksUrlOf = (origin: string): string => `${origin.replace(/\/+$/, '')}${THANKS_PATH}`
+/** True when a stored success address is the thank-you page on one of the given origins (this site's own). */
+export function isThanksUrl(url: string, origins: string[]): boolean {
+  try {
+    const u = new URL(url)
+    return u.pathname === THANKS_PATH && !u.search && origins.some((o) => o.replace(/\/+$/, '') === u.origin)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The order limits, said when the link is MADE, so a link nobody could pay is never handed out. A euro amount is
+ * weighed at `usdPerEur` when the server has a rate; with none it is weighed as if a euro were a dollar. The order
+ * itself is still weighed again, at the day's rate, when it is made (createOrder).
+ */
+export function linkAmountFits(cents: number, currency: DisplayCurrency, usdPerEur: number | null): { ok: true } | { ok: false; error: string } {
+  const usdc = currency === 'EUR' && usdPerEur !== null ? usdcCentsFor(cents, currency, usdPerEur) ?? cents : cents
+  const min = `${MIN_ORDER_CENTS / 100}`
+  const max = (MAX_ORDER_CENTS / 100).toLocaleString('en-US')
+  if (usdc < MIN_ORDER_CENTS) return { ok: false, error: `That amount is too small to pay. A payment is at least ${min} US dollar${currency === 'EUR' ? ' (about the same in euros)' : ''}.` }
+  if (usdc > MAX_ORDER_CENTS) return { ok: false, error: `That amount is too large for one payment. A payment is at most ${max} US dollars${currency === 'EUR' ? ' (about the same in euros)' : ''}.` }
+  return { ok: true }
+}
+
+export interface LinkDraftOptions {
+  /** The success address used when the body gives none: the thank-you page on this site (thanksUrlOf(origin)). */
+  thanksUrl?: string
+  /** Dollars per euro, to weigh a euro amount against the limits. */
+  usdPerEur?: number | null
+}
+
+/**
+ * A link as its merchant may make it. `hasQuoteUrl`: a link with no amount needs somewhere to ask the price.
+ * An empty or missing successUrl means the thank-you page (`opts.thanksUrl`), decided here, on the server.
+ */
+export function linkDraftOf(body: Record<string, unknown>, hasQuoteUrl: boolean, env: Env = process.env, opts: LinkDraftOptions = {}): LinkDraft {
   const bad = (error: string): LinkDraft => ({ ok: false, error })
   const title = titleOf(body.title)
   if (!title) return bad(`title is what the visitor reads: plain text of 2 to ${TITLE_MAX} characters.`)
@@ -84,11 +121,15 @@ export function linkDraftOf(body: Record<string, unknown>, hasQuoteUrl: boolean,
     if (cents === null) return bad('amount must be a number with at most two decimals, like 120 or "120.50". Leave it out for a link priced by your quote address.')
     currency = currencyOf(body.currency)
     if (!currency) return bad('currency must be "USD" or "EUR" when an amount is given.')
+    const fits = linkAmountFits(cents, currency, opts.usdPerEur ?? null)
+    if (!fits.ok) return bad(fits.error)
     amount = moneyText(cents)
   } else if (!hasQuoteUrl) {
-    return bad('A link with no amount is priced by your quote address, and this merchant has none. Set one on /dashboard/checkout, or give the link an amount.')
+    return bad('A link with no amount is priced by your quote address (your own server), and this store has none. Give the link an amount, or set a quote address on /dashboard/checkout.')
   }
-  const success = returnUrlOf(body.successUrl, env)
+  const givenSuccess = body.successUrl !== undefined && body.successUrl !== null && !(typeof body.successUrl === 'string' && body.successUrl.trim() === '')
+  if (!givenSuccess && !opts.thanksUrl) return bad('successUrl must be a URL of at most 600 characters.')
+  const success = returnUrlOf(givenSuccess ? body.successUrl : opts.thanksUrl, env)
   if (!success.ok) return bad(`successUrl ${success.reason}.`)
   let cancelUrl: string | null = null
   if (body.cancelUrl !== undefined && body.cancelUrl !== null && body.cancelUrl !== '') {
@@ -221,8 +262,8 @@ export function publicLink(link: PayLinkRow, merchantName: string, state: LinkSt
   }
 }
 
-/** The link as its merchant reads it. */
-export function merchantLink(link: PayLinkRow, origin: string) {
+/** The link as its merchant reads it. `paidCount`, when the caller counted it: orders paid through this link. */
+export function merchantLink(link: PayLinkRow, origin: string, paidCount?: number) {
   return {
     id: link.id,
     url: `${origin}/pay/l/${link.id}`,
@@ -237,5 +278,8 @@ export function merchantLink(link: PayLinkRow, origin: string) {
     active: link.active,
     createdAt: link.createdAt.toISOString(),
     livemode: !link.isInternal,
+    // The buyer ends on Pantessa's own thank-you page (no return page was given).
+    thanksPage: isThanksUrl(link.successUrl, [origin]),
+    ...(paidCount !== undefined ? { paidCount } : {}),
   }
 }
