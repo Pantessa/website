@@ -208,6 +208,7 @@ export function homeFrontPins(check: Check) {
   plain('HOME_FRONT_META (not the Stocks pair)', [HOME_FRONT_META.title, HOME_FRONT_META.description])
   plain('FLOW_PLAIN', FLOW_PLAIN)
   plain('FLOW_COPY', FLOW_COPY)
+  plain('FLOW_ACTORS (the board under the picture)', FLOW_ACTORS)
   plain('REST_FITS (not h2Stocks)', { ...REST_FITS, h2Stocks: '' })
   plain('REST_TRUST (not rowStocks)', { ...REST_TRUST, rowStocks: [] })
   plain('REST_BRIDGE (not bodyStocks, not the chart door)', { ...REST_BRIDGE, bodyStocks: '', chartSymbol: '' })

@@ -56,7 +56,7 @@ export type FlowActor = 'shop' | 'buyer' | 'pantessa'
 
 /** Who does what, in the order it happens. `n` is the beat of the picture that shows it. */
 export const FLOW_ACTORS: readonly { id: FlowActor; name: string; does: readonly { n: number; text: string }[] }[] = [
-  { id: 'shop', name: 'THE STORE', does: [{ n: 1, text: 'Shares a link or a button' }, { n: 7, text: 'Sees it is paid' }] },
+  { id: 'shop', name: 'THE STORE', does: [{ n: 1, text: 'Sends a link or adds a button' }, { n: 7, text: 'Sees it is paid' }] },
   { id: 'buyer', name: 'THE BUYER', does: [{ n: 3, text: 'Picks a way to pay' }, { n: 5, text: 'Signs the payment' }] },
   { id: 'pantessa', name: 'PANTESSA', does: [{ n: 2, text: 'Reads the wallet' }, { n: 4, text: 'Converts just enough' }, { n: 6, text: 'Checks the chain' }] },
 ]
