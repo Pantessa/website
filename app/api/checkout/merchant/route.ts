@@ -20,6 +20,7 @@ import { NOT_ON, PAYOUT_CHANGE_WINDOW_SECONDS, checkoutOn, isOwnerWallet, mayCre
 import { mintWebhookSecret, webhookUrlOf } from '@/lib/checkout/webhook'
 import { payeeCanHold } from '@/lib/checkout/stock-direct-server'
 import { STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
+import { listDeliveries, TEST_EVENT } from '@/lib/checkout/deliveries'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -33,7 +34,24 @@ export async function GET() {
   const on = checkoutOn() && choice.kind !== 'none'
   const merchant = await merchantOf(owner)
   const orders = merchant ? ((await prisma.checkoutOrder.findMany({ where: { merchantId: merchant.id }, orderBy: { createdAt: 'desc' }, take: 25 })) as OrderRow[]) : []
-  return json({ stocksOffered: stockSourcesOn(), on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
+  // READ ONLY, for the dashboard's own "what you have so far": the account's one secret key as /api/keys lists it
+  // (its prefix and dates, never the secret or its hash) and four counts. Nothing here is a check of any kind.
+  const key = await prisma.apiKey.findFirst({ where: { ownerAddress: owner, orgId: null }, orderBy: { createdAt: 'desc' }, select: { prefix: true, createdAt: true, lastUsedAt: true } }).catch(() => null)
+  const counts = merchant
+    ? await Promise.all([
+        prisma.checkoutPayLink.count({ where: { merchantId: merchant.id } }),
+        prisma.checkoutPayLink.count({ where: { merchantId: merchant.id, active: true } }),
+        prisma.checkoutOrder.count({ where: { merchantId: merchant.id } }),
+        prisma.checkoutOrder.count({ where: { merchantId: merchant.id, status: 'paid' } }),
+      ])
+        .then(([links, openLinks, all, paidOrders]) => ({ links, openLinks, orders: all, paidOrders }))
+        .catch(() => undefined)
+    : undefined
+  // READ ONLY: the newest test event of this store (lib/checkout/deliveries), for the dashboard's "first test event"
+  // line. null = none sent yet; left out when the store does not exist. A missing table reads as none.
+  const lastTest = merchant ? (await listDeliveries(merchant.id, 50)).find((d) => d.eventType === TEST_EVENT) : undefined
+  const testEvent = merchant ? (lastTest ? { at: lastTest.at, ok: lastTest.status !== null && lastTest.status >= 200 && lastTest.status < 300 } : null) : undefined
+  return json({ ...(testEvent !== undefined ? { testEvent } : {}), key: key ? { prefix: key.prefix, createdAt: key.createdAt.toISOString(), lastUsedAt: key.lastUsedAt ? key.lastUsedAt.toISOString() : null } : null, ...(counts ? { counts } : {}), stocksOffered: stockSourcesOn(), on, reason: on ? null : choice.kind === 'none' ? choice.reason : NOT_ON, chain: choice.kind === 'none' ? null : (usdcOn(choice.network)?.chainName ?? null), test: choice.kind === 'fake' || (choice.kind !== 'none' && choice.network !== 'eip155:8453'), mayCreate: mayCreateMerchant(owner, choice.kind === 'cdp'), suggestedPayout: !merchant && mayCreateMerchant(owner, choice.kind === 'cdp') ? suggestedPayoutFor(owner) : null, merchant: merchant ? view(merchant) : null, orders: orders.map((o) => merchantOrder(o, SITE_URL)) }, 200)
 }
 
 export async function POST(req: NextRequest) {

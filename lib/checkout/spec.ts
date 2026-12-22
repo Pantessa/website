@@ -144,8 +144,13 @@ export function merchantNameOf(raw: unknown): string | null {
   if (s.length < 2 || s.length > 60) return null
   const bare = s.toLowerCase().replace(/[^a-z0-9]/g, '')
   if (RESERVED_NAMES.some((n) => bare === n || bare.startsWith(n))) return null
+  // A long brand name is refused anywhere in the name ("Official Pantessa Support"), and so is a name that mixes
+  // Latin letters with Cyrillic or Greek ones, which is how a look-alike is written.
+  if (RESERVED_ANYWHERE.some((n) => bare.includes(n))) return null
+  if (/\p{Script=Latin}/u.test(s) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(s)) return null
   return s
 }
+const RESERVED_ANYWHERE = ['pantessa', 'yeetful', 'coinbase', 'metamask', 'mastercard', 'applepay', 'googlepay', 'binance', 'paypal']
 const RESERVED_NAMES = ['pantessa', 'yeetful', 'coinbase', 'circle', 'usdc', 'stripe', 'paypal', 'metamask', 'privy', 'visa', 'mastercard', 'applepay', 'googlepay', 'binance', 'kraken', 'tether']
 
 /**

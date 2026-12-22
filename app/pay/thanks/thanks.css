@@ -1,0 +1,14 @@
+/* The thank-you page (app/pay/thanks). Prefix `ckt`: checked against every sheet in the repo. Flat, one column, tokens only. */
+.ckt { min-height: 100dvh; display: flex; flex-direction: column; }
+.ckt__top { width: 100%; max-width: 560px; margin: 0 auto; padding: max(10px, env(safe-area-inset-top)) 20px 10px; }
+.ckt__home { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; }
+.ckt__col { width: 100%; max-width: 440px; margin: 0 auto; padding: 56px 20px 96px; text-align: center; }
+.ckt__label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); margin: 0 0 6px; }
+.ckt__title { font-family: var(--font-display, inherit); font-size: 26px; line-height: 1.2; margin: 0 0 24px; color: var(--fg); overflow-wrap: anywhere; }
+.ckt__amount { font-size: 44px; line-height: 1; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 10px; }
+.ckt__sub { font-size: 13px; color: var(--muted); margin: 0 0 24px; }
+.ckt__box { font-size: 15px; line-height: 1.5; margin: 8px 0 0; padding: 16px; border: 1px solid var(--line); }
+.ckt__box--done { border-color: var(--up); color: var(--up); }
+.ckt__fine { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 16px 0 0; }
+.ckt__ref { font-size: 11px; color: var(--muted-2); margin: 24px 0 0; overflow-wrap: anywhere; }
+.ckt__btn { display: inline-flex; justify-content: center; width: 100%; min-height: 48px; margin: 20px 0 0; }
