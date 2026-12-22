@@ -40,7 +40,7 @@ export const CHECKOUT_STORY = {
   goNote: 'An email address opens a store. You do not need a wallet to begin.',
   /** The two ways to use it. */
   link: { tag: 'NO WEBSITE, NO CODE', title: 'Send a pay link', body: 'Say what the payment is for and how much. You get a link and a QR code to send or show to your buyer.' },
-  site: { tag: 'ON YOUR OWN SITE', title: 'Add a pay button', body: 'It sits beside the checkout you already have. A developer or an AI coding tool adds it with one key.' },
+  site: { tag: 'ON YOUR OWN SITE', title: 'Add a pay button', body: 'It sits beside the checkout you already have. A developer or an AI coding tool adds it, with the two secrets your store gives you.' },
   /** What you receive, and what you can do with it. No service is named and no rate is promised. */
   receive: ['You receive USDC, a digital dollar', 'It arrives in your own wallet and it is yours at once. Hold it, send it, or move it to an exchange or a bank with a service you choose.'],
   holds: ['Pantessa never holds the money', 'It goes from your buyer’s wallet straight to yours. Nothing stops at Pantessa on the way.'],
