@@ -23,6 +23,7 @@ import SetupFlow, { SetupSteps } from '@/components/dashboard/checkout/SetupFlow
 import SetupNext from '@/components/dashboard/checkout/SetupNext'
 import SignalsPanel from '@/components/dashboard/checkout/SignalsPanel'
 import StoreSettings from '@/components/dashboard/checkout/StoreSettings'
+import PayoutPending from '@/components/dashboard/checkout/PayoutPending'
 import { SETTINGS, SETUP, STATES } from '@/components/dashboard/checkout/SetupWords'
 import type { CheckoutState as State } from '@/components/dashboard/checkout/types'
 import '@/components/dashboard/checkout/checkout-dash.css'
@@ -177,6 +178,7 @@ export default function DashboardCheckoutPage() {
                   </div>
                 </div>
               ) : null}
+              {state.pendingPayout ? <PayoutPending merchant={m} pending={state.pendingPayout} onChanged={read} /> : null}
               <SetupNext state={state} merchant={m} justOpened={run === 'opened'} />
 
               <div className="ckd-anchor" id="cko-links" data-cko-seat="links">

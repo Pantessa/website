@@ -8,16 +8,19 @@
 // as before (lib/checkout/spec payoutChangeMessage, quoteUrlChangeMessage), asked only for the one that changed.
 // A sign-in by email, Google or Apple signs with the account's own wallet and that wallet shows no prompt of its
 // own, so the payout change is confirmed on a card of THIS page first: the old address, the new one, one button.
+// That card stops a mistaken press and nothing else. What stops someone else's press is the server's second step
+// (lib/checkout/change-spec): every change to the payout, webhook or quote address is emailed to the owner, and a
+// payout change on a store that has been paid WAITS before it takes effect. This file only says so in words.
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { useAccount, useSignMessage } from 'wagmi'
 import { payoutChangeMessage, quoteUrlChangeMessage } from '@/lib/checkout/spec'
 import type { CheckoutState, Merchant } from './types'
-import { SETTINGS, SETTINGS_STOCKS } from './SetupWords'
+import { SETTINGS, SETTINGS_STOCKS, shortAddress, whenText } from './SetupWords'
 
 const ADDR = /^0x[0-9a-fA-F]{40}$/
 type Said = { tone: 'ok' | 'bad'; text: string } | null
-type Answer = { ok: boolean; status: number; data: { error?: string; sign?: { quoteUrl?: string } } }
+type Answer = { ok: boolean; status: number; data: { error?: string; sign?: { quoteUrl?: string }; notified?: boolean; pendingPayout?: { effectiveAt: string } | null } }
 
 async function patch(body: Record<string, unknown>): Promise<Answer | null> {
   try {
@@ -28,6 +31,8 @@ async function patch(body: Record<string, unknown>): Promise<Answer | null> {
   }
 }
 /** The server's sentence, with this page's word for its "merchant". */
+/** "Saved.", and that an email about the change went out when one did. */
+const saved = (d: Answer['data']) => SETTINGS.saved + (d.notified === true ? SETTINGS.mailed : '')
 const words = (a: Answer | null) => (a ? (a.data.error ? a.data.error.replace(/\bthis merchant\b/g, 'this store').replace(/\bthe merchant\b/g, 'the store') : SETTINGS.failed) : SETTINGS.offline)
 
 function Section({ id, title, what, children, said }: { id: string; title: string; what: string; children: ReactNode; said: Said }) {
@@ -59,13 +64,14 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
   useEffect(() => setHook(m.webhookUrl ?? ''), [m.webhookUrl])
   useEffect(() => setQuote(m.quoteUrl ?? ''), [m.quoteUrl])
 
-  const run = async (k: string, body: Record<string, unknown>, done: string) => {
+  // `done` may read the server's answer: whether the change waits, and whether an email about it was sent.
+  const run = async (k: string, body: Record<string, unknown>, done: string | ((data: Answer['data']) => string)) => {
     setBusy(k)
     say(k, null)
     const a = await patch(body)
     if (a?.ok) {
       await onSaved()
-      say(k, { tone: 'ok', text: done })
+      say(k, { tone: 'ok', text: typeof done === 'string' ? done : done(a.data) })
     } else say(k, { tone: 'bad', text: words(a) })
     setBusy(null)
     return !!a?.ok
@@ -91,7 +97,7 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
       setBusy(null)
       return say('payout', { tone: 'bad', text: SETTINGS.payoutNoSign })
     }
-    const ok = await run('payout', { payoutAddress: to, signature, issuedAt }, SETTINGS.payoutDone)
+    const ok = await run('payout', { payoutAddress: to, signature, issuedAt }, (d) => (d.pendingPayout ? SETTINGS.payoutHeldDone(whenText(d.pendingPayout.effectiveAt)) : SETTINGS.payoutDone) + (d.notified === true ? SETTINGS.mailed : d.notified === false ? SETTINGS.notMailed : ''))
     if (ok) {
       setPayout('')
       setPayoutOpen(false)
@@ -107,7 +113,7 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
     const first = await patch({ quoteUrl: quote })
     if (first?.ok) {
       await onSaved()
-      say('quote', { tone: 'ok', text: SETTINGS.saved })
+      say('quote', { tone: 'ok', text: saved(first.data) })
       return setBusy(null)
     }
     const toSign = first && first.status === 403 && typeof first.data.sign?.quoteUrl === 'string' ? first.data.sign.quoteUrl : null
@@ -132,8 +138,12 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
       say('quote', { tone: 'bad', text: SETTINGS.payoutNoSign })
       return setBusy(null)
     }
-    await run('quote', { quoteUrl: toSign, quoteSignature, quoteIssuedAt: issuedAt }, SETTINGS.saved)
+    await run('quote', { quoteUrl: toSign, quoteSignature, quoteIssuedAt: issuedAt }, saved)
   }
+
+  const held = state.payoutHold?.applies === true
+  const holdHours = Math.round((state.payoutHold?.seconds ?? 0) / 3600)
+  const waiting = state.pendingPayout ?? null
 
   const showStocks = state.stocksOffered === true || m.acceptStocks === true
 
@@ -157,6 +167,7 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
 
       <Section id="cko-set-payout" title={SETTINGS.payoutTitle} what={SETTINGS.payoutWhat} said={said.payout ?? null}>
         <p className="ckd-set__now" data-cko-payout-now>{m.payoutAddress}</p>
+        {waiting ? <p className="ckd-fine" data-cko-payout-waiting>{SETTINGS.pendingLine(shortAddress(waiting.address), whenText(waiting.effectiveAt))}</p> : null}
         {!payoutOpen ? (
           <div className="ckd-actions">
             <button type="button" className="ckd-btn ckd-btn--sm ckd-btn--quiet" onClick={() => setPayoutOpen(true)} data-cko-payout-open>{SETTINGS.payoutChange}</button>
@@ -170,9 +181,9 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
               <dt>{SETTINGS.payoutTo}</dt>
               <dd data-cko-payout-new>{to.toLowerCase()}</dd>
             </dl>
-            <p>{SETTINGS.payoutConfirm}</p>
+            <p data-cko-payout-held={held ? 'yes' : 'no'}>{held ? SETTINGS.payoutConfirmHeld(holdHours) : SETTINGS.payoutConfirm}</p>
             <div className="ckd-row">
-              <button type="button" className="ckd-btn ckd-btn--sm" disabled={busy !== null} onClick={() => void signPayout()} data-cko-payout-sign>{SETTINGS.payoutYes}</button>
+              <button type="button" className="ckd-btn ckd-btn--sm" disabled={busy !== null} onClick={() => void signPayout()} data-cko-payout-sign>{held ? SETTINGS.payoutYesHeld : SETTINGS.payoutYes}</button>
               <button type="button" className="ckd-btn ckd-btn--sm ckd-btn--quiet" disabled={busy !== null} onClick={() => setPayoutCheck(false)}>Back</button>
             </div>
           </div>
@@ -209,7 +220,7 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
           className="ckd-set__form"
           onSubmit={(e) => {
             e.preventDefault()
-            void run('hook', { webhookUrl: hook }, hook.trim() ? SETTINGS.saved : 'Saved. No webhook address: paid orders show on this page.')
+            void run('hook', { webhookUrl: hook }, (d) => (hook.trim() ? SETTINGS.saved : 'Saved. No webhook address: paid orders show on this page.') + (d.notified === true ? SETTINGS.mailed : ''))
           }}
         >
           <label className="ckd-label" htmlFor="cko-hook">{SETTINGS.hookLabel}</label>

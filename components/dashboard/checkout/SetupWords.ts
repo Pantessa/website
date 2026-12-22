@@ -120,6 +120,21 @@ export const SETTINGS = {
   payoutNoWallet: 'Your wallet is not connected in this tab, so it cannot sign the change. Reload the page, sign in again, then try once more. Nothing was changed.',
   payoutNoSign: 'You did not sign, so nothing was changed.',
   payoutBad: 'The payout address is not a full address.',
+  payoutConfirmHeld: (hours: number) => `This store has been paid before, so the change waits ${hours} hours before it takes effect. Until then every new order is still paid to the address the store pays now, and one press on this page cancels the change. A payment to a wrong address cannot be taken back. Your wallet is asked to sign this change.`,
+  payoutYesHeld: 'Sign and start the wait',
+  payoutHeldDone: (when: string) => `Signed. The change takes effect ${when}. Until then every new order is still paid to the address the store pays now.`,
+  mailed: ' An email about this change was sent to the address on your sign-in.',
+  notMailed: ' No email about this change was sent.',
+  pendingTitle: 'A payout address change is waiting',
+  pendingNow: 'Pays now',
+  pendingTo: 'Changes to',
+  pendingWhen: 'Takes effect',
+  pendingWhat: 'Until then every new order is still paid to the address the store pays now. If you did not ask for this change, cancel it, then change the password of the email or account you sign in with.',
+  pendingMailed: 'An email about it was sent to the address on your sign-in. The link in it cancels the change too, with no sign-in.',
+  pendingNotMailed: 'No email about it was sent, so this page is the only place that shows it.',
+  pendingCancel: 'Cancel the change',
+  pendingCancelled: 'Cancelled. The store keeps paying the same address.',
+  pendingLine: (short: string, when: string) => `A change to ${short} is waiting. It takes effect ${when}. Cancel it at the top of this page.`,
   hookTitle: 'Webhook address',
   hookWhat: 'The https address on your server that receives a message the moment an order is paid. Leave it empty if you have no server: paid orders still show on this page.',
   hookLabel: 'Webhook address (optional, https)',
@@ -171,3 +186,9 @@ export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…
 
 /** The two lines of the .env block. A value that is not on screen is a placeholder. */
 export const envBlock = (key: string | null, hook: string | null) => `${KEYS.keyEnv}=${key ?? KEYS.envPartKey}\n${KEYS.hookEnv}=${hook ?? KEYS.envPartHook}`
+
+/** A time on the owner's own clock: 22 Dec 2026, 15:42 GMT. */
+export const whenText = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
+}

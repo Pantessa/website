@@ -83,7 +83,10 @@ export async function checkoutMerchantPins(check: Check): Promise<void> {
   const built = W.buildDelivery('whsec_pin', paid, 1_800_000_000)
   check('paid webhook: the body is the event as JSON, the event and delivery headers name it, and v1 = HMAC-SHA256(secret, "<t>.<body>")', built.body === JSON.stringify(paid) && built.headers['x-pantessa-event'] === 'checkout.order.paid' && built.headers['x-pantessa-delivery'] === 'evt_co_pin' && built.headers['x-pantessa-signature'] === `t=1800000000,v1=${createHmac('sha256', 'whsec_pin').update(`1800000000.${built.body}`).digest('hex')}`)
   const mainPay = onMain('lib/checkout/pay.ts')
-  check('paid webhook: pay.ts (who fires it, and when) is not touched by this squad', !!mainPay && /deliver\(/.test(mainPay) && execFileSync('git', ['diff', '--stat', 'origin/main', '--', 'lib/checkout/pay.ts'], { encoding: 'utf8' }).trim() === '')
+  // One thing was added to pay.ts since (lib/checkout/changes, 2026-12-21): a held payout change whose time has come
+  // is applied to the store's row before createOrder reads it. Those lines aside, the file is origin/main's.
+  const butHold = (t: string) => t.split('\n').filter((l) => !/applyDuePayout|A payout change that was HELD|snapshot below reads the row/.test(l)).join('\n')
+  check('paid webhook: pay.ts (who fires it, and when) is as on origin/main, but for the held payout change applied before an order is made', !!mainPay && /deliver\(/.test(mainPay) && butHold(src('lib/checkout/pay.ts')) === butHold(mainPay))
   const fence = code('lib/checkout/webhook.ts')
   check('paid webhook: the fence before any send is still there (localhost only in a local drill, a public name otherwise, no redirect, a five-second limit)', /localUrlsOk\(env\) && isLocalDrillUrl\(target\)/.test(fence) && /webhookUrlOf\(url, \{\}\)\.ok/.test(fence) && /resolvesPublic\(target\.hostname\)/.test(fence) && /redirect: 'error'/.test(fence) && /AbortSignal\.timeout\(5000\)/.test(fence))
 

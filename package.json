@@ -46,6 +46,8 @@
     "pins:checkout": "tsx scripts/checkout-pins.ts",
     "pins:checkout-links": "tsx scripts/checkout-link-pins.ts",
     "pins:checkout-direct": "tsx scripts/checkout-stock-direct-pins.ts",
+    "pins:checkout-change": "tsx scripts/checkout-change-pins.ts",
+    "drive:checkout-change": "node scripts/checkout-change-drive.mjs",
     "drive:checkout": "node scripts/checkout-drive.mjs",
     "pins:link-pay": "tsx scripts/link-pay-pins.ts",
     "drive:link-pay": "node scripts/link-pay-drive.mjs",
