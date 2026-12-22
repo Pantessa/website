@@ -1,6 +1,8 @@
 // /api/checkout/merchant  →  the signed-in owner's Checkout merchant (lib/checkout). SESSION ONLY (SIWE cookie): an
 // API key can make orders, and it can never create a merchant or change where one is paid.
 //   GET    the merchant (never its webhook secret) and its recent orders
+//   GET ?ask=email   { emailOnFile }: whether the owner's sign-in has an email address (true, false, or null when it
+//          could not be read). Never the address. Apart from the read above, because it asks Privy.
 //   POST   create it: { name, payoutAddress, webhookUrl?, quoteUrl? }. The webhook secret is in THIS answer and never again.
 //   PATCH  change name, payoutAddress, webhookUrl, quoteUrl (where a pay link's price is asked) or paused; { rotateSecret: true } mints a new secret, shown once.
 //          A new payout address needs a fresh signature from the owner's wallet over spec payoutChangeMessage, and
@@ -11,6 +13,7 @@
 //          whose wallet signs with no prompt, so after every check above: each change to payoutAddress, quoteUrl or
 //          webhookUrl is written to the record and emailed to the owner, and a payoutAddress change on a store that
 //          has a paid order is HELD (the row here is not touched until its time; `pendingPayout` in the answer).
+//          { paidEmail: true | false } turns the owner's "order paid" email on or off (lib/checkout/paid-mail).
 //          { cancelPayoutChange: true } cancels a held change and does nothing else.
 import type { NextRequest } from 'next/server'
 import prisma from '@/lib/db'
@@ -27,6 +30,7 @@ import { payeeCanHold } from '@/lib/checkout/stock-direct-server'
 import { STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
 import { listDeliveries, TEST_EVENT } from '@/lib/checkout/deliveries'
 import { PAYOUT_HOLD_SECONDS, payoutHeld } from '@/lib/checkout/change-spec'
+import { ownerEmailOnFile } from '@/lib/checkout/paid-mail'
 import { applyDuePayout, cancelPendingPayout, overChangeRate, payoutChangeFor, pendingPayout, pendingView, recordApplied, tellOwner, type ChangeToTell, type PendingPayout } from '@/lib/checkout/changes'
 
 export const runtime = 'nodejs'
@@ -34,11 +38,12 @@ export const dynamic = 'force-dynamic'
 // A change also asks Privy for the owner's email and hands the mail service a message.
 export const maxDuration = 30
 
-const view = (m: MerchantRow) => ({ id: m.id, name: m.name, payoutAddress: m.payoutAddress, webhookUrl: m.webhookUrl, quoteUrl: m.quoteUrl ?? null, paused: m.paused, acceptStocks: m.acceptStocks === true, createdAt: m.createdAt.toISOString() })
+const view = (m: MerchantRow) => ({ id: m.id, name: m.name, payoutAddress: m.payoutAddress, webhookUrl: m.webhookUrl, quoteUrl: m.quoteUrl ?? null, paused: m.paused, acceptStocks: m.acceptStocks === true, paidEmail: (m as { paidEmail?: boolean }).paidEmail !== false, createdAt: m.createdAt.toISOString() })
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const owner = await getSessionAddress()
   if (!owner) return json({ error: 'Not signed in.' }, 401)
+  if (req.nextUrl.searchParams.get('ask') === 'email') return json({ emailOnFile: await ownerEmailOnFile(owner) }, 200)
   const choice = checkoutChoice()
   const on = checkoutOn() && choice.kind !== 'none'
   const found = await merchantOf(owner)
@@ -114,7 +119,7 @@ export async function PATCH(req: NextRequest) {
   let payoutTo: `0x${string}` | null = null
   let hookChanged = false
   let quoteChanged = false
-  const data: { name?: string; payoutAddress?: string; webhookUrl?: string | null; quoteUrl?: string | null; paused?: boolean; acceptStocks?: boolean; webhookSecret?: string; changedAt: Date } = { changedAt: new Date() }
+  const data: { name?: string; payoutAddress?: string; webhookUrl?: string | null; quoteUrl?: string | null; paused?: boolean; acceptStocks?: boolean; paidEmail?: boolean; webhookSecret?: string; changedAt: Date } = { changedAt: new Date() }
   if (body.name !== undefined) {
     const name = merchantNameOf(body.name)
     if (!name) return json({ error: 'Give the merchant a name of 2 to 60 characters.' }, 400)
@@ -160,6 +165,7 @@ export async function PATCH(req: NextRequest) {
     }
   }
   if (typeof body.paused === 'boolean') data.paused = body.paused
+  if (typeof body.paidEmail === 'boolean') data.paidEmail = body.paidEmail
   // The opt-in to receive Robinhood Chain stock tokens as they are (lib/checkout/stock-direct). Off unless the owner
   // turns it on. It changes WHAT may arrive, never where: shares go to the same payout address, on Robinhood Chain.
   if (typeof body.acceptStocks === 'boolean') {
