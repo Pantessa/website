@@ -15,7 +15,7 @@
 .hfs-way .hf-h3 { margin-top: var(--sp-2); }
 .hfs-way--lead .hfs-way__tag { color: var(--accent); }
 .hfs-way__body { margin: var(--sp-2) 0 0; max-width: 44ch; font-size: var(--fs-base); line-height: 1.55; color: var(--muted); }
-.hfs-way__fits { margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--fg); }
+.hfs-way__fits { margin: var(--sp-3) 0 0; font-size: var(--fs-base); line-height: 1.5; color: var(--fg); }
 .hfs-way__door { margin-top: var(--sp-1); align-self: flex-start; }
 @container front (max-width: 720px) {
   .hfs-ways { grid-template-columns: minmax(0, 1fr); }

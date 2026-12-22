@@ -204,7 +204,7 @@ export function homeFrontPins(check: Check) {
   }
   plain('HERO_COPY.h1', HERO_COPY.h1)
   plain('HERO_COPY.pay (not payStocks)', [HERO_COPY.payLabel, HERO_COPY.pay])
-  plain('HERO_COPY.lede (not ledeStocks)', [HERO_COPY.lede, HERO_COPY.go, HERO_COPY.goNote, HERO_COPY.how, HERO_COPY.label, HERO_COPY.market])
+  plain('HERO_COPY.lede (not ledeStocks)', [HERO_COPY.lede, HERO_COPY.go, HERO_COPY.goNote, HERO_COPY.label, HERO_COPY.market])
   plain('HOME_FRONT_META (not the Stocks pair)', [HOME_FRONT_META.title, HOME_FRONT_META.description])
   plain('FLOW_PLAIN', FLOW_PLAIN)
   plain('FLOW_COPY', FLOW_COPY)

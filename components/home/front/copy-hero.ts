@@ -22,7 +22,6 @@ export const HERO_COPY = {
   go: CHECKOUT_STORY.go,
   /** What the button asks of you, said beside it. */
   goNote: CHECKOUT_STORY.goNote,
-  how: 'See how it works',
   /** What a buyer can pay with, drawn as marks under the doors: the site's own token art (public/tokens), each a
    *  thing a buyer holds. `pay` names no stock; `payStocks` is drawn only while stocks are a way to pay. */
   payLabel: 'Buyers pay with',

@@ -20,13 +20,11 @@ export const EXAMPLE_SHOP = CHECKOUT_MOCK.shop
 export const START = {
   label: 'HOW IT WORKS',
   h2: 'Send a link, or add it to your site.',
-  lede: 'Both are the same store and the same pay page. Most people start with a link.',
   /** The two ways (app/checkout/copy CHECKOUT_STORY, the words /checkout uses too). */
   link: { ...CHECKOUT_STORY.link, fits: 'For an invoice, a deposit, a booking, an order taken by message.' },
   site: { ...CHECKOUT_STORY.site, door: 'How a developer adds it', href: '/checkout' },
   stepsHead: 'OPENING A STORE',
   door: CHECKOUT_STORY.go,
-  doorNote: CHECKOUT_STORY.goNote,
   caption: 'Drawings of the real screens. The store, the address and the amount are examples.',
   replay: 'Play the steps again',
   /** Read by a screen reader as the steps' group name. */

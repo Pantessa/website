@@ -19,13 +19,13 @@
 .hfh__lead { color: var(--hot); }
 .hf-lede.hfh__lede { margin-top: var(--sp-5); max-width: 30em; text-wrap: pretty; }
 
-/* Two doors: the one filled thing in the block, and a quiet way down the page. Under them, what the button asks. */
-.hfh__note { margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+/* The one filled thing in the block and, under it, what pressing it asks of you. */
+.hfh__note { margin: var(--sp-3) 0 0; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); }
 .hfh__doors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5); margin-top: var(--sp-6); }
 
 /* What a buyer can pay with: a small label, a row of marks, one sentence under them. The marks are flat tiles with
    a hairline, so a black tile still has an edge on the black ground. */
-.hfh__pay { display: grid; gap: var(--sp-3); margin: clamp(28px, 4cqi, 44px) 0 0; font-size: var(--fs-md); line-height: 1.45; color: var(--muted); }
+.hfh__pay { display: grid; gap: var(--sp-3); margin: clamp(28px, 4cqi, 44px) 0 0; font-size: var(--fs-base); line-height: 1.45; color: var(--muted); }
 .hfh__paylabel { font-size: var(--fs-xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-2); }
 .hfh__marks { display: flex; align-items: center; gap: 8px; }
 /* One row always: the tiles give up width together before any of them drops to a second line. */

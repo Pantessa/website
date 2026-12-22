@@ -1,10 +1,10 @@
-// The hero seat of the Checkout front (./CheckoutFront): the label, the page's ONE h1, one sentence, the one button
+// The hero seat of the Checkout front (./CheckoutFront): the label, the page's ONE h1, one sentence, ONE button
 // and what it asks of you, what a buyer can pay with, a quiet way down to the market, and beside them (under them
 // on a phone) the picture of one payment (./FrontFlow).
 //
 // A server component: every word is in the HTML. The button opens a store: it goes to the start page
 // (lib/checkout/start-path), a public page, so it is a plain link for everyone. The quiet door is an anchor on
-// this page. `stocks` chooses the headline, the sentence and the marks; nothing else here names a stock.
+// this page, down to the market. `stocks` chooses the headline, the sentence and the marks; nothing else here names a stock.
 
 import LandingLink from '@/components/home/LandingLink'
 import { STORE_START_PATH } from '@/lib/checkout/start-path'
@@ -31,9 +31,6 @@ export default function FrontHero({ stocks }: FrontSeatProps) {
             <LandingLink href={STORE_START_PATH} prefetch={false} className="sk-btn hfh__go" data-journey="Front hero: start">
               {HERO_COPY.go}
             </LandingLink>
-            <a href="#front-start" className="hf-door hfh__how" data-journey="Front hero: how">
-              {HERO_COPY.how} <span aria-hidden>↓</span>
-            </a>
           </div>
           <p className="hfh__note">{HERO_COPY.goNote}</p>
           {/* What a buyer can pay with: the marks are decoration, the sentence beside them says the same thing. */}

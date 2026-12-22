@@ -36,7 +36,6 @@ export default function FrontStart({ stocks }: FrontSeatProps) {
       <div className="hf-wrap">
         <p className="hf-label mono">{START.label}</p>
         <h2 className="hf-h2">{START.h2}</h2>
-        <p className="hf-lede">{START.lede}</p>
 
         <ul className="hfs-ways" role="list">
           <li className="hfs-way hfs-way--lead">
@@ -62,7 +61,6 @@ export default function FrontStart({ stocks }: FrontSeatProps) {
           <LandingLink href={STORE_START_PATH} prefetch={false} className="sk-btn" data-journey="Front: open a store">
             {START.door}
           </LandingLink>
-          <span className="hf-go__note">{START.doorNote}</span>
         </p>
 
         {/* The try-it is in the HTML either way; closed, it costs the page one line. */}

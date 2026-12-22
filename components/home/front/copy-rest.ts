@@ -33,7 +33,6 @@ export const REST_TRUST = {
   /** A fourth row, drawn only while stocks are on. */
   rowStocks: CHECKOUT_STORY.shares as readonly [string, string],
   go: CHECKOUT_STORY.go,
-  goNote: CHECKOUT_STORY.goNote,
   /** The developer's doors: the steps, and every field and limit. */
   dev: { href: '/checkout', label: 'Adding it to a site? The developer guide' },
   docs: { href: '/docs/checkout', label: 'The API reference' },

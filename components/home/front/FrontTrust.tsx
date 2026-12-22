@@ -48,7 +48,6 @@ export default function FrontTrust({ stocks }: FrontSeatProps) {
             <LandingLink href={STORE_START_PATH} prefetch={false} className="sk-btn" data-journey="Front: open a store, after the money">
               {REST_TRUST.go}
             </LandingLink>
-            <span className="hf-go__note">{REST_TRUST.goNote}</span>
           </p>
           <p className="hf-doors hfr-money__doors">
             <LandingLink href={REST_TRUST.dev.href} className="hf-door" prefetch={false} data-journey="Front: developer guide">
