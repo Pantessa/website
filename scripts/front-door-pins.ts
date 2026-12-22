@@ -13,6 +13,7 @@ import nextConfig from '../next.config'
 import manifest from '../app/manifest'
 import { isMarketsPath, MARKETS_HREF, STORY_HREF } from '../lib/markets'
 import { HERO_LINE, HERO_SUB, HOME_DESCRIPTION, HOME_TITLE, SPLASH } from '../lib/markets-copy'
+import { HOME_FRONT_META } from '../components/home/front/copy-hero'
 import { isPublicAppPath, SIGN_IN_LANDING } from '../lib/app-entry'
 import { ARRIVAL_SOURCES, arrivalSourceAllowed } from '../lib/arrival-fence'
 import { arrivalSourceLabel } from '../lib/arrival-copy'
@@ -250,8 +251,9 @@ export async function frontDoorHttpPins(check: Check, base: string): Promise<voi
     `status=${homeRes.status} h1s=${(home.match(/<h1\b/g) ?? []).length}`,
   )
   check(
-    'front door (served): `/` keeps HOME_TITLE, the canonical, WebSite + SoftwareApplication JSON-LD (the VideoObject is /story\'s), the root board card as og:image + twitter:image with its alt, the footer, the spine, and not one href="/markets"',
-    home.includes(`<title>${HOME_TITLE}</title>`) && /<link rel="canonical" href="https?:\/\/[^"/]+"\/?>/.test(home) &&
+    // Re-pinned 2026-12-22 (squad first-sale): `/` leads with Checkout, so its <title> is the front's own (HOME_FRONT_META), by the stocks switch.
+    'front door (served): `/` carries the Checkout front\'s title (HOME_FRONT_META), the canonical, WebSite + SoftwareApplication JSON-LD (the VideoObject is /story\'s), the root board card as og:image + twitter:image with its alt, the footer, the spine, and not one href="/markets"',
+    (home.includes(`<title>${HOME_FRONT_META.title}</title>`) || home.includes(`<title>${HOME_FRONT_META.titleStocks}</title>`)) && /<link rel="canonical" href="https?:\/\/[^"/]+"\/?>/.test(home) &&
       (() => { const t = jsonLdTypes(home); return t.has('WebSite') && t.has('SoftwareApplication') && !t.has('VideoObject') && !t.has('UNPARSEABLE') })() &&
       /<meta property="og:image" content="[^"]*\/opengraph-image/.test(home) && !/<meta property="og:image" content="[^"]*\/story\//.test(home) &&
       /<meta name="twitter:image" content="[^"]*\/twitter-image/.test(home) &&

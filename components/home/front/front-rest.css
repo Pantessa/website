@@ -1,4 +1,4 @@
-/* THREE SEATS OF THE CHECKOUT FRONT: where it fits (FrontFits), the hard part (FrontTrust) and the hand-over to the
+/* THREE SEATS OF THE CHECKOUT FRONT: who it is for (FrontFits), the money (FrontTrust) and the hand-over to the
    market (FrontBridge). Prefix `hfr-`, nothing else in the repo uses it. The shared section, measure, label, display
    line and lede are ./front.css (`hf-`).
 
@@ -11,29 +11,23 @@
 .hfr-body { margin: var(--sp-2) 0 0; max-width: 52ch; font-size: var(--fs-base); line-height: 1.6; color: var(--muted); }
 .hfr-fine { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
-/* ── Where it fits: four cards on one hairline grid (the 1px gap shows the line), then the live example. ── */
-.hfr-fits { list-style: none; margin: var(--hf-gap) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
-.hfr-fit { min-width: 0; padding: clamp(24px, 2.6cqi, 32px); background: var(--bg); }
+/* ── Who it is for: three cells on one hairline grid (the 1px gap shows the line). ── */
+.hfr-fits { list-style: none; margin: var(--hf-gap) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.hfr-fit { min-width: 0; padding: clamp(20px, 2.6cqi, 32px); background: var(--bg); }
 
-.hfr-example { --sk-fill: var(--surf-1); --sk-cut: 14px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--sp-6) clamp(32px, 5cqi, 64px); align-items: end; margin-top: var(--sp-5); padding: clamp(24px, 3.2cqi, 40px); }
-.hfr-example__text, .hfr-example__side { min-width: 0; }
-.hfr-example__side { padding-left: clamp(24px, 3cqi, 40px); border-left: 1px solid var(--line); }
-.hfr-example__side .hfr-fine { margin-top: var(--sp-2); }
-.hf-sub.hfr-tag--live { color: var(--accent); }
-
-/* ── The hard part: two columns of hairline rows, three and three; while stocks are on, a third band of two. ── */
-.hfr-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6) clamp(32px, 6cqi, 80px); margin-top: var(--hf-gap); }
-.hfr-col { min-width: 0; }
-.hfr-col__h { padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); }
-.hfr-col--stocks { margin-top: var(--sp-6); }
-.hfr-list--pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(32px, 6cqi, 80px); }
+/* ── The money: the heading on the left, the rows on the right, the button and the developer's doors under the
+      heading. One column on a narrow front, in reading order: heading, rows, button. ── */
+.hfr-money { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-areas: "head rows" "go rows"; grid-template-rows: auto 1fr; column-gap: clamp(32px, 6cqi, 80px); }
+.hfr-money__head { grid-area: head; min-width: 0; }
+.hfr-money__rows { grid-area: rows; border-top: 1px solid var(--line); }
+.hfr-money__go { grid-area: go; min-width: 0; }
+.hfr-money__go .hf-doors { margin-top: var(--sp-4); }
 .hfr-list { list-style: none; margin: 0; padding: 0; }
 .hfr-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-5) 0; border-bottom: 1px solid var(--line); }
-.hfr-list strong { display: block; font-size: var(--fs-base); font-weight: 600; line-height: 1.4; color: var(--fg); }
-.hfr-list span:not([aria-hidden]) { display: block; margin-top: var(--sp-1); font-size: var(--fs-md); line-height: 1.6; color: var(--muted); }
-.hfr-num { font-size: var(--fs-sm); line-height: 21px; color: var(--accent); }
-/* A rule the design keeps: a small flat square in the chrome's violet. Green stays for paid and done. */
-.hfr-tick { width: 8px; height: 8px; margin-top: 7px; background: var(--accent); }
+.hfr-list strong { display: block; font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; color: var(--fg); }
+.hfr-list span:not([aria-hidden]) { display: block; margin-top: var(--sp-1); max-width: 52ch; font-size: var(--fs-base); line-height: 1.55; color: var(--muted); }
+/* A small flat square in the chrome's violet. Green stays for paid and done. */
+.hfr-tick { width: 8px; height: 8px; margin-top: 9px; background: var(--accent); }
 
 /* ── The hand-over: words left, doors right; short, so less air than a full section. ── */
 .hf-sec.hfr-bridge { padding-block: clamp(40px, 5cqi, 72px); }
@@ -44,12 +38,12 @@
 
 /* ── Narrower fronts. ── */
 @container front (max-width: 900px) {
-  .hfr-example { grid-template-columns: minmax(0, 1fr); align-items: start; }
-  .hfr-example__side { padding-left: 0; padding-top: var(--sp-4); border-left: 0; border-top: 1px solid var(--line); }
+  .hfr-money { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "rows" "go"; grid-template-rows: none; }
+  .hfr-money__rows { margin-top: var(--sp-5); }
   .hfr-bridge__in { grid-template-columns: minmax(0, 1fr); }
   .hf-doors.hfr-bridge__doors { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); }
 }
 @container front (max-width: 720px) {
-  .hfr-fits, .hfr-cols, .hfr-list--pair { grid-template-columns: minmax(0, 1fr); }
+  .hfr-fits { grid-template-columns: minmax(0, 1fr); }
   .hfr-list li { grid-template-columns: 24px minmax(0, 1fr); padding: var(--sp-4) 0; }
 }

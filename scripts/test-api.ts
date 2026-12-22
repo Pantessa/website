@@ -3028,9 +3028,11 @@ async function main() {
   // line from lib/markets-copy: "The chart that executes." (it was the
   // links-first "You have an intent. We do the rest." from 2026-07-22).
   // Retitle and re-pin TOGETHER — this check is the pin.
+  // Re-pinned 2026-12-22 (squad first-sale): `/` leads with Pantessa Checkout, so its title is the front's own
+  // (components/home/front/copy-hero HOME_FRONT_META). "The chart that executes." stays the root fallback title.
   check(
-    'home: descriptive <title> (the Markets claim)',
-    /<title>[^<]*(The chart that executes|chart that executes)[^<]*<\/title>/.test(homeHtml),
+    'home: descriptive <title> (what the page leads with: taking payments)',
+    /<title>Pantessa: take payments in USDC( and stocks)?<\/title>/.test(homeHtml),
   )
   // The hero h1 PERFORMS the claim: line one cycles the ask reel
   // (components/typed-asks.ts) and SSR paints the full first entry, so the

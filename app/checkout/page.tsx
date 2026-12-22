@@ -6,6 +6,7 @@ import { pageMeta } from '@/lib/page-meta'
 import { SITE_CARD } from '@/lib/og-defaults'
 import { SITE_URL } from '@/lib/site-url'
 import { stockSourcesOn } from '@/lib/checkout/spec'
+import { STORE_START_PATH } from '@/lib/checkout/start-path'
 import CopyButton from './CopyButton'
 import {
   CHECKOUT_AI_PROMPT,
@@ -36,6 +37,7 @@ import {
   CHECKOUT_SOURCES,
   CHECKOUT_STOCK_OFF,
   CHECKOUT_STOCK_SOURCE,
+  CHECKOUT_STORY,
   CHECKOUT_TITLE,
   CHECKOUT_TITLE_STOCKS,
 } from './copy'
@@ -136,11 +138,12 @@ export default function CheckoutPage() {
               <h1 className="pco-h1">{stocks ? CHECKOUT_HERO.h1Stocks : CHECKOUT_HERO.h1}</h1>
               <p className="pco-sub">{stocks ? CHECKOUT_HERO.subStocks : CHECKOUT_HERO.sub}</p>
               <div className="pco-hero__doors">
-                <a className="pco-btn pco-btn--solid" href="#install" data-journey="Checkout: integrate">
+                {/* The one button the home page has too: it opens a store (lib/checkout/start-path). */}
+                <Link className="pco-btn pco-btn--solid" href={STORE_START_PATH} prefetch={false} data-journey="Checkout: open a store">
+                  {CHECKOUT_STORY.go}
+                </Link>
+                <a className="pco-btn pco-btn--ghost" href="#install" data-journey="Checkout: integrate">
                   Add it to your site
-                </a>
-                <a className="pco-btn pco-btn--ghost" href="#example" data-journey="Checkout: see the example">
-                  See it live
                 </a>
               </div>
               <p className="pco-hero__fine">{CHECKOUT_HERO.fine}</p>
