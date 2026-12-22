@@ -21,6 +21,7 @@ import { HeroCalledSeed } from '@/components/home/HeroMosaic'
 import { heroCalledFrom } from '@/lib/hero-mosaic'
 import SuggestionsBoard from '@/components/home/SuggestionsBoard'
 import { readSuggestions } from '@/lib/suggestions-server'
+import SentHomeNotice from '@/components/SentHomeNotice'
 import CheckoutFront from '@/components/home/front/CheckoutFront'
 import { stockSourcesOn } from '@/lib/checkout/spec'
 
@@ -154,8 +155,10 @@ export default async function HomePage() {
         <MarketsShell frameClass="mkt-frame--front">
           {/* THE CHECKOUT FRONT (2026-12-21, components/home/front): Checkout leads the home, in the frame's own
               row above the main column and the rail. The market's hero and everything under it are unchanged.
-              Stocks are named only while this server lists them as a way to pay (lib/checkout/spec). */}
+              Stocks are named only while this server lists them as a way to pay (lib/checkout/spec).
+              The line for a visitor the app just sent here comes first: it says why, so it has to be in sight. */}
           <div className="mkt-frame__front">
+            <SentHomeNotice />
             <CheckoutFront stocks={stockSourcesOn()} />
           </div>
           {/* The hero's Called it tile wears the record's own photo and tally (2026-11-19):

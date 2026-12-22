@@ -1,0 +1,21 @@
+/* /start: where opening a store begins. Prefix `osp` (checked against every sheet in the repo: Next's CSS is global
+ * once a chunk loads). Flat fills, hairlines, hard edges; violet for the one main action. On a phone the whole page,
+ * down to the button, fits one screen. */
+.osp { max-width: 560px; margin: 0 auto; padding: clamp(24px, 7vh, 88px) 0 64px; color: var(--fg); }
+.osp__h1 { font-family: var(--sk-display); font-weight: 600; font-size: clamp(2.3rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: -0.015em; text-wrap: balance; }
+.osp__lede { margin-top: 12px; font-size: var(--fs-lg); line-height: 1.45; color: var(--muted); text-wrap: pretty; }
+.osp__facts { margin: 24px 0 0; border-bottom: 1px solid var(--line); }
+.osp__fact { padding: 14px 0; border-top: 1px solid var(--line); }
+.osp__fact dt { font-size: var(--fs-md); font-weight: 600; line-height: 1.4; }
+.osp__fact dd { margin: 4px 0 0; font-size: var(--fs-base); line-height: 1.5; color: var(--muted); }
+.osp__steps { list-style: none; margin: 0; padding: 0; counter-reset: osp; }
+.osp__steps li { counter-increment: osp; display: flex; gap: 10px; }
+.osp__steps li::before { content: counter(osp); flex: none; width: 1ch; font-family: var(--font-mono); color: var(--accent); }
+.osp__go { margin-top: 24px; display: grid; gap: 4px; }
+.osp__btn { min-height: 52px; }
+.osp__btn:hover:not(:disabled) { filter: brightness(1.08); }
+.osp__quiet { min-height: 44px; font-size: var(--fs-md); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.osp__quiet:hover:not(:disabled) { color: var(--fg); }
+.osp__quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.osp__btn:disabled, .osp__quiet:disabled { opacity: 0.6; cursor: not-allowed; }
+.osp__error { font-size: var(--fs-md); line-height: 1.45; color: var(--sell); text-align: center; }
