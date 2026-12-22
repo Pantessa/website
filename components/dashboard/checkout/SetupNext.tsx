@@ -50,7 +50,7 @@ export default function SetupNext({ state, merchant, justOpened }: { state: Chec
   }
   if (state.counts) {
     const n = state.counts.links
-    facts.push({ id: 'link', title: NEXT.link, done: n > 0, what: n > 0 ? `${n} made, ${state.counts.openLinks} open.` : 'No server needed. Say what it is for and how much, and send the link to your buyer.', go: n > 0 ? undefined : { label: NEXT.goLink, href: '#cko-links' } })
+    facts.push({ id: 'link', title: NEXT.link, done: n > 0, what: n > 0 ? `${n} made.` : 'No server needed. Say what it is for and how much, and send the link to your buyer.', go: n > 0 ? undefined : { label: NEXT.goLink, href: '#cko-links' } })
   }
   if (state.counts) {
     const p = state.counts.paidOrders

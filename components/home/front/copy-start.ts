@@ -44,7 +44,7 @@ export interface StartStepCopy {
 
 export const START_STEPS: readonly StartStepCopy[] = [
   { key: 'signin', title: 'Sign in', body: 'With an email address, Google or Apple. No wallet yet? Signing in gives you one.' },
-  { key: 'name', title: 'Name', body: 'Give your store the name buyers will see. Then say how you will use it: send pay links, or add it to your site.' },
+  { key: 'name', title: 'Store', body: 'Give your store the name buyers will see. Then say how you will use it: send pay links, or add it to your site.' },
   { key: 'payout', title: 'Payout', body: 'Say where the money goes: a wallet address you control. Check it twice. A payment to a wrong address cannot be taken back.' },
   {
     key: 'link',
@@ -92,14 +92,14 @@ export const SHOT_PAYOUT = {
 /** 4. The first link, as the store sees it once it is made: the link, Copy, Open and its QR code. */
 export const SHOT_LINK = {
   where: 'Your store',
-  title: 'Your first link',
+  title: 'Send it to your buyer',
   what: CHECKOUT_MOCK.what,
   amount: CHECKOUT_MOCK.amount,
   host: 'pantessa.com/pay/l/',
-  copy: 'Copy',
+  copy: 'Copy link',
   open: 'Open',
   qr: 'QR code',
-  note: 'Send it or show the code. This page shows the order when it is paid.',
+  note: 'Send it or show the code. Your store page shows the order when it is paid.',
   alt: 'A drawing of a first pay link: what it is for, the amount, the link with Copy and Open buttons, and its QR code. The link is an example.',
 }
 
@@ -109,18 +109,17 @@ export const LINK = {
   /** The try-it says what it is before anything is typed. */
   tag: 'A preview. Nothing is saved or sent.',
   caption: 'A preview drawn in your browser. The shop and the figures are examples, and this address is not a real link.',
-  // The form: the dashboard's own labels (app/dashboard/checkout/page.tsx), word for word. The dashboard says
-  // "payer" on this one field; every sentence written for the home says "buyer".
+  // The form: the dashboard's own labels (components/dashboard/checkout/LinkForm.tsx), word for word.
   shop: 'Name buyers see',
   shopHint: 'Set once, on your account.',
-  title: 'What it is for (the payer reads this)',
+  title: 'What it is for',
   titleExample: 'Stay 12 to 15 March, 2 guests',
   amount: 'Amount',
   amountExample: '400.00',
   currency: 'Currency',
   once: 'One payment and the link is done',
   // What the try-it says back.
-  noteQuote: 'No amount: a real link then asks your own server for the price. That needs a quote URL, so it is not no-code.',
+  noteQuote: 'No amount: a real link then asks your own server for the price. That needs a quote address, so it is not no-code.',
   // The link, as the dashboard lists it.
   cardLabel: 'Your link',
   cardHost: 'pantessa.com/pay/l/',

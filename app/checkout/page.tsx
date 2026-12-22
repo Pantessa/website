@@ -6,7 +6,7 @@ import { pageMeta } from '@/lib/page-meta'
 import { SITE_CARD } from '@/lib/og-defaults'
 import { SITE_URL } from '@/lib/site-url'
 import { stockSourcesOn } from '@/lib/checkout/spec'
-import { STORE_START_PATH } from '@/lib/checkout/start-path'
+import { STORE_DASHBOARD_PATH, STORE_START_PATH } from '@/lib/checkout/start-path'
 import CopyButton from './CopyButton'
 import {
   CHECKOUT_AI_PROMPT,
@@ -322,7 +322,12 @@ export default function CheckoutPage() {
                   <span className="pco-keys__n">STEP {i + 1}</span>
                   <strong>{k.title}</strong>
                   <p>{k.body}</p>
-                  {k.href && k.link ? (
+                  {k.href === STORE_DASHBOARD_PATH && k.link ? (
+                    // A store door is a plain link: signed out, the dashboard passes it to the start page.
+                    <Link className="pco-link" href={STORE_DASHBOARD_PATH} prefetch={false}>
+                      {k.link}
+                    </Link>
+                  ) : k.href && k.link ? (
                     <SpineLink className="pco-link" href={k.href}>
                       {k.link}
                     </SpineLink>
