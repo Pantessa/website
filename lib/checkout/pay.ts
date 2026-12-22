@@ -58,6 +58,7 @@ import {
   type OrderRow,
 } from './spec'
 import { LATE_SCAN_MS } from './stock-direct'
+import { descriptionOf } from './description'
 
 export interface MerchantRow {
   id: string
@@ -177,6 +178,9 @@ export async function createOrder(merchant: MerchantRow, body: Record<string, un
 
   const reference = referenceOf(body.reference)
   if (!reference.ok) return bad('reference must be text of at most 200 characters.')
+  // What the order is for, in the shop's words (./description): one short line the buyer reads. Words only.
+  const described = descriptionOf(body.description)
+  if (!described.ok) return bad(described.reason)
   const metadata = metadataOf(body.metadata)
   if (!metadata.ok) return bad(metadata.reason)
   const success = returnUrlOf(body.successUrl)
@@ -204,6 +208,7 @@ export async function createOrder(merchant: MerchantRow, body: Record<string, un
       displayAmount: moneyText(cents),
       fxRate,
       reference: reference.value,
+      ...(described.value ? { description: described.value } : {}),
       metadata: metadata.value === null ? Prisma.JsonNull : metadata.value,
       successUrl: success.url,
       cancelUrl,

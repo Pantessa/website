@@ -56,13 +56,15 @@ export async function simplifyPayPins(check: Check): Promise<void> {
     /if \(!mounted\) return <span className="ckof__chip ckof__chip--seat" aria-hidden \/>/.test(frame),
   )
   const at = (s: string, needle: string) => s.indexOf(needle)
+  // Every needle must be there: a missing one answers -1, which sorts first and would pass an order check.
+  const allIn = (s: string, needles: string[]) => needles.every((n) => s.includes(n))
   check(
     'simplify pay (column): the order page reads, top to bottom, who is paid, what for, the amount, its USDC, the hold, then the button and the ways',
-    at(payOrder, 'className={what ?') < at(payOrder, 'data-cko-what') && at(payOrder, 'data-cko-what') < at(payOrder, '<p className="cko__amount">') && at(payOrder, '<p className="cko__amount">') < at(payOrder, 'cko__usdc mono') && at(payOrder, 'cko__usdc mono') < at(payOrder, 'data-cko-clock') && at(payOrder, 'data-cko-clock') < at(payOrder, '<FundOrder') && (payOrder.match(/data-cko-clock/g) ?? []).length === 1,
+    allIn(payOrder, ['className={whatFor ?', 'data-cko-what', '<p className="cko__amount">', 'cko__usdc mono', 'data-cko-clock', '<FundOrder']) && at(payOrder, 'className={whatFor ?') < at(payOrder, 'data-cko-what') && at(payOrder, 'data-cko-what') < at(payOrder, '<p className="cko__amount">') && at(payOrder, '<p className="cko__amount">') < at(payOrder, 'cko__usdc mono') && at(payOrder, 'cko__usdc mono') < at(payOrder, 'data-cko-clock') && at(payOrder, 'data-cko-clock') < at(payOrder, '<FundOrder') && (payOrder.match(/data-cko-clock/g) ?? []).length === 1,
   )
   check(
     'simplify pay (column): the pay link page reads who is paid, what for, the amount, then its one button',
-    at(openLink, 'cko__merchant') < at(openLink, 'data-cko-what') && at(openLink, 'data-cko-what') < at(openLink, 'data-cko-link-amount') && at(openLink, 'data-cko-link-amount') < at(openLink, 'data-cko-link-open'),
+    allIn(openLink, ['cko__merchant', 'data-cko-what', 'data-cko-link-amount', 'data-cko-link-open']) && at(openLink, 'cko__merchant') < at(openLink, 'data-cko-what') && at(openLink, 'data-cko-what') < at(openLink, 'data-cko-link-amount') && at(openLink, 'data-cko-link-amount') < at(openLink, 'data-cko-link-open'),
   )
 
   // The ways to pay.

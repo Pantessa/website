@@ -2414,6 +2414,8 @@ model CheckoutOrder {
   displayAmount      String    @map("display_amount")
   fxRate             Float?    @map("fx_rate")
   reference          String?
+  /// What the order is for, in the shop's words: one short line of plain text the buyer reads on the pay page.
+  description        String?
   metadata           Json?
   successUrl         String    @map("success_url")
   cancelUrl          String?   @map("cancel_url")

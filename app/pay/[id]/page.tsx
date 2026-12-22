@@ -10,15 +10,22 @@ import PayFrame from '@/components/checkout/PayFrame'
 import '@/components/checkout/checkout.css'
 import { findLink } from '@/lib/checkout/links'
 import { findMerchant, findOrder } from '@/lib/checkout/pay'
-import { publicOrder } from '@/lib/checkout/spec'
+import { buyerOrder } from '@/lib/checkout/buyer-view'
+import { orderDescription } from '@/lib/checkout/description'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = {
-  title: 'Pay with USDC · Pantessa',
-  description: 'Pay a merchant in USDC on Base. One signature, no gas, straight to the merchant.',
-  robots: { index: false, follow: false },
-  referrer: 'no-referrer',
+// The tab says who is being paid. Nothing else about the order is in the page's head: no amount, no description.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params
+  const order = await findOrder(id).catch(() => null)
+  const merchant = order ? await findMerchant(order.merchantId).catch(() => null) : null
+  return {
+    title: merchant ? `Pay ${merchant.name} · Pantessa` : 'Pay with USDC · Pantessa',
+    description: "Pay a store from your own wallet, straight to the store's own wallet. Pantessa never holds the money.",
+    robots: { index: false, follow: false },
+    referrer: 'no-referrer',
+  }
 }
 
 export default async function PayPage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,16 +38,16 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
         <section className="cko cko--plain" data-cko-status="unknown">
           <p className="cko__to mono">Pantessa Checkout</p>
           <h1 className="cko__merchant">There is no order at this address</h1>
-          <p className="cko__state">The link may be mistyped or cut short. Nothing was charged. Go back to the shop you came from and start again.</p>
+          <p className="cko__state">The link may be mistyped or cut short. Nothing was charged, and nothing can be paid from this page. Go back to the store you came from and start again: it will send you to a fresh page.</p>
         </section>
       </PayFrame>
     )
   }
-  // An order opened from a pay link says what it is for: the link's own title, as its merchant wrote it.
-  const link = order.payLinkId ? await findLink(order.payLinkId).catch(() => null) : null
+  // What it is for: the order's own description, or, for an order opened from a pay link with none, the link's title.
+  const link = !orderDescription(order) && order.payLinkId ? await findLink(order.payLinkId).catch(() => null) : null
   return (
     <PayFrame>
-      <PayOrder order={publicOrder(order, merchant.name)} what={link && link.merchantId === merchant.id ? link.title : null} />
+      <PayOrder order={buyerOrder(order, merchant, link && link.merchantId === merchant.id ? link.title : null)} />
     </PayFrame>
   )
 }

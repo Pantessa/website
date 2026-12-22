@@ -14,7 +14,7 @@ import { type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ARRIVAL_APP_HREF, writeArrivalIntent } from '@/lib/arrival-intent'
 import { askAppSlugs } from '@/lib/ask-apps'
-import WaysToPay, { type WaysWords } from './WaysToPay'
+import WaysToPay, { type WaysAnswer, type WaysWords } from './WaysToPay'
 import StockDirect from './StockDirect'
 
 const ORDER_WORDS: Omit<WaysWords, 'lastStep'> = {
@@ -22,15 +22,26 @@ const ORDER_WORDS: Omit<WaysWords, 'lastStep'> = {
   failed: 'The other ways to pay could not be read just now. Nothing was charged.',
   nothingHead: 'less than this order needs.',
   nothingTail: 'Nothing was charged. Add USDC on Base to this wallet, or connect another, then press Pay again.',
+  // Said exactly: what is held, what is missing, and the two things that fix it.
+  nothing: (a: WaysAnswer) => {
+    const held = a.plan?.heldUsd ?? 0
+    const need = Number(a.amountUsdc ?? 0)
+    const missing = Math.max(0, need - held).toFixed(2)
+    const convertible = (a.sources ?? []).some((s) => s.kind !== 'direct' && !s.unavailable)
+    return {
+      head: `This wallet is ${missing} USDC short.`,
+      body: `It holds ${held.toFixed(2)} USDC on Base and this order needs ${need.toFixed(2)}. ${convertible ? `What else it holds comes to about $${(a.mostUsd ?? 0).toFixed(2)} once converted, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.` : 'Nothing else it holds can be converted to cover that.'} Nothing was charged. Add ${missing} USDC on Base to this wallet (press the wallet chip at the top to copy its address), or connect another wallet. Then press Pay: the wallet is read again.`,
+    }
+  },
   directCost: () => '1 signature, no gas',
   thing: 'this order',
-  sumTail: ' Starting holds this price for up to 45 minutes from when the order was made.',
+  sumTail: ' Starting holds this price for up to 45 minutes from when the order was made. Every step is delivered to your own wallet, so if one fails your money is still in your wallet and nothing was paid.',
   startLabel: 'Convert and pay',
   shortTail: 'Pick more, or add USDC on Base. Nothing was charged.',
   startFailed: 'The conversion could not be started. Nothing was charged and nothing was sold.',
 }
 
-export default function FundOrder({ orderId, payer, merchant, onStarted, onPaid, children }: { orderId: string; payer: `0x${string}`; merchant: string; onStarted?: () => void; /** Shares were sent and the server read them on chain. */ onPaid?: () => void; children?: ReactNode }) {
+export default function FundOrder({ orderId, payer, merchant, onStarted, onPaid, onWays, children }: { orderId: string; payer: `0x${string}`; merchant: string; onStarted?: () => void; /** Shares were sent and the server read them on chain: the transaction, for the receipt. */ onPaid?: (txHash?: string) => void; /** How many other holdings could pay, once the wallet was read (0 when none can). */ onWays?: (n: number) => void; children?: ReactNode }) {
   const router = useRouter()
   return (
     <WaysToPay
@@ -40,7 +51,10 @@ export default function FundOrder({ orderId, payer, merchant, onStarted, onPaid,
       focused
       words={{ ...ORDER_WORDS, lastStep: (a) => `Pay ${a.amountUsdc} USDC to ${merchant}`, sendTo: `straight to ${merchant}`, sendLabel: 'Send shares and pay' }}
       // A shop that takes shares as they are: the picked shares go to it in one transaction (./StockDirect).
-      send={({ selected, noticeSeen, frozen, label, className }) => <StockDirect orderId={orderId} payer={payer} merchant={merchant} selected={selected} noticeSeen={noticeSeen} disabled={frozen} label={label} className={className} onPaid={() => onPaid?.()} />}
+      send={({ selected, noticeSeen, frozen, label, className }) => <StockDirect orderId={orderId} payer={payer} merchant={merchant} selected={selected} noticeSeen={noticeSeen} disabled={frozen} label={label} className={className} onPaid={(tx) => onPaid?.(tx)} />}
+      onAnswer={(a) => {
+        if (a?.sources) onWays?.(a.coverable === false ? 0 : a.sources.filter((s) => s.kind !== 'direct' && !s.unavailable).length)
+      }}
       onAsk={(ask) => {
         onStarted?.()
         const handed = writeArrivalIntent({ text: ask, from: `/pay/${orderId}`, mcps: askAppSlugs(ask) })

@@ -74,6 +74,8 @@ export interface WaysWords {
   nothingHead: string
   /** After "Nothing else in this wallet can cover it[...]. " */
   nothingTail: string
+  /** The whole "nothing here can pay" panel in the host's own words, when it wants to say exact amounts. */
+  nothing?: (a: WaysAnswer) => { head: string; body: string }
   /** After "$60.00 · covers it · " on the USDC on Base row. */
   directCost: (s: WaySource) => string
   /** The plan's last line. */
@@ -416,14 +418,14 @@ export default function WaysToPay({
     <div className="cko__fund" data-cko-fund={reading ? 'reading' : nothing ? 'none' : (plan?.kind ?? 'none')} data-cko-ways={ways}>
       <p className="cko__fundhead" data-cko-fund-head>
         {nothing
-          ? `This wallet holds ${usd(plan?.heldUsd)} of USDC on Base, ${words.nothingHead}`
+          ? (words.nothing?.(answer).head ?? `This wallet holds ${usd(plan?.heldUsd)} of USDC on Base, ${words.nothingHead}`)
           : ways === 1
             ? 'One way to pay from this wallet.'
             : `${ways} ways to pay from this wallet. Pick one, or combine the ones that cover part.`}
       </p>
       {nothing ? (
         <p className="cko__fine" data-cko-fund-none>
-          Nothing else in this wallet can cover it{usable.length > 0 ? `: what could be converted comes to about ${usd(answer.mostUsd)}, and ${usd(answer.neededUsd)} is needed` : ''}. {words.nothingTail}
+          {words.nothing?.(answer).body ?? `Nothing else in this wallet can cover it${usable.length > 0 ? `: what could be converted comes to about ${usd(answer.mostUsd)}, and ${usd(answer.neededUsd)} is needed` : ''}. ${words.nothingTail}`}
         </p>
       ) : (
         <ul className="cko__sources">

@@ -6,7 +6,9 @@
 //
 // It shows only what a real link has (lib/checkout/link-spec, the dashboard's link form, components/checkout/
 // OpenPayLink): a title, a fixed amount in dollars or euros or none, one payment or many. The limits are read from
-// lib/checkout here, on the server, and handed down, so the preview cannot drift from the code.
+// lib/checkout here, on the server, and handed down, so the preview cannot drift from the code. The drawn page's
+// sentences are the real page's own (components/checkout/link/words), and it names stocks among the ways to pay only
+// when the server lists them (`stocks`).
 //
 // A server component: the heading, the facts and the door are in the HTML, and so is the try-it's first drawing.
 
@@ -30,7 +32,7 @@ export default function FrontLink({ stocks }: FrontSeatProps) {
         <p className="hf-label mono">{LINK.label}</p>
         <h2 className="hf-h2">{LINK.h2}</h2>
         <p className="hf-lede">{LINK.lede}</p>
-        <LinkTry words={LINK_TRY_WORDS} shop={EXAMPLE_SHOP} range={range} minCents={MIN_ORDER_CENTS} maxCents={MAX_ORDER_CENTS} titleMax={TITLE_MAX} nameMax={NAME_MAX} />
+        <LinkTry words={LINK_TRY_WORDS} shop={EXAMPLE_SHOP} range={range} minCents={MIN_ORDER_CENTS} maxCents={MAX_ORDER_CENTS} titleMax={TITLE_MAX} nameMax={NAME_MAX} stocks={stocks} />
         <p className="hfl-caption">
           {LINK.caption} {stocks ? LINK.nextStocks : LINK.next}
         </p>

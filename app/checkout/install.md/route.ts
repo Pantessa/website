@@ -1,10 +1,10 @@
-import { CHECKOUT_AI_PROMPT } from '../copy'
+import { CHECKOUT_INSTALL_DOC } from '../install-doc'
 
-// /checkout/install.md: the install prompt at an address of its own, so "read this file and add Checkout" works from
-// any coding assistant that can open a link. The same text is printed on /checkout.
+// /checkout/install.md: the whole install instruction at an address of its own, so "read this file and add Checkout"
+// works from any coding assistant that can open a link. It starts with the prompt printed on /checkout, then carries
+// the calls, the webhook check, complete code for curl, Next.js and Express, and the mistakes to avoid.
 export const dynamic = 'force-static'
 
 export function GET() {
-  const body = `# Install Pantessa Checkout\n\n${CHECKOUT_AI_PROMPT}\n`
-  return new Response(body, { headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
+  return new Response(CHECKOUT_INSTALL_DOC, { headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'public, max-age=3600' } })
 }

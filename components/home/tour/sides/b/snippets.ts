@@ -49,7 +49,8 @@ export const ORDER_ANSWER_SNIPPET = `{
   "amountUsdc": "120.50",
   "expiresAt": "…",
   "status": "open",
-  "livemode": true
+  "livemode": true,
+  "description": null
 }`
 
 export const VERIFY_SNIPPET = `import { createHmac, timingSafeEqual } from 'node:crypto'
@@ -63,7 +64,7 @@ export function verify(rawBody, header, secret) {
 }`
 
 /** The keys of the order call's answer, in the order the route returns them. */
-export const ORDER_ANSWER_KEYS = ['id', 'url', 'amountUsdc', 'expiresAt', 'status', 'livemode'] as const
+export const ORDER_ANSWER_KEYS = ['id', 'url', 'amountUsdc', 'expiresAt', 'status', 'livemode', 'description'] as const
 
 /** The body fields the order snippet sends. Each is one createOrder reads. */
 export const ORDER_FIELDS = ['amount', 'currency', 'reference', 'successUrl', 'cancelUrl'] as const
@@ -74,7 +75,7 @@ export const BUILD_TABS: readonly BuildTab[] = [
     label: 'Order',
     says: 'Your server makes an order with your secret API key.',
     blocks: [{ where: 'your server', code: ORDER_SNIPPET }],
-    points: ['One secret key per account, made on your dashboard.', 'Price it in USD or EUR. The buyer always pays in USDC on Base.', 'There is no field for where the money goes: every order pays your own payout address.'],
+    points: ['One secret key per account, made on your dashboard.', 'Price it in USD or EUR. You are paid in USDC on Base.', 'There is no field for where the money goes: every order pays your own payout address.'],
   },
   {
     id: 'pay',
