@@ -21,9 +21,10 @@ const toneColor = { done: 'var(--done)', fail: 'var(--fail)', wait: 'var(--fg)',
 function hookWords(o: Order, hook: OrderHook | undefined, hasUrl: boolean): { text: string; ok: boolean | null } | null {
   if (o.status !== 'paid') return null
   if (hook?.deliveredAt) return { text: `Webhook delivered ${when(hook.deliveredAt)}`, ok: true }
-  if (!hasUrl) return { text: 'No webhook address: nothing was sent', ok: null }
+  // A store with no webhook address has no server to tell: the row says Paid and nothing about a webhook.
+  if (!hasUrl) return null
   if (!hook) return { text: 'Webhook: reading...', ok: null }
-  if (hook.last) return { text: `Webhook not delivered yet${hook.last.status !== null ? ` (answered ${hook.last.status})` : ''}. See Payment messages above.`, ok: false }
+  if (hook.last) return { text: `Webhook not delivered yet${hook.last.status !== null ? ` (answered ${hook.last.status})` : ''}. See Webhook messages above.`, ok: false }
   return { text: 'Webhook not delivered yet', ok: false }
 }
 

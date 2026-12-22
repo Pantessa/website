@@ -58,6 +58,8 @@ export const FIRST_LINK = {
   lede: 'Your store is open. Say what the payment is for and how much. Whoever you send the link to opens it and pays from their own wallet.',
   madeTitle: 'Send it to your buyer',
   madeLede: 'When it is paid, the money goes straight to you, and the order shows as paid on your store page.',
+  /** Added to it only when the owner's sign-in has an email address on file. */
+  madeMail: ' We also email you.',
   done: 'Go to my store',
   later: 'I will make one later',
 } as const

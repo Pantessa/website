@@ -41,6 +41,22 @@ export default function DashboardCheckoutPage() {
   const [run, setRun] = useState<'link' | 'keys' | 'opened' | 'opened-links' | null>(null)
   // The links way: a link exists, so the step is now Share.
   const [linkMade, setLinkMade] = useState(false)
+  // Whether the owner's sign-in has an email address (asked once a first link is made): only then does the page say an
+  // email follows a payment. The address itself never reaches the page.
+  const [emailOnFile, setEmailOnFile] = useState(false)
+  useEffect(() => {
+    if (!linkMade) return
+    let live = true
+    fetch('/api/checkout/merchant?ask=email', { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as { emailOnFile?: unknown }).emailOnFile === true : false))
+      .catch(() => false)
+      .then((v) => {
+        if (live) setEmailOnFile(v)
+      })
+    return () => {
+      live = false
+    }
+  }, [linkMade])
   // The webhook secret the store's creation answered with. Held here only on the site way, until the owner says it
   // is saved. The links way never keeps it: a new one is one press away if that store ever has a server.
   const [hookSecret, setHookSecret] = useState<string | null>(null)
@@ -176,7 +192,7 @@ export default function DashboardCheckoutPage() {
               <SetupSteps at={linkMade ? 3 : 2} way="links" />
               <div className="ckd-card ckd-anchor">
                 <h2 className="ckd-h2">{linkMade ? FIRST_LINK.madeTitle : FIRST_LINK.title}</h2>
-                <p className="ckd-lede" role="status">{linkMade ? FIRST_LINK.madeLede : FIRST_LINK.lede}</p>
+                <p className="ckd-lede" role="status">{linkMade ? FIRST_LINK.madeLede + (emailOnFile ? FIRST_LINK.madeMail : '') : FIRST_LINK.lede}</p>
                 <LinksPanel merchant={m} />
                 <div className="ckd-actions">
                   <button
