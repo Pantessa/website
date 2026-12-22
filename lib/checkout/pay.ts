@@ -28,6 +28,7 @@ import { findPayment } from '@/lib/crypto-pay/store'
 import { checkoutChoice, checkoutServer, payDoorFor } from './door'
 import { confirmOnChain, fateOfNonce, type Expect, type Proof } from './chain'
 import { deliver } from './webhook'
+import { mailPaid } from './paid-mail'
 import { LINK_OPENS_IP_HOURLY, LINK_OPENS_LINK_HOURLY } from './link-spec'
 import {
   MAX_ORDER_CENTS,
@@ -476,6 +477,8 @@ export async function upkeep(id: string): Promise<void> {
     // An order priced in shares: the transfer may be on chain with nobody having said so (./stock-direct-server).
     else if (awaitsShares(o)) await (await import('./stock-direct-server')).reconcileDirect(o)
     await fireWebhook(id)
+    // The owner's own notice (./paid-mail), after the webhook. Once an order, on its own clock, and it never throws.
+    await mailPaid(id)
   } catch (err) {
     console.error(`[checkout] upkeep of ${id} failed: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}`)
   }

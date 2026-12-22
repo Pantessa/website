@@ -85,7 +85,10 @@ export async function checkoutMerchantPins(check: Check): Promise<void> {
   const mainPay = onMain('lib/checkout/pay.ts')
   // One thing was added to pay.ts since (lib/checkout/changes, 2026-12-21): a held payout change whose time has come
   // is applied to the store's row before createOrder reads it. Those lines aside, the file is origin/main's.
-  const butHold = (t: string) => t.split('\n').filter((l) => !/applyDuePayout|A payout change that was HELD|snapshot below reads the row/.test(l)).join('\n')
+  // And one more (lib/checkout/paid-mail, 2026-12-22): the owner's email, called once, straight AFTER fireWebhook in
+  // upkeep. Its three lines are named here whole, so nothing else about them can change unseen.
+  const MAIL_LINES = ["import { mailPaid } from './paid-mail'", "    // The owner's own notice (./paid-mail), after the webhook. Once an order, on its own clock, and it never throws.", '    await mailPaid(id)']
+  const butHold = (t: string) => t.split('\n').filter((l) => !/applyDuePayout|A payout change that was HELD|snapshot below reads the row/.test(l) && !MAIL_LINES.includes(l)).join('\n')
   check('paid webhook: pay.ts (who fires it, and when) is as on origin/main, but for the held payout change applied before an order is made', !!mainPay && /deliver\(/.test(mainPay) && butHold(src('lib/checkout/pay.ts')) === butHold(mainPay))
   const fence = code('lib/checkout/webhook.ts')
   check('paid webhook: the fence before any send is still there (localhost only in a local drill, a public name otherwise, no redirect, a five-second limit)', /localUrlsOk\(env\) && isLocalDrillUrl\(target\)/.test(fence) && /webhookUrlOf\(url, \{\}\)\.ok/.test(fence) && /resolvesPublic\(target\.hostname\)/.test(fence) && /redirect: 'error'/.test(fence) && /AbortSignal\.timeout\(5000\)/.test(fence))
