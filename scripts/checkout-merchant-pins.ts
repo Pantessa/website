@@ -138,6 +138,24 @@ export async function checkoutMerchantPins(check: Check): Promise<void> {
   const setupWords = src(`${DASH_DIR}/SetupWords.ts`)
   const stockBlock = /export const SETTINGS_STOCKS = \{[\s\S]*?\n\}/.exec(setupWords)?.[0] ?? ''
   check('dashboard words: outside SETTINGS_STOCKS, the setup words say nothing of stocks', !/\b(stock|shares|tokenized)\b/i.test(setupWords.replace(stockBlock, '').replace(/^\s*\/\/.*$|\/\*\*[\s\S]*?\*\//gm, '')))
+  // ── The first run's one question and its two ways ───────────────────
+  const page = code('app/dashboard/checkout/page.tsx')
+  const flow = code(`${DASH_DIR}/SetupFlow.tsx`)
+  const next = code(`${DASH_DIR}/SetupNext.tsx`)
+  const card = code(`${DASH_DIR}/KeysCard.tsx`)
+  const W2 = await import('../components/dashboard/checkout/SetupWords')
+  const linkStep = /\{m && run === 'link' \? \(([\s\S]*?)\) : null\}/.exec(page)?.[1] ?? ''
+  check('first run: one question, two choices, and the answer is never sent: the store is made with a name and a payout address only', /\(\['links', 'site'\] as const\)\.map/.test(flow) && /body: JSON\.stringify\(\{ name: cleanName, payoutAddress: to \}\)/.test(flow) && (flow.match(/fetch\(/g) ?? []).length === 1)
+  check('first run, links way: the webhook secret is dropped, the step is the page\'s own link maker, and it draws no key card', /setHookSecret\(way === 'site' \? secret : null\)/.test(page) && /setRun\(way === 'site' \? 'keys' : 'link'\)/.test(page) && /<LinksPanel merchant=\{m\} \/>/.test(linkStep) && !/KeysCard|hookSecret|SignalsPanel/.test(linkStep), linkStep.slice(0, 80))
+  const linkWords = JSON.stringify([W2.FIRST_LINK, W2.SETUP.ways.links])
+  check('first run, links way: its words name no key, no secret and no webhook', !/\bkeys?\b|secret|webhook/i.test(linkWords), linkWords.slice(0, 120))
+  check('payout step: what the owner receives is said there, naming no service and promising no rate', /\{SETUP\.getTitle\}/.test(flow) && /\{SETUP\.getWhat\}/.test(flow) && /USDC, a digital dollar, in your own wallet on Base/.test(W2.SETUP.getWhat) && !/coinbase|kraken|binance|revolut|wise|\brate\b|1:1|instant|guarantee/i.test(W2.SETUP.getWhat))
+  check('settled view: a links store (no key, no webhook address) is told of a key as optional and of no webhook line', /const linksOnly = !state\.key && !merchant\.webhookUrl/.test(next) && /if \(!linksOnly\) facts\.push\(\{ id: 'hook'/.test(next) && /if \(linksOnly\) facts\.push\(\{ id: 'key'[^\n]*optional: true/.test(next) && /const bare = !firstRun && !keyInfo && !anyShown && !hasHook/.test(card))
+  check('header: stock words only when the store accepts them AND the server offers them', W2.takesStocks({ stocksOffered: true, merchant: { acceptStocks: true } }) && !W2.takesStocks({ stocksOffered: false, merchant: { acceptStocks: true } }) && !W2.takesStocks({ stocksOffered: true, merchant: { acceptStocks: false } }) && !W2.takesStocks({ stocksOffered: true, merchant: null }) && !W2.takesStocks(null) && /takesStocks\(state\) \? SETTINGS_STOCKS\.sub : SETUP\.sub/.test(page) && !/stock/i.test(W2.SETUP.sub))
+  check('settled view: only the newest read of the store is believed, so an older one cannot undo a link just made', /const mine = \+\+newest\.current/.test(page) && (page.match(/mine !== newest\.current\) return/g) ?? []).length === 2 && /mine === newest\.current\) setLoad\('failed'\)/.test(page))
+  const explains = dash.flatMap(({ f, w }) => (w.match(/webhook is a|message Pantessa sends|receives a message/gi) ?? []).map(() => f.split('/').pop()))
+  check('dashboard words: what a webhook is, is explained in one place (the webhook messages panel)', new Set(explains).size === 1 && explains[0] === 'SignalsPanel.tsx', JSON.stringify(explains))
+
   const visibleMerchant = dash.flatMap(({ f, w }) => (w.match(/>[^<>{}]*\bmerchants?\b[^<>{}]*</gi) ?? []).map((s) => `${f.split('/').pop()}: ${s}`))
   check('dashboard words: the visible word is "store": no JSX text says "merchant"', visibleMerchant.length === 0, visibleMerchant.slice(0, 3).join(' || '))
 }
