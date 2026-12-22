@@ -15,13 +15,12 @@
 // The Flyover) held the lead seat from 2026-10-13 until 2026-11-09 — Nate:
 // "the flyover and the front just seem a bit too gimmicky", then "rethink
 // the home page". Its channels are /live's views; the home opens no stream
-// now. The SentHomeNotice rides in the lead seat too: the signed-out gate
-// sends a stranger to `/` from /wallet and the dashboard, and this is `/`.
+// now. (The SentHomeNotice left the lead seat on 2026-12-22: app/page.tsx puts it
+// above the Checkout front, where it is in sight.)
 //
 // The seats are MarketsIndex's `claim` / `lead` / `guide` props.
 
 import MarketsIndex from '@/components/markets/shell/MarketsIndex'
-import SentHomeNotice from '@/components/SentHomeNotice'
 import SplashClaim, { ClaimEyebrow } from '@/components/home/SplashClaim'
 import { HeroReadSeed } from '@/components/home/HeroMosaic'
 import TheRead from '@/components/home/TheRead'
@@ -64,7 +63,6 @@ export default function HomeSurface({ trending = [], tradable, read = EMPTY_READ
         stripLead={<ClaimEyebrow />}
         lead={
           <div data-home-lead className="min-w-0">
-            <SentHomeNotice />
             <TheRead initial={read} called={called} />
           </div>
         }

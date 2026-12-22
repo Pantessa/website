@@ -95,8 +95,8 @@ export function homeFrontPins(check: Check) {
   )
   const page = code('app/page.tsx')
   check(
-    'front on `/`: app/page.tsx gives the shell the frame class `mkt-frame--front` and draws `.mkt-frame__front` with CheckoutFront as its first child, stocks read from stockSourcesOn()',
-    /<MarketsShell frameClass="mkt-frame--front">\s*<div className="mkt-frame__front">\s*<CheckoutFront stocks=\{stockSourcesOn\(\)\} \/>\s*<\/div>/.test(page),
+    'front on `/`: app/page.tsx gives the shell the frame class `mkt-frame--front` and draws `.mkt-frame__front` with CheckoutFront right under the sent-home line, stocks read from stockSourcesOn()',
+    /<MarketsShell frameClass="mkt-frame--front">\s*<div className="mkt-frame__front">\s*<SentHomeNotice \/>\s*<CheckoutFront stocks=\{stockSourcesOn\(\)\} \/>\s*<\/div>/.test(page), // RE-PINNED 2026-12-22 (first-sale): the sent-home line sits above the front
   )
   // Re-pinned 2026-12-22: `/` now says what it leads with. The title, the snippet and the share text are the
   // front's own (HOME_FRONT_META), chosen by the same stocks switch, inside lib/page-meta's budget.
