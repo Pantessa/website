@@ -1,12 +1,13 @@
-// A seat of the Checkout front (./CheckoutFront): the hard part is Pantessa's. Two columns of three rows, what
-// Pantessa takes on and what the design rules out; while stocks are on, a third band for the two ways a stock pays;
-// then the doors to the reference. A server component with no client
-// JavaScript. Words: ./copy-rest (REST_TRUST). Look: ./front-rest.css (`hfr-`).
+// A seat of the Checkout front (./CheckoutFront): the money. What a store receives and what it can do with it, that
+// Pantessa never holds it, and when an order counts as paid; while stocks are on, a fourth row for a store that
+// wants the shares themselves. Then the section's one button, and the two doors for a developer. A server component
+// with no client JavaScript. Words: ./copy-rest (REST_TRUST). Look: ./front-rest.css (`hfr-`).
 //
-// The two stock rows are drawn only while `stocks` is true (lib/checkout/spec stockSourcesOn); without them the
-// section still says everything it claims. Docs are public pages, so the doors are LandingLinks (plain links).
+// The stock row is drawn only while `stocks` is true (lib/checkout/spec stockSourcesOn); without it the section
+// still says everything it claims. The button opens a store (lib/checkout/start-path).
 
 import LandingLink from '@/components/home/LandingLink'
+import { STORE_START_PATH } from '@/lib/checkout/start-path'
 import type { FrontSeatProps } from './CheckoutFront'
 import { REST_TRUST } from './copy-rest'
 import './front-rest.css'
@@ -14,68 +15,49 @@ import './front-rest.css'
 export default function FrontTrust({ stocks }: FrontSeatProps) {
   return (
     <section className="hf-sec" id="front-trust" data-front-seat="front-trust" data-stocks={stocks ? 'on' : 'off'}>
-      <div className="hf-wrap">
-        <p className="hf-label mono">{REST_TRUST.label}</p>
-        <h2 className="hf-h2">{REST_TRUST.h2}</h2>
-        <p className="hf-lede">{REST_TRUST.lede}</p>
-
-        <div className="hfr-cols">
-          <div className="hfr-col">
-            <h3 className="hf-sub hfr-col__h mono">{REST_TRUST.takesLabel}</h3>
-            <ol className="hfr-list" role="list">
-              {REST_TRUST.takes.map(([lead, body], i) => (
-                <li key={lead}>
-                  <span className="hfr-num mono" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <strong>{lead}</strong>
-                    <span>{body}</span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="hfr-col">
-            <h3 className="hf-sub hfr-col__h mono">{REST_TRUST.rulesLabel}</h3>
-            <ul className="hfr-list" role="list">
-              {REST_TRUST.rules.map(([lead, body]) => (
-                <li key={lead}>
-                  <span className="hfr-tick" aria-hidden />
-                  <div>
-                    <strong>{lead}</strong>
-                    <span>{body}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+      <div className="hf-wrap hfr-money">
+        <div className="hfr-money__head">
+          <p className="hf-label mono">{REST_TRUST.label}</p>
+          <h2 className="hf-h2">{REST_TRUST.h2}</h2>
         </div>
 
-        {/* Paying with stocks: drawn only while the server lists them. The numbers carry on from the first column. */}
-        {stocks ? (
-          <div className="hfr-col hfr-col--stocks">
-            <h3 className="hf-sub hfr-col__h mono">{REST_TRUST.stocksLabel}</h3>
-            <ol className="hfr-list hfr-list--pair" role="list" start={REST_TRUST.takes.length + 1}>
-              {REST_TRUST.takesStocks.map(([lead, body], i) => (
-                <li key={lead}>
-                  <span className="hfr-num mono" aria-hidden>{String(REST_TRUST.takes.length + i + 1).padStart(2, '0')}</span>
-                  <div>
-                    <strong>{lead}</strong>
-                    <span>{body}</span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        ) : null}
+        <ul className="hfr-list hfr-money__rows" role="list">
+          {REST_TRUST.rows.map(([lead, body]) => (
+            <li key={lead}>
+              <span className="hfr-tick" aria-hidden />
+              <div>
+                <strong>{lead}</strong>
+                <span>{body}</span>
+              </div>
+            </li>
+          ))}
+          {/* Receiving shares as they are: drawn only while the server lists stocks. */}
+          {stocks ? (
+            <li className="hfr-money__stocks">
+              <span className="hfr-tick" aria-hidden />
+              <div>
+                <strong>{REST_TRUST.rowStocks[0]}</strong>
+                <span>{REST_TRUST.rowStocks[1]}</span>
+              </div>
+            </li>
+          ) : null}
+        </ul>
 
-        <p className="hf-doors">
-          <LandingLink href={REST_TRUST.docs.href} className="hf-door" prefetch={false} data-journey="Front: trust reference">
-            {REST_TRUST.docs.label} <span aria-hidden>→</span>
-          </LandingLink>
-          <LandingLink href={REST_TRUST.agents.href} className="hf-door hf-door--quiet" prefetch={false} data-journey="Front: trust for agents">
-            {REST_TRUST.agents.label} <span aria-hidden>→</span>
-          </LandingLink>
-        </p>
+        <div className="hfr-money__go">
+          <p className="hf-go">
+            <LandingLink href={STORE_START_PATH} prefetch={false} className="sk-btn" data-journey="Front: open a store, after the money">
+              {REST_TRUST.go}
+            </LandingLink>
+          </p>
+          <p className="hf-doors hfr-money__doors">
+            <LandingLink href={REST_TRUST.dev.href} className="hf-door" prefetch={false} data-journey="Front: developer guide">
+              {REST_TRUST.dev.label} <span aria-hidden>→</span>
+            </LandingLink>
+            <LandingLink href={REST_TRUST.docs.href} className="hf-door hf-door--quiet" prefetch={false} data-journey="Front: API reference">
+              {REST_TRUST.docs.label} <span aria-hidden>→</span>
+            </LandingLink>
+          </p>
+        </div>
       </div>
     </section>
   )

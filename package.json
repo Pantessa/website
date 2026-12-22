@@ -54,6 +54,8 @@
     "pins:checkout-merchant": "tsx scripts/checkout-merchant-pins.ts",
     "drive:checkout-merchant": "node scripts/checkout-merchant-drive.mjs",
     "pins:checkout-buyer": "tsx scripts/checkout-buyer-pins.ts",
+    "pins:first-sale": "tsx scripts/first-sale-pins.ts",
+    "drive:first-sale": "node scripts/first-sale-drive.mjs",
     "drive:crypto-pay": "tsx scripts/crypto-pay-drive.ts",
     "drive:pack-step": "node scripts/pack-step-drive.mjs",
     "test:splash": "tsx scripts/test-splash.ts",

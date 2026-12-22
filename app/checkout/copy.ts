@@ -15,23 +15,48 @@
 //   · nothing here promises a return, and nothing says a sale is tax-free.
 
 export const CHECKOUT_PATH = '/checkout'
-export const CHECKOUT_TITLE = 'Pantessa Checkout: take USDC payments on your site'
+export const CHECKOUT_TITLE = 'Pantessa Checkout: take payments in USDC'
 export const CHECKOUT_DESCRIPTION =
-  'A hosted pay page for your site. Buyers pay in USDC on Base from what they hold, and the money goes straight to your own address. One API key.'
+  'Send a pay link or add a pay button to your site. Buyers pay in USDC on Base from what they hold, and the money goes straight to your own address.'
 
 /** The title and description while the server lists tokenized stocks as a way to pay (lib/checkout/spec stockSourcesOn). */
-export const CHECKOUT_TITLE_STOCKS = 'Pantessa Checkout: accept USDC and stocks on your site'
+export const CHECKOUT_TITLE_STOCKS = 'Pantessa Checkout: take payments in USDC and stocks'
 export const CHECKOUT_DESCRIPTION_STOCKS =
-  'Let buyers pay with USDC, ETH or the tokenized stocks they hold. You receive USDC on Base, or the shares if you opt in, at your own address.'
+  'Send a pay link or add a pay button to your site. Buyers pay with USDC, ETH or tokenized stocks they hold. The money goes straight to your own address.'
+
+/**
+ * THE STORY, in the order a store owner asks it: what it is, the two ways to use it, what you receive, where the
+ * money is. The Checkout section of the home page (components/home/front) and the top of this page read these same
+ * sentences, so the two cannot tell it differently. A `Stocks` sentence is used only while the server lists stocks.
+ */
+export const CHECKOUT_STORY = {
+  /** The headline, cut so a page can colour the word it is about. */
+  h1: { before: 'Take payments in ', lead: 'USDC', after: '.' },
+  h1Stocks: { before: 'Take payments in USDC and ', lead: 'stocks', after: '.' },
+  sub: 'Send a pay link, or add a pay button to your site. Your buyer pays from the crypto they already hold, and the money goes straight to your own wallet. Pantessa never holds it.',
+  subStocks: 'Send a pay link, or add a pay button to your site. Your buyer pays from the crypto or tokenized stocks they already hold, and the money goes straight to your own wallet. Pantessa never holds it.',
+  /** The one button, and what pressing it asks of you. */
+  go: 'Start taking payments',
+  goNote: 'An email address opens a store. You do not need a wallet to begin.',
+  /** The two ways to use it. */
+  link: { tag: 'NO WEBSITE, NO CODE', title: 'Send a pay link', body: 'Say what the payment is for and how much. You get a link and a QR code to send or show to your buyer.' },
+  site: { tag: 'ON YOUR OWN SITE', title: 'Add a pay button', body: 'It sits beside the checkout you already have. A developer or an AI coding tool adds it, with the two secrets your store gives you.' },
+  /** What you receive, and what you can do with it. No service is named and no rate is promised. */
+  receive: ['You receive USDC, a digital dollar', 'It arrives in your own wallet and it is yours at once. Hold it, send it, or move it to an exchange or a bank with a service you choose.'],
+  holds: ['Pantessa never holds the money', 'It goes from your buyer’s wallet straight to yours. Nothing stops at Pantessa on the way.'],
+  paid: ['Paid means the chain says so', 'An order is marked paid only when the chain shows the full amount arrived at your address. Your dashboard shows it then.'],
+  /** Only while the server lists stocks. */
+  shares: ['Or receive the shares themselves', 'When a buyer pays with tokenized stocks, just enough is sold and you receive USDC. A store can choose to receive the shares as they are. That is off until you switch it on.'],
+} as const
 
 export const CHECKOUT_HERO = {
   eyebrow: 'PANTESSA CHECKOUT',
-  h1: 'Let customers pay with USDC, or the crypto they already hold.',
-  h1Stocks: 'Let customers pay with USDC, or the stocks they already hold.',
-  sub: 'Add one button beside your card checkout. The buyer picks what to pay from, Pantessa converts just enough of it, and USDC lands at your own address on Base. Pantessa never holds the money.',
-  /** The sub while stocks are on: a store that opts in receives the shares themselves. */
-  subStocks: 'Add one button beside your card checkout. The buyer picks what to pay from and Pantessa converts just enough of it. USDC lands at your own address on Base, or the shares themselves if you opt in. Pantessa never holds the money.',
-  fine: 'For booking sites, stores, invoices and any payment flow with a server.',
+  /** The headline and the sentence under it are CHECKOUT_STORY's, word for word. */
+  h1: `${CHECKOUT_STORY.h1.before}${CHECKOUT_STORY.h1.lead}${CHECKOUT_STORY.h1.after}`,
+  h1Stocks: `${CHECKOUT_STORY.h1Stocks.before}${CHECKOUT_STORY.h1Stocks.lead}${CHECKOUT_STORY.h1Stocks.after}`,
+  sub: CHECKOUT_STORY.sub,
+  subStocks: CHECKOUT_STORY.subStocks,
+  fine: 'No site? A pay link needs no code. Have a site? The steps for a developer or an AI coding tool start below.',
 }
 
 /** Three facts under the hero. */

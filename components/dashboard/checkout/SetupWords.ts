@@ -5,12 +5,20 @@
 // Checkout; nothing about how long a payment takes; a word about stock tokens only where the server offers them;
 // plain words, and "webhook" is explained the first time it is met.
 
-/** The four steps of the first run, as the stepper names them. */
-export const SETUP_STEPS = ['Name', 'Payout', 'Keys', 'Next'] as const
+/** How a store means to take payments, asked once in the first run. Nothing stores the answer: a store with no
+ *  secret key is a links store, and making a key (always one press away) turns it into a site store. */
+export type SetupWay = 'links' | 'site'
+
+/** The four steps of the first run, as the stepper names them: before the question is answered, then on each way. */
+export const SETUP_STEPS = {
+  unsure: ['Store', 'Payout', 'Set up', 'Next'],
+  links: ['Store', 'Payout', 'Link', 'Share'],
+  site: ['Store', 'Payout', 'Keys', 'Next'],
+} as const
 
 export const SETUP = {
   h1: 'Checkout',
-  sub: 'Take a payment in USDC on your own site, or with a pay link and no site at all. The money goes from the buyer straight to your address. Pantessa never holds it.',
+  sub: 'Take payments in USDC, a digital dollar, with a pay link or on your own site. The money goes from the buyer straight to you. Pantessa never holds it.',
   // Step 1
   nameTitle: 'Name your store',
   nameLabel: 'Name buyers see',
@@ -18,12 +26,22 @@ export const SETUP = {
   namePreview: 'On the pay page',
   nameNext: 'Next',
   nameShort: 'Give the store a name of 2 to 60 characters.',
+  // The one question, still step 1
+  wayTitle: 'How do you want to take payments?',
+  wayLede: 'Pick where to start. You can add the other one at any time.',
+  wayEnd: 'You end with',
+  ways: {
+    links: { title: 'Send pay links', what: 'No website and no code. Say what the payment is for and how much, then send the link by message or email.', end: 'A link, ready to send.' },
+    site: { title: 'Add it to my site', what: 'You have a website, and a developer or an AI coding tool will add the pay button.', end: 'Two secrets to give to whoever builds your site.' },
+  },
   // Step 2
   payoutTitle: 'Where the money goes',
   payoutLabel: 'Payout address (a wallet you control on Base)',
   payoutNote: 'Every order is paid here, in USDC on Base. Check it twice: a payment to a wrong address cannot be taken back.',
+  getTitle: 'What do I receive, and what can I do with it?',
+  getWhat: 'You receive USDC, a digital dollar, in your own wallet on Base (the network it moves on). It is yours at once. You can hold it, send it, or move it to an exchange or a bank through a service you choose.',
   payoutLater: 'Changing it later asks your wallet for a signature.',
-  payoutFromSession: 'Filled in with the wallet you signed in with. Paste another address if you want to be paid somewhere else.',
+  payoutFromSession: 'This is your own wallet, the one you signed in with. If you used email, Google or Apple, it was made for you then. Paste another address if you want to be paid somewhere else.',
   payoutUseMine: 'Use the wallet I signed in with',
   payoutCheck: 'Read it back',
   payoutBad: 'That is not a full address. It starts with 0x and has 40 more characters.',
@@ -34,9 +52,27 @@ export const SETUP = {
   offline: 'That did not reach Pantessa. Check your connection and try again. Nothing was saved.',
 } as const
 
+/** The links way's last two steps: make the first link in place, then share it. */
+export const FIRST_LINK = {
+  title: 'Make your first link',
+  lede: 'Your store is open. Say what the payment is for and how much. Whoever you send the link to opens it and pays from their own wallet.',
+  madeTitle: 'Send it to your buyer',
+  madeLede: 'When it is paid, the money goes straight to you, and the order shows as paid on your store page.',
+  /** Added to it only when the owner's sign-in has an email address on file. */
+  madeMail: ' We also email you.',
+  done: 'Go to my store',
+  later: 'I will make one later',
+} as const
+
 export const KEYS = {
   title: 'Your two secrets',
   lede: 'Your server needs two things to take orders: a secret key to make them, and a webhook secret to check that a message saying "paid" is really from Pantessa. A pay link needs neither.',
+  // A store with no key: the same card, quiet and optional
+  bareTitle: 'Add it to your site, when you want to',
+  bareLede: 'Pay links need nothing here. If a developer or an AI coding tool adds Pantessa to your website, they will ask you for a secret key. One press makes it and shows it here, once.',
+  bareSection: 'Optional',
+  section: 'For your server',
+  bareSignals: 'Have your own server told when you are paid',
   once: 'Each is shown once. Copy both now, into your server only, never into a page or an app.',
   keyLabel: 'Secret key',
   keyEnv: 'PANTESSA_API_KEY',
@@ -50,7 +86,7 @@ export const KEYS = {
   keyFailed: 'The key was not made. Nothing changed.',
   hookLabel: 'Webhook secret',
   hookEnv: 'PANTESSA_WEBHOOK_SECRET',
-  hookHidden: 'Shown once, when it was made. If you do not have it, make a new one.',
+  hookHidden: 'It is shown only once. If you do not have it, make a new one.',
   hookNew: 'New webhook secret',
   hookNewConfirm: 'A new secret stops the old one at once. Until your server has the new one it will refuse every message from Pantessa.',
   hookNewYes: 'Make a new one now',
@@ -85,13 +121,18 @@ export const NEXT = {
   key: 'Secret key made',
   keyUsed: 'Your server has used the key',
   hook: 'Webhook address set',
-  hookWhat: 'A webhook is a message Pantessa sends to your server the moment an order is paid.',
+  hookWhat: 'So your server hears of paid orders by itself.',
+  site: 'Add it to your site, when you want to',
+  siteWhat: 'Only if your own website will take payments. Pay links need nothing more.',
   test1: 'First test event received',
   test1What: 'Send a test event to see that your server hears Pantessa, before a buyer is involved.',
   goTest: 'Send a test event',
   link: 'First pay link made',
   paid: 'First paid order',
   paidNone: 'No order has been paid yet.',
+  paidSend: 'No order has been paid yet. Send your link to a buyer.',
+  goSend: 'Get my link',
+  paidIn: 'in USDC on Base',
   goKey: 'Make the key',
   goHook: 'Add the address',
   goLink: 'Make a pay link',
@@ -136,7 +177,7 @@ export const SETTINGS = {
   pendingCancelled: 'Cancelled. The store keeps paying the same address.',
   pendingLine: (short: string, when: string) => `A change to ${short} is waiting. It takes effect ${when}. Cancel it at the top of this page.`,
   hookTitle: 'Webhook address',
-  hookWhat: 'The https address on your server that receives a message the moment an order is paid. Leave it empty if you have no server: paid orders still show on this page.',
+  hookWhat: 'An https address on your own server. Leave it empty if you have no server: paid orders still show on this page.',
   hookLabel: 'Webhook address (optional, https)',
   quoteTitle: 'Quote address',
   quoteWhat: 'Only for a pay link with no fixed amount. When someone opens one, Pantessa asks this address on your server for the price. It never decides where the money goes. Changing it asks your wallet for a signature.',
@@ -153,6 +194,9 @@ export const SETTINGS = {
 
 /** Words about stock tokens. Drawn only while the server offers stocks, or while this store already has them on. */
 export const SETTINGS_STOCKS = {
+  // The page's header and the "Paid to" line, only while the store accepts stock tokens AND the server offers them.
+  sub: 'Take payments in USDC, a digital dollar, or in stock tokens, with a pay link or on your own site. The money or the shares go from the buyer straight to you. Pantessa never holds them.',
+  paidIn: 'in USDC on Base, or in stock tokens on Robinhood Chain',
   title: 'Accept stock tokens as they are',
   what: 'Off unless you turn it on. When it is on, a buyer who holds tokenized stocks on Robinhood Chain may send you the shares themselves in place of USDC. They arrive at this same payout address on Robinhood Chain, so it must be a plain wallet you control there. The number of shares is set from the last price read when the buyer presses, and after that the price risk is yours: the shares are not converted for you.',
   on: 'Accept stock tokens',
@@ -180,6 +224,9 @@ export const STATES = {
   test: (chain: string | null) => `Test mode on this server${chain ? ` (${chain})` : ''}. Orders made here are not real payments.`,
   paused: 'This store is paused. No new order can be made and an open order cannot be paid.',
 } as const
+
+/** What the store takes today: stock tokens count only when the store accepts them and the server offers them. */
+export const takesStocks = (s: { stocksOffered?: boolean; merchant: { acceptStocks?: boolean } | null } | null) => s?.stocksOffered === true && s.merchant?.acceptStocks === true
 
 /** 0x52e1…9c40 */
 export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a)

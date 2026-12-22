@@ -147,8 +147,9 @@ check('polls: only an authed session reads jobs/schedules/protections', sessionR
   check('sent home: a stale record says nothing', sentHomeNotice(readSignInReturn(signInReturnRecord('/chat', now), now + 31 * 60_000)) === null)
   const long = viaGate(`/chat?prompt=${encodeURIComponent('x'.repeat(300))}`)
   check('sent home: a long ask is cut, on one line', (long?.ask?.length ?? 999) <= 120)
-  // RE-PINNED 2026-10-06 (front-door): the notice rides the splash's lead seat (components/home/HomeSurface).
-  check('sent home: the splash mounts the notice (the lead seat, components/home/HomeSurface)', /<SentHomeNotice \/>/.test(code('components/home/HomeSurface.tsx')))
+  // RE-PINNED 2026-12-22 (first-sale): the notice is the first thing in the home's front row (app/page.tsx), in sight
+  // above the Checkout front; the lead seat it had was thousands of pixels down the page.
+  check('sent home: the home mounts the notice once, above everything it draws (app/page.tsx)', /<div className="mkt-frame__front">\s*<SentHomeNotice \/>/.test(code('app/page.tsx')) && !/SentHomeNotice \/>/.test(code('components/home/HomeSurface.tsx')))
   check('sent home: the door passes no destination of its own', !/redirectTo/.test(code('components/SentHomeNotice.tsx')))
 }
 

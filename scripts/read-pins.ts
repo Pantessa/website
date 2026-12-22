@@ -278,8 +278,8 @@ export function readPins(check: Check): void {
   const deskSrc = code('lib/read-desk.ts')
   const index = code('components/markets/shell/MarketsIndex.tsx')
   check(
-    'read: `/` seats THE READ in the lead seat after the sent-home notice (the live deck is not mounted on the splash), reads its snapshot at render THROUGH the data cache so the page stays ISR at one minute (the readers fetch no-store), and the route serves the same object with a short shared cache, a 400 by name for a bad parameter and never a 500',
-    /<SentHomeNotice \/>\s*<TheRead initial=\{read\} called=\{called\} \/>/.test(home) /* RE-PINNED 2026-12-08 (simplify): the read takes the Called it shelf in the chart's old place */ && !/Deck/.test(home) && /guide=\{<AppsRow \/>\}/.test(home) &&
+    'read: `/` seats THE READ in the lead seat (the live deck is not mounted on the splash), reads its snapshot at render THROUGH the data cache so the page stays ISR at one minute (the readers fetch no-store), and the route serves the same object with a short shared cache, a 400 by name for a bad parameter and never a 500',
+    /<div data-home-lead className=\"min-w-0\">\s*<TheRead initial=\{read\} called=\{called\} \/>/.test(home) /* RE-PINNED 2026-12-22 (first-sale): the notice left the lead seat for the top of the home (app/page.tsx) */ /* RE-PINNED 2026-12-08 (simplify): the read takes the Called it shelf in the chart's old place */ && !/Deck/.test(home) && /guide=\{<AppsRow \/>\}/.test(home) &&
       /export const revalidate = 60/.test(page) && /readSnapshotForRender\(\)/.test(page) && /<HomeSurface trending=\{trending\} tradable=\{tradable\} read=\{read\} tour=\{tour\} called=\{called\.summaries\.length \? <CalledShelf data=\{called\} \/> : undefined\} suggest=\{<SuggestionsBoard data=\{suggestions\} \/>\} \/>/.test(page) && // RE-PINNED 2026-11-10 (landing): the page hands the tour's snapshot beside the read's. RE-PINNED 2026-11-17 (harness-zero): + the Called it shelf (#1075, only when it has records) and the suggestions board
      
       /unstable_cache\(async \(\) => readSnapshot\(\), \['read-snapshot-v2'\], \{ revalidate: 60 \}\)/.test(server) &&

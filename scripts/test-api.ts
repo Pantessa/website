@@ -3028,9 +3028,11 @@ async function main() {
   // line from lib/markets-copy: "The chart that executes." (it was the
   // links-first "You have an intent. We do the rest." from 2026-07-22).
   // Retitle and re-pin TOGETHER — this check is the pin.
+  // Re-pinned 2026-12-22 (squad first-sale): `/` leads with Pantessa Checkout, so its title is the front's own
+  // (components/home/front/copy-hero HOME_FRONT_META). "The chart that executes." stays the root fallback title.
   check(
-    'home: descriptive <title> (the Markets claim)',
-    /<title>[^<]*(The chart that executes|chart that executes)[^<]*<\/title>/.test(homeHtml),
+    'home: descriptive <title> (what the page leads with: taking payments)',
+    /<title>Pantessa: take payments in USDC( and stocks)?<\/title>/.test(homeHtml),
   )
   // The hero h1 PERFORMS the claim: line one cycles the ask reel
   // (components/typed-asks.ts) and SSR paints the full first entry, so the
@@ -25111,7 +25113,8 @@ async function main() {
       check(
         "signed out → home keeps the way back: the spine and the dashboard's layout remember the page a signed-out arrival opened and replace to a plain '/'; a deliberate sign-out (signedOutJustNow) remembers nothing, forgets any way back, and a landed sign-in forgets it too",
         /if \(!signedOut \|\| publicPage\) return\s*if \(!signedOutJustNow\(\)\) rememberSignInReturn\(pathname \+ window\.location\.search\)\s*router\.replace\('\/'\)/.test(spineSrc) &&
-          /if \(!signedOut\) return\s*if \(!signedOutJustNow\(\)\) rememberSignInReturn\(pathname \+ window\.location\.search\)\s*router\.replace\('\/'\)/.test(dashLayoutS) &&
+          /if \(!signedOut\) return\s*const left = signedOutJustNow\(\)\s*if \(!left\) rememberSignInReturn\(pathname \+ window\.location\.search\)\s*router\.replace\(dashboardExitFor\(pathname, left\)\)/.test(dashLayoutS) && // RE-PINNED 2026-12-22 (first-sale): the store's dashboard goes to /start (lib/app-entry dashboardExitFor); every other page still to '/'
+          ae.dashboardExitFor('/dashboard/keys', false) === '/' && ae.dashboardExitFor('/dashboard/checkout', true) === '/' &&
           /const signOut = useCallback\(async \(\) => \{\s*signedOutAt = Date\.now\(\)\s*forgetSignInReturn\(\)\s*try \{\s*setSignOutHold\(window\.localStorage, Date\.now\(\)\)\s*\} catch \{[^}]*\}\s*await endSession\(\)\s*signedOutAt = Date\.now\(\)\s*\}, \[endSession\]\)/.test(sessS) &&
           /if \(status === 'authed' && walletStatus === 'disconnected'\) \{\s*void endSession\(\)\s*\}/.test(sessS) &&
           /\(redirectTo\?: string\) => \{\s*forgetSignInReturn\(\)\s*if \(!redirectTo\) return/.test(sessS) &&

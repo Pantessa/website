@@ -2833,6 +2833,21 @@
   .ca__form--walled > .ca__lanes { order: 11; }
   .ca__form--walled > .ca__lanenote { order: 11; }
   .ca__form--walled > .ca__consent { order: 12; }
+  /* The store wording (/start): the email lane and the providers lead, and the
+     wallet lane is the quiet second way, for someone who already has one. */
+  .ca__form--store > .ca__crest { order: 1; }
+  .ca__form--store > .ca__title { order: 2; }
+  .ca__form--store > .ca__promise { order: 3; }
+  .ca__form--store > .ca__emailrow { order: 4; margin-top: 20px; }
+  .ca__form--store > .ca__error { order: 5; }
+  .ca__form--store > .ca__fine { order: 6; }
+  .ca__form--store > .ca__providers { order: 7; margin-top: 15px; }
+  .ca__form--store > .ca__or { order: 8; margin: 15px 0; }
+  .ca__form--store > .ca__wallet { order: 9; margin-top: 0; }
+  /* An outline, so no cut corner: the cut would clip its border. */
+  :root .ca__form--store > .ca__wallet,
+  :root .ca__form--store > .ca__wallet:hover { background: transparent; color: var(--fg); border: 1px solid var(--line-2); box-shadow: none; clip-path: none; transform: none; font-weight: 500; }
+  .ca__form--store > .ca__consent { order: 10; }
   /* The two lanes that cannot fire here read as quieted, never as broken:
      the visitor is told what is in the way, in the app's own words. */
   .ca__form--walled > .ca__wallet { background: color-mix(in oklch, var(--accent) 22%, transparent); color: var(--fg); box-shadow: none; }
