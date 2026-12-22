@@ -2843,7 +2843,10 @@
   .ca__form--store > .ca__fine { order: 6; }
   .ca__form--store > .ca__providers { order: 7; margin-top: 15px; }
   .ca__form--store > .ca__or { order: 8; margin: 15px 0; }
-  .ca__form--store > .ca__wallet { order: 9; margin-top: 0; background: transparent; color: var(--fg); border-color: var(--line-2); box-shadow: none; font-weight: 500; }
+  .ca__form--store > .ca__wallet { order: 9; margin-top: 0; }
+  /* An outline, so no cut corner: the cut would clip its border. */
+  :root .ca__form--store > .ca__wallet,
+  :root .ca__form--store > .ca__wallet:hover { background: transparent; color: var(--fg); border: 1px solid var(--line-2); box-shadow: none; clip-path: none; transform: none; font-weight: 500; }
   .ca__form--store > .ca__consent { order: 10; }
   /* The two lanes that cannot fire here read as quieted, never as broken:
      the visitor is told what is in the way, in the app's own words. */

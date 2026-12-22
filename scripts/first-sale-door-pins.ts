@@ -241,6 +241,7 @@ async function served(base: string) {
       check(`${W}: the main button takes a real press`, await press('[data-start-open]'))
       const opened = await until(`document.querySelector('.ca__form') ? 'door' : document.querySelector('[data-rk] [role="dialog"]') ? 'wallets' : null`, 10000)
       if (opened === 'door') {
+        await sleep(700) // the sheet slides up
         const d = await ev(`(() => { const top = (s) => document.querySelector(s)?.getBoundingClientRect().top ?? -1; const p = document.querySelector('.ca__panel').getBoundingClientRect(); return { title: document.querySelector('.ca__title').textContent, wallet: document.querySelector('.ca__wallet').textContent.trim(), text: document.querySelector('.ca__form').innerText, order: [top('.ca__title'), top('.ca__emailrow'), top('.ca__providers'), top('.ca__wallet'), top('.ca__consent')], top: p.top, bottom: p.bottom } })()`)
         check(`${W}: the door opens in its store wording`, d.title === 'Open your store' && d.wallet === 'I already have a wallet' && !/only signer/i.test(d.text), JSON.stringify(d))
         check(`${W}: email, then the providers, then the wallet, then the terms, all on screen`, d.order.every((y: number, i: number, a: number[]) => y > 0 && (i === 0 || a[i - 1] < y)) && d.top >= 0 && d.bottom <= height, JSON.stringify(d.order))
