@@ -4,10 +4,13 @@
 // (the clipboard is read back), reaches the settled view, sets a webhook address that points at a small server this
 // script runs, presses "Send a test event" and that server receives a correctly signed `checkout.test` (never
 // `checkout.order.paid`), watches the checklist's test line turn done, makes a pay link with two fields, sees the link
-// with its QR code, and finds it in the list. Once at 390 wide and once at 1440, each with its own fresh owner.
+// with its QR code, and finds it in the list. That is the SITE way through the first run's one question. Then the
+// LINKS way, with another fresh owner: name, "Send pay links", payout, a first link in place with Copy, Open and its QR
+// code, and a store page that asks for no key and no webhook; no key is made and the webhook secret is never on screen,
+// until the owner presses for a key and the store becomes a site store. Each way once at 390 wide and once at 1440.
 //
-//   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 npx next start -p <port>
-//   BASE=http://localhost:<port> [CDP_PORT=9645] [SHOP_PORT=4598] [SHOTS=<dir>] node scripts/checkout-merchant-drive.mjs
+//   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 CHECKOUT_STOCK_SOURCES=1 npx next start -p <port>
+//   BASE=http://localhost:<port> [CDP_PORT=9645] [SHOP_PORT=4598] [SHOTS=<dir>] [SHOT_PREFIX=qa] node scripts/checkout-merchant-drive.mjs
 //
 // No money anywhere: the owner is an address nobody holds a key to (a session cookie is minted for it on the TEST
 // database), the mock wallet signs NOTHING, and no order is paid. Every press is a real mouse event at the element's
@@ -27,6 +30,7 @@ const SHOP_PORT = Number(process.env.SHOP_PORT ?? 4598)
 const BASE = process.env.BASE ?? 'http://localhost:4845'
 const SHOTS = process.env.SHOTS ?? path.join(os.tmpdir(), 'checkout-merchant-drive')
 const PROFILE = path.join(os.tmpdir(), `checkout-merchant-drive-profile-${PORT}`)
+const PREFIX = process.env.SHOT_PREFIX ?? 'qa'
 const HDR = { 'x-yf-internal-run': '1' }
 const WIDTHS = (process.env.WIDTHS ?? '390,1440').split(',').map(Number)
 
@@ -116,6 +120,8 @@ await new Promise((r) => (ws.onopen = r))
 let seq = 0
 const pending = new Map()
 const pageErrors = []
+/** Every write the page sends, as "METHOD /path": the links way must never ask for a key. */
+const writes = []
 ws.onmessage = (m) => {
   const d = JSON.parse(m.data)
   if (d.id && pending.has(d.id)) {
@@ -123,6 +129,7 @@ ws.onmessage = (m) => {
     pending.delete(d.id)
     return
   }
+  if (d.method === 'Network.requestWillBeSent' && d.params.request.method !== 'GET' && d.params.request.url.startsWith(BASE)) writes.push(`${d.params.request.method} ${new URL(d.params.request.url).pathname}`)
   if (d.method === 'Runtime.exceptionThrown') pageErrors.push((d.params.exceptionDetails?.exception?.description ?? d.params.exceptionDetails?.text ?? 'exception').slice(0, 200))
 }
 const send = (method, params = {}, sessionId) =>
@@ -179,12 +186,16 @@ const shot = async (name, full = false) => {
 const PAGE = `document.querySelector('[data-cko-page]')?.getAttribute('data-cko-page')`
 const TEXT = `document.querySelector('.ckd')?.innerText ?? ''`
 
-async function run(width) {
-  const W = `${width}`
+const facts = async () => ev(`[...document.querySelectorAll('[data-fact]')].map((f) => f.getAttribute('data-fact') + ':' + (f.hasAttribute('data-done') ? 'done' : 'todo') + (f.hasAttribute('data-next') ? ':NEXT' : '')).join(' ')`)
+const steps = () => ev(`[...document.querySelectorAll('[data-cko-steps] li')].map((l) => l.innerText.replace(/[^A-Za-z ]/g, '').trim() + (l.getAttribute('data-at') === 'now' ? '*' : '')).join(',')`)
+
+/** A tab signed in as a fresh owner with no store, on the first run's first screen. */
+async function openAs(width) {
   const height = width < 600 ? 844 : 900
   hooks.length = 0
   const seed = seedRun('--owner')
   owners.push(seed.owner)
+  writes.length = 0
   const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })).result
   sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).result.sessionId
   for (const [m, p] of [
@@ -200,18 +211,36 @@ async function run(width) {
   ]) await send(m, p, sessionId)
   await send('Browser.grantPermissions', { origin: BASE, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
   await send('Network.setCookie', { name: 'yf_session', value: seed.cookie, url: BASE }, sessionId)
-  console.log(`── ${W} wide · owner ${seed.owner} (fresh, no store)`)
+  return { seed, targetId }
+}
+
+/** Steps shared by both ways: the name, the one question, the payout. */
+async function toPayout(W, way, seed) {
+  check(`${W}: typed the store's name`, await type('#cko-name', 'Casa da Drive QA'))
+  check(`${W}: "Next" takes a real press`, await press('[data-cko-next]'))
+  const asked = await until(`${Q('[data-cko-setup="way"]')} ? [...document.querySelectorAll('[data-cko-way]')].map((b) => b.getAttribute('data-cko-way')).join(',') : null`, 10000)
+  check(`${W}: one question with two choices, links first`, asked === 'links,site', String(asked))
+  await shot(`${PREFIX}-${W}-02-question`)
+  check(`${W}: the "${way}" choice takes a real press`, await press(`[data-cko-way="${way}"]`))
+  const payout = await until(`${Q('[data-cko-setup="payout"]')} && ${Q('#cko-payout')} ? ${Q('#cko-payout')}.value : null`, 10000)
+  check(`${W}: the payout step prefills the wallet signed in with, and reads it back in groups`, String(payout).toLowerCase() === seed.owner && !!(await ev(`!!${Q('[data-cko-readback]')}`)), String(payout))
+  const get = String(await ev(`${Q('[data-cko-get]')}?.innerText ?? ''`))
+  check(`${W}: it says what the owner receives and what they can do with it`, /digital dollar/.test(get) && /your own wallet/.test(get) && /exchange or a bank/.test(get), get.replace(/\n+/g, ' | '))
+}
+
+async function run(width) {
+  const W = `${width}`
+  const { seed, targetId } = await openAs(width)
+  console.log(`── ${W} wide · site way · owner ${seed.owner} (fresh, no store)`)
 
   // ── 1. No store: the first run opens on the name ─────────────────────
   await send('Page.navigate', { url: `${BASE}/dashboard/checkout` }, sessionId)
   const opened = await until(`${PAGE} === 'setup' && ${Q('#cko-name')} ? 1 : null`, 40000)
   check(`${W}: a signed-in owner with no store lands on the first run, step 1 of 4`, opened === 1 && (await ev(`${Q('[data-cko-steps]')}?.getAttribute('data-cko-steps')`)) === '1', String(await ev(PAGE)))
-  await shot(`qa-${W}-01-name`)
-  check(`${W}: typed the store's name`, await type('#cko-name', 'Casa da Drive QA'))
-  check(`${W}: "Next" takes a real press`, await press('[data-cko-next]'))
-  const payout = await until(`${Q('[data-cko-setup="payout"]')} && ${Q('#cko-payout')} ? ${Q('#cko-payout')}.value : null`, 10000)
-  check(`${W}: step 2 prefills the payout with the wallet signed in with, and reads it back in groups`, String(payout).toLowerCase() === seed.owner && !!(await ev(`!!${Q('[data-cko-readback]')}`)), String(payout))
-  await shot(`qa-${W}-02-payout`)
+  await shot(`${PREFIX}-${W}-01-name`)
+  await toPayout(W, 'site', seed)
+  check(`${W}: the stepper reads the site way`, (await steps()) === 'Store,Payout*,Keys,Next', String(await steps()))
+  await shot(`${PREFIX}-${W}-02-payout`)
 
   // ── 2. Open my store: the secret, then the key ───────────────────────
   check(`${W}: "Open my store" takes a real press`, await press('[data-cko-create]'))
@@ -220,7 +249,7 @@ async function run(width) {
   check(`${W}: "Make my secret key" takes a real press`, await press('[data-cko-make-key]'))
   const key = await until(`${Q('[data-cko-key-secret]')}?.textContent || null`, 20000)
   check(`${W}: the yf_ key is made right here, beside the secret`, /^yf_[0-9a-f]{20,}$/.test(String(key)), String(key).slice(0, 6))
-  await shot(`qa-${W}-03-keys`)
+  await shot(`${PREFIX}-${W}-03-keys`)
   check(`${W}: Copy (secret key) takes a real press`, await press('[data-cko-key] [data-cko-copy]'))
   await sleep(250)
   check(`${W}: the clipboard holds the key`, (await clip()) === key)
@@ -235,10 +264,9 @@ async function run(width) {
   const settled = await until(`${PAGE} === 'store' && ${Q('[data-cko-facts]')} ? 1 : null`, 15000)
   const html = String(await ev('document.documentElement.outerHTML'))
   check(`${W}: the settled view opens, and neither secret is anywhere in the page any more`, settled === 1 && !html.includes(String(key)) && !html.includes(String(hookSecret)))
-  const facts = async () => ev(`[...document.querySelectorAll('[data-fact]')].map((f) => f.getAttribute('data-fact') + ':' + (f.hasAttribute('data-done') ? 'done' : 'todo')).join(' ')`)
   const f0 = await facts()
-  check(`${W}: the checklist reads the server: store and key done, webhook, test, link and paid not yet`, f0 === 'store:done key:done hook:todo test:todo link:todo paid:todo', f0)
-  await shot(`qa-${W}-04-settled`)
+  check(`${W}: the checklist reads the server: store and key done, webhook, test, link and paid not yet`, f0 === 'store:done key:done hook:todo:NEXT test:todo link:todo paid:todo', f0)
+  await shot(`${PREFIX}-${W}-04-settled`)
 
   // ── 3. The webhook address and a test event ──────────────────────────
   check(`${W}: typed the webhook address`, await type('#cko-hook', HOOK_URL))
@@ -256,7 +284,7 @@ async function run(width) {
   check(`${W}: the test event names no order and no amount`, !!got[0] && !/"(order|orderId|amount|amountUsdc|payoutAddress)"/.test(got[0].raw), got[0]?.raw.slice(0, 160))
   const testDone = await until(`${Q('[data-fact="test"]')}?.hasAttribute('data-done') ? 1 : null`, 8000)
   check(`${W}: the checklist's test line turns done without a reload`, testDone === 1, String(await facts()))
-  await shot(`qa-${W}-05-test-event`)
+  await shot(`${PREFIX}-${W}-05-test-event`)
 
   // ── 4. A pay link with two fields ────────────────────────────────────
   const visibleFields = await ev(`[...${Q('[data-checkout-link-form]')}.querySelectorAll('input, select, textarea')].filter((e) => !e.closest('details:not([open])') && e.offsetParent !== null).map((e) => e.id || e.getAttribute('aria-label')).join(',')`)
@@ -273,7 +301,7 @@ async function run(width) {
   check(`${W}: the link is shown large, on this server's /pay/l/ path`, new RegExp(`^${BASE.replace(/[/.]/g, '\\$&')}/pay/l/[A-Za-z0-9_-]+$`).test(String(linkUrl)), String(linkUrl))
   const qr = await ev(`(() => { const s = ${Q('[data-checkout-link-qr] svg')}; if (!s) return null; const b = s.getBoundingClientRect(); return { w: Math.round(b.width), paths: s.querySelectorAll('path').length } })()`)
   check(`${W}: with a QR code drawn on the page`, !!qr && qr.w >= 96 && qr.paths > 0, JSON.stringify(qr))
-  await shot(`qa-${W}-06-link-made`)
+  await shot(`${PREFIX}-${W}-06-link-made`)
   check(`${W}: Copy link takes a real press`, await press('[data-checkout-link-copy]'))
   await sleep(250)
   check(`${W}: the clipboard holds the link`, (await clip()) === linkUrl)
@@ -299,19 +327,103 @@ async function run(width) {
   const dup = heads.filter((h, i) => heads.indexOf(h) !== i)
   check(`${W}: no heading is said twice`, dup.length === 0, JSON.stringify(heads))
   check(`${W}: the visible words say "store", never "merchant"; "webhook address" and "quote address", never "URL"`, !/\bmerchants?\b/i.test(text) && !/\b(webhook|quote) URL\b/i.test(text), (text.match(/.{0,40}\b(merchants?|webhook URL|quote URL)\b.{0,40}/gi) ?? []).join(' || '))
+  const told = (text.match(/A webhook is a message/g) ?? []).length
+  check(`${W}: what a webhook is, is said once on the page`, told === 1, String(told))
   check(`${W}: no price, no "Stripe", no "instant", no "subscription" on the page`, !/stripe|instant|subscri|\$\s?\d+(\.\d+)?\s*(\/|a|per)\s*(month|mo)|\bfee\b/i.test(text), (text.match(/.{0,30}(stripe|instant|subscri|\bfee\b).{0,30}/gi) ?? []).join(' || '))
   check(`${W}: the mock wallet was asked to sign nothing`, ((await ev('window.__asked || []')) ?? []).length === 0, JSON.stringify(await ev('window.__asked || []')))
   // The whole integrated page, seat by seat (the dashboard scrolls inside its own frame, so one tall shot is not it).
   for (const seat of ['links', 'orders', 'signals', 'keys', 'settings']) {
     await ev(`document.querySelector('[data-cko-seat="${seat}"]')?.scrollIntoView({ block: 'start' })`)
     await sleep(200)
-    await shot(`qa-${W}-08-seat-${seat}`)
+    await shot(`${PREFIX}-${W}-08-seat-${seat}`)
   }
   await send('Target.closeTarget', { targetId })
 }
 
+/** The links way: no website, no server, no key. */
+async function runLinks(width) {
+  const W = `${width} links`
+  const S = `${width}-links`
+  const { seed, targetId } = await openAs(width)
+  console.log(`── ${width} wide · links way · owner ${seed.owner} (fresh, no store)`)
+  await send('Page.navigate', { url: `${BASE}/dashboard/checkout` }, sessionId)
+  check(`${W}: the first run opens on the name`, !!(await until(`${PAGE} === 'setup' && ${Q('#cko-name')} ? 1 : null`, 40000)))
+  const header = String(await ev(`document.querySelector('.dash__sub')?.innerText ?? ''`))
+  check(`${W}: the header says USDC and no stocks before the store takes them`, /USDC/.test(header) && !/stock/i.test(header), header)
+  await toPayout(W, 'links', seed)
+  check(`${W}: the stepper reads the links way`, (await steps()) === 'Store,Payout*,Link,Share', String(await steps()))
+  await shot(`${PREFIX}-${S}-03-payout`)
+  check(`${W}: "Open my store" takes a real press`, await press('[data-cko-create]'))
+  const form = await until(`${PAGE} === 'link' && ${Q('#cko-link-title')} && ${Q('[data-checkout-links-empty]')} ? 1 : null`, 20000)
+  check(`${W}: next is the link maker, in place`, form === 1 && (await steps()) === 'Store,Payout,Link*,Share', String(await steps()))
+  const secret = String(seedRun('--rows', seed.owner).stores[0]?.webhookSecret ?? '')
+  /** True while no secret of any kind, and no word of one, is on screen. */
+  const clean = async () => {
+    const html = String(await ev('document.documentElement.outerHTML'))
+    const text = String(await ev(TEXT))
+    return /^whsec_/.test(secret) && !html.includes(secret) && !/whsec_|yf_[0-9a-f]{8}/.test(html) && !/secret|webhook/i.test(text)
+  }
+  check(`${W}: no key, no webhook secret and no word about either on the link step`, await clean())
+  await shot(`${PREFIX}-${S}-04-link-form`)
+  check(`${W}: typed what it is for`, await type('#cko-link-title', 'Invoice 104 (QA drive)'))
+  check(`${W}: typed 40`, await type('#cko-link-amount', '40'))
+  check(`${W}: "Make link" takes a real press`, await press('[data-checkout-link-make]'))
+  const url = await until(`${Q('[data-cko-first-link="made"]')} && ${Q('[data-checkout-link-url]')}?.textContent || null`, 15000)
+  const made = await ev(`(() => { const open = ${Q('[data-checkout-link-open]')}; const s = ${Q('[data-checkout-link-qr] svg')}; return { open: open?.href ?? null, qr: s ? Math.round(s.getBoundingClientRect().width) : 0 } })()`)
+  check(`${W}: the link is made, with Open and its QR code, and the stepper is on Share`, String(url).startsWith(`${BASE}/pay/l/`) && made.open === url && made.qr >= 96 && (await steps()) === 'Store,Payout,Link,Share*', JSON.stringify({ url, ...made }))
+  check(`${W}: it says what happens when the link is paid`, /When it is paid, the money goes straight to you/.test(String(await ev(TEXT))))
+  check(`${W}: Copy link takes a real press`, await press('[data-checkout-link-copy]'))
+  await sleep(250)
+  check(`${W}: the clipboard holds the link`, (await clip()) === url)
+  check(`${W}: still no secret and no word of one`, await clean())
+  const s1 = await sideways()
+  check(`${W}: the link step has no sideways scroll`, s1.sw <= s1.iw && s1.over.length === 0, JSON.stringify(s1))
+  await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-05-link-made`)
+
+  check(`${W}: "Go to my store" takes a real press`, await press('[data-cko-link-done]'))
+  await until(`${PAGE} === 'store' && ${Q('[data-cko-facts]')} ? 1 : null`, 15000)
+  await sleep(400)
+  const f1 = await facts()
+  check(`${W}: the store page: opened, link made, next is a paid order, and one optional line for a site`, f1 === 'store:done link:done paid:todo:NEXT key:todo', String(f1))
+  const optional = String(await ev(`${Q('[data-fact="key"]')}?.innerText ?? ''`))
+  check(`${W}: that line reads as optional`, /when you want to/.test(optional) && /optional/i.test(optional), optional.replace(/\n+/g, ' | '))
+  const parts = await ev(`({ keys: ${Q('[data-cko-keys]')}?.getAttribute('data-cko-keys'), more: ${Q('[data-cko-signals-more]')}?.open ?? null, told: (document.querySelector('.ckd')?.textContent.match(/A webhook is a message/g) ?? []).length })`)
+  check(`${W}: the key card is the quiet one, webhook messages are a closed line, and a webhook is explained once`, parts.keys === 'optional' && parts.more === false && parts.told === 1, JSON.stringify(parts))
+  check(`${W}: the page asked for no key: its only writes are the store and the link`, writes.filter((w) => /checkout|keys/.test(w)).join(',') === 'POST /api/checkout/merchant,POST /api/checkout/links', writes.join(','))
+  const rows = seedRun('--rows', seed.owner)
+  check(`${W}: the server stored one store, one link and no key`, rows.stores.length === 1 && rows.links.length === 1 && rows.keys.length === 0, JSON.stringify({ s: rows.stores.length, l: rows.links.length, k: rows.keys.length }))
+  await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-06-store`)
+  await ev(`${Q('[data-cko-seat="keys"]')}?.scrollIntoView({ block: 'start' })`)
+  await sleep(200)
+  await shot(`${PREFIX}-${S}-07-optional`)
+
+  // The other way is one press away.
+  check(`${W}: "Make my secret key" on the store page takes a real press`, await press('[data-cko-make-key]'))
+  const key = await until(`${Q('[data-cko-key-secret]')}?.textContent || null`, 20000)
+  const f2 = await until(`${Q('[data-fact="hook"]')} ? 1 : null`, 15000).then(facts)
+  check(`${W}: the key stays on screen while the page turns into a site store's`, /^yf_[0-9a-f]{20,}$/.test(String(key)) && (await ev(`${Q('[data-cko-key-secret]')}?.textContent`)) === key && f2 === 'store:done key:done hook:todo:NEXT test:todo link:done paid:todo', String(f2))
+  await shot(`${PREFIX}-${S}-08-key-made`)
+
+  // Stock tokens on: the header follows the store's own setting.
+  if (await press('[data-cko-stocks-toggle]')) {
+    const on = await until(`/stock tokens/.test(document.querySelector('.dash__sub')?.innerText ?? '') ? document.querySelector('.dash__sub').innerText : null`, 15000)
+    check(`${W}: with stock tokens accepted, the header says so`, !!on, String(on))
+    await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+    await shot(`${PREFIX}-${S}-09-stocks-on`)
+  } else check(`${W}: "Accept stock tokens" takes a real press (the server runs with CHECKOUT_STOCK_SOURCES=1)`, false)
+  const s2 = await sideways()
+  check(`${W}: no sideways scroll, nothing past the right edge`, s2.sw <= s2.iw && s2.over.length === 0, JSON.stringify(s2))
+  check(`${W}: the mock wallet was asked to sign nothing`, ((await ev('window.__asked || []')) ?? []).length === 0)
+  await send('Target.closeTarget', { targetId })
+}
+
 try {
-  for (const w of WIDTHS) await run(w)
+  for (const w of WIDTHS) {
+    await run(w)
+    await runLinks(w)
+  }
   check('no page error in any run', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
 } catch (e) {
   check('the drive ran to the end', false, String(e?.stack ?? e).slice(0, 400))

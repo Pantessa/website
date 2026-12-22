@@ -104,8 +104,6 @@ export type EmailLaneState = {
   busy: boolean
   /** EMBEDDED_INIT_PATIENCE_MS elapsed without initialization. */
   timedOut: boolean
-  /** The door lists its wallet lane under the email lane (the store wording). */
-  walletBelow?: boolean
 }
 
 /** The one line under the email field — every state names what is true. The
@@ -116,8 +114,7 @@ export function emailLaneHint(s: EmailLaneState): string {
     return s.busy ? 'Sending your code…' : "We'll email you a 6-digit code — no password, no extension."
   }
   if (s.timedOut) {
-    return 'The email and Google lanes can’t reach their provider right now (a blocker or a network filter, usually). ' +
-      (s.walletBelow ? 'A wallet you already have still works, just below.' : 'Connect a wallet above — it works on its own.')
+    return 'The email and Google lanes can’t reach their provider right now (a blocker or a network filter, usually). Connect a wallet above — it works on its own.'
   }
   return 'Preparing the email lane…'
 }

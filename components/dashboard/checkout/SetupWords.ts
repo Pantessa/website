@@ -57,7 +57,7 @@ export const FIRST_LINK = {
   title: 'Make your first link',
   lede: 'Your store is open. Say what the payment is for and how much. That is all a link needs.',
   madeTitle: 'Send it to your buyer',
-  madeLede: 'When it is paid, the money goes straight to your wallet and the order shows as paid on your store page.',
+  madeLede: 'When it is paid, the money goes straight to you, and the order shows as paid on your store page.',
   done: 'Go to my store',
   later: 'I will make one later',
 } as const
