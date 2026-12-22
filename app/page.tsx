@@ -7,7 +7,7 @@ import MarketsShell from '@/components/markets/shell/MarketsShell'
 import { SITE } from '@/lib/docs'
 import { pageMeta } from '@/lib/page-meta'
 import { LINK_FEE_PCT } from '@/lib/fees'
-import { HOME_DESCRIPTION, HOME_TITLE } from '@/lib/markets-copy'
+import { HOME_DESCRIPTION } from '@/lib/markets-copy'
 import { readTradability } from '@/lib/tradability-store'
 import { readTrending } from '@/app/markets/trending'
 import { readSnapshotForRender } from '@/lib/read-server'
@@ -22,6 +22,7 @@ import { heroCalledFrom } from '@/lib/hero-mosaic'
 import SuggestionsBoard from '@/components/home/SuggestionsBoard'
 import { readSuggestions } from '@/lib/suggestions-server'
 import CheckoutFront from '@/components/home/front/CheckoutFront'
+import { HOME_FRONT_META } from '@/components/home/front/copy-hero'
 import { stockSourcesOn } from '@/lib/checkout/spec'
 
 // `/` — THE FRONT DOOR IS THE APP (squad front-door, 2026-10-06, Nate: "the
@@ -42,11 +43,9 @@ import { stockSourcesOn } from '@/lib/checkout/spec'
 // Server component so it can export metadata + JSON-LD; the body is client
 // (live quotes, the stream).
 
-const TITLE = HOME_TITLE
+/** The market's own line, for the JSON-LD of the app this page also is. The page's `<title>`, its search snippet
+ *  and its share card text are the Checkout front's (HOME_FRONT_META), since the front is what `/` opens on. */
 const DESCRIPTION = HOME_DESCRIPTION
-/** The search snippet (≤ 155, lib/page-meta). HOME_DESCRIPTION stays the JSON-LD's longer line. */
-const META_DESCRIPTION =
-  'Live charts for crypto, tokenized stocks and perps. Press a price and Pantessa builds the trade; your own wallet signs. Watchlists and alerts are free.'
 
 /** The Roster homepage tripwire (ROSTER-MEMO: flip when a stranger signs
  *  twice OR one real non-house hire lands) — one env change + redeploy.
@@ -57,15 +56,21 @@ const ROSTER_TITLE = 'Pantessa — Your wallet gets a staff. You keep the only p
 const ROSTER_DESCRIPTION =
   'Hire AI agents into mandate slots — rebalance, DCA, protection, yield. They compete on public signed records and can only propose: every move lands in your inbox as a guarded, signable card. Non-custodial; firing is instant; there is nothing to withdraw.'
 
-export const metadata: Metadata = ROSTER_HOME
-  ? {
+/** A function, so the title and the snippet follow the same stocks switch the front's own words follow
+ *  (lib/checkout/spec stockSourcesOn): `/` names stocks as a way to pay only while this server lists them. */
+export function generateMetadata(): Metadata {
+  if (ROSTER_HOME) {
+    return {
       title: ROSTER_TITLE,
       description: ROSTER_DESCRIPTION,
       alternates: { canonical: SITE },
       openGraph: { title: ROSTER_TITLE, description: ROSTER_DESCRIPTION, url: SITE, type: 'website' },
       twitter: { card: 'summary_large_image', title: ROSTER_TITLE, description: ROSTER_DESCRIPTION },
     }
-  : pageMeta({ path: '/', title: TITLE, description: META_DESCRIPTION })
+  }
+  const stocks = stockSourcesOn()
+  return pageMeta({ path: '/', title: stocks ? HOME_FRONT_META.titleStocks : HOME_FRONT_META.title, description: stocks ? HOME_FRONT_META.descriptionStocks : HOME_FRONT_META.description })
+}
 
 const JSON_LD = JSON.stringify([
   // Who runs the site, and the accounts that are ours: how a search engine or

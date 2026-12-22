@@ -1,4 +1,4 @@
-/* "OPEN AN ACCOUNT" (components/home/front/FrontStart): the four steps and their drawings. Prefix `hfs`, checked
+/* "HOW IT WORKS" (components/home/front/FrontStart): the two ways, the four steps and their drawings. Prefix `hfs`, checked
    against every sheet in the repo. Sized by the front's own width (`@container front`), never the viewport.
 
    Tokens only, so light mode comes free. Flat fills, hairlines, hard edges: no gradient, glow, drop shadow or blur.
@@ -9,6 +9,25 @@
       drawing. Each `li` is `display: contents`, so its button, its sentence and its drawing are the grid's own items
       and the same HTML makes both layouts. Every drawing (and, narrow, every sentence) sits in ONE cell: the tallest
       sets the height, so picking a step moves nothing below. ── */
+/* ── The two ways: two cells on one hairline grid. The pay link leads: its tag is the section's violet. ── */
+.hfs-ways { list-style: none; margin: var(--hf-gap) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.hfs-way { display: flex; flex-direction: column; min-width: 0; padding: clamp(20px, 2.6cqi, 32px); background: var(--bg); }
+.hfs-way .hf-h3 { margin-top: var(--sp-2); }
+.hfs-way--lead .hfs-way__tag { color: var(--accent); }
+.hfs-way__body { margin: var(--sp-2) 0 0; max-width: 44ch; font-size: var(--fs-base); line-height: 1.55; color: var(--muted); }
+.hfs-way__fits { margin: var(--sp-3) 0 0; font-size: var(--fs-md); line-height: 1.5; color: var(--fg); }
+.hfs-way__door { margin-top: var(--sp-1); align-self: flex-start; }
+@container front (max-width: 720px) {
+  .hfs-ways { grid-template-columns: minmax(0, 1fr); }
+}
+/* The steps' own small head, and the try-it one press away. */
+.hf-sub.hfs-head { margin-top: var(--hf-gap); }
+.hfs-head + .hfs-steps { margin-top: var(--sp-4); }
+.hfs-try { margin-top: var(--sp-3); }
+.hfs-try__show { cursor: pointer; list-style: none; }
+.hfs-try__show::-webkit-details-marker { display: none; }
+.hfs-try[open] > .hfs-try__show { margin-bottom: var(--sp-4); }
+
 .hfs-steps { margin-top: var(--hf-gap); }
 .hfs-steps__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: clamp(24px, 6cqi, 80px); }
 .hfs-step { display: contents; }
@@ -59,13 +78,14 @@
 .hfs-door__title { margin-top: var(--sp-2); font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; }
 .hfs-door__promise { padding-bottom: var(--sp-2); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 .hfs-door__promise strong { font-weight: 500; color: var(--fg); }
-.hfs-door__wallet { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 0 var(--sp-4); background: var(--accent); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.hfs-door__wallet { padding-top: var(--sp-1); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .hfs-door__lanes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 .hfs-door__lanes span { display: grid; place-items: center; min-height: 38px; border: 1px solid var(--line-2); font-size: var(--fs-md); }
 .hfs-door__email { display: flex; align-items: center; justify-content: space-between; min-height: 38px; padding-left: var(--sp-3); border: 1px solid var(--line-2); font-size: var(--fs-md); color: var(--muted-2); text-align: left; }
-.hfs-door__email i { align-self: stretch; display: grid; place-items: center; width: 38px; border-left: 1px solid var(--line-2); font-style: normal; color: var(--fg); }
+.hfs-door__email { border-color: var(--accent); }
+.hfs-door__email i { align-self: stretch; display: grid; place-items: center; width: 38px; background: var(--accent); font-style: normal; color: var(--ink); }
 
-/* 2 · the merchant form */
+/* 2 and 3 · the store's form: one field a step */
 .hfs-form { width: min(100%, 460px); margin: 0 auto; text-align: left; }
 .hfs-form__h1 { font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; }
 .hfs-shot__body .hfs-form__label { margin: var(--sp-4) 0 var(--sp-1); font-size: 10px; line-height: 1.4; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2); }
@@ -75,35 +95,25 @@
 .hfs-shot__body .hfs-form__note { margin-top: 6px; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
 .hfs-shot__body .hfs-form__submit { display: inline-flex; align-items: center; min-height: 36px; margin-top: var(--sp-4); padding: 0 var(--sp-4); background: var(--fg); color: var(--bg); font-size: var(--fs-md); font-weight: 600; }
 
-/* 3 · the two secrets, each under the name of its dashboard page */
-.hfs-keys { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); width: min(100%, 460px); margin: 0 auto; text-align: left; }
-.hfs-keys__page { display: flex; align-items: center; gap: var(--sp-3); padding-bottom: var(--sp-2); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
-.hfs-keys__page::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.hfs-keys__status { padding-bottom: var(--sp-2); font-size: var(--fs-xs); line-height: 1.5; }
-.hfs-keys__box { padding: var(--sp-3); border: 1px solid var(--line-2); }
-.hfs-keys__box .hfs-form__label { margin-top: 0; }
-.hfs-keys__title { font-size: var(--fs-md); font-weight: 600; }
-.hfs-keys__note { padding: 2px 0 var(--sp-2); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
-.hfs-keys__row { display: flex; align-items: center; gap: var(--sp-2); }
-.hfs-shot__body .hfs-keys__once { padding: 4px 0 0 var(--sp-2); border-left: 2px solid var(--hot); font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
-.hfs-keys__box--env { background: var(--surf-2); border-color: transparent; }
-.hfs-keys__env { display: flex; align-items: baseline; min-width: 0; font-size: var(--fs-xs); line-height: 1.7; color: var(--muted); overflow: hidden; white-space: nowrap; }
-.hfs-keys__env > span:first-child { flex: none; }
-.hfs-keys__env .hfs-secret { font-size: var(--fs-xs); }
-.hfs-keys__copy { flex: none; display: inline-flex; align-items: center; min-height: 28px; margin-left: auto; padding: 0 10px; background: var(--fg); color: var(--bg); font-size: var(--fs-sm); font-weight: 600; }
-.hfs-secret { display: flex; align-items: baseline; min-width: 0; max-width: 100%; font-size: var(--fs-md); line-height: 1.4; overflow: hidden; white-space: nowrap; }
-.hfs-secret__dots { font-size: 1.25em; line-height: 1; letter-spacing: 0.1em; color: var(--muted); }
+/* 2 · the one question: two choices, the picked one outlined in the chrome's violet */
+.hfs-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); }
+.hfs-pick__one { display: grid; gap: 2px; padding: var(--sp-3); border: 1px solid var(--line-2); }
+.hfs-pick__one[data-on] { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -2px; }
+.hfs-pick__one b { font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.hfs-pick__one span { font-size: var(--fs-sm); line-height: 1.4; color: var(--muted); }
 
-/* 4 · the two ways on: real links */
-.hfs-paths { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
-.hfs-path { display: flex; flex-direction: column; gap: 6px; min-height: 44px; padding: var(--sp-4); border: 1px solid var(--line-2); background: var(--bg); color: var(--fg); text-decoration: none; }
-.hfs-path:hover, .hfs-path:focus-visible { border-color: var(--accent); }
-.hfs-path:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.hfs-path__tag { font-size: 10px; letter-spacing: 0.12em; color: var(--muted-2); }
-.hfs-path__title { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; text-wrap: balance; }
-.hfs-path__body { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
-.hfs-path__go { margin-top: auto; padding-top: var(--sp-3); font-size: var(--fs-md); color: var(--accent); }
-.hfs-shot__body .hfs-paths__stocks { grid-column: 1 / -1; padding-top: var(--sp-1); font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+/* 4 · the first link: what it is for, the link with its two buttons, the code beside them */
+.hfs-link__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-3) !important; font-size: var(--fs-md); line-height: 1.4; color: var(--muted); }
+.hfs-link__row b { flex: none; font-weight: 600; color: var(--fg); }
+.hfs-link__box { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line-2); }
+.hfs-link__main { min-width: 0; }
+.hfs-link__url { font-size: var(--fs-sm); line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; }
+.hfs-link__url span { color: var(--muted); letter-spacing: 0.08em; }
+.hfs-link__btns { display: flex; gap: var(--sp-2); margin-top: var(--sp-3) !important; }
+.hfs-link__btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--line-2); font-size: var(--fs-sm); font-weight: 600; }
+.hfs-link__btn--solid { border-color: var(--fg); background: var(--fg); color: var(--bg); }
+.hfs-qr { flex: none; display: grid; justify-items: center; gap: 4px; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-2); }
+.hfs-qr svg { display: block; padding: 6px; background: var(--fg); fill: var(--bg); }
 
 /* ── A narrow front (a phone, a tablet's column): four cells in a row, the picked sentence, the picked drawing. ── */
 @container front (max-width: 859px) {
@@ -123,9 +133,6 @@
   .hfs-step__shot { grid-row: 3; grid-column: 1 / -1; margin-top: var(--sp-5); }
   .hfs-shot { min-height: 0; }
   .hfs-shot__top { padding-left: var(--sp-4); }
-}
-@container front (max-width: 519px) {
-  .hfs-paths { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* The shop's name is typed once while its step plays by itself: a mono face, so one character is one `ch`. At rest,

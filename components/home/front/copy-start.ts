@@ -1,36 +1,43 @@
-// The words of two seats of the Checkout front: "Open an account" (./FrontStart) and "Make a pay link"
-// (./FrontLink). One file so the page, a crawler and a model read the same sentences.
+// The words of the second seat of the Checkout front (./FrontStart): the two ways to use Checkout, the steps that
+// open a store, and the pay-link try-it under them (./LinkTry). One file so the page, a crawler and a model read the
+// same sentences.
 //
 // Honesty rules these words keep:
-//   · a field, a button or a note drawn in a preview is the real screen's own wording. The source of each is named
-//     beside it, so a change there is easy to carry here;
-//   · a shop, an address, an amount or a secret shown in a preview is an EXAMPLE and the page says so. A secret is
-//     drawn as dots, never as characters that could pass for a real one;
-//   · no price or fee for Checkout, no count of merchants, nothing about how fast a payment is;
+//   · a drawing shows the real first run in its own order (components/dashboard/checkout: sign in, name the store,
+//     say where the money goes, make the first link). The words drawn in it are written here, plainly, one line
+//     each, so a wording change on the real screen is a one-line change here;
+//   · a store, an address or an amount shown in a drawing is an EXAMPLE and the page says so;
+//   · no price or fee for Checkout, no count of stores, nothing about how long a payment takes;
 //   · a sentence about paying with stocks is used only while the server lists them (the `stocks` prop).
 
-import { CHECKOUT_KEYS, CHECKOUT_MOCK } from '@/app/checkout/copy'
-import { KEYS, SETUP } from '@/components/dashboard/checkout/SetupWords'
+import { CHECKOUT_MOCK, CHECKOUT_STORY } from '@/app/checkout/copy'
 
-/** The example shop every preview on these two seats uses: the one /checkout's own example pay page names. */
+/** The example store every drawing on this seat uses: the one /checkout's own example pay page names. */
 export const EXAMPLE_SHOP = CHECKOUT_MOCK.shop
 
-// ── Open an account ─────────────────────────────────────────────────────
+// ── Two ways, and opening a store ───────────────────────────────────────
 
 export const START = {
-  label: 'GET STARTED',
-  h2: 'Open an account.',
-  lede: 'Sign in, name your store and say where you want to be paid. Two fields open it.',
-  door: 'Open your dashboard',
-  doorNote: 'It asks you to sign in first, then opens Checkout.',
-  caption: 'Previews of the real screens, drawn here. The store and the address are examples.',
+  label: 'HOW IT WORKS',
+  h2: 'Send a link, or add it to your site.',
+  lede: 'Both are the same store and the same pay page. Most people start with a link.',
+  /** The two ways (app/checkout/copy CHECKOUT_STORY, the words /checkout uses too). */
+  link: { ...CHECKOUT_STORY.link, fits: 'For an invoice, a deposit, a booking, an order taken by message.' },
+  site: { ...CHECKOUT_STORY.site, door: 'How a developer adds it', href: '/checkout' },
+  stepsHead: 'OPENING A STORE',
+  door: CHECKOUT_STORY.go,
+  doorNote: CHECKOUT_STORY.goNote,
+  caption: 'Drawings of the real screens. The store, the address and the amount are examples.',
   replay: 'Play the steps again',
   /** Read by a screen reader as the steps' group name. */
-  stepsLabel: 'The steps to a first payment',
+  stepsLabel: 'The steps to a first pay link',
+  /** The try-it is one press away: closed, it costs the page one line. */
+  tryShow: 'Try a pay link here first',
+  tryNote: 'A preview. Nothing is saved or sent.',
 }
 
 export interface StartStepCopy {
-  key: 'signin' | 'shop' | 'keys' | 'paid'
+  key: 'signin' | 'name' | 'payout' | 'link'
   title: string
   body: string
   /** Added to the body only while the server lists stocks as a way to pay. */
@@ -38,81 +45,69 @@ export interface StartStepCopy {
 }
 
 export const START_STEPS: readonly StartStepCopy[] = [
-  { key: 'signin', title: 'Sign in', body: `${CHECKOUT_KEYS[0].body} No wallet yet? Email, Google or Apple gives you one.` },
+  { key: 'signin', title: 'Sign in', body: 'With an email address, Google or Apple. No wallet yet? Signing in gives you one.' },
+  { key: 'name', title: 'Name', body: 'Give your store the name buyers will see. Then say how you will use it: send pay links, or add it to your site.' },
+  { key: 'payout', title: 'Payout', body: 'Say where the money goes: a wallet address you control. Check it twice. A payment to a wrong address cannot be taken back.' },
   {
-    key: 'shop',
-    title: 'Your store',
-    body: 'Give it the name buyers will see, then the address on Base you want to be paid at. One thing per step. Check the address twice: changing it later asks your wallet for a signature.',
-  },
-  {
-    key: 'keys',
-    title: 'Your keys',
-    body: 'One press makes your secret key, starting yf_. It is shown beside your webhook secret, each with a copy button, and the two lines for your .env. Both are shown once and both are for a server. A pay link needs neither.',
-  },
-  {
-    key: 'paid',
-    title: 'Get paid',
-    body: 'Hand the two secrets to a developer or to your AI, and your site takes orders. Or skip the server and make a pay link.',
+    key: 'link',
+    title: 'First link',
+    body: 'Say what it is for and how much. Send the link or show its QR code. When it is paid, your dashboard shows it.',
     bodyStocks: 'A buyer who holds tokenized stocks can sell just enough of them to pay you.',
   },
 ]
 
-/** The sign-in door, as components/CreateAccountButton draws it. */
+/** 1. The sign-in door in its store wording (components/CreateAccountButton): email first, a wallet second. */
 export const SHOT_DOOR = {
   where: 'Sign in',
-  title: 'Sign in to Pantessa',
-  promiseLead: 'Your wallet is the only signer.',
-  promise: 'We never hold your funds or your keys.',
-  wallet: 'Connect a wallet',
-  lanes: ['Google', 'Apple'],
+  title: 'Open your store',
+  promise: 'Sign in with an email address. No wallet needed.',
   email: 'you@example.com',
-  alt: 'A preview of the sign-in screen: connect a wallet, or continue with Google, Apple or an email address.',
+  lanes: ['Google', 'Apple'],
+  wallet: 'I already have a wallet',
+  alt: 'A drawing of the sign-in screen: an email address first, or Google or Apple, and a second line for someone who already has a wallet.',
 }
 
-/** The first run's second step, as components/dashboard/checkout/SetupFlow draws it: the words are that screen's own (SetupWords). */
-export const SHOT_SHOP = {
-  where: 'pantessa.com/dashboard/checkout',
-  h1: SETUP.h1,
-  name: SETUP.nameLabel,
-  payout: SETUP.payoutLabel,
-  payoutExample: '0x52e1…9c40',
-  payoutNote: SETUP.payoutNote,
-  submit: SETUP.create,
-  alt: `A preview of opening a store. Two fields: the name buyers see, and the payout address on Base. The button reads ${SETUP.create}.`,
+/** 2. The first run's name step and its one question (components/dashboard/checkout/SetupFlow). */
+export const SHOT_NAME = {
+  where: 'Your store',
+  title: 'Name your store',
+  label: 'Name buyers see',
+  ask: 'How will you use it?',
+  links: 'Send pay links',
+  linksNote: 'No website, no code',
+  site: 'Add it to my site',
+  siteNote: 'A developer or an AI tool does it',
+  alt: 'A drawing of naming a store. One field, the name buyers see, then two choices: send pay links, or add it to my site.',
 }
 
-/** The two secrets, as the same page shows them together once the store is open (components/dashboard/checkout/KeysCard). */
-export const SHOT_KEYS = {
-  where: 'pantessa.com/dashboard/checkout',
-  title: KEYS.title,
-  once: KEYS.once,
-  keyLabel: KEYS.keyLabel,
-  keyEnv: KEYS.keyEnv,
-  keyPrefix: 'yf_',
-  hookLabel: KEYS.hookLabel,
-  hookEnv: KEYS.hookEnv,
-  hookPrefix: 'whsec_',
-  copy: KEYS.copy,
-  envTitle: KEYS.envTitle,
-  alt: 'A preview of the two secrets on one screen. The secret key, starting yf_, and the webhook secret, starting whsec_, each with a copy button, and the two lines for a .env file. Each is shown once.',
+/** 3. Where the money goes (the same first run's payout step). */
+export const SHOT_PAYOUT = {
+  where: 'Your store',
+  title: 'Where the money goes',
+  label: 'Payout address',
+  example: '0x52e1…9c40',
+  note: 'You receive USDC, a digital dollar, in your own wallet. It is yours at once.',
+  submit: 'Open my store',
+  alt: 'A drawing of the payout step. One field, the wallet address the store is paid at, and the button that opens the store.',
 }
 
-/** The last step is not a screen: it is the two ways on, as real links to their sections of this page. */
-export const SHOT_PATHS = {
-  where: 'Two ways to a first payment',
-  ai: { tag: 'WITH A SERVER', title: 'Hand it to a developer or your AI', body: 'One line tells an AI coding tool to add the pay button and the webhook to your site.', go: 'See the one line', href: '#front-ai' },
-  link: { tag: 'NO CODE', title: 'Make a pay link', body: 'Say what it is for and how much. Send the link to your buyer.', go: 'Try a link', href: '#front-link' },
-  stocks: 'Want the shares themselves, not dollars? Switch on “Accept stock tokens as they are” in your dashboard. It is off by default.',
+/** 4. The first link, as the store sees it once it is made: the link, Copy, Open and its QR code. */
+export const SHOT_LINK = {
+  where: 'Your store',
+  title: 'Your first link',
+  what: CHECKOUT_MOCK.what,
+  amount: CHECKOUT_MOCK.amount,
+  host: 'pantessa.com/pay/l/',
+  copy: 'Copy',
+  open: 'Open',
+  qr: 'QR code',
+  note: 'Send it or show the code. This page shows the order when it is paid.',
+  alt: 'A drawing of a first pay link: what it is for, the amount, the link with Copy and Open buttons, and its QR code. The link is an example.',
 }
 
-// ── Make a pay link ─────────────────────────────────────────────────────
+// ── The pay-link try-it (./LinkTry) ─────────────────────────────────────
 
 export const LINK = {
-  label: 'NO CODE',
-  h2: 'Make a pay link.',
-  lede: 'No server and no developer. Say what the payment is for and how much, and send the link to your buyer.',
-  door: 'Make a real link',
-  doorNote: 'Links are made in your dashboard, under Pay links.',
   /** The try-it says what it is before anything is typed. */
   tag: 'A preview. Nothing is saved or sent.',
   caption: 'A preview drawn in your browser. The shop and the figures are examples, and this address is not a real link.',
@@ -170,11 +165,3 @@ export type LinkTryWords = { readonly [K in keyof typeof LINK_TRY_WORDS]: string
 
 /** lib/checkout/pay.ts refuses an order outside these, in these words. */
 export const linkRangeLine = (min: string, max: string) => `An order is between $${min} and $${max} of USDC.`
-
-/** What a real link is, each line read from lib/checkout/link-spec.ts and the dashboard. `{range}` is linkRangeLine, filled from lib/checkout/spec. */
-export const LINK_FACTS: readonly [string, string][] = [
-  ['A fixed price, in dollars or euros', 'You are paid in USDC on Base, at your own address. {range}'],
-  ['One payment, or many', 'A link is done after one payment unless you say otherwise. Then the same link can be paid again and again.'],
-  ['Close it when you like', 'Nobody can open a closed link. An order already made is untouched.'],
-  ['After paying', 'The buyer lands on a thank-you page: your own https page if you name one, Pantessa’s if you do not. The payment shows under Recent orders in your dashboard.'],
-]

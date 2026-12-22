@@ -6,9 +6,10 @@
 //   npx tsx scripts/home-front-pins.ts            (npm run pins:home-front)
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { FLOW_COPY, FLOW_PLAIN, FLOW_STOCKS, HERO_COPY } from '../components/home/front/copy-hero'
+import { FLOW_ACTORS, FLOW_COPY, FLOW_PLAIN, FLOW_STOCKS, HERO_COPY, HOME_FRONT_META } from '../components/home/front/copy-hero'
+import { CHECKOUT_HERO, CHECKOUT_STORY } from '../app/checkout/copy'
+import { STORE_START_PATH } from '../lib/checkout/start-path'
 import { REST_BRIDGE, REST_FITS, REST_TRUST } from '../components/home/front/copy-rest'
-import * as AI from '../components/home/front/copy-ai'
 import * as START_COPY from '../components/home/front/copy-start'
 
 type Check = (name: string, ok: boolean, extra?: string) => void
@@ -71,8 +72,6 @@ export function homeFrontPins(check: Check) {
   const seats: [string, string][] = [
     ['front-hero', 'FrontHero'],
     ['front-start', 'FrontStart'],
-    ['front-ai', 'FrontAi'],
-    ['front-link', 'FrontLink'],
     ['front-fits', 'FrontFits'],
     ['front-trust', 'FrontTrust'],
     ['front-bridge', 'FrontBridge'],
@@ -86,7 +85,7 @@ export function homeFrontPins(check: Check) {
   })
   const order = seats.map(([, f]) => front.indexOf(`<${f} stocks={stocks} />`))
   check(
-    'front seats: seven sections, each `className="hf-sec…"` with its id, `data-front-seat` and `data-stocks`, each taking `{ stocks }: FrontSeatProps`, mounted in order inside `.hf__full`',
+    'front seats (re-pinned 2026-12-22, five seats: the AI install and the pay-link seat left the home; the try-it sits inside Start): five sections, each `className="hf-sec…"` with its id, `data-front-seat` and `data-stocks`, each taking `{ stocks }: FrontSeatProps`, mounted in order inside `.hf__full`',
     seatBad.length === 0 && order.every((p, i) => p > 0 && (i === 0 || order[i - 1] < p)) && front.indexOf('className="hf__full"') < order[0],
     seatBad.map(([id]) => id).join(',') || `order=${order.join(',')}`,
   )
@@ -99,9 +98,17 @@ export function homeFrontPins(check: Check) {
     'front on `/`: app/page.tsx gives the shell the frame class `mkt-frame--front` and draws `.mkt-frame__front` with CheckoutFront as its first child, stocks read from stockSourcesOn()',
     /<MarketsShell frameClass="mkt-frame--front">\s*<div className="mkt-frame__front">\s*<CheckoutFront stocks=\{stockSourcesOn\(\)\} \/>\s*<\/div>/.test(page),
   )
+  // Re-pinned 2026-12-22: `/` now says what it leads with. The title, the snippet and the share text are the
+  // front's own (HOME_FRONT_META), chosen by the same stocks switch, inside lib/page-meta's budget.
+  const metaPlain = [HOME_FRONT_META.title, HOME_FRONT_META.description]
+  const metaStocks = [HOME_FRONT_META.titleStocks, HOME_FRONT_META.descriptionStocks]
   check(
-    "front on `/`: the title and the meta description are the home's own, unchanged (HOME_TITLE, the live-charts sentence)",
-    /const TITLE = HOME_TITLE/.test(page) && /pageMeta\(\{ path: '\/', title: TITLE, description: META_DESCRIPTION \}\)/.test(page) && /Live charts for crypto, tokenized stocks and perps\. Press a price and Pantessa builds the trade; your own wallet signs\./.test(page),
+    "front on `/`: the title and the description are the front's (HOME_FRONT_META) through pageMeta, chosen by stockSourcesOn(); the plain pair names no stock, the stocks pair does; titles fit 60 and descriptions 155; both say what the page leads with (a pay link, the site, the wallet) and that a market is under it",
+    /const stocks = stockSourcesOn\(\)\s*return pageMeta\(\{ path: '\/', title: stocks \? HOME_FRONT_META\.titleStocks : HOME_FRONT_META\.title, description: stocks \? HOME_FRONT_META\.descriptionStocks : HOME_FRONT_META\.description \}\)/.test(page) &&
+      !metaPlain.some((t) => STOCK_WORD.test(t)) && metaStocks.every((t) => STOCK_WORD.test(t)) &&
+      [HOME_FRONT_META.title, HOME_FRONT_META.titleStocks].every((t) => t.length <= 60 && t.startsWith('Pantessa')) &&
+      [HOME_FRONT_META.description, HOME_FRONT_META.descriptionStocks].every((t) => t.length <= 155 && /pay link/.test(t) && /your site/.test(t) && /your wallet/.test(t) && /live market/.test(t)),
+    `${HOME_FRONT_META.title.length}/${HOME_FRONT_META.titleStocks.length} ${HOME_FRONT_META.description.length}/${HOME_FRONT_META.descriptionStocks.length}`,
   )
 
   // ── One h1 ──
@@ -129,10 +136,37 @@ export function homeFrontPins(check: Check) {
   const rawDash = TSX.filter((p) => /<a\b[^>]*href=\{?["'`]\/dashboard/.test(code(p)) || /<Link\b[^>]*href=\{?["'`]\/dashboard/.test(code(p)))
   const dashDoors = TSX.flatMap((p) => (code(p).match(/<[A-Za-z]+\b[^>]*href=(?:"|\{["'`])\/dashboard[^>]*>/g) ?? []).map((t) => [p, t] as const))
   const notLanding = dashDoors.filter(([, t]) => !t.startsWith('<LandingLink'))
+  // Re-pinned 2026-12-22: "open a store" starts at the start page (lib/checkout/start-path), a public page, so the
+  // front no longer links into the dashboard at all. Any door that ever does must still be a LandingLink.
+  const startDoors = TSX.flatMap((p) => (code(p).match(/<LandingLink href=\{STORE_START_PATH\}[^>]*>/g) ?? []).map(() => p.split('/').pop()))
   check(
-    'doors: every href into `/dashboard/…` on the front is a LandingLink (the unified sign-in door, engineering rule 6); no front file opens a wallet or sign-in modal itself',
-    rawDash.length === 0 && notLanding.length === 0 && dashDoors.length >= 3 && !TSX.some((p) => /openConnectModal|connectAndSignIn|useConnectModal|CreateAccountButton/.test(code(p))),
-    `doors=${dashDoors.length} bad=${notLanding.map(([p]) => p).join(',') || '-'}`,
+    'doors: every "open a store" button is a LandingLink to STORE_START_PATH (the hero, the steps, the money), each reading "Start taking payments"; the front has no href into `/dashboard/…` (one that appears must be a LandingLink); no front file opens a wallet or sign-in modal itself',
+    rawDash.length === 0 && notLanding.length === 0 && dashDoors.length === 0 && startDoors.length === 3 && STORE_START_PATH === '/start' &&
+      ['FrontHero.tsx', 'FrontStart.tsx', 'FrontTrust.tsx'].every((f) => startDoors.includes(f)) && HERO_COPY.go === 'Start taking payments' && START_COPY.START.door === HERO_COPY.go && REST_TRUST.go === HERO_COPY.go &&
+      !TSX.some((p) => /openConnectModal|connectAndSignIn|useConnectModal|CreateAccountButton/.test(code(p))),
+    `start doors=${startDoors.join(',')} dashboard doors=${dashDoors.length}`,
+  )
+  check(
+    'one story: the home and /checkout open on the same words (CHECKOUT_STORY): the headline, the sentence under it and the button; the developer doors on the front go to /checkout and /docs/checkout',
+    HERO_COPY.h1 === CHECKOUT_STORY.h1 && HERO_COPY.h1Stocks === CHECKOUT_STORY.h1Stocks && HERO_COPY.lede === CHECKOUT_STORY.sub && HERO_COPY.ledeStocks === CHECKOUT_STORY.subStocks &&
+      CHECKOUT_HERO.h1 === Object.values({ a: CHECKOUT_STORY.h1.before, b: CHECKOUT_STORY.h1.lead, c: CHECKOUT_STORY.h1.after }).join('') && CHECKOUT_HERO.sub === CHECKOUT_STORY.sub && CHECKOUT_HERO.subStocks === CHECKOUT_STORY.subStocks &&
+      /href=\{STORE_START_PATH\}[^>]*>\s*\{CHECKOUT_STORY\.go\}/.test(code('app/checkout/page.tsx')) &&
+      REST_TRUST.dev.href === '/checkout' && REST_TRUST.docs.href === '/docs/checkout' && START_COPY.START.site.href === '/checkout',
+  )
+  check(
+    'what you receive: the money rows say USDC, a digital dollar, in your own wallet, yours at once, to hold, send or move with a service you choose; that Pantessa never holds it; and that paid means the chain shows it. No service is named and no rate is promised',
+    /USDC, a digital dollar/.test(CHECKOUT_STORY.receive[0]) && /your own wallet/.test(CHECKOUT_STORY.receive[1]) && /yours at once/.test(CHECKOUT_STORY.receive[1]) && /a service you choose/.test(CHECKOUT_STORY.receive[1]) &&
+      /never holds the money/.test(CHECKOUT_STORY.holds[0]) && /only when the chain shows the full amount/.test(CHECKOUT_STORY.paid[1]) &&
+      !/\brate\b|Coinbase|Kraken|Binance|PayPal|Wise|Revolut|MoonPay/i.test(strings(CHECKOUT_STORY).join(' ')) && REST_TRUST.rows.length === 3 && REST_TRUST.rows[0] === CHECKOUT_STORY.receive,
+  )
+  check(
+    'who it is for: three cases a reader recognises (invoices, a place to rent, a site), with no business named',
+    REST_FITS.cards.length === 3 && /INVOICES/.test(REST_FITS.cards[0].tag) && /RENT/.test(REST_FITS.cards[1].tag) && /SITE/.test(REST_FITS.cards[2].tag) &&
+      !/ericeira|shopify|airbnb|booking\.com|etsy|amazon/i.test(strings(REST_FITS).join(' ')),
+  )
+  check(
+    'the picture speaks to a store owner: its board names the store, the buyer and Pantessa, and no line of it says webhook, server, API or key',
+    FLOW_ACTORS.map((a) => a.name).join(',') === 'THE STORE,THE BUYER,PANTESSA' && !/webhook|server|\bAPI\b|\bkey\b|checkout\.order/i.test([...strings(FLOW_ACTORS), ...strings(FLOW_COPY)].join(' ')),
   )
 
   // ── Words that never appear ──
@@ -140,7 +174,7 @@ export function homeFrontPins(check: Check) {
   // existing checkout, not a Pantessa way to pay, so it is the one string the card rule leaves out.
   const visibleStrings = [
     ...strings(HERO_COPY), ...strings(FLOW_COPY), ...strings(FLOW_PLAIN), ...strings(FLOW_STOCKS),
-    ...strings(REST_FITS), ...strings(REST_TRUST), ...strings(REST_BRIDGE), ...strings(AI), ...strings(START_COPY),
+    ...strings(REST_FITS), ...strings(REST_TRUST), ...strings(REST_BRIDGE), ...strings(START_COPY), ...strings(HOME_FRONT_META), ...strings(CHECKOUT_STORY),
   ]
   /** JSX text in a front component: what sits between tags, with expressions removed. */
   const jsxText = TSX.flatMap((p) => (code(p).match(/>[^<>{}]*[A-Za-z][^<>{}]*</g) ?? []).map((t) => t.slice(1, -1)))
@@ -170,22 +204,21 @@ export function homeFrontPins(check: Check) {
   }
   plain('HERO_COPY.h1', HERO_COPY.h1)
   plain('HERO_COPY.pay (not payStocks)', [HERO_COPY.payLabel, HERO_COPY.pay])
-  plain('HERO_COPY.lede/facts', [HERO_COPY.lede, HERO_COPY.facts, HERO_COPY.go, HERO_COPY.how, HERO_COPY.label])
+  plain('HERO_COPY.lede (not ledeStocks)', [HERO_COPY.lede, HERO_COPY.go, HERO_COPY.goNote, HERO_COPY.how, HERO_COPY.label, HERO_COPY.market])
+  plain('HOME_FRONT_META (not the Stocks pair)', [HOME_FRONT_META.title, HOME_FRONT_META.description])
   plain('FLOW_PLAIN', FLOW_PLAIN)
   plain('FLOW_COPY', FLOW_COPY)
-  plain('REST_FITS', REST_FITS)
-  plain('REST_TRUST (not takesStocks / stocksLabel)', { ...REST_TRUST, takesStocks: [], stocksLabel: '' })
+  plain('REST_FITS (not h2Stocks)', { ...REST_FITS, h2Stocks: '' })
+  plain('REST_TRUST (not rowStocks)', { ...REST_TRUST, rowStocks: [] })
   plain('REST_BRIDGE (not bodyStocks, not the chart door)', { ...REST_BRIDGE, bodyStocks: '', chartSymbol: '' })
-  plain('copy-ai', AI)
-  const { SHOT_PATHS, START_STEPS, LINK, ...startRest } = START_COPY
+  const { START_STEPS, LINK, ...startRest } = START_COPY
   plain('copy-start (rest)', startRest)
   plain('START_STEPS.body', START_STEPS.map((s) => [s.title, s.body]))
-  plain('SHOT_PATHS (not .stocks)', { ...SHOT_PATHS, stocks: '' })
   plain('LINK (not nextStocks)', { ...LINK, nextStocks: '' })
   check(
-    'stocks behind the switch (copy): every stock sentence lives in its own separately named place (h1Stocks, payStocks, FLOW_STOCKS, takesStocks + stocksLabel, bodyStocks, SHOT_PATHS.stocks, LINK.nextStocks); everything else in the copy names no stock, share, AAPL, TSLA, NVDA, SPY or Robinhood',
-    plainLeaks.length === 0 && STOCK_WORD.test(strings(HERO_COPY.payStocks).join(' ')) &&
-      STOCK_WORD.test(strings(FLOW_STOCKS).join(' ')) && REST_TRUST.takesStocks.length > 0 && STOCK_WORD.test(REST_TRUST.stocksLabel) && STOCK_WORD.test(REST_BRIDGE.bodyStocks) && STOCK_WORD.test(SHOT_PATHS.stocks) && STOCK_WORD.test(LINK.nextStocks) &&
+    'stocks behind the switch (copy): every stock sentence lives in its own separately named place (h1Stocks, ledeStocks, payStocks, FLOW_STOCKS, REST_FITS.h2Stocks, REST_TRUST.rowStocks, bodyStocks, LINK.nextStocks, the meta Stocks pair); everything else in the copy names no stock, share, AAPL, TSLA, NVDA, SPY or Robinhood',
+    plainLeaks.length === 0 && STOCK_WORD.test(strings(HERO_COPY.payStocks).join(' ')) && STOCK_WORD.test(HERO_COPY.ledeStocks) && STOCK_WORD.test(REST_FITS.h2Stocks) &&
+      STOCK_WORD.test(strings(FLOW_STOCKS).join(' ')) && STOCK_WORD.test(REST_TRUST.rowStocks.join(' ')) && STOCK_WORD.test(REST_BRIDGE.bodyStocks) && STOCK_WORD.test(LINK.nextStocks) &&
       START_STEPS.some((s) => s.bodyStocks && STOCK_WORD.test(s.bodyStocks)),
     plainLeaks.slice(0, 4).join(' | ') || undefined,
   )
@@ -200,17 +233,18 @@ export function homeFrontPins(check: Check) {
     ['FrontHero h1', /stocks \? HERO_COPY\.h1Stocks : HERO_COPY\.h1/],
     ['FrontHero accepted marks', /stocks \? HERO_COPY\.payStocks : HERO_COPY\.pay/],
     ['FrontFlow script', /stocks \? FLOW_STOCKS : FLOW_PLAIN/],
-    // Polish (2026-12-21) moved the stock rows into their own band, drawn inside `{stocks ? (…) : null}`.
-    ['FrontTrust stock band', /\{stocks \? \(\s*<div className="hfr-col hfr-col--stocks">[\s\S]*?\{REST_TRUST\.stocksLabel\}[\s\S]*?REST_TRUST\.takesStocks\.map[\s\S]*?\) : null\}/],
+    ['FrontHero sentence', /stocks \? HERO_COPY\.ledeStocks : HERO_COPY\.lede/],
+    ['FrontFits heading', /stocks \? REST_FITS\.h2Stocks : REST_FITS\.h2/],
+    // Re-pinned 2026-12-22: the stock row (receiving shares as they are) is the money list's fourth row, drawn inside `{stocks ? (…) : null}`.
+    ['FrontTrust stock row', /\{stocks \? \(\s*<li className="hfr-money__stocks">[\s\S]*?REST_TRUST\.rowStocks\[0\][\s\S]*?REST_TRUST\.rowStocks\[1\][\s\S]*?\) : null\}/],
     ['FrontBridge body', /stocks \? REST_BRIDGE\.bodyStocks : REST_BRIDGE\.body/],
     ['FrontStart steps', /stocks && s\.bodyStocks \?/],
-    ['StartShots paths', /stocks \? <p className="hfs-paths__stocks">\{p\.stocks\}<\/p> : null/],
-    ['FrontLink caption', /stocks \? LINK\.nextStocks : LINK\.next/],
-    ['CheckoutFront slim line', /stocks \? 'Take payments in USDC or stocks on your own site\.' : 'Take payments in USDC on your own site\.'/],
+    ['FrontStart try-it caption', /stocks \? LINK\.nextStocks : LINK\.next/],
+    ['CheckoutFront slim line', /stocks \? 'Take payments in USDC or stocks, with a link or on your site\.' : 'Take payments in USDC, with a link or on your site\.'/],
   ]
   const allSrc = TSX.map(code).join('\n')
   const ungated = gates.filter(([, re]) => !re.test(allSrc)).map(([n]) => n)
-  const stockRefs = TSX.flatMap((p) => (code(p).match(/\b(?:h1Stocks|payStocks|FLOW_STOCKS|takesStocks|stocksLabel|bodyStocks|nextStocks|p\.stocks)\b/g) ?? []).map((m) => `${p.split('/').pop()}:${m}`))
+  const stockRefs = TSX.flatMap((p) => (code(p).match(/\b(?:h1Stocks|ledeStocks|h2Stocks|rowStocks|payStocks|FLOW_STOCKS|bodyStocks|nextStocks)\b/g) ?? []).map((m) => `${p.split('/').pop()}:${m}`))
   check(
     'stocks behind the switch (components): each stock export is read only on the `stocks ?` side of a choice, in each seat that has one',
     ungated.length === 0 && stockRefs.length <= 13,
@@ -219,7 +253,6 @@ export function homeFrontPins(check: Check) {
 
   // ── Every made-up figure is labelled ──
   const flow = code(`${DIR}/FrontFlow.tsx`)
-  const term = code(`${DIR}/AiTerminal.tsx`)
   const shots = code(`${DIR}/StartShots.tsx`)
   const steps = code(`${DIR}/StartSteps.tsx`)
   const tryIt = code(`${DIR}/LinkTry.tsx`)
@@ -229,12 +262,9 @@ export function homeFrontPins(check: Check) {
     /example/i.test(FLOW_COPY.title) && /An example\..*made up/i.test(FLOW_COPY.caption) && /<figcaption className="hff__cap">\{c\.caption\}<\/figcaption>/.test(flow) && /title=\{c\.title\}/.test(flow) && /\{title\}/.test(flowPlayer),
   )
   check(
-    "labels: the terminal is tagged an illustration in its bar and its caption says it is not a recording",
-    AI.AI_TERM.tag === 'ILLUSTRATION' && /illustration.*not a recording/i.test(AI.AI_TERM.caption) && /\{AI_TERM\.tag\}/.test(term) && /\{AI_TERM\.caption\}/.test(term),
-  )
-  check(
-    "labels: each start screen is framed with a visible 'Preview' tag and the steps carry the caption that says the shop and address are examples",
-    /tag = 'Preview'/.test(shots) && /<span className="hfs-shot__tag">\{tag\}<\/span>/.test(shots) && /\{caption\}/.test(steps) && /Previews? of the real screens/.test(START_COPY.START.caption) && /examples?/i.test(START_COPY.START.caption),
+    "labels: each start screen is framed with a visible 'Preview' tag and the steps carry the caption that says they are drawings and the store, the address and the amount are examples; the drawn link has dots for its id and the drawn QR code is a fixed pattern",
+    /tag = 'Preview'/.test(shots) && /<span className="hfs-shot__tag">\{tag\}<\/span>/.test(shots) && /\{caption\}/.test(steps) && /Drawings of the real screens/.test(START_COPY.START.caption) && /examples?/i.test(START_COPY.START.caption) &&
+      /'•'\.repeat\(8\)/.test(shots) && /const QR = \[/.test(shots) && !/<(?:input|button|a)\b/.test(shots),
   )
   check(
     "labels: the pay-link try-it says it is a preview before anything is typed, its card says 'Not a real link', and the caption under it says nothing is a real link",
@@ -246,7 +276,7 @@ export function homeFrontPins(check: Check) {
   const noReduce = animates.filter((p) => !/@media \(prefers-reduced-motion: reduce\)/.test(css(p)))
   check(
     'motion: every front sheet that animates or transitions has a `prefers-reduced-motion: reduce` rule',
-    animates.length >= 3 && noReduce.length === 0,
+    /* re-pinned 2026-12-22: two sheets animate now (the flow and the steps); the AI terminal's sheet left with its seat */ animates.length >= 2 && noReduce.length === 0,
     `animates=${animates.map((p) => p.split('/').pop()).join(',')} missing=${noReduce.join(',') || '-'}`,
   )
   const lookBad = SHEETS.filter((p) => /gradient\(|box-shadow:\s*(?!none)[^;]*\d|filter:\s*blur|backdrop-filter|text-shadow:\s*(?!none)/.test(css(p)))
