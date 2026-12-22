@@ -37,6 +37,7 @@ import {
   sameAppHref,
   signInLandingFor,
   signInReturnRecord,
+  storeLandingFor,
   walletRemembered,
 } from '@/lib/app-entry'
 import { connectAskReleased, hasStoredWalletConnection } from '@/lib/wallet-reconnect'
@@ -108,6 +109,20 @@ export function signInLandingHere(): string {
     // storage blocked: no way back to offer
   }
   return signInLandingFor(currentAppHref(), homeReturn)
+}
+
+/**
+ * Where a sign-in on the start page (/start) lands: the store dashboard, or
+ * the exact store dashboard address the visitor was sent from (lib/app-entry
+ * storeLandingFor). Call it when the visitor acts. Browser only.
+ */
+export function storeLandingHere(): string {
+  try {
+    return storeLandingFor(readSignInReturn(window.sessionStorage.getItem(SIGN_IN_RETURN_KEY), Date.now()))
+  } catch {
+    // storage blocked: no way back to offer
+    return storeLandingFor(null)
+  }
 }
 
 type Status = 'loading' | 'authed' | 'guest'

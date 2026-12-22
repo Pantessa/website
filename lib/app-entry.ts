@@ -26,6 +26,7 @@
 import { isMarketsPath } from '@/lib/markets'
 import { isProgressPath } from '@/lib/progress'
 import { isDialPath } from '@/lib/dial'
+import { STORE_DASHBOARD_PATH, STORE_START_PATH } from '@/lib/checkout/start-path'
 
 /** Where a fresh login with no page to come back to goes (signInLandingFor).
  *  The signed-in home (2026-11-19): `/` is the stranger's landing, /markets
@@ -390,6 +391,11 @@ export function sentHomeNotice(homeReturn: string | null): SentHomeNotice | null
 //  · 'sign' — a wallet is connected with no session for it (never signed, or
 //    the wallet switched accounts): the in-place sign-in card.
 //  · 'open' — a session for the connected wallet: the dashboard.
+//
+// WHERE 'home' IS (2026-12-22): a visitor who opens the store's dashboard
+// signed out wants to open a store, so they go to the page that says what that
+// takes and signs them in (dashboardExitFor, app/start). Every other dashboard
+// page still goes to the landing.
 export type DashboardGate = 'wait' | 'home' | 'sign' | 'open'
 
 export function dashboardGate(s: {
@@ -407,4 +413,27 @@ export function dashboardGate(s: {
   if (s.sessionAddress) return 'open'
   if (s.needsSignIn) return 'sign'
   return s.signedOut ? 'home' : 'wait'
+}
+
+/** Is this in-app href the store's dashboard, or a page under it? */
+function isStoreDashboardHref(href: string): boolean {
+  const parts = appHrefParts(href)
+  return !!parts && (parts.path === STORE_DASHBOARD_PATH || parts.path.startsWith(`${STORE_DASHBOARD_PATH}/`))
+}
+
+/** Where the dashboard sends a visitor who is signed out on `here`. The
+ *  store's dashboard goes to the start page; the rest go to the landing. One
+ *  who just pressed Sign out (`left`) goes to the landing from anywhere: they
+ *  are leaving, not opening a store. */
+export function dashboardExitFor(here: string, left: boolean): string {
+  return !left && isStoreDashboardHref(here) ? STORE_START_PATH : '/'
+}
+
+/** Where a sign-in on the start page lands: the store dashboard address this
+ *  visitor was sent from, query and all (an email's link to one order), else
+ *  the store dashboard. `homeReturn` is the record above; a page that is not
+ *  the store's never wins here. */
+export function storeLandingFor(homeReturn: string | null): string {
+  const back = homeReturnHref(homeReturn)
+  return back && isStoreDashboardHref(back) ? back : STORE_DASHBOARD_PATH
 }

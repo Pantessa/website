@@ -1,7 +1,8 @@
 'use client'
 
 // Dashboard shell: authed-only. The wallet → SIWE gate lives HERE (once) — a
-// signed-out visitor is redirected home rather than shown an in-place gate.
+// signed-out visitor is redirected home (from the store's dashboard, to the
+// start page) rather than shown an in-place gate.
 // Authed children render inside the ONE app shell: the spine (shared with
 // chat) on the far left, then the dashboard's section rail, then content.
 
@@ -12,7 +13,7 @@ import { PanelLeftClose } from 'lucide-react'
 import { rememberSignInReturn, signedOutJustNow, useSession } from '@/lib/session'
 import { useAppSidebar } from '@/lib/app-sidebar'
 import { FRAME_ATTR, SCROLL_ATTR } from '@/lib/phone-shell'
-import { dashboardGate } from '@/lib/app-entry'
+import { dashboardExitFor, dashboardGate } from '@/lib/app-entry'
 import AppSpine from '@/components/AppSpine'
 import DashboardSignIn from '@/components/DashboardSignIn'
 import DashAskBar from '@/components/DashAskBar'
@@ -60,12 +61,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // goes home. A visitor who arrived signed out leaves this page to come back
   // to (lib/session rememberSignInReturn), so a sign-in on the landing lands
   // back here; one who just signed out here leaves nothing (signedOutJustNow).
+  // From the store's dashboard "home" is the start page (dashboardExitFor).
   const gate = dashboardGate({ mounted, sessionStatus: status, sessionAddress: address, needsSignIn, signedOut: nobodyHere })
   const signedOut = gate === 'home'
   useEffect(() => {
     if (!signedOut) return
-    if (!signedOutJustNow()) rememberSignInReturn(pathname + window.location.search)
-    router.replace('/')
+    const left = signedOutJustNow()
+    if (!left) rememberSignInReturn(pathname + window.location.search)
+    router.replace(dashboardExitFor(pathname, left))
   }, [signedOut, pathname, router])
 
   // Nothing of the dashboard renders until the session is known: through the
