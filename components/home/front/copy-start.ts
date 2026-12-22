@@ -70,7 +70,7 @@ export const SHOT_NAME = {
   where: 'Your store',
   title: 'Name your store',
   label: 'Name buyers see',
-  ask: 'How will you use it?',
+  ask: 'How do you want to take payments?',
   links: 'Send pay links',
   linksNote: 'No website, no code',
   site: 'Add it to my site',
