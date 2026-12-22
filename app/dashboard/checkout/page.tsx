@@ -47,15 +47,21 @@ export default function DashboardCheckoutPage() {
   const { address: sessionAddress } = useSession()
   const top = useRef<HTMLDivElement | null>(null)
 
+  // Only the newest read is believed: one that started before a link was made must not land after it and undo it.
+  const newest = useRef(0)
   const read = useCallback(async () => {
+    const mine = ++newest.current
     try {
       const res = await fetch('/api/checkout/merchant', { cache: 'no-store' })
+      if (mine !== newest.current) return
       if (res.status === 401) return setLoad('signed-out')
       if (!res.ok) return setLoad('failed')
-      setState((await res.json()) as State)
+      const said = (await res.json()) as State
+      if (mine !== newest.current) return
+      setState(said)
       setLoad('ready')
     } catch {
-      setLoad('failed')
+      if (mine === newest.current) setLoad('failed')
     }
   }, [])
   useEffect(() => {
@@ -67,6 +73,8 @@ export default function DashboardCheckoutPage() {
     const again = () => void read()
     const link = () => {
       setLinkMade(true)
+      // A link event while the page counts none means the first one was just made: say so now, then read.
+      setState((s) => (s?.counts && s.counts.links === 0 ? { ...s, counts: { ...s.counts, links: 1, openLinks: 1 } } : s))
       void read()
     }
     window.addEventListener('pantessa:checkout-deliveries', again)

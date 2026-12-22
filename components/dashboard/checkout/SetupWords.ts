@@ -55,7 +55,7 @@ export const SETUP = {
 /** The links way's last two steps: make the first link in place, then share it. */
 export const FIRST_LINK = {
   title: 'Make your first link',
-  lede: 'Your store is open. Say what the payment is for and how much. That is all a link needs.',
+  lede: 'Your store is open. Say what the payment is for and how much. Whoever you send the link to opens it and pays from their own wallet.',
   madeTitle: 'Send it to your buyer',
   madeLede: 'When it is paid, the money goes straight to you, and the order shows as paid on your store page.',
   done: 'Go to my store',
@@ -119,7 +119,7 @@ export const NEXT = {
   key: 'Secret key made',
   keyUsed: 'Your server has used the key',
   hook: 'Webhook address set',
-  hookWhat: 'Only if your own server should hear of payments by itself.',
+  hookWhat: 'So your server hears of paid orders by itself.',
   site: 'Add it to your site, when you want to',
   siteWhat: 'Only if your own website will take payments. Pay links need nothing more.',
   test1: 'First test event received',
