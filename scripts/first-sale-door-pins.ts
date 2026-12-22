@@ -4,13 +4,15 @@
 //   npx tsx scripts/first-sale-door-pins.ts                                  source and pure rules
 //   BASE=http://localhost:<port> [CDP_PORT=9661] [SHOTS=<dir>] npx tsx …     plus a real browser, at 390 and 1440 wide
 //
-// The browser half needs a local `next start`. It signs in to nothing and sends no email: it reads the pages signed
-// out and presses the main button with real mouse events. The door's own markup is drawn only in a build that has the
+// The browser half needs a local `next start`. It reads the pages signed out and presses with real mouse events. Then a
+// throwaway wallet made for the run (it holds nothing and is forgotten) signs in from /start with one message. No email
+// is sent and no store is made. The door's own markup is drawn only in a build that has the
 // email lane (NEXT_PUBLIC_PRIVY_APP_ID); without it the button opens the wallet list, and the run says which it saw.
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { dashboardExitFor, homeReturnHref, sentHomeNotice, signInLandingFor, storeLandingFor } from '../lib/app-entry'
 import { STORE_DASHBOARD_PATH, STORE_START_PATH } from '../lib/checkout/start-path'
 import { emailLaneHint } from '../lib/wallet-lineup'
@@ -160,6 +162,8 @@ async function served(base: string) {
     const ws = new WebSocket(url)
     await new Promise((r) => (ws.onopen = r))
     let seq = 0
+    let signed = 0
+    const account = privateKeyToAccount(generatePrivateKey())
     const pending = new Map<number, (d: any) => void>()
     const errors: string[] = []
     ws.onmessage = (m) => {
@@ -167,6 +171,10 @@ async function served(base: string) {
       if (d.id) {
         pending.get(d.id)?.(d)
         pending.delete(d.id)
+      } else if (d.method === 'Runtime.bindingCalled' && d.params.name === '__pinSign') {
+        const { id, hex } = JSON.parse(d.params.payload)
+        signed++
+        void account.signMessage({ message: { raw: hex } }).then((sig) => send('Runtime.evaluate', { expression: `window.__pinSigned(${id}, '${sig}')` }, d.sessionId))
       } else if (d.method === 'Runtime.exceptionThrown') errors.push(String(d.params.exceptionDetails?.exception?.description ?? d.params.exceptionDetails?.text).slice(0, 200))
     }
     const send = (method: string, params: object = {}, sessionId?: string) =>
@@ -252,10 +260,58 @@ async function served(base: string) {
       await shot('home-notice')
       check(`${W}: no page error`, errors.length === 0, errors.slice(0, 2).join(' | '))
       errors.length = 0
+
+      // Signing in from /start with a wallet, on the same tab: the wallet appears now, connected to nothing.
+      await ev('sessionStorage.clear()')
+      signed = 0
+      await send('Runtime.addBinding', { name: '__pinSign' }, sid)
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: signingWallet(account.address) }, sid)
+      await goto(`${STORE_DASHBOARD_PATH}?order=co_pin`)
+      await until(`location.pathname === '${STORE_START_PATH}' && document.querySelector('[data-start-wallet]')`)
+      await sleep(1500)
+      check(`${W}: "${START.haveWallet}" takes a real press`, await press('[data-start-wallet]'))
+      const WALLET = '[data-testid="rk-wallet-option-dev.pin.wallet"]'
+      await until(`document.querySelector('${WALLET}')`, 10000)
+      await sleep(600)
+      check(`${W}: the wallet list opens and the wallet takes a real press`, await press(WALLET))
+      const landed = await until(`location.pathname === '${STORE_DASHBOARD_PATH}' && document.querySelector('[data-cko-page]') ? location.pathname + location.search : null`, 30000)
+      check(`${W}: it lands on the store dashboard address it came for, on one signature`, landed === `${STORE_DASHBOARD_PATH}?order=co_pin` && signed === 1, `${landed ?? (await ev('location.href'))} signed=${signed}`)
+      await sleep(1600)
+      check(`${W}: and stays there`, (await ev('location.pathname + location.search')) === `${STORE_DASHBOARD_PATH}?order=co_pin`)
+      await goto(STORE_START_PATH)
+      const passed = await until(`location.pathname === '${STORE_DASHBOARD_PATH}' && document.querySelector('[data-cko-page]') ? 1 : null`, 30000)
+      check(`${W}: signed in, ${STORE_START_PATH} passes straight on to the store dashboard`, passed === 1 && signed === 1, String(await ev('location.href')))
+      check(`${W}: no page error signed in`, errors.length === 0, errors.slice(0, 2).join(' | '))
+      errors.length = 0
       await send('Target.disposeBrowserContext', { browserContextId })
     }
     ws.close()
   } finally {
     chrome.kill()
   }
+}
+
+/** An injected wallet that connects when asked and signs one kind of thing: a message, through this script. */
+function signingWallet(address: string) {
+  return `(() => {
+    const listeners = {}, waiting = {}; let on = false, n = 0;
+    try { on = sessionStorage.getItem('pin.wallet') === '1' } catch {}
+    window.__pinSigned = (id, sig) => { waiting[id](sig); delete waiting[id] };
+    const provider = {
+      request: async ({ method, params }) => {
+        if (method === 'eth_requestAccounts' || method === 'wallet_requestPermissions') { on = true; try { sessionStorage.setItem('pin.wallet', '1') } catch {} }
+        if (method === 'eth_accounts' || method === 'eth_requestAccounts') return on ? ['${address}'] : [];
+        if (method === 'wallet_requestPermissions' || method === 'wallet_getPermissions') return on ? [{ parentCapability: 'eth_accounts' }] : [];
+        if (method === 'eth_chainId') return '0x2105';
+        if (method === 'net_version') return '8453';
+        if (method === 'personal_sign') return new Promise((r) => { waiting[++n] = r; window.__pinSign(JSON.stringify({ id: n, hex: params[0] })) });
+        const e = new Error('User rejected the request.'); e.code = 4001; throw e;
+      },
+      on: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn) },
+      removeListener: (ev, fn) => { listeners[ev] = (listeners[ev] || []).filter((f) => f !== fn) },
+    };
+    const detail = Object.freeze({ info: { uuid: 'pin-0001-0000-0000-000000000048', name: 'Pin Wallet', icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', rdns: 'dev.pin.wallet' }, provider });
+    const announce = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail }));
+    window.addEventListener('eip6963:requestProvider', announce); announce();
+  })()`
 }
