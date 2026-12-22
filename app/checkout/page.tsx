@@ -364,7 +364,7 @@ export default function CheckoutPage() {
               <div id="with-link">
                 <h3 className="pco-h3">No code: a pay link</h3>
                 <p className="pco-lede">
-                  Make a pay link on <SpineLink className="pco-link" href="/dashboard/checkout">Checkout settings</SpineLink> and send its address to anyone, by message, email or a button on your
+                  Make a pay link on <Link className="pco-link" href="/dashboard/checkout" prefetch={false}>Checkout settings</Link> and send its address to anyone, by message, email or a button on your
                   page. It carries a fixed price, or asks your own server for the price each time it is opened. It leads to the same pay page, and the same webhook tells you it was paid.
                 </p>
               </div>
@@ -441,9 +441,9 @@ export default function CheckoutPage() {
           <section className="pco-close">
             <h2 className="pco-h2">Take your first order today.</h2>
             <div className="pco-hero__doors" style={{ marginTop: 0 }}>
-              <SpineLink className="pco-btn pco-btn--solid" href="/dashboard/checkout" data-journey="Checkout: settings">
+              <Link className="pco-btn pco-btn--solid" href="/dashboard/checkout" prefetch={false} data-journey="Checkout: settings">
                 Create your store
-              </SpineLink>
+              </Link>
               <Link className="pco-btn pco-btn--ghost" href="/docs/checkout" data-journey="Checkout: read the reference">
                 Read the reference
               </Link>
