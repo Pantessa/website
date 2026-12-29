@@ -4,17 +4,24 @@
 //   · every sentence about paying with stocks is chosen by `stocks` (lib/checkout/spec stockSourcesOn), and the
 //     page reads complete without it;
 //   · no price or fee for Checkout, no merchant count, no "instant";
-//   · the picture is an example and says so in visible words. Its shop, amount and holdings are made up;
+//   · the picture is an example and says so in visible words. Its store, amount and holdings are made up;
 //   · the pay page's rows use the real page's own words (components/checkout/WaysToPay: "covers it",
 //     "covers part", "sells shares", "N ways to pay from this wallet.").
 
-import { CHECKOUT_MOCK } from '@/app/checkout/copy'
+import { CHECKOUT_MOCK, CHECKOUT_STORY } from '@/app/checkout/copy'
 
 export const HERO_COPY = {
   label: 'PANTESSA CHECKOUT',
-  /** The page's one h1. `lead` is the words the headline is about; the rest follows it on the same line. */
-  h1: { lead: 'USDC', before: 'Accept ', after: ' on your site.' },
-  h1Stocks: { lead: 'stocks', before: 'Accept USDC and ', after: ' on your site.' },
+  /** The page's one h1 (app/checkout/copy CHECKOUT_STORY, the words /checkout opens on too). `lead` is the word
+   *  the headline is about. */
+  h1: CHECKOUT_STORY.h1,
+  h1Stocks: CHECKOUT_STORY.h1Stocks,
+  /** One sentence: the two ways to use it, what the buyer does, where the money goes. */
+  lede: CHECKOUT_STORY.sub,
+  ledeStocks: CHECKOUT_STORY.subStocks,
+  go: CHECKOUT_STORY.go,
+  /** What the button asks of you, said beside it. */
+  goNote: CHECKOUT_STORY.goNote,
   /** What a buyer can pay with, drawn as marks under the doors: the site's own token art (public/tokens), each a
    *  thing a buyer holds. `pay` names no stock; `payStocks` is drawn only while stocks are a way to pay. */
   payLabel: 'Buyers pay with',
@@ -32,24 +39,24 @@ export const HERO_COPY = {
     ],
     text: 'USDC, ETH, and tokenized stocks such as NVDA, AAPL, TSLA, GOOGL, AMZN and MSFT.',
   },
-  lede: 'Add one button to your checkout. The buyer pays from what they already hold, Pantessa converts just enough of it, and the money goes straight to your own address.',
-  go: 'Start taking payments',
-  how: 'See how it works',
   /** The quiet way past the front, for a visitor who came for the charts (an anchor to the market's own hero). */
   market: 'Here for the charts? Go to the live market',
-  /** Three facts, each one lib/checkout enforces. */
-  facts: [
-    ['Your own address', 'The money goes straight to it. Pantessa never holds it.'],
-    ['One signature', 'pays an order in USDC on Base. The buyer pays no gas for it.'],
-    ['One webhook', 'tells your server the chain shows the payment.'],
-  ] as readonly [string, string][],
+}
+
+/** What `/` says about itself to a search engine and on a share card: what the page now leads with. The stocks
+ *  pair is used only while the server lists stocks. Each fits lib/page-meta's budget (title 60, description 155). */
+export const HOME_FRONT_META = {
+  title: 'Pantessa: take payments in USDC',
+  titleStocks: 'Pantessa: take payments in USDC and stocks',
+  description: 'Send a pay link or add a pay button to your site. Buyers pay from crypto they hold and the money goes straight to your wallet. Under it, a live market.',
+  descriptionStocks: 'Send a pay link or add a pay button to your site. Buyers pay from crypto or stocks they hold and the money goes to your wallet. Under it, a live market.',
 }
 
 export type FlowActor = 'shop' | 'buyer' | 'pantessa'
 
 /** Who does what, in the order it happens. `n` is the beat of the picture that shows it. */
 export const FLOW_ACTORS: readonly { id: FlowActor; name: string; does: readonly { n: number; text: string }[] }[] = [
-  { id: 'shop', name: 'THE SHOP', does: [{ n: 1, text: 'Adds one button' }, { n: 7, text: 'Gets a signed webhook' }] },
+  { id: 'shop', name: 'THE STORE', does: [{ n: 1, text: 'Sends a link or adds a button' }, { n: 7, text: 'Sees it is paid' }] },
   { id: 'buyer', name: 'THE BUYER', does: [{ n: 3, text: 'Picks a way to pay' }, { n: 5, text: 'Signs the payment' }] },
   { id: 'pantessa', name: 'PANTESSA', does: [{ n: 2, text: 'Reads the wallet' }, { n: 4, text: 'Converts just enough' }, { n: 6, text: 'Checks the chain' }] },
 ]
@@ -125,14 +132,14 @@ export const FLOW_COPY = {
   replay: 'Replay',
   pause: 'Pause',
   /** The visible label that says this is not a receipt (README: a made-up figure is labelled). */
-  caption: 'An example. The shop’s figures and the buyer’s holdings are made up.',
-  aria: 'An example of one payment, in seven steps, from the shop’s button to paid.',
+  caption: 'An example. The store’s figures and the buyer’s holdings are made up.',
+  aria: 'An example of one payment, in seven steps, from the store’s pay button to paid.',
   /** A board button's name for a screen reader. */
   stepAria: (n: number, text: string) => `Show step ${n}: ${text}`,
   shop: CHECKOUT_MOCK.shop,
   what: CHECKOUT_MOCK.what,
   amount: CHECKOUT_MOCK.amount,
-  screens: { shop: 'THE SHOP’S SITE', pay: 'PANTESSA PAY PAGE', wallet: 'THE BUYER’S WALLET' },
+  screens: { shop: 'THE STORE’S SITE', pay: 'PANTESSA PAY PAGE', wallet: 'THE BUYER’S WALLET' },
   total: 'Total',
   cardButton: 'Pay by card',
   payWith: 'PAY WITH',
@@ -142,15 +149,16 @@ export const FLOW_COPY = {
     rows: [
       ['Pay', CHECKOUT_MOCK.shop],
       ['Amount', `${CHECKOUT_MOCK.amount} in USDC on Base`],
-      ['To', 'The shop’s own address'],
+      ['To', 'The store’s own address'],
       ['Gas', 'None for the buyer'],
     ] as readonly [string, string][],
     button: 'Sign to pay',
   },
   checking: 'CHECKING THE CHAIN',
-  checks: ['The chain shows the transfer', 'To the shop’s own address', 'For the full amount'],
+  checks: ['The chain shows the transfer', 'To the store’s own address', 'For the full amount'],
   paid: 'Paid',
-  hook: { to: 'THE SHOP’S SERVER GETS', event: 'checkout.order.paid', ok: 'Signed' },
+  /** The last beat: the store sees it. In its dashboard always; a site with a server gets a signed message too. */
+  hook: { to: 'THE STORE SEES', event: 'Order paid', ok: 'Checked on the chain' },
   confirmed: 'Booking confirmed',
-  confirmedSay: 'The money is at the shop’s own address. Pantessa never held it.',
+  confirmedSay: 'The money is in the store’s own wallet. Pantessa never held it.',
 }

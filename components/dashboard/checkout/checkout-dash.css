@@ -69,6 +69,29 @@
 .ckd-preview__pay { font-size: var(--fs-lg); font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 .ckd-preview__pay span { color: var(--muted-2); font-weight: 400; }
 
+/* ── The one question: two choices, each a whole card to press ── */
+.ckd-ways { display: grid; gap: 12px; margin-top: 16px; }
+@media (min-width: 640px) { .ckd-ways { grid-template-columns: 1fr 1fr; } }
+.ckd-way { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 0; background: var(--surf-1); color: var(--fg); font-family: var(--font-sans); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ckd-way[data-picked] { border-color: var(--accent); }
+@media (hover: hover) { .ckd-way:hover { border-color: var(--accent); } }
+.ckd-way:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ckd-way__title { font-size: var(--fs-lg); font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; }
+.ckd-way__what { font-size: var(--fs-md); line-height: 1.5; color: var(--muted); }
+.ckd-way__end { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--fs-md); line-height: 1.5; }
+.ckd-way__end .ckd-label { margin-bottom: 2px; }
+
+/* ── Step 2: what the owner receives, in plain words ── */
+.ckd-get { margin-top: 14px; padding: 12px; background: var(--surf-1); border-left: 3px solid var(--accent); }
+
+/* ── The links way's step: the link maker's own heading and line give way to the step's ── */
+[data-cko-first-link] [data-checkout-links-panel] > h2, [data-cko-first-link] [data-checkout-links-panel] > h2 + p { display: none; }
+
+/* ── A part most stores never open ── */
+.ckd-more { border: 1px solid var(--line); padding: 0 16px; }
+.ckd-more > summary { min-height: 44px; display: list-item; padding: 12px 0; font-size: var(--fs-md); color: var(--muted); cursor: pointer; }
+.ckd-more[open] { padding-bottom: 16px; }
+
 /* ── Step 2: the address read back in groups of four, start and end marked ── */
 .ckd-readback { margin-top: 14px; border: 1px solid var(--line); padding: 12px; }
 .ckd-readback__addr { display: flex; flex-wrap: wrap; gap: 4px 8px; font-family: var(--font-mono); font-size: var(--fs-base); line-height: 1.5; margin: 0; }

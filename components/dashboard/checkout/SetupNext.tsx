@@ -5,9 +5,12 @@
 // Every line is a fact the server said (GET /api/checkout/merchant: the store, the key's prefix and dates, the
 // webhook address, the counts of links and paid orders). A line whose fact the server did not send is not drawn.
 // The first line that is not done, and is not optional, wears "Next" and its one door.
+//
+// A store with no secret key and no webhook address is a LINKS store: its lines are the store, its first link and its
+// first paid order, then one optional line for a site of its own. It is never led to a key or a webhook.
 
 import type { CheckoutState, Merchant } from './types'
-import { NEXT, shortAddress } from './SetupWords'
+import { NEXT, SETTINGS_STOCKS, shortAddress, takesStocks } from './SetupWords'
 
 const day = (iso: string | null | undefined) => {
   if (!iso) return null
@@ -34,24 +37,28 @@ interface Fact {
 export default function SetupNext({ state, merchant, justOpened }: { state: CheckoutState; merchant: Merchant; justOpened?: boolean }) {
   const facts: Fact[] = []
   const made = day(merchant.createdAt)
+  const linksOnly = !state.key && !merchant.webhookUrl
   facts.push({ id: 'store', title: NEXT.store, done: true, what: made ? `Opened ${made}.` : null })
-  if (state.key !== undefined) {
+  if (!linksOnly && state.key !== undefined) {
     const k = state.key
     facts.push({ id: 'key', title: NEXT.key, done: !!k, optional: true, what: k ? `${k.prefix}… ${k.lastUsedAt ? `Last used ${day(k.lastUsedAt)}.` : 'Your server has not used it yet.'}` : 'Only if your own site will make orders. A pay link needs no key.', go: k ? undefined : { label: NEXT.goKey, href: '#cko-keys' } })
   }
-  facts.push({ id: 'hook', title: NEXT.hook, done: !!merchant.webhookUrl, optional: true, what: merchant.webhookUrl ? `Messages go to ${hostOf(merchant.webhookUrl)}.` : NEXT.hookWhat, go: merchant.webhookUrl ? undefined : { label: NEXT.goHook, href: '#cko-set-hook' } })
-  if (state.testEvent !== undefined) {
+  if (!linksOnly) facts.push({ id: 'hook', title: NEXT.hook, done: !!merchant.webhookUrl, optional: true, what: merchant.webhookUrl ? `Messages go to ${hostOf(merchant.webhookUrl)}.` : NEXT.hookWhat, go: merchant.webhookUrl ? undefined : { label: NEXT.goHook, href: '#cko-set-hook' } })
+  if (!linksOnly && state.testEvent !== undefined) {
     const t = state.testEvent
     facts.push({ id: 'test', title: NEXT.test1, done: !!t?.ok, optional: true, what: t ? (t.ok ? `Your server answered on ${day(t.at)}.` : `The last one did not get through (${day(t.at)}).`) : NEXT.test1What, go: t?.ok ? undefined : { label: NEXT.goTest, href: '#cko-signals' } })
   }
   if (state.counts) {
     const n = state.counts.links
-    facts.push({ id: 'link', title: NEXT.link, done: n > 0, what: n > 0 ? `${n} made, ${state.counts.openLinks} open.` : 'No server needed. Say what it is for and how much, and send the link to your buyer.', go: n > 0 ? undefined : { label: NEXT.goLink, href: '#cko-links' } })
+    facts.push({ id: 'link', title: NEXT.link, done: n > 0, what: n > 0 ? `${n} made.` : 'No server needed. Say what it is for and how much, and send the link to your buyer.', go: n > 0 ? undefined : { label: NEXT.goLink, href: '#cko-links' } })
   }
   if (state.counts) {
     const p = state.counts.paidOrders
-    facts.push({ id: 'paid', title: NEXT.paid, done: p > 0, what: p > 0 ? `${p} paid.` : NEXT.paidNone, go: p > 0 ? { label: NEXT.goOrders, href: '#cko-orders' } : undefined })
+    // A links store with an open link needs one thing: to send it.
+    const toSend = linksOnly && state.counts.openLinks > 0
+    facts.push({ id: 'paid', title: NEXT.paid, done: p > 0, what: p > 0 ? `${p} paid.` : toSend ? NEXT.paidSend : NEXT.paidNone, go: p > 0 ? { label: NEXT.goOrders, href: '#cko-orders' } : toSend ? { label: NEXT.goSend, href: '#cko-links' } : undefined })
   }
+  if (linksOnly) facts.push({ id: 'key', title: NEXT.site, done: false, optional: true, what: NEXT.siteWhat, go: { label: NEXT.goKey, href: '#cko-keys' } })
   // The next action: the first thing not done that has a door and is not optional. With a server in play (a key
   // exists) the optional server lines count too, so a developer is led to the webhook address.
   const serverPath = !!state.key
@@ -68,7 +75,7 @@ export default function SetupNext({ state, merchant, justOpened }: { state: Chec
         <span className="ckd-chip" data-tone={tone} data-cko-chip>{chip}</span>
       </div>
       <p className="ckd-store__to">
-        {NEXT.paidTo} <b title={merchant.payoutAddress}>{shortAddress(merchant.payoutAddress)}</b> in USDC on Base. <a href="#cko-set-payout" className="underline">Change</a>
+        {NEXT.paidTo} <b title={merchant.payoutAddress}>{shortAddress(merchant.payoutAddress)}</b> {takesStocks(state) ? SETTINGS_STOCKS.paidIn : NEXT.paidIn}. <a href="#cko-set-payout" className="underline">Change</a>
       </p>
       <ul className="ckd-facts" data-cko-facts>
         {facts.map((f) => (

@@ -2396,6 +2396,8 @@ model CheckoutMerchant {
   paused        Boolean  @default(false)
   /// The merchant's opt-in to receive Robinhood Chain stock tokens as they are (lib/checkout/stock-direct). Off by default.
   acceptStocks  Boolean  @default(false) @map("accept_stocks")
+  /// Email the owner when an order is paid (lib/checkout/paid-mail). On unless the owner turns it off.
+  paidEmail     Boolean  @default(true) @map("paid_email")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   changedAt     DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
 
@@ -2434,6 +2436,8 @@ model CheckoutOrder {
   webhookAttempts    Int       @default(0) @map("webhook_attempts")
   webhookLastAt      DateTime? @map("webhook_last_at") @db.Timestamptz(6)
   webhookDeliveredAt DateTime? @map("webhook_delivered_at") @db.Timestamptz(6)
+  /// When the owner's paid email was taken up (lib/checkout/paid-mail). Set once, whether or not an email went out.
+  paidMailAt         DateTime? @map("paid_mail_at") @db.Timestamptz(6)
   /// Step 3: when the buyer started converting holdings into USDC. Set once; the hold was extended then.
   fundingAt          DateTime? @map("funding_at") @db.Timestamptz(6)
   fundingPayer       String?   @map("funding_payer")

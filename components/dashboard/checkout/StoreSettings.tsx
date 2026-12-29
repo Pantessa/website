@@ -1,7 +1,7 @@
 'use client'
 
 // The settings of a store that exists, each under a plain heading with one sentence of what it does and its own
-// Save: name, payout address, webhook address, quote address, stock tokens, pause.
+// Save: name, payout address, the email when an order is paid, webhook address, quote address, stock tokens, pause.
 //
 // The checks are the server's and are not touched here (PATCH /api/checkout/merchant). Where the money goes, and
 // where a link's price is asked, change only with a fresh signature from the owner's wallet: the same two messages
@@ -17,6 +17,19 @@ import { useAccount, useSignMessage } from 'wagmi'
 import { payoutChangeMessage, quoteUrlChangeMessage } from '@/lib/checkout/spec'
 import type { CheckoutState, Merchant } from './types'
 import { SETTINGS, SETTINGS_STOCKS, shortAddress, whenText } from './SetupWords'
+
+/** The "order paid" email. Whether an address is on file is asked once this section is drawn, so the page never waits for it. */
+const MAIL = {
+  title: 'Email me when an order is paid',
+  what: 'One email for each paid order, to the address on your sign-in: the amount, what it was for and a link to your orders.',
+  none: 'There is no email address on your sign-in, so Pantessa has nowhere to send this. Paid orders show on this page.',
+  checking: 'Checking for an email address on your sign-in...',
+  unread: 'Pantessa could not check just now whether your sign-in has an email address. If it has none, no email is sent.',
+  on: 'Turn on',
+  off: 'Turn off',
+  nowOn: 'On. You get an email when an order is paid.',
+  nowOff: 'Off. No email is sent when an order is paid.',
+} as const
 
 const ADDR = /^0x[0-9a-fA-F]{40}$/
 type Said = { tone: 'ok' | 'bad'; text: string } | null
@@ -63,6 +76,22 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
   useEffect(() => setName(m.name), [m.name])
   useEffect(() => setHook(m.webhookUrl ?? ''), [m.webhookUrl])
   useEffect(() => setQuote(m.quoteUrl ?? ''), [m.quoteUrl])
+
+  // true or false once read, null when it could not be, undefined while asking.
+  const [emailOnFile, setEmailOnFile] = useState<boolean | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    fetch('/api/checkout/merchant?ask=email', { cache: 'no-store' })
+      .then(async (res) => (res.ok ? ((await res.json()) as { emailOnFile?: unknown }).emailOnFile : null))
+      .catch(() => null)
+      .then((v) => {
+        if (live) setEmailOnFile(typeof v === 'boolean' ? v : null)
+      })
+    return () => {
+      live = false
+    }
+  }, [m.id])
+  const mailOn = m.paidEmail !== false
 
   // `done` may read the server's answer: whether the change waits, and whether an email about it was sent.
   const run = async (k: string, body: Record<string, unknown>, done: string | ((data: Answer['data']) => string)) => {
@@ -213,6 +242,19 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
             </div>
           </form>
         )}
+      </Section>
+
+      <Section id="cko-set-mail" title={MAIL.title} what={emailOnFile === false ? MAIL.none : MAIL.what} said={said.mail ?? null}>
+        {emailOnFile === undefined ? <p className="ckd-fine">{MAIL.checking}</p> : null}
+        {emailOnFile === null ? <p className="ckd-fine">{MAIL.unread}</p> : null}
+        {emailOnFile === true || emailOnFile === null ? (
+          <div className="ckd-actions" data-cko-paid-mail={mailOn ? 'on' : 'off'}>
+            <span className="ckd-chip" data-tone={mailOn ? 'ok' : undefined}>{mailOn ? 'On' : 'Off'}</span>
+            <button type="button" className="ckd-btn ckd-btn--sm ckd-btn--quiet" disabled={busy !== null} onClick={() => void run('mail', { paidEmail: !mailOn }, mailOn ? MAIL.nowOff : MAIL.nowOn)} data-cko-paid-mail-toggle>
+              {mailOn ? MAIL.off : MAIL.on}
+            </button>
+          </div>
+        ) : null}
       </Section>
 
       <Section id="cko-set-hook" title={SETTINGS.hookTitle} what={SETTINGS.hookWhat} said={said.hook ?? null}>

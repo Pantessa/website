@@ -7,10 +7,10 @@
 // on the remembered page (lib/session signInLandingHere), so the button
 // passes no destination of its own.
 //
-// It rides the splash's lead seat now (squad front-door, 2026-10-06 —
-// `/` is the markets index in the app shell, components/home/HomeSurface):
-// a left-aligned row the full width of the data column, not the centered
-// island it was on the brochure.
+// It is the first thing in the home's front row (2026-12-22, app/page.tsx),
+// above the Checkout front. It used to ride in the markets' lead seat, which
+// the front pushed thousands of pixels down the page: a visitor sent here saw
+// no reason at all.
 
 import { useEffect, useState } from 'react'
 import CreateAccountButton from '@/components/CreateAccountButton'
@@ -42,7 +42,7 @@ export default function SentHomeNotice() {
     <div
       role="status"
       data-sent-home
-      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[var(--line)] bg-[var(--surf-1)] px-3.5 py-2.5 text-[13px] leading-snug text-[color:var(--muted)]"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--line)] bg-[var(--surf-1)] px-[var(--mkt-pad-l,18px)] py-2.5 text-[13px] leading-snug text-[color:var(--muted)]"
     >
       <span className="min-w-[16rem] flex-1">
         {notice.ask ? (
@@ -51,7 +51,7 @@ export default function SentHomeNotice() {
             moves until you sign.
           </>
         ) : (
-          <>Opening {notice.what} needs a wallet. Sign in and you land right back there.</>
+          <>You need to be signed in to open {notice.what}. Sign in and you land right back there.</>
         )}
       </span>
       {embeddedEnabled ? (

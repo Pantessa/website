@@ -10,6 +10,8 @@ export interface Merchant {
   quoteUrl?: string | null
   paused: boolean
   acceptStocks?: boolean
+  /** The owner is emailed when an order is paid (lib/checkout/paid-mail). On unless turned off. */
+  paidEmail?: boolean
   /** When the store was made (ISO). */
   createdAt?: string
 }

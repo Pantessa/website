@@ -36,6 +36,7 @@ import { chartableSymbols, warmHlPerps } from '@/lib/charts'
 import { perpHubRows } from '@/lib/hub-seo'
 import { ROBINHOOD_COIN_PERPS } from '@/lib/robinhood-tickers'
 import { SITE_URL as SITE } from '@/lib/site-url'
+import { STORE_START_PATH } from '@/lib/checkout/start-path'
 
 type Freq = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
 
@@ -83,6 +84,8 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     page('/pricing', 'monthly', 0.8),
     // Pantessa Checkout's front door (the reference is /docs/checkout).
     page('/checkout', 'weekly', 0.9),
+    // Where opening a store begins (lib/checkout/start-path).
+    page(STORE_START_PATH, 'weekly', 0.8),
     // The agent desk's front door: connect an agent, and the log of what agents signed.
     page('/desk', 'weekly', 0.8),
     page('/agents', 'daily', 0.7),

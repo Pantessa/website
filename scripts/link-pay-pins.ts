@@ -379,7 +379,7 @@ export function payLinkPagePins(check: Check): void {
   const tryIt = read('components/home/front/LinkTry.tsx')
   check(
     `${tag} (home): the home's drawing of this page has no sentences of its own: it reads the page's words file, draws the same ways to pay, and is handed the server's stocks switch`,
-    /import \{ LINK_PAGE, fill, waysFor \} from '@\/components\/checkout\/link\/words'/.test(tryIt) && /waysFor\(name, stocks, false\)/.test(tryIt) && /fill\(LINK_PAGE\.goes, name\)/.test(tryIt) && /\{LINK_PAGE\.fine\}/.test(tryIt) && !/w\.pagePaidIn|w\.pageFine|w\.pageFoot|w\.pagePay\b/.test(tryIt) && /stocks=\{stocks\}/.test(read('components/home/front/FrontLink.tsx')),
+    /import \{ LINK_PAGE, fill, waysFor \} from '@\/components\/checkout\/link\/words'/.test(tryIt) && /waysFor\(name, stocks, false\)/.test(tryIt) && /fill\(LINK_PAGE\.goes, name\)/.test(tryIt) && /\{LINK_PAGE\.fine\}/.test(tryIt) && !/w\.pagePaidIn|w\.pageFine|w\.pageFoot|w\.pagePay\b/.test(tryIt) && /* re-pinned 2026-12-22: the try-it is mounted by FrontStart now */ /<LinkTry [^>]*stocks=\{stocks\}/.test(read('components/home/front/FrontStart.tsx')),
   )
 }
 

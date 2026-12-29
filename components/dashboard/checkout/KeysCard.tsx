@@ -5,6 +5,7 @@
 // Each is shown once, with a copy button, beside a ready `.env` block and the one line for an AI coding tool.
 //
 // Nothing here changes what a key may do or how a secret is made: this card only calls the two routes that exist.
+// A store with no key and no webhook address (a links store) sees one quiet, optional press here and nothing else.
 // Making a NEW secret stops the old one, so both replacements sit behind a second, explained press.
 
 import { useEffect, useRef, useState } from 'react'
@@ -52,6 +53,7 @@ export default function KeysCard({
   keyInfo,
   freshHookSecret,
   firstRun,
+  hasHook,
   onChanged,
   onDone,
 }: {
@@ -61,6 +63,8 @@ export default function KeysCard({
   freshHookSecret: string | null
   /** The first run: the card is the whole step and ends with "I have saved them". */
   firstRun?: boolean
+  /** The store has a webhook address, so its webhook secret matters even with no key. */
+  hasHook?: boolean
   /** A key was made or rolled: the page reads its state again. */
   onChanged: () => void
   /** First run only: the owner says the secrets are saved. */
@@ -118,6 +122,20 @@ export default function KeysCard({
 
   const anyShown = !!keySecret || !!hookSecret
   const env = envBlock(keySecret, hookSecret)
+  const bare = !firstRun && !keyInfo && !anyShown && !hasHook
+
+  if (bare) {
+    return (
+      <div className="ckd-card ckd-anchor" id="cko-keys" data-cko-keys="optional">
+        <h2 className="ckd-h2">{KEYS.bareTitle}</h2>
+        <p className="ckd-lede">{KEYS.bareLede}</p>
+        <div className="ckd-actions">
+          <button type="button" className="ckd-btn ckd-btn--quiet ckd-btn--wide" disabled={busy !== null} onClick={() => void makeKey(false)} data-cko-make-key>{busy === 'key' ? KEYS.keyMaking : KEYS.keyMake}</button>
+        </div>
+        {error ? <p className="ckd-says" data-tone="bad" role="alert">{error.text}</p> : null}
+      </div>
+    )
+  }
 
   return (
     <div className="ckd-card ckd-anchor" id="cko-keys" data-cko-keys={keySecret ? 'shown' : keyInfo ? 'made' : 'none'}>

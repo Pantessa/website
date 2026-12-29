@@ -85,6 +85,7 @@ export default function CreateAccountButton({
   redirectTo,
   walletConnectOnly = false,
   onOpenChange,
+  variant,
 }: {
   className?: string
   /** Inline trigger styling — branded /i splashes repaint the CTA in the
@@ -107,6 +108,8 @@ export default function CreateAccountButton({
    *  the click (the chat's connect gate) needs to know the door went away
    *  WITHOUT a connection, or its "Connecting…" state never releases. */
   onOpenChange?: (open: boolean) => void
+  /** See CreateAccountModal. */
+  variant?: 'store'
 }) {
   const [open, setOpenState] = useState(false)
   const setOpen = (next: boolean) => {
@@ -119,13 +122,23 @@ export default function CreateAccountButton({
         {label}
       </button>
       {open && (
-        <CreateAccountModal onClose={() => setOpen(false)} redirectTo={redirectTo} walletConnectOnly={walletConnectOnly} />
+        <CreateAccountModal onClose={() => setOpen(false)} redirectTo={redirectTo} walletConnectOnly={walletConnectOnly} variant={variant} />
       )}
     </>
   )
 }
 
 type Step = 'email' | 'otp' | 'connecting'
+
+/** The door's words for someone opening a store (`variant="store"`): they may
+ *  not know what a wallet is, so the email comes first and the wallet is named
+ *  only for the person who has one. */
+const STORE_DOOR = {
+  title: 'Open your store',
+  promise: 'All you need is an email address. It comes with a wallet only you can sign with, and Pantessa never holds your money.',
+  divider: 'or',
+  wallet: 'I already have a wallet',
+} as const
 
 /** The door without its trigger button — for a caller whose trigger is
  *  something else (SpineLink opens it from a plain link). embeddedEnabled only:
@@ -137,6 +150,7 @@ export function CreateAccountModal({
   resumeAsk,
   layout,
   start,
+  variant,
 }: {
   onClose: () => void
   /** A flow target of the caller's own; see CreateAccountButton. */
@@ -155,6 +169,11 @@ export function CreateAccountModal({
    *  as the sign-in SDK is ready, `email` focuses the email field, `wallet`
    *  runs the wallet lane. */
   start?: DoorStart | 'wallet'
+  /** `store`: the same door in a store owner's words (/start). Opening a store
+   *  is the heading, the email lane and the providers lead, and the wallet lane
+   *  follows for someone who already has one. The lanes, where they land and
+   *  the terms line are every door's. */
+  variant?: 'store'
 }) {
   const router = useRouter()
   const { connectAndSignIn, signInOnceConnected } = useSession()
@@ -403,6 +422,9 @@ export function CreateAccountModal({
   const oauthOk = !browser || oauthAllowedIn(browser)
   const app = layout === 'app' && !walled
   const providers = app ? APP_PROVIDERS : OAUTH_PROVIDERS
+  // The store wording. In an app's own browser the walled order (email first,
+  // the wallet lane last) already is this one, so only the words change there.
+  const store = variant === 'store' && !walletConnectOnly
   const starting = start === 'apple' || start === 'google' ? start : null
 
   return createPortal(
@@ -411,7 +433,7 @@ export function CreateAccountModal({
       {/* The stone's light — behind the panel, unclipped, so the door reads as
           lit from within rather than pasted onto black. */}
       <div className="ca__glow" aria-hidden="true" />
-      <div ref={panelRef} className="ca__panel" role="dialog" aria-modal="true" aria-label="Sign in or create an account">
+      <div ref={panelRef} className="ca__panel" role="dialog" aria-modal="true" aria-label={store ? STORE_DOOR.title : 'Sign in or create an account'}>
         {/* The swipe handle: a 44px band over the panel's top padding (no
             layout, so the keyboard-up fit is untouched), phone only. It sits
             before the close button, which paints over it. */}
@@ -421,7 +443,7 @@ export function CreateAccountModal({
         </button>
 
         {step === 'email' && (
-          <form onSubmit={sendCode} className={`ca__form${walled ? ' ca__form--walled' : ''}${app ? ' ca__form--app' : ''}`}>
+          <form onSubmit={sendCode} className={`ca__form${walled ? ' ca__form--walled' : ''}${app ? ' ca__form--app' : ''}${store && !walled ? ' ca__form--store' : ''}`}>
             {/* The stone leads. An emerald cut is nested step facets around an
                 open table — the flat plane where a signature lands — which is
                 what this door is, so the mark carries the header instead of a
@@ -431,12 +453,12 @@ export function CreateAccountModal({
             </div>
             {/* Connect-to-act surfaces (/i) never say "sign in": connecting IS
                 the whole step there (rule 6). */}
-            <h2 className="ca__title">{walletConnectOnly ? 'Connect a wallet' : 'Sign in to Pantessa'}</h2>
+            <h2 className="ca__title">{store ? STORE_DOOR.title : walletConnectOnly ? 'Connect a wallet' : 'Sign in to Pantessa'}</h2>
             {/* The security model, stated on the door itself. A first-time
                 visitor's real question is "is this safe?", and answering it
                 before anything is clicked is the whole point of this line. */}
             <p className="ca__promise">
-              <strong>Your wallet is the only signer.</strong> We never hold your funds or your keys.
+              {store ? STORE_DOOR.promise : <><strong>Your wallet is the only signer.</strong> We never hold your funds or your keys.</>}
             </p>
             {walled && (
               <p className="ca__inapp" role="status">
@@ -456,7 +478,7 @@ export function CreateAccountModal({
               className={app ? 'ca__wallet ca__wallet--app' : 'ca__wallet ca__wallet--lead'}
               onClick={runWalletLane}
             >
-              <Wallet width={17} height={17} /> Connect a wallet
+              <Wallet width={17} height={17} /> {store ? STORE_DOOR.wallet : 'Connect a wallet'}
               <ArrowRight className="ca__walletarrow" width={15} height={15} />
             </button>
             {/* Which wallets actually sign here — as their own logos, which
@@ -465,7 +487,7 @@ export function CreateAccountModal({
                 lineup keeps its ONE source: with a WC project id the QR lanes
                 join and their logos appear for free. Decorative to the eye,
                 named to a screen reader. */}
-            {!app && <ul className="ca__lanes" aria-label="Wallets you can sign in with">
+            {!app && !store && <ul className="ca__lanes" aria-label="Wallets you can sign in with">
               {walletLaneChips(process.env.NEXT_PUBLIC_WC_PROJECT_ID).map(({ id, name }) => {
                 const Mark = WALLET_MARKS[id]
                 return (
@@ -483,7 +505,7 @@ export function CreateAccountModal({
             {/* ONE divider, and it names which half is yours — the wallet lane
                 assumes you have one; everything below MAKES you one. Two bare
                 "OR"s read as three competing choices. */}
-            <div className="ca__or"><span />{walled || app ? 'have a wallet app?' : 'new here?'}<span /></div>
+            <div className="ca__or"><span />{store ? STORE_DOOR.divider : walled || app ? 'have a wallet app?' : 'new here?'}<span /></div>
 
             {/* Lane 2 — social sign-in (Privy). Redirects to the provider. */}
             <div className="ca__providers">
@@ -553,7 +575,7 @@ export function CreateAccountModal({
             </div>
             {error && <p className="ca__error" role="alert">{error}</p>}
             <p id="ca-email-hint" className="ca__fine" role={initTimedOut && !isInitialized ? 'status' : undefined}>
-              {emailLaneHint({ initialized: isInitialized, busy, timedOut: initTimedOut })}
+              {emailLaneHint({ initialized: isInitialized, busy, timedOut: initTimedOut, walletBelow: store || undefined })}
             </p>
 
             <p className="ca__consent">

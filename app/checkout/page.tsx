@@ -6,6 +6,7 @@ import { pageMeta } from '@/lib/page-meta'
 import { SITE_CARD } from '@/lib/og-defaults'
 import { SITE_URL } from '@/lib/site-url'
 import { stockSourcesOn } from '@/lib/checkout/spec'
+import { STORE_DASHBOARD_PATH, STORE_START_PATH } from '@/lib/checkout/start-path'
 import CopyButton from './CopyButton'
 import {
   CHECKOUT_AI_PROMPT,
@@ -36,6 +37,7 @@ import {
   CHECKOUT_SOURCES,
   CHECKOUT_STOCK_OFF,
   CHECKOUT_STOCK_SOURCE,
+  CHECKOUT_STORY,
   CHECKOUT_TITLE,
   CHECKOUT_TITLE_STOCKS,
 } from './copy'
@@ -136,11 +138,12 @@ export default function CheckoutPage() {
               <h1 className="pco-h1">{stocks ? CHECKOUT_HERO.h1Stocks : CHECKOUT_HERO.h1}</h1>
               <p className="pco-sub">{stocks ? CHECKOUT_HERO.subStocks : CHECKOUT_HERO.sub}</p>
               <div className="pco-hero__doors">
-                <a className="pco-btn pco-btn--solid" href="#install" data-journey="Checkout: integrate">
+                {/* The one button the home page has too: it opens a store (lib/checkout/start-path). */}
+                <Link className="pco-btn pco-btn--solid" href={STORE_START_PATH} prefetch={false} data-journey="Checkout: open a store">
+                  {CHECKOUT_STORY.go}
+                </Link>
+                <a className="pco-btn pco-btn--ghost" href="#install" data-journey="Checkout: integrate">
                   Add it to your site
-                </a>
-                <a className="pco-btn pco-btn--ghost" href="#example" data-journey="Checkout: see the example">
-                  See it live
                 </a>
               </div>
               <p className="pco-hero__fine">{CHECKOUT_HERO.fine}</p>
@@ -319,7 +322,12 @@ export default function CheckoutPage() {
                   <span className="pco-keys__n">STEP {i + 1}</span>
                   <strong>{k.title}</strong>
                   <p>{k.body}</p>
-                  {k.href && k.link ? (
+                  {k.href === STORE_DASHBOARD_PATH && k.link ? (
+                    // A store door is a plain link: signed out, the dashboard passes it to the start page.
+                    <Link className="pco-link" href={STORE_DASHBOARD_PATH} prefetch={false}>
+                      {k.link}
+                    </Link>
+                  ) : k.href && k.link ? (
                     <SpineLink className="pco-link" href={k.href}>
                       {k.link}
                     </SpineLink>
@@ -361,7 +369,7 @@ export default function CheckoutPage() {
               <div id="with-link">
                 <h3 className="pco-h3">No code: a pay link</h3>
                 <p className="pco-lede">
-                  Make a pay link on <SpineLink className="pco-link" href="/dashboard/checkout">Checkout settings</SpineLink> and send its address to anyone, by message, email or a button on your
+                  Make a pay link on <Link className="pco-link" href="/dashboard/checkout" prefetch={false}>Checkout settings</Link> and send its address to anyone, by message, email or a button on your
                   page. It carries a fixed price, or asks your own server for the price each time it is opened. It leads to the same pay page, and the same webhook tells you it was paid.
                 </p>
               </div>
@@ -438,9 +446,9 @@ export default function CheckoutPage() {
           <section className="pco-close">
             <h2 className="pco-h2">Take your first order today.</h2>
             <div className="pco-hero__doors" style={{ marginTop: 0 }}>
-              <SpineLink className="pco-btn pco-btn--solid" href="/dashboard/checkout" data-journey="Checkout: settings">
+              <Link className="pco-btn pco-btn--solid" href="/dashboard/checkout" prefetch={false} data-journey="Checkout: settings">
                 Create your store
-              </SpineLink>
+              </Link>
               <Link className="pco-btn pco-btn--ghost" href="/docs/checkout" data-journey="Checkout: read the reference">
                 Read the reference
               </Link>

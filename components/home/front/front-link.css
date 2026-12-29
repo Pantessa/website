@@ -1,4 +1,4 @@
-/* "MAKE A PAY LINK" (components/home/front/FrontLink): the try-it, the facts, the door. Prefix `hfl`, checked against
+/* THE PAY-LINK TRY-IT (components/home/front/LinkTry, mounted by FrontStart): the form and what it draws. Prefix `hfl`, checked against
    every sheet in the repo. Sized by the front's own width (`@container front`), never the viewport.
 
    Tokens only, so light mode comes free. Flat fills, hairlines, hard edges: no gradient, glow, drop shadow or blur.
@@ -74,21 +74,11 @@
 
 .hfl-caption { margin: var(--sp-4) 0 0; max-width: 62em; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
 
-/* ── What a real link is: four short facts on one hairline. ── */
-.hfl-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5) clamp(20px, 3cqi, 40px); margin: var(--hf-gap) 0 0; padding: var(--sp-5) 0 0; border-top: 1px solid var(--line); }
-.hfl-fact { min-width: 0; }
-.hfl-fact dt { margin: 0; font-size: var(--fs-base); font-weight: 600; line-height: 1.35; }
-.hfl-fact dd { margin: 6px 0 0; font-size: var(--fs-md); line-height: 1.55; color: var(--muted); }
-
-@container front (max-width: 959px) {
-  .hfl-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @container front (max-width: 859px) {
   .hfl-try { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'form' 'card' 'page'; grid-template-rows: auto; }
   .hfl-page { min-height: 0; }
 }
 @container front (max-width: 519px) {
-  .hfl-facts { grid-template-columns: minmax(0, 1fr); }
   .hfl-card { padding-left: var(--sp-4); }
   .hfl-page__bar { padding-left: var(--sp-4); }
 }
