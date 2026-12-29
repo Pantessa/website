@@ -256,8 +256,8 @@ export const SETTINGS_STOCKS = {
   buyerWays: 'Ways to pay',
   buyerRows: [
     ['USDC', 'on Base', ''],
-    ['AAPL', 'covers part', 'sends shares'],
-    ['SPY', 'covers part', 'sends shares'],
+    ['AAPL', 'covers part', 'shares as they are'],
+    ['SPY', 'covers part', 'shares as they are'],
   ],
   buyerSum: 'The two picked cover the order. One transaction, all of it or none of it.',
   buyerNoticeLead: 'Before sending, the buyer is told:',

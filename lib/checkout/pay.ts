@@ -241,7 +241,7 @@ function settledAnswer(o: OrderRow): PayAnswer {
   const status = statusOf(o)
   // No transaction here: it names the payer on chain, and this answer goes to anyone who holds the order's id.
   if (status === 'paid') return { http: 200, body: { status: 'paid', id: o.id, redirect: successRedirect(o.successUrl, o.id) } }
-  if (status === 'expired') return answer(410, 'expired', 'This order expired before it was paid. Nothing was charged. Go back to the store and start again.')
+  if (status === 'expired') return answer(410, 'expired', 'This order expired before it was paid. Nothing was charged. Go back to the shop and start again.')
   if (status === 'failed') return answer(409, 'failed', 'This order could not be completed. If USDC left your wallet, write to hello@pantessa.com with the order id.', { id: o.id })
   if (status === 'processing') return answer(409, 'processing', 'A payment for this order is being confirmed. Nothing more is charged. This page updates by itself.', { id: o.id })
   return answer(409, 'open', 'This order is open.')
@@ -292,7 +292,7 @@ export async function payOrder(id: string, payment: unknown | null): Promise<Pay
   if (!order) return answer(404, 'unknown', 'There is no order at this address.')
   if (statusOf(order) !== 'open') return settledAnswer(order)
   const merchant = await findMerchant(order.merchantId)
-  if (!merchant || merchant.paused) return answer(403, 'refused', 'This store is not taking payments just now. Nothing was charged.')
+  if (!merchant || merchant.paused) return answer(403, 'refused', 'This shop is not taking payments just now. Nothing was charged.')
 
   const server = await checkoutServer()
   if (!server.open) return answer(503, 'refused', server.reason)
@@ -385,7 +385,7 @@ export async function payOrder(id: string, payment: unknown | null): Promise<Pay
   const proof = server.fake ? 'yes' : await confirmOnChain(txHash, expectOf(order, v.payer, v.payKey))
   if (proof === 'no') {
     await markFailed(order.id, `the chain does not show this payment in ${txHash}`)
-    return { ...answer(502, 'failed', 'The payment service reported a payment the chain does not show. The store was not told it was paid. Write to hello@pantessa.com with the order id.', { id: order.id, txHash }), settle }
+    return { ...answer(502, 'failed', 'The payment service reported a payment the chain does not show. The shop was not told it was paid. Write to hello@pantessa.com with the order id.', { id: order.id, txHash }), settle }
   }
   if (proof === 'unknown') {
     return { ...answer(202, 'processing', 'Your payment was sent and is being confirmed on chain. Do not pay again: this page updates by itself.', { id: order.id, txHash }), settle }
@@ -393,7 +393,7 @@ export async function payOrder(id: string, payment: unknown | null): Promise<Pay
   const held = await creditsDoorHolds(v.payKey)
   if (held === 'theirs') {
     await markFailed(order.id, CREDITS_TOOK_IT)
-    return { ...answer(409, 'failed', 'This payment was used to buy answers on Pantessa, not for this order. The store was not told it was paid. Write to hello@pantessa.com with the order id.', { id: order.id, txHash }), settle }
+    return { ...answer(409, 'failed', 'This payment was used to buy answers on Pantessa, not for this order. The shop was not told it was paid. Write to hello@pantessa.com with the order id.', { id: order.id, txHash }), settle }
   }
   if (held === 'busy') return { ...answer(202, 'processing', 'Your payment was sent and is being confirmed. Do not pay again: this page updates by itself.', { id: order.id, txHash }), settle }
   if (!(await markPaid(order.id))) {

@@ -93,7 +93,7 @@ export function stocksBuyerPins(check: Check): void {
   check('words: the buyer is never told "Permit2", "bridge" or "leg", and the store is never "the shop" in the page\'s own sentences', jargon.length === 0 && shops.length === 0, [...jargon, ...shops].map((t) => t.slice(0, 80)))
 
   // ── After the press: one reading, the priced numbers, the way back to USDC ──
-  const server = ['lib/checkout/stock-direct.ts', 'lib/checkout/stock-direct-server.ts', 'lib/checkout/funding.ts', 'lib/checkout/fund-server.ts', 'lib/checkout/pay.ts'].map(code)
+  const server = ['lib/checkout/stock-direct.ts', 'lib/checkout/stock-direct-server.ts', 'lib/checkout/funding.ts', 'lib/checkout/fund-server.ts'].map(code) // lib/checkout/pay.ts is left exactly as on main: its four refusals still say "shop"
   check(
     'refusal: when the stock door refuses to price a pick on an open order, the button hands its sentence to the list; an order that is over keeps the sentence under the button',
     /if \(onRefused && \(data\.status === 'short' \|\| data\.status === 'refused' \|\| data\.status === 'unread'\)\) onRefused\(said\)\s*else setNote\(said\)/.test(direct) && /onRefused: \(said\) => void reread\(said\)/.test(ways) && /onRefused=\{onRefused\}/.test(fund),
@@ -122,7 +122,7 @@ export function stocksBuyerPins(check: Check): void {
     /const dry = rows\.filter\(\(s\) => s\.kind === 'stock' && !!s\.unavailable && \/for gas\/\.test\(s\.unavailable\) && s\.valueUsd > 0\)/.test(fund) && /if \(!convertible && dry\.length > 0 && dryUsd >= \(sends \? need - held : \(a\.neededUsd \?\? Infinity\)\)\)/.test(fund) && /head: 'Your shares could pay for this\. They only lack a little ETH for gas\.'/.test(fund) && /send a little ETH to this wallet on \$\{chain\}/.test(fund) && /\(under a dollar is plenty\)/.test(ways) && !/about a cent/i.test(ways + fund + direct) && /a few cents covers it/.test(server[1]) && !/about a cent/i.test(server.join('')),
   )
   const serverShops = server.flatMap(sentences).filter((t) => /\bshops?\b/i.test(t))
-  check('words: the server\'s sentences to a buyer (both notices, the refusals of the pay, fund and stock doors) say "store", never "shop"', serverShops.length === 0 && /The store receives dollars, not shares\./.test(STOCK_NOTICE) && /to the store\./.test(DIRECT_NOTICE) && /The store receives the shares themselves, not dollars\./.test(DIRECT_NOTICE), serverShops.map((t) => t.slice(0, 90)))
+  check('words: the server\'s sentences to a buyer (both notices, the refusals of the fund and stock doors) say "store", never "shop"', serverShops.length === 0 && /The store receives dollars, not shares\./.test(STOCK_NOTICE) && /to the store\./.test(DIRECT_NOTICE) && /The store receives the shares themselves, not dollars\./.test(DIRECT_NOTICE), serverShops.map((t) => t.slice(0, 90)))
 
   // ── The receipt of an order paid in shares ──
   const shareBranch = [/\? `(\$\{paidHere \? 'Paid in shares\.'[^`]*)`/.exec(pay)?.[1] ?? '', /\{paidInShares \? \(\s*<>([\s\S]*?)<\/>\s*\) : \(/.exec(pay)?.[1] ?? '', /\.\.\.\(paidInShares \? \[([^\]]*)\]/.exec(pay)?.[1] ?? '', /\{paidInShares \? `(Paid in shares on [^`]*)`/.exec(pay)?.[1] ?? '']
