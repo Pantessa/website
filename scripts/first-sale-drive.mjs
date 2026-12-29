@@ -314,6 +314,14 @@ async function toPayout(t, W, way, name) {
   await t.screen(`${way} way, the payout`)
   await t.shot(`${way}-03-payout`)
   check(`${W}: "Open my store" takes a real press`, await t.press('[data-cko-create]'))
+  // Where the server offers tokenized stocks, one screen comes first: what the store has, and one choice, left off.
+  const at = await t.until(`['choice', 'keys', 'link'].includes(${PAGE}) ? ${PAGE} : null`, 20000)
+  check(`${W}: the first run's screen about tokenized stocks is there only while the switch is on`, (at === 'choice') === (stocksOn === true), `${at} ${stocksOn}`)
+  if (at === 'choice') {
+    await t.screen(`${way} way, the stocks choice`)
+    await t.shot(`${way}-03b-stocks-choice`)
+    check(`${W}: "Leave it off and go on" takes a real press`, (await t.ev(`${Q('[data-cko-accept-stocks]')}?.getAttribute('data-cko-accept-stocks')`)) === 'off' && (await t.press('[data-cko-stocks-skip="skip"]')))
+  }
 }
 
 async function linksWay(width) {
