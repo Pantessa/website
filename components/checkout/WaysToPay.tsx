@@ -271,7 +271,9 @@ export default function WaysToPay({
   // The stock door refused to price the pick (the shares' price moved, or the wallet's gas did): the list on screen is
   // older than the door's answer. Read the wallet again, fresh, then plan the SAME pick from that reading, so the rows,
   // the plan and the words agree. A pick is planned from the reading before it, which is why the fresh read comes first.
-  // Both are the list's own request: the wallet's address and which rows are picked, nothing else.
+  // Both are the list's own request: the wallet's address and which rows are picked, nothing else. A row the fresh
+  // reading no longer offers is not picked again; if none of the pick is left, the list starts over and the notice is
+  // asked for again, so a different holding is never sent on an old tick.
   const reread = async (said: string) => {
     const mine = ++turn.current
     const kept = [...ticked]
@@ -279,7 +281,9 @@ export default function WaysToPay({
     setNote(said)
     let data = await ask({})
     if (mine !== turn.current) return
-    if (data?.sources && kept.length > 0) data = await ask({ select: kept })
+    const still = kept.filter((id) => data?.sources?.some((s) => s.id === id && !s.unavailable))
+    if (data?.sources && still.length > 0) data = await ask({ select: still })
+    else setNoticeSeen(false)
     if (mine !== turn.current) return
     heard.current?.(data && (data.sources || data.available === false) ? data : null)
     if (!data || !data.sources) {
@@ -289,8 +293,9 @@ export default function WaysToPay({
     }
     setAnswer(data)
     setState('ready')
-    // The list now says in its own words, from this reading, that the pick does not cover: the door's sentence would say it twice.
-    if (data.plan?.kind === 'short' && !nothingOf(data)) setNote(null)
+    // The list now says in its own words, from this reading, that the same pick does not cover: the door's sentence
+    // would say it a second time, from an older reading.
+    if (data.plan?.kind === 'short' && still.length === kept.length) setNote(null)
   }
 
   const start = async () => {
@@ -371,7 +376,7 @@ export default function WaysToPay({
       {/* Gas is missing on the shares' own chain: what to do about it, under the server's reason. */}
       {s.unavailable && s.kind === 'stock' && /for gas/.test(s.unavailable) ? (
         <p className="cko__sourcewhy cko__sourcehelp" data-cko-gas-help>
-          Your shares are fine and nothing was sent. To use them here, send a little ETH to this wallet on {s.chain}, then reload this page.
+          Your shares are fine and nothing was sent. To use them here, send a little ETH to this wallet on {s.chain} (under a dollar is plenty), then reload this page.
         </p>
       ) : null}
     </li>
@@ -411,7 +416,7 @@ export default function WaysToPay({
     ) : null
   const legSum = sending ? (
     <p className="cko__fine" data-cko-fund-sum>
-      Nothing is sold or converted: the store receives the shares themselves. {quotedLegs ? 'The number of shares above was set when you pressed, at the price read then: it is the number your wallet is asked to send.' : 'The number of shares is set when you press, at the latest price read, so it can differ a little from the number above. Your wallet shows the exact number before you confirm.'} Sending costs a small network fee in ETH on Robinhood Chain, about a cent, paid from this wallet. {legs.length > 1 ? `In your wallet: ${legs.length} approvals (nothing moves yet), one signature, then one transaction that moves all the shares together, or none of them.` : 'One transaction to confirm in your wallet.'}
+      Nothing is sold or converted: the store receives the shares themselves. {quotedLegs ? 'The number of shares above was set when you pressed, at the price read then: it is the number your wallet is asked to send.' : 'The number of shares is set when you press, at the latest price read, so it can differ a little from the number above. Your wallet shows the exact number before you confirm.'} Sending costs a small network fee in ETH on Robinhood Chain, paid from this wallet: a few cents of ETH there is enough. {legs.length > 1 ? `In your wallet: ${legs.length} approvals (nothing moves yet), one signature, then one transaction that moves all the shares together, or none of them.` : 'One transaction to confirm in your wallet.'}
     </p>
   ) : plan?.kind === 'legs' ? (
       <p className="cko__fine" data-cko-fund-sum>

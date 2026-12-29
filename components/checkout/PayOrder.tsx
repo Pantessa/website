@@ -362,7 +362,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
   const receiptText = [
     `Paid to ${order.merchant}`,
     ...(whatFor ? [`For: ${whatFor}`] : []),
-    ...(paidInShares ? [`Price: ${fiat}`, `Paid with: ${got} on ${gotChain} (shares as they are, worth $${order.amountUsdc} at the prices read when it was paid; nothing was sold)`] : [`Amount: ${fiat} (${got} on ${gotChain})`]),
+    ...(paidInShares ? [`Price: ${fiat}`, `Paid with: ${got} on ${gotChain} (shares as they are, worth $${order.amountUsdc} at the prices read when pay was pressed; nothing was sold)`] : [`Amount: ${fiat} (${got} on ${gotChain})`]),
     ...(paidWhen ? [`When: ${paidWhen}`] : []),
     `Order: ${order.id}`,
     ...(txUrl ? [`Transaction: ${txUrl}`] : []),
@@ -540,7 +540,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
                     <span className="mono">
                       {got} on {gotChain}
                     </span>
-                    <span className="cko__rownote">Shares as they are, worth ${order.amountUsdc} at the prices read when it was paid. Nothing was sold, and the store received the shares themselves.</span>
+                    <span className="cko__rownote">Shares as they are, worth ${order.amountUsdc} at the prices read when pay was pressed. Nothing was sold, and the store received the shares themselves.</span>
                   </dd>
                 </div>
               </>

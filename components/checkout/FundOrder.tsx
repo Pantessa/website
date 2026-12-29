@@ -42,12 +42,12 @@ const ORDER_WORDS: Omit<WaysWords, 'lastStep'> = {
       const chain = dry[0].chain
       return {
         head: 'Your shares could pay for this. They only lack a little ETH for gas.',
-        body: `This wallet holds about $${dryUsd.toFixed(2)} of shares on ${chain}, and this order is $${need.toFixed(2)}. ${sends ? 'Sending' : 'Selling'} shares costs a small network fee, paid in ETH on ${chain}, and this wallet holds too little ETH there. Nothing was sent and nothing was charged. To pay with your shares, send a little ETH to this wallet on ${chain} (press the wallet chip at the top to copy its address), then reload this page. Or pay in USDC: this wallet holds ${held.toFixed(2)} USDC on Base and this order needs ${need.toFixed(2)}. Add ${missing} USDC on Base, then press Pay: the wallet is read again. The shares are listed under the button.`,
+        body: `This wallet holds about $${dryUsd.toFixed(2)} of shares on ${chain}, and this order is $${need.toFixed(2)}. ${sends ? 'Sending' : 'Selling'} shares costs a small network fee, paid in ETH on ${chain}, and this wallet holds too little ETH there. Nothing was sent and nothing was charged. To pay with your shares, send a little ETH to this wallet on ${chain} (press the wallet chip at the top to copy its address), then reload this page. To pay in USDC instead, add ${missing} USDC on Base to this wallet, then press Pay.`,
       }
     }
     return {
       head: `This wallet is ${missing} USDC short.`,
-      body: `It holds ${held.toFixed(2)} USDC on Base and this order needs ${need.toFixed(2)}. ${convertible ? (a.direct ? `What else it holds is worth about $${(a.mostUsd ?? 0).toFixed(2)} at the prices just read, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.` : `What else it holds comes to about $${(a.mostUsd ?? 0).toFixed(2)} once converted, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.`) : 'Nothing else it holds can be converted to cover that.'} Nothing was charged. ${usdcWay}${blocked ? ' What it holds and cannot use yet is listed under the button, each with its reason.' : ''}`,
+      body: `It holds ${held.toFixed(2)} USDC on Base and this order needs ${need.toFixed(2)}. ${convertible ? (a.direct ? `What else it holds is worth about $${(a.mostUsd ?? 0).toFixed(2)} at the prices just read, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.` : `What else it holds comes to about $${(a.mostUsd ?? 0).toFixed(2)} once converted, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.`) : 'Nothing else it holds can be converted to cover that.'} ${a.direct ? 'Nothing was charged and no shares were sent.' : 'Nothing was charged.'} ${usdcWay}${blocked ? ' What it holds and cannot use yet is listed under the button, each with its reason.' : ''}`,
     }
   },
   directCost: () => '1 signature, no gas',

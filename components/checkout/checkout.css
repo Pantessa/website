@@ -98,6 +98,8 @@
 
 /* The plan: the picked way, its steps, the one button, the fine print. One flat panel. */
 .cko__plan { padding: 20px; border: 1px solid var(--line); background: var(--surf-1, transparent); text-align: left; }
+/* A pick that does not cover has no plan to draw: no empty box. */
+.cko__plan:empty { display: none; }
 .cko__plan .cko__way { display: block; margin: 0 0 16px; font-size: 17px; line-height: 1.35; text-align: left; }
 .cko__waylabel { display: block; margin: 0 0 6px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-2); }
 .cko__plan .cko__waycost { display: block; margin: 6px 0 0; }

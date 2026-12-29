@@ -199,7 +199,7 @@ export async function quoteDirect(order: OrderRow, merchant: { paused: boolean; 
 
   const read = await readPicked(payer, symbols, env)
   if ('unread' in read) return refuse(503, 'unread', `${read.unread} ${NOTHING_SENT}`)
-  if (!read.gasOk) return refuse(409, 'refused', `This wallet needs a little ETH on ${STOCK_CHAIN_LABEL} to send shares (about a cent covers it). ${NOTHING_SENT}`)
+  if (!read.gasOk) return refuse(409, 'refused', `This wallet needs a little ETH on ${STOCK_CHAIN_LABEL} to send shares (a few cents covers it). ${NOTHING_SENT}`)
   const amountUsd = Number(order.amountAtomic) / 1_000_000
   // The largest holding first: it gives the most, and the last one used gives only what is still missing.
   const holdings = [...read.holdings].sort((a, b) => Number(b.balance) * b.priceUsd - Number(a.balance) * a.priceUsd)
