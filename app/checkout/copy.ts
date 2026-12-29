@@ -14,6 +14,8 @@
 //   · Checkout's price is not decided: quote no fee for it;
 //   · nothing here promises a return, and nothing says a sale is tax-free.
 
+import { STOCKS_GUIDE } from '@/app/docs/checkout/stocks/words'
+
 export const CHECKOUT_PATH = '/checkout'
 export const CHECKOUT_TITLE = 'Pantessa Checkout: take payments in USDC'
 export const CHECKOUT_DESCRIPTION =
@@ -273,6 +275,9 @@ export const CHECKOUT_FAQ_RECEIVE_STOCKS: { q: string; a: string } = {
   q: 'What does the store receive?',
   a: 'USDC on Base, at the store’s own address, whatever the buyer started from. A store that turns on receiving shares as they are may instead be sent the shares themselves, on Robinhood Chain, at the same address. The order and the webhook say which: paidWith is usdc or stock, and received lists what arrived.',
 }
+
+/** The link under the stock paragraph, drawn only while the server lists stocks: the guide at /docs/checkout/stocks. */
+export const CHECKOUT_STOCKS_GUIDE = { href: STOCKS_GUIDE.path, link: 'How to take payments from tokenized stocks' } as const
 
 /** Paying with shares as they are, in steps: one holding is one transaction; several are an approval each, one signature and one transaction. */
 export const CHECKOUT_SHARES_STEPS = 'A buyer sending shares as they are pays a little ETH on Robinhood Chain for the transaction. One holding is one transaction. Several holdings combined take an approval for each, then one signature and one transaction that moves them all or none.'
