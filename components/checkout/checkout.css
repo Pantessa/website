@@ -207,10 +207,34 @@
 /* Under the footer of a paid page: a question to the reader and one link. Small, muted, text only. The link's
    padding gives a thumb room without moving the line. */
 .cko__own { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted-2); }
-.cko__own a { padding: 10px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.cko__own a { padding: 15px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .cko__own a:hover { color: var(--fg); }
 /* On paper the receipt is the page: no chip, no buttons, and nothing that is not the receipt. */
 @media print {
   .ckof__top, .cko__go, .cko__receiptacts, .cko__receipt .cko__fine, .cko__back, .cko__own { display: none !important; }
   .cko__receipt, .cko__receipthead, .cko__tick { border-color: currentColor; color: inherit; }
+}
+
+/* Paying from tokenized stocks, said plainly (2026-12-29). A share row has a line of its own for which of the two
+   things it is (sold for USDC in the buyer's own wallet, or sent as it is), and says what is held in its second line,
+   so the units column is not drawn twice. Flat, tokens only; no new colour. */
+.cko__source label { grid-template-areas: 'mark name held switch' 'mark kind held switch' 'mark meta held switch'; }
+.cko__source .cko__sourcename { align-self: end; }
+.cko__sourcekind { grid-area: kind; font-size: 13px; line-height: 1.4; color: var(--fg); }
+.cko__source[data-cko-source-state='unavailable'] .cko__sourcekind { color: var(--muted-2); }
+.cko__source[data-cko-source-kind] .cko__sourceheld { display: none; }
+.cko__source[data-cko-source-kind] .cko__sourceusd { line-height: 1.5; }
+.cko__sourcehelp { color: var(--muted); }
+.cko__plan .cko__waykind { display: block; margin: 6px 0 0; font-size: 13px; line-height: 1.45; font-weight: 400; color: var(--fg); }
+.cko__blocked { margin: 20px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
+.cko__blockedhead { margin: 0 0 4px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.cko__blocked .cko__sources { margin: 0; }
+.cko__midway { margin: 0 0 16px; padding: 12px; border: 1px solid var(--line); color: var(--fg); text-align: left; }
+.cko__rownote { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+/* A thumb's room (44 px) for the small links of the pay page and its receipt. */
+.ckof .cko__back { padding: 13px 0; margin-top: 8px; }
+.cko__receiptacts .cko__link { min-height: 44px; }
+.cko__notice input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; }
+@media (max-width: 420px) {
+  .cko__source label { grid-template-areas: 'mark name switch' 'mark kind switch' 'mark meta switch'; }
 }

@@ -28,15 +28,21 @@ const ORDER_WORDS: Omit<WaysWords, 'lastStep'> = {
     const need = Number(a.amountUsdc ?? 0)
     const missing = Math.max(0, need - held).toFixed(2)
     const convertible = (a.sources ?? []).some((s) => s.kind !== 'direct' && !s.unavailable)
+    // Something is held that cannot be used yet (shares with no ETH for gas beside them, say): its reason is under it.
+    const blocked = (a.sources ?? []).some((s) => s.kind !== 'direct' && !!s.unavailable)
     return {
       head: `This wallet is ${missing} USDC short.`,
-      body: `It holds ${held.toFixed(2)} USDC on Base and this order needs ${need.toFixed(2)}. ${convertible ? `What else it holds comes to about $${(a.mostUsd ?? 0).toFixed(2)} once converted, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.` : 'Nothing else it holds can be converted to cover that.'} Nothing was charged. Add ${missing} USDC on Base to this wallet (press the wallet chip at the top to copy its address), or connect another wallet. Then press Pay: the wallet is read again.`,
+      body: `It holds ${held.toFixed(2)} USDC on Base and this order needs ${need.toFixed(2)}. ${convertible ? `What else it holds comes to about $${(a.mostUsd ?? 0).toFixed(2)} once converted, and $${(a.neededUsd ?? 0).toFixed(2)} is needed.` : 'Nothing else it holds can be converted to cover that.'} Nothing was charged. Add ${missing} USDC on Base to this wallet (press the wallet chip at the top to copy its address), or connect another wallet. Then press Pay: the wallet is read again.${blocked ? ' What it holds and cannot use yet is listed under the button, each with its reason.' : ''}`,
     }
   },
   directCost: () => '1 signature, no gas',
   thing: 'this order',
-  sumTail: ' Starting holds this price for up to 45 minutes from when the order was made. Every step is delivered to your own wallet, so if one fails your money is still in your wallet and nothing was paid.',
+  sumTail: ' Starting holds this price for up to 45 minutes from when the order was made. The next screen walks you through the steps, and you approve each one in your wallet. Every step is delivered to your own wallet, so if one fails your money is still in your wallet and nothing was paid.',
   startLabel: 'Convert and pay',
+  sellLabel: 'Sell shares and pay',
+  // Which of the two things a share row is. Drawn only on share rows, which the server lists only with its stocks switch on.
+  rowSold: 'Sold for USDC in your own wallet. The store receives USDC.',
+  rowShares: 'Shares as they are. The store receives the shares.',
   shortTail: 'Pick more, or add USDC on Base. Nothing was charged.',
   startFailed: 'The conversion could not be started. Nothing was charged and nothing was sold.',
 }
@@ -49,8 +55,8 @@ export default function FundOrder({ orderId, payer, merchant, onStarted, onPaid,
       payer={payer}
       // The checkout layout: the picked way named above the button, then a few other ways, the rest behind "Show all".
       focused
-      words={{ ...ORDER_WORDS, lastStep: (a) => `Pay ${a.amountUsdc} USDC to ${merchant}`, sendTo: `straight to ${merchant}`, sendLabel: 'Send shares and pay' }}
-      // A shop that takes shares as they are: the picked shares go to it in one transaction (./StockDirect).
+      words={{ ...ORDER_WORDS, lastStep: (a) => `Pay ${a.amountUsdc} USDC to ${merchant}`, sendTo: `straight to ${merchant}`, sendLabel: 'Send shares and pay', planSold: `Sold for USDC in your own wallet. ${merchant} receives USDC, not shares.`, planShares: `Shares as they are. Nothing is sold: ${merchant} receives the shares themselves.` }}
+      // A store that takes shares as they are: the picked shares go to it in one transaction (./StockDirect).
       send={({ selected, noticeSeen, frozen, label, className }) => <StockDirect orderId={orderId} payer={payer} merchant={merchant} selected={selected} noticeSeen={noticeSeen} disabled={frozen} label={label} className={className} onPaid={(tx) => onPaid?.(tx)} />}
       onAnswer={(a) => {
         if (a?.sources) onWays?.(a.coverable === false ? 0 : a.sources.filter((s) => s.kind !== 'direct' && !s.unavailable).length)

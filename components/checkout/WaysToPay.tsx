@@ -90,6 +90,15 @@ export interface WaysWords {
   /** After "Send about 0.12 AAPL on Robinhood Chain (about $40.00) ": "to Casa Azul". */
   sendTo?: string
   sendLabel?: string
+  /** The start button of a plan that sells shares ("Sell shares and pay"). */
+  sellLabel?: string
+  /** Which of the two things a share row is, in the host's words: sold for USDC in the buyer's own wallet... */
+  rowSold?: string
+  /** ...or sent as they are, to a store that takes shares. */
+  rowShares?: string
+  /** The same, under the picked way's name over the button. */
+  planSold?: string
+  planShares?: string
 }
 
 const usd = (v: number | undefined) => `$${(v ?? 0).toFixed(2)}`
@@ -203,8 +212,13 @@ export default function WaysToPay({
   const sources = listed.filter((s) => s.kind !== 'direct')
   const ticked = new Set(answer.selected ?? [])
   const usable = sources.filter((s) => !s.unavailable)
+  // Drawn under "nothing here can pay", so a holding that only lacks gas is not passed over in silence.
+  const blocked = sources.filter((s) => !!s.unavailable)
   const sending = plan?.kind === 'send'
   const legs = plan?.kind === 'legs' || sending ? (plan.legs ?? []) : []
+  // Words only: does the plan sell shares (a share leg of a conversion plan), and is that all it does?
+  const soldLeg = sending ? undefined : legs.find((l) => l.kind === 'stock' && !l.gas)
+  const sellsOnly = !!soldLeg && legs.filter((l) => !l.gas).every((l) => l.kind === 'stock')
   const buffer = answer.buffer ? `${Math.round(answer.buffer.pct * 100)}% (at least ${usd(answer.buffer.minUsd)})` : 'a little'
   const heldCovers = (plan?.heldUsd ?? 0) >= Number(answer.amountUsdc ?? Infinity)
   const reading = state === 'reading'
@@ -239,12 +253,20 @@ export default function WaysToPay({
     onAsk(data.ask)
   }
 
+  // A share row says what is held and what it is worth in its own line (a phone has no room for the units column).
+  const holds = (s: WaySource) => `Holds ${units(s.balance)} ${s.symbol}, worth ${usd(s.valueUsd)}`
   const meta = (s: WaySource) =>
     s.unavailable
-      ? 'not usable'
+      ? s.kind === 'stock' && s.valueUsd > 0
+        ? `${holds(s)} · cannot pay yet`
+        : 'not usable'
       : s.direct
-        ? `${usd(s.valueUsd)} · ${s.alone ? 'covers it · 1 transaction' : 'covers part'} · sends shares`
-        : `${usd(s.valueUsd)} · ${s.alone ? `covers it · ${s.signatures} signatures, about ${s.minutes} min` : 'covers part'}${s.kind === 'stock' ? ' · sells shares' : ''}`
+        ? `${holds(s)} · ${s.alone ? 'covers it · 1 transaction' : 'covers part'}`
+        : s.kind === 'stock'
+          ? `${holds(s)} · ${s.alone ? `covers it · ${s.signatures} signatures, about ${s.minutes} min in all` : 'covers part'}`
+          : `${usd(s.valueUsd)} · ${s.alone ? `covers it · ${s.signatures} signatures, about ${s.minutes} min` : 'covers part'}`
+  // Which of the two things a share row is: sold for USDC in the buyer's own wallet, or sent as it is.
+  const rowKind = (s: WaySource) => (s.kind !== 'stock' ? null : s.direct ? (words.rowShares ?? 'Shares as they are. Nothing is sold.') : (words.rowSold ?? 'Sold for USDC in your own wallet.'))
 
   // A row's mark: the holding's own art with its chain's badge on the corner. The chain's key is the row id's prefix.
   const mark = (s: WaySource) => {
@@ -270,31 +292,42 @@ export default function WaysToPay({
         <span className="cko__sourcename">
           {s.symbol} <em>on {s.chain}</em>
         </span>
-        <span className="cko__sourceusd mono">{heldCovers ? `${usd(s.valueUsd)} · covers it · ${words.directCost(s)}` : sending ? `${usd(s.valueUsd)} · not used` : `${usd(s.valueUsd)} · used first`}</span>
+        <span className="cko__sourceusd mono">{heldCovers ? `${usd(s.valueUsd)} · covers it · ${words.directCost(s)}` : sending ? `${usd(s.valueUsd)} · not used while shares are picked` : `${usd(s.valueUsd)} · used first`}</span>
       </label>
     </li>
   )
   const sourceRow = (s: WaySource) => (
-    <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={s.unavailable ? 'unavailable' : ticked.has(s.id) ? 'on' : 'off'}>
+    <li key={s.id} className="cko__source" data-cko-source={s.id} data-cko-source-state={s.unavailable ? 'unavailable' : ticked.has(s.id) ? 'on' : 'off'} data-cko-source-kind={s.kind === 'stock' ? (s.direct ? 'shares' : 'sold') : undefined}>
       <label>
         {mark(s)}
         <input type="checkbox" role="switch" className="cko__switch" checked={ticked.has(s.id)} disabled={!!s.unavailable || frozen} onChange={() => toggle(s)} />
         <span className="cko__sourcename">
           {s.symbol} <em>on {s.chain}</em>
         </span>
+        {rowKind(s) ? (
+          <span className="cko__sourcekind" data-cko-source-says>
+            {rowKind(s)}
+          </span>
+        ) : null}
         <span className="cko__sourceheld mono">
           {units(s.balance)} {s.symbol}
         </span>
         <span className="cko__sourceusd mono">{meta(s)}</span>
       </label>
       {s.unavailable && <p className="cko__sourcewhy">{s.unavailable}</p>}
+      {/* Gas is missing on the shares' own chain: what to do about it, under the server's reason. */}
+      {s.unavailable && s.kind === 'stock' && /for gas/.test(s.unavailable) ? (
+        <p className="cko__sourcewhy cko__sourcehelp" data-cko-gas-help>
+          Your shares are fine and nothing was sent. To use them here, send a little ETH to this wallet on {s.chain} (under a dollar is enough), then reload this page.
+        </p>
+      ) : null}
     </li>
   )
   const legList = sending ? (
     <ol className="cko__legs" data-cko-legs={legs.length} data-cko-send>
       {legs.map((l) => (
         <li key={l.sourceId}>
-          Send about {l.amount} {l.symbol} on {l.chain} (about {usd(l.usd)}) {words.sendTo ?? 'to the shop'}
+          Send about {l.amount} {l.symbol} on {l.chain}, worth about {usd(l.usd)}, {words.sendTo ?? 'to the store'}
         </li>
       ))}
     </ol>
@@ -307,7 +340,7 @@ export default function WaysToPay({
             </li>
           ) : (
             <li key={l.sourceId}>
-              {l.kind === 'stock' ? 'Sell' : 'Convert'} {l.amount} {l.symbol} on {l.chain} (about {usd(l.usd)}) into USDC on Base, in your own wallet
+              {l.kind === 'stock' ? `Sell ${l.amount} ${l.symbol} on ${l.chain} for about ${usd(l.usd)} of USDC. The USDC arrives on Base, in your own wallet` : `Convert ${l.amount} ${l.symbol} on ${l.chain} (about ${usd(l.usd)}) into USDC on Base, in your own wallet`}
             </li>
           ),
         )}
@@ -316,11 +349,11 @@ export default function WaysToPay({
     ) : null
   const legSum = sending ? (
     <p className="cko__fine" data-cko-fund-sum>
-      Nothing is sold or converted: the shop receives the shares. The exact amount is priced when you press, from the last price read for each share, and it needs a little ETH on Robinhood Chain for gas. {legs.length > 1 ? `About ${plan?.signatures} steps in your wallet; the shares all move in one transaction, or none do.` : 'One transaction.'}
+      Nothing is sold or converted: the store receives the shares themselves. The number of shares is set when you press, at the latest price read, so it can differ a little from the number above. Your wallet shows the exact number before you confirm. Sending costs a small network fee in ETH on Robinhood Chain, about a cent, paid from this wallet. {legs.length > 1 ? `In your wallet: ${legs.length} approvals (nothing moves yet), one signature, then one transaction that moves all the shares together, or none of them.` : 'One transaction to confirm in your wallet.'}
     </p>
   ) : plan?.kind === 'legs' ? (
       <p className="cko__fine" data-cko-fund-sum>
-        Converts about {usd(plan.coveredUsd)} to cover {heldCovers ? words.thing : `the ${usd(plan.shortUsd)} missing`} plus {buffer} for fees and price moves. What is left over stays in your wallet as USDC. About {plan.signatures} signatures and {plan.minutes} minutes.{words.sumTail}
+        {sellsOnly ? `Sells about ${usd(plan.coveredUsd)} of your shares` : `Converts about ${usd(plan.coveredUsd)}`} to cover {heldCovers ? words.thing : `the ${usd(plan.shortUsd)} missing`} plus {buffer} for fees and price moves. What is left over stays in your wallet as USDC. About {plan.signatures} signatures in your wallet and about {plan.minutes} minutes from start to finish.{soldLeg ? ` The sale's steps on ${soldLeg.chain} use a little of your ETH there for gas.` : ''}{words.sumTail}
       </p>
     ) : null
   const notice =
@@ -334,7 +367,7 @@ export default function WaysToPay({
     (send?.({ selected: [...ticked], noticeSeen, frozen: frozen || (!!answer.notice && !noticeSeen), label: words.sendLabel ?? 'Send shares and pay', className: startClassName }) ?? null)
   ) : plan?.kind === 'legs' ? (
       <button type="button" className={startClassName} data-cko-fund-start disabled={frozen || (!!answer.notice && !noticeSeen)} onClick={() => void start()}>
-        {state === 'starting' ? 'Starting...' : words.startLabel}
+        {state === 'starting' ? 'Starting...' : soldLeg ? (words.sellLabel ?? words.startLabel) : words.startLabel}
       </button>
     ) : null
   const shortNote = (where: 'above' | 'below') =>
@@ -364,7 +397,9 @@ export default function WaysToPay({
           : []
     const joined = pickedNames.length <= 1 ? (pickedNames[0] ?? '') : `${pickedNames.slice(0, -1).join(', ')} and ${pickedNames.at(-1)}`
     // A plain payment's cost is said under its own button (the host's fine print); a plan's is said here.
-    const cost = sending ? (legs.length > 1 ? `${plan?.signatures} steps, one transaction` : '1 transaction') : plan?.kind === 'legs' ? `${plan.signatures} signatures, about ${plan.minutes} min` : ''
+    const cost = sending ? (legs.length > 1 ? `${plan?.signatures} steps in your wallet, then one transaction moves the shares` : '1 transaction in your wallet') : plan?.kind === 'legs' ? `${plan.signatures} signatures in your wallet, about ${plan.minutes} min from start to finish` : ''
+    // Which of the two things it is, said under the name: shares as they are, or sold for USDC in the buyer's own wallet.
+    const planKind = sending ? (words.planShares ?? 'Shares as they are. Nothing is sold.') : soldLeg ? (words.planSold ?? 'Sold for USDC in your own wallet.') : ''
     // The rows: the picked ones first, then the others in the server's order (usable before unusable), MORE_WAYS of
     // them unless "Show all" was pressed. A picked row is never hidden.
     const pickedRow = (s: WaySource) => (s.kind === 'direct' ? (heldCovers ? ticked.size === 0 : !sending) : ticked.has(s.id))
@@ -383,6 +418,11 @@ export default function WaysToPay({
           {joined ? (
             <p className="cko__way" data-cko-way>
               <span className="cko__waylabel mono">Pay with</span> <strong>{joined}</strong>
+              {planKind ? (
+                <span className="cko__waykind" data-cko-way-kind={sending ? 'shares' : 'sold'}>
+                  {planKind}
+                </span>
+              ) : null}
               {cost ? <span className="cko__waycost mono">{cost}</span> : null}
             </p>
           ) : null}
@@ -436,6 +476,12 @@ export default function WaysToPay({
 
       {/* USDC on Base is the way picked (or nothing else can pay, and a wallet topped up since can still press). */}
       {(plan?.kind === 'direct' || nothing) && children}
+      {nothing && blocked.length > 0 ? (
+        <div className="cko__blocked" data-cko-blocked={blocked.length}>
+          <p className="cko__blockedhead">Also in this wallet, and not usable yet:</p>
+          <ul className="cko__sources">{blocked.map(sourceRow)}</ul>
+        </div>
+      ) : null}
 
       {(plan?.kind === 'legs' || sending) && (
         <>

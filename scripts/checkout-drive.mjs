@@ -741,7 +741,8 @@ try {
       await goto(`${BASE}/pay/${so.id}`)
       await until(`document.querySelector('[data-cko-wallet="connected"]') ? 1 : null`, 40000)
       const kind = await until(`${FUNDKIND} === 'send' ? ${TEXT} : null`, 30000)
-      check('S: the pay page opens on "Pay with AAPL on Robinhood Chain" and says nothing is sold', !!kind && /Pay with\s+AAPL on Robinhood Chain/i.test(kind.replace(/\n/g, ' ')) && kind.includes('Nothing is sold or converted') && kind.includes('sends shares'), String(kind).slice(0, 200))
+      // RE-PINNED 2026-12-29 (squad stocks, lane buyer): the share row and the plan now say "Shares as they are" in a line of their own; the row's old tail "sends shares" is gone.
+      check('S: the pay page opens on "Pay with AAPL on Robinhood Chain" and says nothing is sold', !!kind && /Pay with\s+AAPL on Robinhood Chain/i.test(kind.replace(/\n/g, ' ')) && kind.includes('Nothing is sold or converted') && kind.includes('Shares as they are'), String(kind).slice(0, 200))
       check('S: the send button waits for the notice', (await ev(`${SENDB}?.disabled`)) === true)
       await shot('checkout-S-send.png')
       check('S: the notice takes a real press', await press(NOTICE))
