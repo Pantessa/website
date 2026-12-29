@@ -2436,8 +2436,11 @@ model CheckoutOrder {
   webhookAttempts    Int       @default(0) @map("webhook_attempts")
   webhookLastAt      DateTime? @map("webhook_last_at") @db.Timestamptz(6)
   webhookDeliveredAt DateTime? @map("webhook_delivered_at") @db.Timestamptz(6)
-  /// When the owner's paid email was taken up (lib/checkout/paid-mail). Set once, whether or not an email went out.
+  /// When the owner's paid email was first taken up (lib/checkout/paid-mail). Set once, whether or not an email went out.
   paidMailAt         DateTime? @map("paid_mail_at") @db.Timestamptz(6)
+  /// How many times that email was tried, and when it may be tried again (null: nothing is owed).
+  paidMailTries      Int       @default(0) @map("paid_mail_tries")
+  paidMailRetryAt    DateTime? @map("paid_mail_retry_at") @db.Timestamptz(6)
   /// Step 3: when the buyer started converting holdings into USDC. Set once; the hold was extended then.
   fundingAt          DateTime? @map("funding_at") @db.Timestamptz(6)
   fundingPayer       String?   @map("funding_payer")
