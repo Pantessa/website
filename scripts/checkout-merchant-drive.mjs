@@ -368,7 +368,7 @@ async function runStocks(width) {
   await send('Page.reload', {}, sessionId)
   const row = String((await until(`${PAGE} === 'store' && ${Q('[data-checkout-order="paid"]')}?.innerText || null`, 30000)) ?? '')
   const tx = await ev(`[...${Q('[data-checkout-order="paid"]')}.querySelectorAll('a')].find((a) => a.innerText === 'Transaction')?.href ?? null`)
-  check(`${W}: the order's row calls the USDC figure its price, says what arrived and what it was worth when paid, and that no USDC was sent`, /Paid/.test(row) && /Price 43\.00 USDC/.test(row) && /Arrived: 0\.1234 AAPL on Robinhood Chain \(worth 22\.04 USD when paid\) \+ 0\.03125 SPY on Robinhood Chain \(worth 20\.96 USD when paid\)/.test(row) && /Paid in shares\. No USDC was sent for this order\./.test(row), row.replace(/\n+/g, ' | ').slice(0, 300))
+  check(`${W}: the order's row calls the USDC figure its price, says what arrived and what it was worth at the price read for this payment, and that no USDC was sent`, /Paid/.test(row) && /Price 43\.00 USDC/.test(row) && /Arrived: 0\.1234 AAPL on Robinhood Chain \(worth 22\.04 USD at the price read for this payment\) \+ 0\.03125 SPY on Robinhood Chain \(worth 20\.96 USD at the price read for this payment\)/.test(row) && /Paid in shares\. No USDC was sent for this order\./.test(row), row.replace(/\n+/g, ' | ').slice(0, 300))
   check(`${W}: its transaction link goes to the Robinhood Chain explorer`, tx === `https://robinhoodchain.blockscout.com/tx/${paid.txHash}`, String(tx))
   await ev(`${Q('[data-cko-seat="orders"]')}?.scrollIntoView({ block: 'start' })`)
   await sleep(200)
@@ -376,12 +376,12 @@ async function runStocks(width) {
   const csv = String(await ev(`fetch('/api/checkout/merchant/export', { cache: 'no-store' }).then((r) => r.text())`))
   const [head, ...lines] = csv.replace(/^\uFEFF/, '').trim().split('\r\n').map((l) => l.split(','))
   const cell = (name) => lines.find((l) => l[0] === paid.id)?.[head.indexOf(name)]
-  check(`${W}: the orders file: no USDC received, the shares with what they were worth when paid, and Robinhood Chain`, cell('USDC received') === '' && cell('Other tokens received') === '0.1234 AAPL (22.04 USD when paid) + 0.03125 SPY (20.96 USD when paid)' && cell('Chain') === 'Robinhood Chain' && cell('Amount') === '43.00' && cell('Status') === 'paid', JSON.stringify(lines.find((l) => l[0] === paid.id)))
+  check(`${W}: the orders file: no USDC received, the shares with what they were worth at the price read for this payment, and Robinhood Chain`, cell('USDC received') === '' && cell('Other tokens received') === '0.1234 AAPL (22.04 USD at the price read for this payment) + 0.03125 SPY (20.96 USD at the price read for this payment)' && cell('Chain') === 'Robinhood Chain' && cell('Amount') === '43.00' && cell('Status') === 'paid', JSON.stringify(lines.find((l) => l[0] === paid.id)))
   if (MAIL_FILE) {
     for (let i = 0; i < 40 && mails().length === 0; i++) await sleep(250)
     const mail = mails()[0] ?? { subject: '', text: '' }
     console.log(`   email subject: ${mail.subject}\n${String(mail.text).split('\n').map((l) => `   | ${l}`).join('\n')}`)
-    check(`${W}: one email: its subject names the shares and no USDC; it gives the price, what arrived, what it was worth when paid, and says no USDC was sent`, mails().length === 1 && /^Test order paid: 0\.1234 AAPL on Robinhood Chain \+ 0\.03125 SPY on Robinhood Chain/.test(mail.subject) && !/USDC/.test(mail.subject) && mail.text.includes('Order price: 43.00 USDC') && mail.text.includes('Arrived: 0.1234 AAPL on Robinhood Chain + 0.03125 SPY on Robinhood Chain') && mail.text.includes('Worth when paid: AAPL 22.04 USD + SPY 20.96 USD') && !/^Amount:/m.test(mail.text), `${mails().length} ${mail.subject}`)
+    check(`${W}: one email: its subject names the shares and no USDC; it gives the price, what arrived, what it was worth at the price read for this payment, and says no USDC was sent`, mails().length === 1 && /^Test order paid: 0\.1234 AAPL on Robinhood Chain \+ 0\.03125 SPY on Robinhood Chain/.test(mail.subject) && !/USDC/.test(mail.subject) && mail.text.includes('Order price: 43.00 USDC') && mail.text.includes('Arrived: 0.1234 AAPL on Robinhood Chain + 0.03125 SPY on Robinhood Chain') && mail.text.includes('Worth at the price read for this payment: AAPL 22.04 USD + SPY 20.96 USD') && !/^Amount:/m.test(mail.text), `${mails().length} ${mail.subject}`)
   } else console.log('   (no CHECKOUT_MAIL_FAKE_FILE: the email was not read)')
 
   // ── 6. Opting out ──

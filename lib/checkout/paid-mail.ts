@@ -72,7 +72,7 @@ export function paidNotice(store: string, o: OrderRow, origin: string): { subjec
     [inShares ? 'Order price' : 'Amount', price],
     ['Arrived', arrived],
     // Shares: what each holding was worth at the price read when the buyer paid, as the order holds it. Not a price now.
-    ...(inShares && worth ? ([['Worth when paid', worth]] as [string, string][]) : []),
+    ...(inShares && worth ? ([['Worth at the price read for this payment', worth]] as [string, string][]) : []),
     ...(what ? ([['For', what]] as [string, string][]) : []),
     ['Order', o.id],
     ['Paid', when(o.paidAt ?? new Date())],

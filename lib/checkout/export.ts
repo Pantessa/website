@@ -38,7 +38,7 @@ const COLUMNS: [string, (o: ExportRow, now: number) => string | null | undefined
   ['Currency', (o) => o.displayCurrency],
   ['USDC received', (o) => arrived(o).filter((r) => r.symbol === 'USDC').map((r) => r.amount).join(' + ')],
   // Shares: how many, and what they were worth in dollars at the price read when the buyer paid (when the order holds it).
-  ['Other tokens received', (o) => arrived(o).filter((r) => r.symbol !== 'USDC').map((r) => `${r.amount} ${r.symbol}${r.worth ? ` (${r.worth} USD when paid)` : ''}`).join(' + ')],
+  ['Other tokens received', (o) => arrived(o).filter((r) => r.symbol !== 'USDC').map((r) => `${r.amount} ${r.symbol}${r.worth ? ` (${r.worth} USD at the price read for this payment)` : ''}`).join(' + ')],
   ['Description', (o) => orderDescription(o) ?? o.linkTitle],
   ['Reference', (o) => o.reference],
   ['Pay link ID', (o) => o.payLinkId],

@@ -64,7 +64,7 @@ export default function OrdersPanel({ merchant: m, orders }: { merchant: Merchan
                     {o.livemode ? null : <span className="mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)]">test</span>}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--muted)]">
-                    {received ? <span data-checkout-order-arrived>Arrived: {received.map((r) => `${r.amount} ${r.symbol}${r.chain ? ` on ${r.chain}` : ''}${inShares && typeof r.valueUsd === 'number' ? ` (worth ${r.valueUsd.toFixed(2)} USD when paid)` : ''}`).join(' + ')}</span> : null}
+                    {received ? <span data-checkout-order-arrived>Arrived: {received.map((r) => `${r.amount} ${r.symbol}${r.chain ? ` on ${r.chain}` : ''}${inShares && typeof r.valueUsd === 'number' ? ` (worth ${r.valueUsd.toFixed(2)} USD at the price read for this payment)` : ''}`).join(' + ')}</span> : null}
                     {inShares ? <span data-checkout-order-shares>{SETTINGS_STOCKS.orderNoUsdc}</span> : null}
                     {o.reference ? <span className="break-all">Your reference: <span className="mono">{o.reference}</span></span> : null}
                     <span className="mono break-all">{o.id}</span>

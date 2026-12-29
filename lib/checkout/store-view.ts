@@ -29,7 +29,8 @@ export const STORE_STOCKS_KEYS = ['offered', 'shares'] as const
 /**
  * `livemode` as an order would carry it. An order is live unless it is one of three things (./spec orderIsInternal):
  * made through the payment double, made on a test network, or made by a call that marked itself as a test run. This
- * asks the same function the same question, so the store read and an order made by the same call always agree.
+ * asks the same function the same question, so the store read and an order made by the same call agree. One case
+ * differs: an order whose body marks itself a test run. A read has no body, so it cannot know that.
  */
 export function livemodeFor(choice: { kind: 'fake' | 'cdp' | 'public'; network: string }, internalRun: boolean): boolean {
   return !orderIsInternal({ internalRun, fake: choice.kind === 'fake', network: choice.network })
