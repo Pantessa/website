@@ -6,6 +6,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/Logo'
+import OwnStoreLine from '@/components/checkout/OwnStoreLine'
 
 interface PublicOrder {
   id: string
@@ -132,6 +133,8 @@ export default function ThanksView({ orderId }: { orderId: string | null }) {
         <p className="ckt__fine">The money went from your wallet straight to {o.merchant}. Pantessa never held it. Keep the order number below if you need to ask {o.merchant} about it. A store picks its own name: Pantessa does not check who a store is.</p>
         {ref}
         <p className="ckt__fine">You can close this page.</p>
+        {/* Paid, and only then: one line for the reader, last on the page. */}
+        <OwnStoreLine className="ckt__own" />
       </Frame>
     )
   }
