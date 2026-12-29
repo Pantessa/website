@@ -36,21 +36,24 @@ order, the same pay page, the same webhook. There are two different outcomes, an
 | \`paidWith\` | \`usdc\` | \`stock\` |
 | \`received\` | One entry: the USDC transfer. | One entry per holding (at most ${MAX_DIRECT_LEGS}), each with \`priceUsd\`, \`priceAsOf\`, \`valueUsd\`. |
 | While the buyer pays | \`status: "open"\` and \`funding: true\` | \`status: "open"\` |
+| What the buyer needs | A few cents of ETH on ${STOCK_CHAIN_LABEL}, for the sale's transactions. | A few cents of ETH on ${STOCK_CHAIN_LABEL}, for the transfer. |
 
 Do:
 
 - Fulfil exactly as before, on the verified \`${WEBHOOK_EVENT}\` event or on a read order with \`status: "paid"\`. Paid is paid, whatever arrived.
+- Fulfil only an order the store's own system made: look the order's \`id\` (or its \`reference\`) up in the store's own records before shipping.
 - Branch the store's RECORDS on \`data.paidWith\`. \`usdc\`: record \`amountUsdc\` of USDC. \`stock\`: record each entry of \`data.received\` (\`symbol\`, \`amountAtomic\`, \`decimals\`, \`valueUsd\`, \`priceAsOf\`, \`txHash\`) and no USDC.
-- To label a pay button truthfully, ask the store: \`GET https://www.pantessa.com/api/checkout/store\` with the same header. \`stocks.offered\`: a buyer can pay from tokenized stocks here. \`stocks.shares\`: this store receives the shares themselves. Any answer that is not 200: say nothing about stocks. Keep the answer for about a minute; do not ask on every page view.
+- To label a pay button truthfully, ask the store: \`GET https://www.pantessa.com/api/checkout/store\` with the same header. \`stocks.offered\`: a buyer can pay from tokenized stocks here. \`stocks.shares\`: this store receives the shares themselves. Any answer that is not 200 with JSON (an error, or a web page from a server that does not have this read yet): say nothing about stocks. Keep the answer for about a minute; do not ask on every page view.
 
 Never:
 
 - Never record USDC for an order whose \`paidWith\` is \`stock\`. \`amountUsdc\` is the order's PRICE in dollars. No USDC moved.
-- Never treat \`funding: true\` as paid. The order is still \`open\`: keep holding the stock or the dates, fulfil nothing.
+- Never treat \`funding: true\` as paid. The order is still \`open\`: keep the goods or the dates held for it, fulfil nothing.
 - Never fulfil on anything but a verified paid event, or a read order that says \`status: "paid"\`.
 - Never do money maths on a display string. \`amount\` is rounded for people. The exact amount is \`amountAtomic\` with \`decimals\`. \`valueUsd\` is rounded to the cent per holding, so several may differ from \`amountUsdc\` by a cent.
 - Never send a field to ask for stocks, shares or a network on an order: there is none. Never try to change the store's setting with the key: it cannot.
-- Never treat \`expired\` as final for an order a buyer was paying in shares: a transfer mined late is still found, and the order then becomes \`paid\` with \`late: true\` on its \`received\` entries.
+- Never treat \`expired\` as final for an order a buyer was paying in shares: a transfer found after the time ran out still makes the order \`paid\`. Its \`received\` entries carry \`late: true\` only when the transfer's block was mined after the order's time ran out.
+- Never use \`livemode\` to decide whether a payment arrived or whether to ship. It marks an order made in a test run or on a test server, and no more.
 - Never tell a buyer what their shares will be worth, and never write tax or investment advice into the store's pages.
 
 Ask the store:
@@ -67,9 +70,10 @@ The \`pantessa\` npm package has the same helpers from version ${STOCKS_HELPERS_
 \`describeReceived\`, \`store.retrieve\`, \`samplePaidEvent\`, \`sampleSharesPaidEvent\`, all from \`pantessa/checkout\`). Run
 \`npm view pantessa version\` first. If it answers anything older than ${STOCKS_HELPERS_FROM}, use the code above and do not import them.
 
-An event of an order paid in shares. It is a sample: \`livemode\` is false, its ids start \`co_sample\`, and the
-transaction and the token contracts do not exist. A handler must never ship anything for \`livemode: false\`, and
-reading this order back answers 404.
+An event of an order paid in shares. It is a sample: its ids start \`co_sample\`, the transaction and the token
+contracts do not exist, and reading this order back answers 404. Tell a sample by that id. \`onPaid\` above stops
+at one before it ships or records anything, so a signed sample posted at a deployed handler answers 200 and does
+nothing. Keep that line. To test the records, call \`recordArrived\` with the sample's \`data\` in the store's own tests.
 
 ${fence('json', GUIDE_SAMPLES.sharesEvent)}
 
@@ -79,7 +83,7 @@ ${fence('js', STOCKS_SNIPPET_TEST_HTTP)}
 
 Not there: no refund call (the store sends back what it received, from its own wallet), no way to try a share payment
 without real shares, no second charge later, no selling of received shares by Pantessa. The buyer needs a little ETH
-on ${STOCK_CHAIN_LABEL} to send shares.
+on ${STOCK_CHAIN_LABEL} for either way, to send shares or to sell them for USDC: a few cents, and under a dollar is plenty.
 
 The full guide: https://www.pantessa.com${STOCKS_GUIDE.path}
 `

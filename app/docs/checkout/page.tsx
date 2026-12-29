@@ -20,6 +20,7 @@ import {
   WEBHOOK_ROUND_GAPS_MIN,
   paidEvent,
   stockSourcesOn,
+  usdcOn,
   type OrderRow,
 } from '@/lib/checkout/spec'
 import {
@@ -75,7 +76,8 @@ const SAMPLE_ROW: OrderRow = {
   merchantId: 'cm_sample',
   payoutAddress: '0x0000000000000000000000000000000000000000',
   network: 'eip155:8453',
-  asset: '',
+  // The USDC contract, as on a real row: the event's received[0].token is read from it.
+  asset: (usdcOn('eip155:8453')?.address ?? '').toLowerCase(),
   amountAtomic: '120500000',
   displayCurrency: 'USD',
   displayAmount: '120.50',
@@ -240,7 +242,7 @@ export default function CheckoutDocsPage() {
             <p>
               Sign in and open <SpineLink href="/dashboard/checkout">/dashboard/checkout</SpineLink>. Give the store
               a name (buyers see it on the pay page), the address on Base you want to be paid at, and, if you want one, a
-              webhook URL. The webhook secret is shown once, when the merchant is made: keep it.
+              webhook URL. The webhook secret is shown once, when the store is made: keep it.
             </p>
           </DocsStep>
           <DocsStep title="Make your secret API key">
@@ -267,10 +269,10 @@ export default function CheckoutDocsPage() {
 
         <h2>The one secret key</h2>
         <p>
-          The key makes and reads orders and pay links for the merchant its wallet owns. It cannot create a merchant,
-          and it can never change where the merchant is paid: that takes your signed-in session on Pantessa and a
+          The key makes and reads orders and pay links for the store its wallet owns. It cannot create a store,
+          and it can never change where the store is paid: that takes your signed-in session on Pantessa and a
           signature from your wallet. A call with no key, or a key that does not act for its owner, answers{' '}
-          <strong>401</strong>. A key whose wallet has no merchant yet answers <strong>403</strong>.
+          <strong>401</strong>. A key whose wallet has no store yet answers <strong>403</strong>.
         </p>
 
         <h2 id="make-an-order">Make an order</h2>
@@ -354,7 +356,7 @@ export default function CheckoutDocsPage() {
           </tbody>
         </table>
         <p>
-          There is no field for the address to be paid. Every order is paid to your merchant&rsquo;s payout address,
+          There is no field for the address to be paid. Every order is paid to your store&rsquo;s payout address,
           copied onto the order when it is made. One key makes at most {ORDERS_PER_KEY_HOURLY} orders an hour.
         </p>
 
@@ -363,8 +365,8 @@ export default function CheckoutDocsPage() {
         <p>
           <code>GET /api/checkout/orders/:id</code> is the record when a webhook is lost.{' '}
           <code>GET /api/checkout/orders</code> lists your orders, newest first, and takes <code>status</code>,{' '}
-          <code>since</code> (a date) and <code>limit</code>{' '}(up to 500, default 100). Another merchant&rsquo;s order
-          answers 404, like one that does not exist.
+          <code>since</code> (a date) and <code>limit</code>{' '}(up to 500, default 100). The list answers{' '}
+          <code>{`{ "orders": [ ... ] }`}</code>. Another store&rsquo;s order answers 404, like one that does not exist.
         </p>
         <DocsFacts
           rows={[
@@ -377,12 +379,13 @@ export default function CheckoutDocsPage() {
         />
         <p>
           An order also carries <code>funding: true</code> while its buyer is converting what they hold into USDC (see
-          below). Its status stays <code>open</code>: keep holding the stock for it.
+          below). Its status stays <code>open</code>: it is not paid yet, so keep the goods or the dates held for it and fulfil
+          nothing.
         </p>
 
         <h2>The pay page and the ways to pay</h2>
         <p>
-          The order&rsquo;s <code>url</code> is <code>/pay/&lt;id&gt;</code>. It shows your merchant&rsquo;s name, the
+          The order&rsquo;s <code>url</code> is <code>/pay/&lt;id&gt;</code>. It shows your store&rsquo;s name, the
           amount and the time left, and nothing else: never your metadata, your reference or your payout address.
         </p>
         <ul>
@@ -426,7 +429,7 @@ export default function CheckoutDocsPage() {
                 <strong>Shares as they are.</strong>{' '}Off until you switch it on in your store&rsquo;s settings. The
                 buyer sends the shares themselves, one holding or up to {MAX_DIRECT_LEGS} together in one transaction,
                 to your same payout address on {STOCK_CHAIN_LABEL}. Nothing is sold, and <code>paidWith</code> is{' '}
-                <code>stock</code>. <code>amountUsdc</code> is still the order&rsquo;s price in dollars, and no USDC
+                <code>stock</code>. <code>amountUsdc</code>{' '}is still the order&rsquo;s price in dollars, and no USDC
                 moved.
               </li>
             </ul>
@@ -522,7 +525,7 @@ export default function CheckoutDocsPage() {
           </li>
           <li>
             <code>PATCH /api/checkout/links/:id</code> with <code>{`{ "active": false }`}</code> closes a link, and{' '}
-            <code>true</code> opens it again. A merchant keeps at most {LINKS_PER_MERCHANT} links.
+            <code>true</code> opens it again. A store keeps at most {LINKS_PER_MERCHANT} links.
           </li>
           <li>
             A link opens at most {LINK_OPENS_IP_HOURLY} times an hour from one connection and {LINK_OPENS_LINK_HOURLY}{' '}
@@ -548,7 +551,7 @@ export default function CheckoutDocsPage() {
             <code>successUrl</code>, <code>cancelUrl</code> and <code>expiresInSeconds</code>. Sign it with an{' '}
             <code>X-Pantessa-Signature</code> header whose v1 is HMAC-SHA256 of{' '}
             <code>&lt;t&gt;.&lt;the request&rsquo;s id&gt;.&lt;body&gt;</code>, with <code>t</code> within{' '}
-            {QUOTE_CLOCK_MIN} minutes of Pantessa&rsquo;s clock.
+            {QUOTE_CLOCK_MIN}{' '}minutes of Pantessa&rsquo;s clock.
           </li>
         </ol>
         <pre>{NODE_QUOTE}</pre>

@@ -29,10 +29,11 @@ export async function storeStocks(): Promise<StoreStocks> {
     headers: { authorization: \`Bearer \${process.env.PANTESSA_API_KEY}\` },
     cache: 'no-store',
   })
-  // Anything but a clean answer: say nothing about stocks on your page.
+  // Anything but a clean answer: say nothing about stocks on your page. That covers an error, and a server
+  // that answers this address with a web page because it does not have the read yet.
   if (!res.ok) return { offered: false, shares: false }
-  const store = (await res.json()) as { stocks?: { offered?: unknown; shares?: unknown } }
-  return { offered: store.stocks?.offered === true, shares: store.stocks?.shares === true }
+  const store = (await res.json().catch(() => null)) as { stocks?: { offered?: unknown; shares?: unknown } } | null
+  return { offered: store?.stocks?.offered === true, shares: store?.stocks?.shares === true }
 }
 
 /** The words for your pay button and the line under it. Change the wording, keep the three cases. */
@@ -114,10 +115,19 @@ export function whatArrived(data: PaidData): string {
 /** Call this from your webhook, after the signature check. */
 export async function onPaid(event: { id: string; data: PaidData }): Promise<void> {
   const { data } = event
+  // A sample event is not a payment: its order id starts co_sample. Answer 200; ship nothing, record nothing.
+  if (data.id.startsWith('co_sample')) return
+
   // 1. Fulfil. Paid is paid, whatever arrived. event.id is the same on every retry: do the work once.
+  // Your fulfilOnce ships only an order your own system made: it looks the order up in your own records first.
   await fulfilOnce(event.id, data.reference)
 
   // 2. Record what ARRIVED.
+  await recordArrived(data)
+}
+
+/** Write down what ARRIVED for a paid order. Your own tests call this one with a sample event's data. */
+export async function recordArrived(data: PaidData): Promise<void> {
   if (paidInShares(data)) {
     // Shares arrived on Robinhood Chain. data.amountUsdc is the order's price: no USDC moved, so book none.
     for (const s of sharesReceived(data)) {
@@ -184,6 +194,10 @@ export const POST = nextWebhookHandler({
   // Called for a verified checkout.order.paid only. event.id is the same on every retry: do the work once.
   onPaid: async (event) => {
     const { data } = event
+    // A sample event is not a payment: its order id starts co_sample. Answer 200; ship nothing, record nothing.
+    if (data.id.startsWith('co_sample')) return
+
+    // Your fulfilOnce ships only an order your own system made: it looks the order up in your own records first.
     await fulfilOnce(event.id, data.reference) // paid is paid, whatever arrived
     console.log('paid', data.id, describeReceived(event)) // a line for a log or an email, never for sums
 
@@ -243,10 +257,12 @@ const res = await fetch(url, {
   headers: { 'content-type': 'application/json', 'x-pantessa-signature': \`t=\${t},v1=\${v1}\` },
   body: raw,
 })
-console.log(res.status, JSON.parse(raw).data.paidWith) // 200 stock, if your handler took it`
+console.log(res.status, JSON.parse(raw).data.paidWith) // 200 stock: your handler verified it, and did nothing with a sample`
 
 /** The same test with the package's sample events. */
-export const STOCKS_SNIPPET_TEST_SDK = `// send-samples.ts: the same test with pantessa 1.4.0 or later. One event paid in USDC, one paid in shares.
+export const STOCKS_SNIPPET_TEST_SDK = `// send-samples.mts: the same test with pantessa 1.4.0 or later. One event paid in USDC, one paid in shares.
+//   PANTESSA_WEBHOOK_SECRET=whsec_... npx tsx send-samples.mts
+// Keep the .mts ending: the file waits at its top level, which a plain .ts file in a CommonJS project cannot.
 import { samplePaidEvent, sampleSharesPaidEvent, signWebhookPayload } from 'pantessa/checkout'
 
 const url = 'http://localhost:3000/api/pantessa/webhook' // your OWN webhook
@@ -260,7 +276,7 @@ for (const event of [samplePaidEvent(), sampleSharesPaidEvent()]) {
     headers: { 'content-type': 'application/json', 'x-pantessa-signature': signature },
     body: raw,
   })
-  console.log(event.data.paidWith, res.status) // usdc 200, then stock 200
+  console.log(event.data.paidWith, res.status) // usdc 200, then stock 200: verified, and nothing done with a sample
 }`
 
 /** Look at what arrived without Pantessa: one read of the token's balance at the payout address. */
@@ -302,6 +318,6 @@ export const STOCKS_SNIPPETS: readonly StocksSnippet[] = [
   { name: 'STOCKS_SNIPPET_ROUTE_HTTP', file: 'webhook-route.ts', lang: 'ts', needs: 'nothing', imports: { '@/lib/pantessa': 'SNIPPET_VERIFY in app/checkout/snippets.ts', '@/lib/pantessa-paid': 'STOCKS_SNIPPET_PAID_HTTP' }, code: STOCKS_SNIPPET_ROUTE_HTTP },
   { name: 'STOCKS_SNIPPET_PAID_SDK', file: 'webhook-route-sdk.ts', lang: 'ts', needs: 'pantessa@1.4.0', code: STOCKS_SNIPPET_PAID_SDK },
   { name: 'STOCKS_SNIPPET_TEST_HTTP', file: 'send-sample.mjs', lang: 'js', needs: 'nothing', code: STOCKS_SNIPPET_TEST_HTTP },
-  { name: 'STOCKS_SNIPPET_TEST_SDK', file: 'send-samples.ts', lang: 'ts', needs: 'pantessa@1.4.0', code: STOCKS_SNIPPET_TEST_SDK },
+  { name: 'STOCKS_SNIPPET_TEST_SDK', file: 'send-samples.mts', lang: 'ts', needs: 'pantessa@1.4.0', code: STOCKS_SNIPPET_TEST_SDK },
   { name: 'STOCKS_SNIPPET_BALANCE', file: 'share-balance.ts', lang: 'ts', needs: 'nothing', code: STOCKS_SNIPPET_BALANCE },
 ]

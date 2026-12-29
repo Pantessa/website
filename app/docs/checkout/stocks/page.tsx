@@ -124,11 +124,12 @@ export default function CheckoutStocksGuide() {
         </li>
         <li>
           Fulfil the same way in both cases. Keep your records from <code>received</code>: when <code>paidWith</code> is{' '}
-          <code>stock</code>, <code>amountUsdc</code> is the order&rsquo;s price, and no USDC moved.
+          <code>stock</code>, <code>amountUsdc</code>{' '}is the order&rsquo;s price, and no USDC moved.
         </li>
         <li>
-          The helpers named here are in the <code>pantessa</code> package from version {STOCKS_HELPERS_FROM}. Every
-          example is also shown with no package at all.
+          Every example is shown first with no package at all. The helpers named here come with version{' '}
+          {STOCKS_HELPERS_FROM} of the <code>pantessa</code> package: check that <code>npm view pantessa version</code>{' '}
+          answers that or later before you use them.
         </li>
       </DocsSummary>
 
@@ -223,7 +224,7 @@ export default function CheckoutStocksGuide() {
           USDC is no longer offered there.
         </p>
         <p>
-          <code>amountUsdc</code> is on every order and means one thing: the order&rsquo;s price in dollars. It is what
+          <code>amountUsdc</code>{' '}is on every order and means one thing: the order&rsquo;s price in dollars. It is what
           arrived only when <code>paidWith</code> is <code>usdc</code>.
         </p>
 
@@ -255,13 +256,18 @@ export default function CheckoutStocksGuide() {
             It takes a few signatures and some minutes. The page says how many before the buyer starts. What the sale
             costs is the buyer&rsquo;s, never your store&rsquo;s: you receive exactly the order&rsquo;s amount.
           </li>
+          <li>
+            <strong>The buyer needs a little ETH on {STOCK_CHAIN_LABEL} for this way too</strong>, to pay for the
+            sale&rsquo;s transactions: a few cents, and under a dollar is plenty. A wallet without it is told so, and
+            nothing is sold.
+          </li>
           <li>If a step stops halfway, the buyer still holds their money, and your order is simply not paid.</li>
         </ul>
         <h3 id="when-the-shares-are-sent-as-they-are">When the shares are sent as they are</h3>
         <ul>
           <li>
-            <strong>The buyer needs a little ETH on {STOCK_CHAIN_LABEL}</strong>{' '}to pay for the transaction. About a
-            cent covers it. A wallet without it is told so, and nothing is sent.
+            <strong>The buyer needs a little ETH on {STOCK_CHAIN_LABEL}</strong>{' '}to pay for the transaction: a few
+            cents, and under a dollar is plenty. A wallet without it is told so, and nothing is sent.
           </li>
           <li>
             One holding is one transaction. Several together, up to {MAX_DIRECT_LEGS}, take an approval for each, then
@@ -273,7 +279,7 @@ export default function CheckoutStocksGuide() {
             stands for the rest of the order&rsquo;s time.
           </li>
           <li>
-            A holding worth less than ${MIN_DIRECT_USD} is not listed, and at least 90 seconds must be left on the
+            A holding worth less than ${MIN_DIRECT_USD}{' '}is listed as too little to send and cannot be picked, and at least 90 seconds must be left on the
             order. An order&rsquo;s time is {ORDER_MINUTES} minutes unless you set <code>expiresInSeconds</code>.
           </li>
         </ul>
@@ -353,7 +359,7 @@ export default function CheckoutStocksGuide() {
             [<code key="o">stocks.offered</code>, 'This server lets a buyer pay from tokenized stocks at all. Sold for USDC, unless the next one is true.'],
             [<code key="s">stocks.shares</code>, 'Your store receives shares as they are: you switched it on, and the server offers stocks.'],
             [<code key="p">paused</code>, 'Your store is not taking payments just now. A paused store keeps its two stock answers.'],
-            [<code key="l">livemode</code>, <span key="lv">What <code>livemode</code> will be on an order this key makes.</span>],
+            [<code key="l">livemode</code>, <span key="lv">False on a test server. On an order it marks one made in a test run or on a test server, and no more: it does not say whether a payment arrived.</span>],
           ]}
         />
         <p>
@@ -420,11 +426,13 @@ export default function CheckoutStocksGuide() {
         </p>
         <p>
           Shares as they are do not extend the order. But a transfer can be mined a little after the time ran out, or
-          never reported by the buyer&rsquo;s browser. Pantessa keeps looking on the chain for {LATE_MINUTES} minutes
-          after an order priced in shares ran out. So such an order can read <code>expired</code> and then become{' '}
-          <code>paid</code>; the webhook goes out then, and its <code>received</code> entries carry{' '}
-          <code>late: true</code>. Decide what your store does in that case before it happens: fulfil anyway, or send
-          the shares back yourself.
+          never reported by the buyer&rsquo;s browser. Pantessa goes on looking on the chain after an order priced in
+          shares ran out: its own scan covers the {LATE_MINUTES} minutes after, and that is not a limit on when a
+          payment can be found. So such an order can read <code>expired</code> and then become <code>paid</code>, and
+          the webhook goes out then. Its <code>received</code> entries carry <code>late: true</code>{' '}only when the
+          transfer&rsquo;s block was mined after the order&rsquo;s time ran out; a transfer mined in time and found
+          afterwards carries no <code>late</code>. Decide what your store does with a payment for an order it had
+          given up on before it happens: fulfil anyway, or send the shares back yourself.
         </p>
 
         <h3 id="4-look-at-what-arrived-from-your-own-code">4. Look at what arrived, from your own code</h3>
@@ -491,13 +499,18 @@ export default function CheckoutStocksGuide() {
             <pre data-snippet="STOCKS_SNIPPET_TEST_HTTP">{STOCKS_SNIPPET_TEST_HTTP}</pre>
             <p>
               With <code>pantessa</code> {STOCKS_HELPERS_FROM} or later the package makes both sample events for you (
-              <code>signWebhookPayload</code> is already in 1.3.0):
+              <code>signWebhookPayload</code> is already in 1.3.0). Its samples have the same keys as the one on this
+              page, with other ids and numbers, so test for the shape and not for a figure:
             </p>
             <pre data-snippet="STOCKS_SNIPPET_TEST_SDK">{STOCKS_SNIPPET_TEST_SDK}</pre>
             <p>
-              A sample says <code>livemode: false</code> and its ids start <code>co_sample</code>, so your code can
-              tell it from a payment: a handler should never ship anything for <code>livemode: false</code>. Reading
-              that order back from Pantessa answers 404, because it does not exist. The dashboard&rsquo;s &ldquo;
+              Tell a sample by its id: it starts <code>co_sample</code>, and reading that order back from Pantessa
+              answers 404, because it does not exist. The handlers on this page skip a sample before they ship or
+              record anything, so a signed sample posted at a deployed handler answers 200 and does nothing. To test
+              your records, call <code>recordArrived</code> with the sample&rsquo;s <code>data</code> in your own
+              tests. Fulfil only an order your own system made: look its id up in your own records before you ship.
+              Do not use <code>livemode</code>{' '}for either check. It marks an order made in a test run or on a test
+              server, and no more. The dashboard&rsquo;s &ldquo;
               {STORE_NEXT.goTest}&rdquo; is a different thing: it sends a <code>{TEST_EVENT}</code> event, which proves
               your webhook address and your signature check, and carries no order.
             </p>
@@ -543,8 +556,8 @@ export default function CheckoutStocksGuide() {
             {MAX_DIRECT_LEGS} holdings can be combined, and an order can be priced in shares at most {MAX_QUOTES} times.
           </li>
           <li>
-            <strong>No shares without gas.</strong>{' '}A buyer with no ETH on {STOCK_CHAIN_LABEL} cannot send shares. They
-            can still pay with USDC.
+            <strong>No shares without gas.</strong>{' '}A buyer with no ETH on {STOCK_CHAIN_LABEL} cannot send shares,
+            and cannot sell them for USDC there either. They can still pay with USDC.
           </li>
           <li>
             <strong>No other network for shares.</strong>{' '}Tokenized stocks are read on {STOCK_CHAIN_LABEL} only, and
