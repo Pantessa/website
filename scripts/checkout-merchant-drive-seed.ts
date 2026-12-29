@@ -3,6 +3,9 @@
 //   --owner              a fresh throwaway owner (an address nobody holds a key to) and a session cookie for it; prints
 //                        one JSON line. The owner has NO store: the drive opens one through the dashboard.
 //   --rows <owner>       what the dashboard made for that owner: the store, its links, its key rows, its deliveries
+//   --order <owner> <description>   an unpaid order of that owner's store with those words; prints its id
+//   --mail <owner> <orderId>        how often the paid email was tried, and when it may be tried again
+//   --mail-due <owner> <orderId>    makes that next try due now (only when one is written down)
 //   --clean <owner>      removes every store of that owner with its orders, links, delivery records and rate buckets,
 //                        and the owner's API keys. Prints the counts.
 import { existsSync, readFileSync } from 'node:fs'
@@ -23,7 +26,7 @@ const big = (_k: string, v: unknown) => (typeof v === 'bigint' ? String(v) : v)
 
 async function main() {
   const { default: prisma } = await import('../lib/db')
-  const [cmd, a] = process.argv.slice(2)
+  const [cmd, a, b] = process.argv.slice(2)
   if (cmd === '--owner') {
     const { SignJWT } = await import('jose')
     const owner = `0x${randomBytes(20).toString('hex')}`
@@ -52,8 +55,20 @@ async function main() {
       const keys = await prisma.apiKey.deleteMany({ where: { ownerAddress: owner } })
       console.log(JSON.stringify({ cleaned: owner, merchants: merchants.count, orders: orders.count, links: links.count, keys: keys.count, deliveries, buckets }))
     }
+  } else if (cmd === '--order' || cmd === '--mail' || cmd === '--mail-due') {
+    const store = await prisma.checkoutMerchant.findFirst({ where: { owner: String(a ?? '').toLowerCase() } })
+    if (!store || !b) throw new Error('an owner with a store, and a second word, are needed')
+    if (cmd === '--order') {
+      const o = await prisma.checkoutOrder.create({ data: { id: `co_${randomBytes(12).toString('hex')}`, merchantId: store.id, payoutAddress: store.payoutAddress, network: 'eip155:8453', asset: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', amountAtomic: '7000000', displayCurrency: 'USD', displayAmount: '7.00', description: b, successUrl: 'https://shop.example/done', expiresAt: new Date(Date.now() + 900_000), isInternal: true } })
+      console.log(JSON.stringify({ id: o.id }))
+    } else {
+      const where = { id: b, merchantId: store.id }
+      if (cmd === '--mail-due') await prisma.checkoutOrder.updateMany({ where: { ...where, paidMailRetryAt: { not: null } }, data: { paidMailRetryAt: new Date(Date.now() - 1000) } })
+      const o = await prisma.checkoutOrder.findFirstOrThrow({ where, select: { paidMailTries: true, paidMailRetryAt: true } })
+      console.log(JSON.stringify({ tries: o.paidMailTries, retryAt: o.paidMailRetryAt }))
+    }
   } else {
-    console.error('usage: --owner | --rows <owner> | --clean <owner>')
+    console.error('usage: --owner | --rows <owner> | --order <owner> <description> | --mail[-due] <owner> <orderId> | --clean <owner>')
     process.exit(1)
   }
   await prisma.$disconnect()

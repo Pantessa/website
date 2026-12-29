@@ -4,7 +4,7 @@ import StartDoor from '@/components/checkout/start/StartDoor'
 import { START, START_DESCRIPTION, START_TITLE } from '@/components/checkout/start/words'
 import { STORE_START_PATH } from '@/lib/checkout/start-path'
 import { stockSourcesOn } from '@/lib/checkout/spec'
-import { SITE_CARD } from '@/lib/og-defaults'
+import { CHECKOUT_START_CARD } from '@/lib/og-defaults'
 import { pageMeta } from '@/lib/page-meta'
 import '@/components/checkout/start/start.css'
 
@@ -17,7 +17,7 @@ import '@/components/checkout/start/start.css'
 
 export const dynamic = 'force-dynamic'
 
-export const metadata: Metadata = pageMeta({ path: STORE_START_PATH, title: START_TITLE, description: START_DESCRIPTION, images: SITE_CARD })
+export const metadata: Metadata = pageMeta({ path: STORE_START_PATH, title: START_TITLE, description: START_DESCRIPTION, images: CHECKOUT_START_CARD })
 
 export default function StartPage() {
   const stocks = stockSourcesOn()

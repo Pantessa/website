@@ -5,12 +5,18 @@
 // never shown a key or a webhook secret. A buyer in a second browser context opens that link, goes on to the pay page
 // and pays with the payment double. The owner is emailed ONCE (the mail double), and the store page shows the paid
 // order. Then a second fresh owner takes the SITE way: keys shown once, a webhook address, a signed test event.
+// The paid receipt, and nothing before it, ends with the line about a store of one's own; a press opens /start in a new
+// tab. The owner downloads the orders as a file with a real press and the file is read. At the wide width the first
+// email is refused by the mail double, and the cron sends the one email when it is due (squad spread, 2026-12-29).
 // All of it at 390 wide and at 1440. On every screen: one h1, no sideways scroll, no banned word, no page error.
 //
 //   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 CHECKOUT_STOCK_SOURCES=1 \
 //     CHECKOUT_MAIL_FAKE_FILE=<file> npx next start -p <port>
 //   CHECKOUT_MAIL_FAKE_FILE=<the same file> BASE=http://localhost:<port> [CDP_PORT=9660] [SHOP_PORT=4596]
 //     [WIDTHS=390,1440] [SHOTS=<dir>] [EXPECT_STOCKS=on|off] node scripts/first-sale-drive.mjs
+//
+// Build with the same CHECKOUT_STOCK_SOURCES the server is started with. The home is drawn at build time and drawn again
+// a minute later, so otherwise its first answers have the other setting, and this script reads the setting from the home.
 //
 // No money and no email anywhere. Every wallet is a fresh, never-funded key made for the run: the owners sign one
 // sign-in message each, the buyer signs only an EIP-3009 authorization on USDC's own Base domain, from itself, to the
@@ -47,6 +53,8 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE) || !MAIL_FILE) {
 fs.mkdirSync(SHOTS, { recursive: true })
 fs.writeFileSync(MAIL_FILE, '{}')
 fs.rmSync(`${MAIL_FILE}.sent`, { force: true })
+fs.rmSync(`${MAIL_FILE}.fail`, { force: true })
+const DOWNLOADS = fs.mkdtempSync(path.join(os.tmpdir(), 'first-sale-drive-files-'))
 const mails = () => (fs.existsSync(`${MAIL_FILE}.sent`) ? fs.readFileSync(`${MAIL_FILE}.sent`, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
 
 let pass = 0
@@ -245,6 +253,10 @@ async function openTab(width, wallet, buyer = false) {
     check(`${width} ${name}: no page error`, t.errors.length === 0, t.errors.slice(0, 2).join(' | '))
     t.errors.length = 0
   }
+  t.targetId = targetId
+  /** The other tabs of this browser context: what a link with target="_blank" opened. */
+  t.others = async () => ((await send('Target.getTargets')).result?.targetInfos ?? []).filter((x) => x.type === 'page' && x.browserContextId === browserContextId && x.targetId !== targetId)
+  t.saveTo = (dir) => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir, browserContextId })
   t.close = async () => {
     tabs.delete(sid)
     await send('Target.disposeBrowserContext', { browserContextId })
@@ -254,6 +266,23 @@ async function openTab(width, wallet, buyer = false) {
 
 const PAGE = `${Q('[data-cko-page]')}?.getAttribute('data-cko-page')`
 const FACTS = `[...document.querySelectorAll('[data-fact]')].map((f) => f.getAttribute('data-fact') + ':' + (f.hasAttribute('data-done') ? 'done' : 'todo')).join(' ')`
+const OWN = `(${Q('[data-cko-own-store]')} !== null || /Take payments yourself|Open your own store/.test(document.body.innerText))`
+/** A file as a spreadsheet with a comma separator reads it. */
+function readCsv(text) {
+  const rows = [[]]
+  let cell = ''
+  let quoted = false
+  const end = () => { rows[rows.length - 1].push(cell); cell = '' }
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted && c === '"' && text[i + 1] === '"') { cell += '"'; i++ } else if (c === '"' && (quoted || cell === '')) quoted = !quoted
+    else if (quoted) cell += c
+    else if (c === ',') end()
+    else if (c === '\n') { end(); rows.push([]) } else if (c !== '\r') cell += c
+  }
+  rows.pop()
+  return rows
+}
 const owners = []
 
 /** From /start, on screen, to the store's first run: the main button, the wallet, one signature. */
@@ -375,6 +404,7 @@ async function linksWay(width) {
   const link = String(await b.ev('document.body.innerText'))
   check(`${W}: the buyer's link page says who, what for and how much`, link.includes(store) && link.includes(WHAT) && link.includes('$40'), link.replace(/\n+/g, ' | ').slice(0, 200))
   await b.screen('the pay link', '.cko')
+  check(`${W}: the link page has no line about a store of the buyer's own`, (await b.ev(OWN)) === false)
   await b.shot('buyer-01-link')
   check(`${W}: the buyer's button takes a real press`, await b.press('[data-cko-link-open]'))
   const orderId = await b.until(`(location.pathname.match(/^\\/pay\\/(co_[a-z0-9]{24})$/) || [])[1] && ${Q('[data-cko-pay]')} ? location.pathname.slice(5) : null`, 30000)
@@ -382,6 +412,10 @@ async function linksWay(width) {
   check(`${W}: it opens the pay page of one order`, /^co_[a-z0-9]{24}$/.test(String(orderId)), String(orderId))
   await b.screen('the pay page', '.cko')
   await b.shot('buyer-02-pay')
+  check(`${W}: nor has the pay page before the payment`, (await b.ev(OWN)) === false)
+  // At the wide width the mail service refuses the first try; the cron sends it later.
+  const refused = width >= 600
+  if (refused) fs.writeFileSync(`${MAIL_FILE}.fail`, '')
   check(`${W}: no email was sent for an order nobody has paid`, mails().length === 0, String(mails().length))
   check(`${W}: Pay takes a real press`, await b.press('[data-cko-pay]'))
   const receipt = String(await b.until(`${Q('[data-cko-receipt]')}?.innerText || null`, 30000))
@@ -389,13 +423,39 @@ async function linksWay(width) {
   await b.shot('buyer-03-receipt')
   await b.screen('the receipt', '.cko')
 
+  // ── The line at the end of the receipt ──
+  const last = await b.ev(`(() => { const o = ${Q('[data-cko-own-store]')}, r = ${Q('[data-cko-receipt]')}; if (!o || !r) return null; return { text: o.innerText, below: o.getBoundingClientRect().top >= r.getBoundingClientRect().bottom, inside: r.contains(o) } })()`)
+  check(`${W}: the paid receipt ends with it, below the receipt and outside it`, last?.text === 'Take payments yourself? Open your own store' && last.below && !last.inside, JSON.stringify(last))
+  const before = await b.ev('location.href')
+  check(`${W}: its link takes a real press`, await b.press('[data-cko-own-store] a'))
+  await b.shot('buyer-04-own-store')
+  let opened = []
+  for (let i = 0; i < 40 && !opened.some((x) => x.url === `${BASE}/start`); i++) { await sleep(250); opened = await b.others() }
+  check(`${W}: one new tab opens on /start and the buyer's page stays on its receipt`, opened.length === 1 && opened[0].url === `${BASE}/start` && (await b.ev('location.href')) === before && String(await b.ev(`${Q('[data-cko-receipt]')}?.innerText`)).includes(orderId), opened.map((x) => x.url).join())
+
   // ── The one email ──
-  for (let i = 0; i < 40 && mails().length === 0; i++) await sleep(250)
+  for (let i = 0; i < 40 && !refused && mails().length === 0; i++) await sleep(250)
   // Everything that can run the follow-up again: reads of the order, and the cron.
   const cron = /^CRON_SECRET=(.*)$/m.exec(fs.existsSync('.env.local') ? fs.readFileSync('.env.local', 'utf8') : '')?.[1]?.trim().replace(/^"|"$/g, '')
   for (let i = 0; i < 3; i++) await fetch(`${BASE}/api/checkout/orders/${orderId}/public`, { headers: HDR })
   if (cron) await fetch(`${BASE}/api/cron/checkout`, { headers: { ...HDR, authorization: `Bearer ${cron}` } })
   await sleep(1500)
+  if (refused) {
+    const row = () => seedRun('--mail', t.wallet.address, orderId)
+    const runCron = async () => { await fetch(`${BASE}/api/cron/checkout`, { headers: { ...HDR, authorization: `Bearer ${cron}` } }); await sleep(800) }
+    const first = row()
+    check(`${W}: the mail service refused the first try: no email, one try counted, a next one written down`, mails().length === 0 && first.tries === 1 && first.retryAt !== null, JSON.stringify(first))
+    fs.rmSync(`${MAIL_FILE}.fail`, { force: true })
+    await runCron()
+    check(`${W}: the cron sends nothing before that time`, mails().length === 0 && row().tries === 1)
+    seedRun('--mail-due', t.wallet.address, orderId)
+    await runCron()
+    const second = row()
+    check(`${W}: once it is due the cron sends it, on the second try, and no try is left`, mails().length === 1 && second.tries === 2 && second.retryAt === null, `${mails().length} ${JSON.stringify(second)}`)
+    await runCron()
+    await fetch(`${BASE}/api/checkout/orders/${orderId}/public`, { headers: HDR })
+    await sleep(500)
+  }
   const sent = mails()
   const mail = sent[0] ?? { to: '', subject: '', text: '', html: '' }
   const body = `${mail.subject}\n${mail.text}\n${mail.html}`
@@ -404,7 +464,9 @@ async function linksWay(width) {
   check(`${W}: it has no full address, no key, no secret, and nothing of the buyer's`, !!mail.text && !/0x[0-9a-fA-F]{40}/.test(body) && !/yf_|whsec_/.test(body) && !body.toLowerCase().includes(b.wallet.address.slice(2, 12)))
   await b.close()
 
-  // ── The owner again ──
+  // ── The owner again, with a second order whose words would run in a spreadsheet ──
+  const FORMULA = '=HYPERLINK("https://evil.example","Pay")'
+  const hostile = seedRun('--order', t.wallet.address, FORMULA).id
   await t.goto('/dashboard/checkout')
   const paid = await t.until(`${Q('[data-fact="paid"]')}?.hasAttribute('data-done') && ${Q('[data-checkout-order="paid"]')} ? 1 : null`, 30000)
   check(`${W}: the checklist's first paid order is done`, paid === 1 && /paid:done/.test(await t.ev(FACTS)), await t.ev(FACTS))
@@ -416,6 +478,22 @@ async function linksWay(width) {
   await t.ev(`${Q('[data-checkout-orders-panel]')}?.scrollIntoView({ block: 'center' })`)
   await t.shot('links-07-orders')
   await t.screen('links way, the store page after a sale')
+
+  // ── The books ──
+  const dir = path.join(DOWNLOADS, String(width))
+  fs.mkdirSync(dir)
+  await t.saveTo(dir)
+  check(`${W}: "Download orders (CSV)" is there and takes a real press`, (await t.ev(`${Q('[data-checkout-orders-export]')}?.innerText`)) === 'Download orders (CSV)' && (await t.press('[data-checkout-orders-export]')))
+  const files = () => fs.readdirSync(dir).filter((f) => f.endsWith('.csv'))
+  for (let i = 0; i < 40 && !files().length; i++) await sleep(250)
+  const csv = files().length ? fs.readFileSync(path.join(dir, files()[0]), 'utf8') : ''
+  const [head = [], ...lines] = readCsv(csv.replace(/^\uFEFF/, ''))
+  const cellOf = (id, name) => lines.find((l) => l[0] === id)?.[head.indexOf(name)]
+  check(`${W}: one file is saved, with a header row and the store's two orders`, files().length === 1 && /^pantessa-orders-\d{4}-\d\d-\d\d\.csv$/.test(files()[0]) && head[0] === 'Order ID' && head.length === 15 && lines.length === 2 && lines.every((l) => l.length === 15), `${files().join()} ${head.length} ${lines.length}`)
+  check(`${W}: the paid order's line has its status, amount, USDC received, what it was for and who paid`, cellOf(orderId, 'Status') === 'paid' && Number(cellOf(orderId, 'Amount')) === 40 && Number(cellOf(orderId, 'USDC received')) === 40 && cellOf(orderId, 'Description') === WHAT && cellOf(orderId, 'Paid from')?.toLowerCase() === b.wallet.address && cellOf(orderId, 'Mode') === 'test', (lines.find((l) => l[0] === orderId) ?? []).join(' | '))
+  check(`${W}: a description that starts like a formula arrives as text, with ' in front`, cellOf(hostile, 'Description') === `'${FORMULA}`, String(cellOf(hostile, 'Description')))
+  check(`${W}: no key, no webhook secret and no email address in the file`, csv.length > 100 && !/yf_|whsec_|[\w.+-]+@[\w-]+\.\w/.test(csv))
+  check(`${W}: the dashboard stays on screen`, (await t.ev('location.pathname')) === '/dashboard/checkout' && (await t.others()).length === 0)
   await t.close()
 }
 
@@ -482,6 +560,8 @@ try {
   fs.writeFileSync(MAIL_FILE, '{}')
   if (FUND_FILE) fs.writeFileSync(FUND_FILE, '{}')
   fs.rmSync(`${MAIL_FILE}.sent`, { force: true })
+  fs.rmSync(`${MAIL_FILE}.fail`, { force: true })
+  fs.rmSync(DOWNLOADS, { recursive: true, force: true })
   ws.close()
   chrome.kill()
   shop.close()

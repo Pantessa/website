@@ -31062,10 +31062,13 @@ async function main() {
     const ogTag = mkHtml.match(/<meta property="og:image" content="([^"]+)"/)?.[1] ?? ''
     const twTag = mkHtml.match(/<meta name="twitter:image" content="([^"]+)"/)?.[1] ?? ''
     check(
-      'markets card: `/` (the splash) carries THE BOARD as og:image + twitter:image (…/opengraph-image, …/twitter-image — the root card, not /story\'s), 1200×630 PNG with an alt that says what the card shows after the claim',
-      /\/opengraph-image/.test(ogTag) && !/\/story\//.test(ogTag) && /\/twitter-image/.test(twTag) && !/\/story\//.test(twTag) &&
+      // RE-PINNED 2026-12-29: `/` opens on Checkout, so it names the Checkout card (lib/og-defaults CHECKOUT_CARD,
+      // app/api/og/checkout) for Open Graph and for X. THE BOARD is still the site card every market page inherits:
+      // the next check reads it at /opengraph-image and /twitter-image, and the board pins after it are unchanged.
+      'markets card: `/` (the splash) carries the Checkout card as og:image + twitter:image (…/api/og/checkout, the same address for both, not /story\'s and not the board), 1200×630 with an alt that says what the card shows',
+      /\/api\/og\/checkout$/.test(ogTag) && !/\/story\//.test(ogTag) && twTag === ogTag &&
         /<meta property="og:image:width" content="1200"/.test(mkHtml) && /<meta property="og:image:height" content="630"/.test(mkHtml) &&
-        /<meta property="og:image:alt" content="Pantessa — The chart that executes\. Stocks 24\/7/.test(mkHtml) && /<meta name="twitter:image:alt" content="Pantessa — The chart that executes\./.test(mkHtml),
+        /<meta property="og:image:alt" content="Pantessa Checkout\. Take payments in USDC\./.test(mkHtml) && /<meta name="twitter:image:alt" content="Pantessa Checkout\. Take payments in USDC\./.test(mkHtml),
       JSON.stringify({ ogTag, twTag }),
     )
     const [mkCard, mkTw] = await Promise.all([fetch(`${BASE}/opengraph-image`), fetch(`${BASE}/twitter-image`)])

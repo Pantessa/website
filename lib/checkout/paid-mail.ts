@@ -3,15 +3,24 @@
 // A store with a server hears of a payment from its webhook. A store that only sends pay links has no server, so its
 // owner is told by email. ./pay upkeep calls mailPaid after the webhook, on an order the database already says is paid.
 //
-// IT TOUCHES NOTHING ABOUT THE PAYMENT. It writes one column (paid_mail_at), never the order's status or its webhook
-// marks, it stops waiting after PAID_MAIL_TIMEOUT_MS, and it never throws.
+// IT TOUCHES NOTHING ABOUT THE PAYMENT. It writes its own three columns (paid_mail_*), never the order's status or its
+// webhook marks, it stops waiting after PAID_MAIL_TIMEOUT_MS, and it never throws.
 //
-// ONCE AN ORDER. paid_mail_at is taken with one conditional UPDATE before anything else happens, so the follow-up of
-// a payment, a read of the order and the cron can all arrive and one of them sends. The mark is never given back: a
-// send that failed may still have been delivered, so the choice here is no email over two. The dashboard is the record.
+// ONCE AN ORDER. Each try is taken with one conditional UPDATE before anything else happens, so the follow-up of a
+// payment, a read of the order and the cron can all arrive and one of them sends.
+//
+// TRIED AGAIN WHEN IT FAILED (2026-12-29). Taking a try also writes down when the next one may start, and an outcome
+// that is final (sent, turned off, nobody to write to) clears that. So a refusal, an error, a timeout and a server that
+// stopped halfway all leave a next try behind, up to PAID_MAIL_TRIES_MAX, and only inside PAID_MAIL_WINDOW_MS.
+//
+// NEVER TWO. A send that timed out may have been delivered, and nobody here can tell. Every try of an order therefore
+// carries the same idempotency key for the same address (paidMailKey): the mail service keeps a key for 24 hours, which
+// is longer than the window, and answers a repeat with the first result instead of a second email. When the words
+// changed between tries (the store was renamed) it refuses the repeat, which is no second email either.
 //
 // WHAT IT NEVER HOLDS: a secret, a link that signs anyone in, the payout address in full, the buyer's wallet at all.
 // Nothing is logged but a failure's class.
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import prisma from '@/lib/db'
 import { sendEmail } from '@/lib/email'
@@ -29,12 +38,20 @@ export interface Mail {
   subject: string
   text: string
   html: string
+  /** The same for every try of one order to one address: the mail service sends it once. */
+  idempotencyKey: string
 }
 
 /** How long a caller waits for the email, the address lookup included. */
 export const PAID_MAIL_TIMEOUT_MS = 8_000
 /** An order paid longer ago than this is not written about: the news is old, and the owner has seen the dashboard. */
 export const PAID_MAIL_WINDOW_MS = 6 * 60 * 60 * 1000
+/** Minutes from the start of one try until the next may start. Every gap is far longer than a try can take. */
+export const PAID_MAIL_RETRY_GAPS_MIN = [4, 20, 60]
+/** The first try and one after each gap. */
+export const PAID_MAIL_TRIES_MAX = PAID_MAIL_RETRY_GAPS_MIN.length + 1
+/** The key every try of this order's email to this address carries. The address is hashed: a key may be logged. */
+export const paidMailKey = (orderId: string, to: string): string => `checkout-paid/${orderId}/${createHash('sha256').update(to.trim().toLowerCase()).digest('hex').slice(0, 24)}`
 
 // ── The words ───────────────────────────────────────────────────────────
 
@@ -79,7 +96,8 @@ export function paidNotice(store: string, o: OrderRow, origin: string): { subjec
 // ── The sending ─────────────────────────────────────────────────────────
 
 export interface PaidMailDeps {
-  emailsOf: (owner: string) => Promise<string[]>
+  /** The owner's addresses; null when they could not be read, which is not the same as having none. */
+  emailsOf: (owner: string) => Promise<string[] | null>
   send: (mail: Mail) => Promise<boolean>
   origin: string
   timeoutMs: number
@@ -89,8 +107,9 @@ export interface PaidMailDeps {
  * The drive's double for the address lookup and the mail service: a JSON file on THIS machine,
  * `{ "<owner>": ["a@shop.example"] }`, named by CHECKOUT_MAIL_FAKE_FILE and read only while the payment double is on
  * (never on a Vercel deployment). What would have been sent is appended to `<file>.sent`, one JSON line an email.
+ * While a file `<file>.fail` exists, the mail service refuses.
  */
-function mailDouble(env: Env = process.env): Pick<PaidMailDeps, 'emailsOf' | 'send'> | null {
+function mailDouble(env: Env = process.env): { emailsOf: (owner: string) => Promise<string[]>; send: PaidMailDeps['send'] } | null {
   const file = env.CHECKOUT_MAIL_FAKE_FILE
   if (!file || !fakePayOn(env)) return null
   return {
@@ -99,36 +118,62 @@ function mailDouble(env: Env = process.env): Pick<PaidMailDeps, 'emailsOf' | 'se
       return Array.isArray(mine) ? mine.map(String) : []
     },
     send: async (mail) => {
+      if (fs.existsSync(`${file}.fail`)) return false
       fs.appendFileSync(`${file}.sent`, `${JSON.stringify(mail)}\n`)
       return true
     },
   }
 }
-const realDeps = (): PaidMailDeps => ({ emailsOf: (owner) => ownerEmails(owner), send: sendEmail, origin: SITE_URL, timeoutMs: PAID_MAIL_TIMEOUT_MS, ...(mailDouble() ?? {}) })
+const realDeps = (): PaidMailDeps => ({
+  emailsOf: async (owner) => {
+    const r = await askOwnerEmails(owner)
+    return r.answered ? r.emails : null
+  },
+  send: sendEmail,
+  // This deployment's own public address (NEXT_PUBLIC_SITE_URL), or www: the constant the change emails use too.
+  origin: SITE_URL,
+  timeoutMs: PAID_MAIL_TIMEOUT_MS,
+  ...(mailDouble() ?? {}),
+})
 
 export type PaidMailOutcome = 'sent' | 'not-due' | 'off' | 'no-address' | 'not-sent' | 'timeout' | 'error'
 
 async function tell(id: string, deps: PaidMailDeps): Promise<PaidMailOutcome> {
   try {
-    // The claim: a paid order, recently paid, that nobody has taken up. Everything else ends here with nothing written.
+    // The claim: a paid order, recently paid, that nobody has taken up, or whose next try is due. Everything else ends
+    // here with nothing written. `tries` is the lock: of the callers that read the same count, one gets the try.
     const now = new Date()
-    const claim = await prisma.checkoutOrder.updateMany({ where: { id, status: 'paid', paidMailAt: null, paidAt: { gt: new Date(now.getTime() - PAID_MAIL_WINDOW_MS) } }, data: { paidMailAt: now } })
+    const row = await prisma.checkoutOrder.findUnique({ where: { id }, select: { paidMailAt: true, paidMailTries: true } })
+    if (!row || row.paidMailTries >= PAID_MAIL_TRIES_MAX) return 'not-due'
+    const gap = PAID_MAIL_RETRY_GAPS_MIN[row.paidMailTries]
+    const next = gap === undefined ? null : new Date(now.getTime() + gap * 60_000)
+    const claim = await prisma.checkoutOrder.updateMany({
+      where: { id, status: 'paid', paidAt: { gt: new Date(now.getTime() - PAID_MAIL_WINDOW_MS) }, paidMailTries: row.paidMailTries, ...(row.paidMailAt ? { paidMailRetryAt: { lte: now } } : { paidMailAt: null }) },
+      data: { paidMailAt: row.paidMailAt ?? now, paidMailTries: row.paidMailTries + 1, paidMailRetryAt: next },
+    })
     if (claim.count !== 1) return 'not-due'
+    // Final: nothing more is owed for this order, whichever try says so and however late.
+    const final = async (outcome: PaidMailOutcome): Promise<PaidMailOutcome> => {
+      await prisma.checkoutOrder.updateMany({ where: { id }, data: { paidMailRetryAt: null } })
+      return outcome
+    }
     const order = (await prisma.checkoutOrder.findUnique({ where: { id } })) as OrderRow | null
     const merchant = order ? await prisma.checkoutMerchant.findUnique({ where: { id: order.merchantId }, select: { name: true, owner: true, paidEmail: true } }) : null
-    if (!order || !merchant?.paidEmail) return 'off'
+    if (!order || !merchant?.paidEmail) return await final('off')
     const to = await deps.emailsOf(merchant.owner)
-    if (!to.length) return 'no-address'
+    if (!to) return 'not-sent'
+    if (!to.length) return await final('no-address')
     const mail = paidNotice(merchant.name, order, deps.origin)
-    const sent = await Promise.all(to.map((address) => deps.send({ to: address, ...mail }).catch(() => false)))
-    return sent.some(Boolean) ? 'sent' : 'not-sent'
+    const sent = await Promise.all(to.map((address) => deps.send({ to: address, ...mail, idempotencyKey: paidMailKey(id, address) }).catch(() => false)))
+    // One address reached is the owner told: the others are not tried again.
+    return sent.some(Boolean) ? await final('sent') : 'not-sent'
   } catch (e) {
     console.error('[checkout] the owner could not be emailed about a paid order:', (e as Error)?.name ?? 'unknown')
     return 'error'
   }
 }
 
-/** Email the owner about a paid order, once. Never throws, and the caller waits at most the timeout. */
+/** Email the owner about a paid order: once, and again only when that failed and the next try is due. Never throws, and the caller waits at most the timeout. */
 export async function mailPaid(id: string, deps: PaidMailDeps = realDeps()): Promise<PaidMailOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<PaidMailOutcome>((done) => {
@@ -140,7 +185,35 @@ export async function mailPaid(id: string, deps: PaidMailDeps = realDeps()): Pro
   return out
 }
 
+/** The orders whose email failed and is due again, for the cron: a store whose webhook got through has no other upkeep left. */
+export async function sweepPaidMail(limit = 10): Promise<number> {
+  try {
+    const now = new Date()
+    const due = await prisma.checkoutOrder.findMany({ where: { status: 'paid', paidAt: { gt: new Date(now.getTime() - PAID_MAIL_WINDOW_MS) }, paidMailRetryAt: { lte: now } }, orderBy: { paidMailRetryAt: 'asc' }, take: limit, select: { id: true } })
+    await Promise.all(due.map((o) => mailPaid(o.id)))
+    return due.length
+  } catch (e) {
+    console.error('[checkout] the paid emails due again could not be read:', (e as Error)?.name ?? 'unknown')
+    return 0
+  }
+}
+
 // ── Whether there is anywhere to send it ────────────────────────────────
+
+/**
+ * The owner's addresses, and whether they were really read. ownerEmails answers an empty list for "none" and for "could
+ * not ask" alike, so the answer's status is read here.
+ */
+async function askOwnerEmails(owner: string, env: Env = process.env, fetcher: typeof fetch = fetch): Promise<{ emails: string[]; answered: boolean }> {
+  let answered = false
+  const watched: typeof fetch = async (...args) => {
+    const res = await fetcher(...args)
+    answered = res.ok || res.status === 404
+    return res
+  }
+  const emails = await ownerEmails(owner, env, watched)
+  return { emails, answered: answered || emails.length > 0 }
+}
 
 const KNOWN_MS = 5 * 60_000
 const UNREAD_MS = 30_000
@@ -156,15 +229,8 @@ export async function ownerEmailOnFile(owner: string, env: Env = process.env, fe
   if (double) return double.emailsOf(w).then((e) => e.length > 0, () => null)
   const kept = onFile.get(w)
   if (kept && kept.until > Date.now()) return kept.value
-  // ownerEmails answers an empty list for "none" and for "could not ask" alike, so the answer's status is read here.
-  let answered = false
-  const watched: typeof fetch = async (...args) => {
-    const res = await fetcher(...args)
-    answered = res.ok || res.status === 404
-    return res
-  }
-  const found = (await ownerEmails(owner, env, watched)).length > 0
-  const value = found ? true : answered ? false : null
+  const { emails, answered } = await askOwnerEmails(owner, env, fetcher)
+  const value = emails.length > 0 ? true : answered ? false : null
   if (onFile.size >= 500) onFile.clear()
   onFile.set(w, { value, until: Date.now() + (value === null ? UNREAD_MS : KNOWN_MS) })
   return value

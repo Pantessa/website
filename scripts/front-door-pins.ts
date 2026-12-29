@@ -252,12 +252,13 @@ export async function frontDoorHttpPins(check: Check, base: string): Promise<voi
   )
   check(
     // Re-pinned 2026-12-22 (squad first-sale): `/` leads with Checkout, so its <title> is the front's own (HOME_FRONT_META), by the stocks switch.
-    'front door (served): `/` carries the Checkout front\'s title (HOME_FRONT_META), the canonical, WebSite + SoftwareApplication JSON-LD (the VideoObject is /story\'s), the root board card as og:image + twitter:image with its alt, the footer, the spine, and not one href="/markets"',
+    'front door (served): `/` carries the Checkout front\'s title (HOME_FRONT_META), the canonical, WebSite + SoftwareApplication JSON-LD (the VideoObject is /story\'s), the Checkout card as og:image + twitter:image with its alt, the footer, the spine, and not one href="/markets"',
     (home.includes(`<title>${HOME_FRONT_META.title}</title>`) || home.includes(`<title>${HOME_FRONT_META.titleStocks}</title>`)) && /<link rel="canonical" href="https?:\/\/[^"/]+"\/?>/.test(home) &&
       (() => { const t = jsonLdTypes(home); return t.has('WebSite') && t.has('SoftwareApplication') && !t.has('VideoObject') && !t.has('UNPARSEABLE') })() &&
-      /<meta property="og:image" content="[^"]*\/opengraph-image/.test(home) && !/<meta property="og:image" content="[^"]*\/story\//.test(home) &&
-      /<meta name="twitter:image" content="[^"]*\/twitter-image/.test(home) &&
-      /<meta property="og:image:alt" content="Pantessa — The chart that executes\. Stocks 24\/7/.test(home) &&
+      // RE-PINNED 2026-12-29: `/` opens on Checkout, so it names the Checkout card (lib/og-defaults CHECKOUT_CARD) for Open Graph and for X. The board card is still the site card: the PNG pins below read it at /opengraph-image.
+      /<meta property="og:image" content="[^"]*\/api\/og\/checkout"/.test(home) && !/<meta property="og:image" content="[^"]*\/story\//.test(home) &&
+      /<meta name="twitter:image" content="[^"]*\/api\/og\/checkout"/.test(home) &&
+      /<meta property="og:image:alt" content="Pantessa Checkout\. Take payments in USDC\./.test(home) &&
       /class="mkt-frame__foot"><footer class="footer"/.test(home) && /aria-label="Workspace"/.test(home) &&
       !/href="\/markets"/.test(home) && !/<header class="nav/.test(home),
   )

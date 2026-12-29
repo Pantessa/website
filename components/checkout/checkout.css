@@ -204,8 +204,13 @@
   .cko__receipt { padding: 16px; }
   .cko__rows > div { grid-template-columns: 84px minmax(0, 1fr); }
 }
-/* On paper the receipt is the page: no chip, no buttons. */
+/* Under the footer of a paid page: a question to the reader and one link. Small, muted, text only. The link's
+   padding gives a thumb room without moving the line. */
+.cko__own { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted-2); }
+.cko__own a { padding: 10px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.cko__own a:hover { color: var(--fg); }
+/* On paper the receipt is the page: no chip, no buttons, and nothing that is not the receipt. */
 @media print {
-  .ckof__top, .cko__go, .cko__receiptacts, .cko__receipt .cko__fine, .cko__back { display: none !important; }
+  .ckof__top, .cko__go, .cko__receiptacts, .cko__receipt .cko__fine, .cko__back, .cko__own { display: none !important; }
   .cko__receipt, .cko__receipthead, .cko__tick { border-color: currentColor; color: inherit; }
 }

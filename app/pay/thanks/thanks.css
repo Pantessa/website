@@ -12,3 +12,10 @@
 .ckt__fine { font-size: 13px; line-height: 1.5; color: var(--muted); margin: 16px 0 0; }
 .ckt__ref { font-size: 11px; color: var(--muted-2); margin: 24px 0 0; overflow-wrap: anywhere; }
 .ckt__btn { display: inline-flex; justify-content: center; width: 100%; min-height: 48px; margin: 20px 0 0; }
+/* Under everything else on the paid page: a question to the reader and one link. Small, muted, text only. */
+.ckt__own { margin: 40px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--muted-2); }
+.ckt__own a { padding: 10px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.ckt__own a:hover { color: var(--fg); }
+@media print {
+  .ckt__own { display: none !important; }
+}

@@ -33,6 +33,7 @@ import { explorerTxFor } from '@/lib/community/proof-words'
 import { embeddedEnabled } from '@/lib/embedded-wallet'
 import { androidChromeIntent, inAppBrowserOf, inAppEscapeCopy, safeStorage, type InAppBrowser } from '@/lib/inapp-browser'
 import FundOrder from './FundOrder'
+import OwnStoreLine from './OwnStoreLine'
 import { LINK_PAGE } from './link/words'
 import './checkout.css'
 
@@ -623,6 +624,8 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
         ) : null
       ) : null}
       <p className="cko__foot mono">Order {order.id}. Payments by Pantessa: the money goes from your wallet straight to the store and never passes through us.</p>
+      {/* Paid, and only then: one line for the reader, last on the page. The same test as the receipt above. */}
+      {order.status === 'paid' && !step && <OwnStoreLine className="cko__own" />}
     </section>
   )
 }

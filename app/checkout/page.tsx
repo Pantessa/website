@@ -3,7 +3,7 @@ import Link from 'next/link'
 import Footer from '@/components/Footer'
 import SpineLink from '@/components/SpineLink'
 import { pageMeta } from '@/lib/page-meta'
-import { SITE_CARD } from '@/lib/og-defaults'
+import { CHECKOUT_CARD } from '@/lib/og-defaults'
 import { SITE_URL } from '@/lib/site-url'
 import { stockSourcesOn } from '@/lib/checkout/spec'
 import { STORE_DASHBOARD_PATH, STORE_START_PATH } from '@/lib/checkout/start-path'
@@ -14,6 +14,8 @@ import {
   CHECKOUT_CURL,
   CHECKOUT_DESCRIPTION,
   CHECKOUT_DESCRIPTION_STOCKS,
+  CHECKOUT_SERVICE_TYPE,
+  CHECKOUT_SERVICE_TYPE_STOCKS,
   CHECKOUT_EXAMPLE,
   CHECKOUT_FACTS,
   CHECKOUT_FACTS_STOCKS,
@@ -57,7 +59,7 @@ export const dynamic = 'force-dynamic'
 
 export function generateMetadata(): Metadata {
   const stocks = stockSourcesOn()
-  return pageMeta({ path: CHECKOUT_PATH, title: stocks ? CHECKOUT_TITLE_STOCKS : CHECKOUT_TITLE, description: stocks ? CHECKOUT_DESCRIPTION_STOCKS : CHECKOUT_DESCRIPTION, images: SITE_CARD })
+  return pageMeta({ path: CHECKOUT_PATH, title: stocks ? CHECKOUT_TITLE_STOCKS : CHECKOUT_TITLE, description: stocks ? CHECKOUT_DESCRIPTION_STOCKS : CHECKOUT_DESCRIPTION, images: CHECKOUT_CARD })
 }
 
 const URL = `${SITE_URL}${CHECKOUT_PATH}`
@@ -84,7 +86,7 @@ function jsonLd(stocks: boolean, faq: readonly { q: string; a: string }[]) {
       '@context': 'https://schema.org',
       '@type': 'Service',
       name: 'Pantessa Checkout',
-      serviceType: 'Payment processing: USDC and tokenized-stock checkout',
+      serviceType: stocks ? CHECKOUT_SERVICE_TYPE_STOCKS : CHECKOUT_SERVICE_TYPE,
       description,
       url: URL,
       provider: { '@type': 'Organization', name: 'Pantessa', url: SITE_URL },
