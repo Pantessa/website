@@ -15,6 +15,9 @@
 //   CHECKOUT_MAIL_FAKE_FILE=<the same file> BASE=http://localhost:<port> [CDP_PORT=9660] [SHOP_PORT=4596]
 //     [WIDTHS=390,1440] [SHOTS=<dir>] [EXPECT_STOCKS=on|off] node scripts/first-sale-drive.mjs
 //
+// Build with the same CHECKOUT_STOCK_SOURCES the server is started with. The home is drawn at build time and drawn again
+// a minute later, so otherwise its first answers have the other setting, and this script reads the setting from the home.
+//
 // No money and no email anywhere. Every wallet is a fresh, never-funded key made for the run: the owners sign one
 // sign-in message each, the buyer signs only an EIP-3009 authorization on USDC's own Base domain, from itself, to the
 // store's payout address, for exactly the order's amount. What the buyer "holds" is told to the page by this script.
