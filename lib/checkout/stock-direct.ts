@@ -41,7 +41,7 @@ export const DIRECT_GAS_FLOOR_USD = 0.05
 export const LATE_SCAN_MS = 30 * 60 * 1000
 
 /** Said before the buyer may send: this is a disposal of the shares, whoever receives them. */
-export const DIRECT_NOTICE = 'This sends some of your shares to the shop. Giving up shares to pay for something can be a taxable event, like a sale. The shop receives the shares themselves, not dollars.'
+export const DIRECT_NOTICE = 'This sends some of your shares to the store. Giving up shares to pay for something can be a taxable event, like a sale. The store receives the shares themselves, not dollars.'
 
 export interface DirectHolding {
   symbol: string
@@ -162,7 +162,7 @@ export function receiptPays(receipt: ReceiptLike, quote: Pick<DirectQuote, 'legs
     const i = receipt.logs.findIndex(
       (l, n) => !used.has(n) && l.address.toLowerCase() === leg.token && (l.topics[0] ?? '').toLowerCase() === transferTopic.toLowerCase() && l.topics.length === 3 && topicAddress(l.topics[2]) === to && /^0x[0-9a-fA-F]{1,64}$/.test(l.data) && BigInt(l.data) === BigInt(leg.atoms),
     )
-    if (i < 0) return { ok: false, why: `no transfer of exactly the quoted ${leg.symbol} to the shop is in this transaction` }
+    if (i < 0) return { ok: false, why: `no transfer of exactly the quoted ${leg.symbol} to the store is in this transaction` }
     used.add(i)
     from ||= topicAddress(receipt.logs[i].topics[1])
   }

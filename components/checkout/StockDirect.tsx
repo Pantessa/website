@@ -55,7 +55,7 @@ const recall = (orderId: string): string | null => {
   }
 }
 
-export default function StockDirect({ orderId, payer, merchant, selected, noticeSeen, disabled, label, className = 'btn btn--solid cko__pay', onPaid }: { orderId: string; payer: `0x${string}`; merchant: string; selected: string[]; noticeSeen: boolean; disabled?: boolean; label: string; className?: string; /** The shares arrived and the server read them on chain: the transaction this wallet sent, for the receipt. */ onPaid: (txHash?: string) => void }) {
+export default function StockDirect({ orderId, payer, merchant, selected, noticeSeen, disabled, label, className = 'btn btn--solid cko__pay', onPaid, onQuoted, onRefused }: { orderId: string; payer: `0x${string}`; merchant: string; selected: string[]; noticeSeen: boolean; disabled?: boolean; label: string; className?: string; /** The shares arrived and the server read them on chain: the transaction this wallet sent, for the receipt. */ onPaid: (txHash?: string) => void; /** The server priced the pick: what the wallet is about to be asked to send, for the list's step line. Display only. */ onQuoted?: (legs: { symbol: string; amount: string; usd: number }[]) => void; /** The server refused to price the pick while the order is still open: its sentence, for a list that reads the wallet again. */ onRefused?: (said: string) => void }) {
   const { chainId: walletChainId, connector } = useAccount()
   const { switchChainAsync } = useSwitchChain()
   const { sendTransactionAsync } = useSendTransaction()
@@ -114,9 +114,15 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
       const { data } = await post({ payer, select: selected, stockNoticeSeen: noticeSeen })
       const plan = data.plan
       if (data.status !== 'quoted' || !plan) {
-        setNote(data.reason ?? 'The shares could not be priced just now. Nothing was sent.')
+        const said = data.reason ?? 'The shares could not be priced just now. Nothing was sent.'
+        // Refused with the order still open (the price moved, the gas is gone, the store changed its mind): the list on
+        // screen is older than this answer, so it is read again and carries the sentence. Nothing was sent either way.
+        if (onRefused && (data.status === 'short' || data.status === 'refused' || data.status === 'unread')) onRefused(said)
+        else setNote(said)
         return
       }
+      // The step line shows these numbers from here on: the ones the wallet is asked to send.
+      onQuoted?.(plan.legs.map((l) => ({ symbol: l.symbol, amount: l.amount, usd: l.usd })))
       setStockChainId(plan.chainId)
       const lapsed = () => !!data.expiresAt && new Date(data.expiresAt).getTime() - Date.now() < 45_000
       if (walletChainId !== plan.chainId) {

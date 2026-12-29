@@ -235,7 +235,7 @@ export default function CheckoutStocksGuide() {
           tokenized stock is one of the rows, such as AAPL, TSLA, NVDA or SPY, with what the holding is worth. A token
           that only carries a stock&rsquo;s name is not listed: the contract must be one Pantessa lists.
         </p>
-        <p>Before anything is signed, the page shows a notice the buyer has to tick. These are the pay page&rsquo;s own words, where it calls your store the shop:</p>
+        <p>Before anything is signed, the page shows a notice the buyer has to tick. These are the pay page&rsquo;s own words:</p>
         <DocsFacts
           rows={[
             ['Sold for USDC', <span key="s" data-stocks-notice="sold">{STOCK_NOTICE}</span>],
