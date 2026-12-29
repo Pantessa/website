@@ -582,7 +582,8 @@ async function runLinks(width) {
   await shot(`${PREFIX}-${S}-08-key-made`)
 
   // Stock tokens on: the header follows the store's own setting.
-  if (await press('[data-cko-stocks-toggle]')) {
+  if (!(await offered())) check(`${W}: with the switch off the settings have no stock toggle`, !(await ev(`!!${Q('[data-cko-stocks-toggle]')}`)))
+  else if (await press('[data-cko-stocks-toggle]')) {
     const on = await until(`/stock tokens/.test(document.querySelector('.dash__sub')?.innerText ?? '') ? document.querySelector('.dash__sub').innerText : null`, 15000)
     check(`${W}: with stock tokens accepted, the header says so`, !!on, String(on))
     await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
