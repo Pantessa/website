@@ -8,9 +8,10 @@ import { robinhoodChain } from '@/lib/chains'
 import { DEFAULT_LIFETIME_SECONDS, FUNDING_CEILING_SECONDS, MAX_ORDER_CENTS, MIN_ORDER_CENTS, WEBHOOK_EVENT, stockSourcesOn } from '@/lib/checkout/spec'
 import { MIN_LEG_USD, STOCK_NOTICE } from '@/lib/checkout/funding'
 import { DIRECT_NOTICE, LATE_SCAN_MS, MAX_DIRECT_LEGS, MAX_QUOTES, MIN_DIRECT_USD, STOCK_CHAIN_ID, STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
-import { SETTINGS_STOCKS } from '@/components/dashboard/checkout/SetupWords'
+import { TEST_EVENT } from '@/lib/checkout/deliveries'
+import { NEXT as STORE_NEXT, SETTINGS_STOCKS } from '@/components/dashboard/checkout/SetupWords'
 import { CHECKOUT_INSTALL_PATH } from '@/app/checkout/copy'
-import { STOCKS_GUIDE, STOCKS_GUIDE_OFF, STOCKS_HELPERS_FROM, STOCKS_TRY_TODAY } from './words'
+import { STOCKS_GUIDE, STOCKS_GUIDE_OFF, STOCKS_HELPERS_FROM } from './words'
 import { GUIDE_SAMPLES } from './samples'
 import {
   STOCKS_SNIPPET_BALANCE,
@@ -377,8 +378,8 @@ export default function CheckoutStocksGuide() {
         <DocsCallout kind="tip" title="Which version has the helpers">
           <p>
             <code>store.retrieve</code>, <code>paidInShares</code>, <code>sharesReceived</code>,{' '}
-            <code>describeReceived</code>, <code>samplePaidEvent</code> and <code>sampleSharesPaidEvent</code> are in{' '}
-            <code>pantessa</code> {STOCKS_HELPERS_FROM} and later. Check what you would get with{' '}
+            <code>usdcReceived</code>, <code>describeReceived</code>, <code>samplePaidEvent</code> and{' '}
+            <code>sampleSharesPaidEvent</code> are in <code>pantessa</code> {STOCKS_HELPERS_FROM} and later. Check what you would get with{' '}
             <code>npm view pantessa version</code>. If it answers anything older, use the examples with no package:
             they do the same thing.
           </p>
@@ -463,24 +464,48 @@ export default function CheckoutStocksGuide() {
         </p>
 
         <h2 id="try">Try it</h2>
-        <p>
-          <strong>Your handler, today, with no shares.</strong>{' '}Post a sample event at your own webhook, signed with
-          your own webhook secret. Save the share-paid event above as <code>share-paid.json</code>, then:
+        <p data-stocks-try>
+          There is no sandbox for share payments, and there are no test shares. On pantessa.com every order is real,
+          and an order is marked paid in shares only when {STOCK_CHAIN_LABEL} shows the transfer, so nothing can stand
+          in for one. Three things work today.
         </p>
-        <pre data-snippet="STOCKS_SNIPPET_TEST_HTTP">{STOCKS_SNIPPET_TEST_HTTP}</pre>
-        <p>
-          With <code>pantessa</code> {STOCKS_HELPERS_FROM} or later, the package makes both sample events for you:
-        </p>
-        <pre data-snippet="STOCKS_SNIPPET_TEST_SDK">{STOCKS_SNIPPET_TEST_SDK}</pre>
-        <p>
-          A sample event carries <code>livemode: false</code>, an order id that says sample, and a transaction that does
-          not exist. Your handler cannot tell it from a real one by its signature, because you signed it yourself. On
-          a live site, do not fulfil an event whose <code>livemode</code> is false.
-        </p>
-        <p>
-          <strong>A whole share payment.</strong>{' '}
-          <span data-stocks-try-today>{STOCKS_TRY_TODAY}</span>
-        </p>
+        <DocsSteps>
+          <DocsStep title="Ask your store what it takes">
+            <p>
+              <code>GET /api/checkout/store</code> with your secret key (<code>checkout.store.retrieve()</code> in{' '}
+              <code>pantessa</code> {STOCKS_HELPERS_FROM} or later) answers whether tokenized stocks are offered and
+              whether your store receives shares as they are. It reads, and moves nothing. The code is{' '}
+              <a href="#ask">above</a>.
+            </p>
+          </DocsStep>
+          <DocsStep title="Test your own code with a sample">
+            <p>
+              Save the share-paid event above as <code>share-paid.json</code>, sign it with your own webhook secret,
+              and post it at your own handler:
+            </p>
+            <pre data-snippet="STOCKS_SNIPPET_TEST_HTTP">{STOCKS_SNIPPET_TEST_HTTP}</pre>
+            <p>
+              With <code>pantessa</code> {STOCKS_HELPERS_FROM} or later the package makes both sample events for you (
+              <code>signWebhookPayload</code> is already in 1.3.0):
+            </p>
+            <pre data-snippet="STOCKS_SNIPPET_TEST_SDK">{STOCKS_SNIPPET_TEST_SDK}</pre>
+            <p>
+              A sample says <code>livemode: false</code> and its ids start <code>co_sample</code>, so your code can
+              tell it from a payment: a handler should never ship anything for <code>livemode: false</code>. Reading
+              that order back from Pantessa answers 404, because it does not exist. The dashboard&rsquo;s &ldquo;
+              {STORE_NEXT.goTest}&rdquo; is a different thing: it sends a <code>{TEST_EVENT}</code> event, which proves
+              your webhook address and your signature check, and carries no order.
+            </p>
+          </DocsStep>
+          <DocsStep title="See a real one, small">
+            <p>
+              Switch on &ldquo;{SETTINGS_STOCKS.title}&rdquo; in your store, make the smallest order there is (
+              {dollars(MIN_ORDER_CENTS)}), and pay it yourself from a wallet that holds a tokenized stock on{' '}
+              {STOCK_CHAIN_LABEL} and a little ETH there for gas. The shares arrive at your own payout address. This
+              is a real transfer of real shares, not a test.
+            </p>
+          </DocsStep>
+        </DocsSteps>
 
         <h2 id="not-there">What is not there</h2>
         <ul data-stocks-not-there>

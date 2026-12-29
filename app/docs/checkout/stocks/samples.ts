@@ -3,93 +3,91 @@
 // from is decided in this file alone.
 //
 // Every example is the output of the code that builds the real answer (describedOrder for an order read, paidEvent
-// for the webhook, composeLegs and receivedOf for the shares, storeView's shape for the store read), from rows that
-// are plainly not real: ids that say "sample", a transaction hash of zeros and ones, livemode false.
-import { describedOrder } from '@/lib/checkout/buyer-view'
-import { paidEvent, type OrderRow } from '@/lib/checkout/spec'
-import { composeLegs, receivedOf, type DirectHolding } from '@/lib/checkout/stock-direct'
+// for the webhook, composeLegs and receivedOf for the shares), from rows that are plainly not real: ids that start
+// co_sample, transaction hashes and addresses of zeros with a digit at the end, made-up token contracts, round
+// prices nobody read from a market, and livemode false. Server side only.
 
 // ── STAND-IN: BEGIN ──────────────────────────────────────────────────────────────────────────────────────────────
-// Until the server's own samples (lib/checkout/samples.ts) are on this branch, the rows below stand in for them.
-// To swap: delete from "STAND-IN: BEGIN" to "STAND-IN: END", import the server's samples, and set the five values of
-// GUIDE_SAMPLES_SOURCE from them. Nothing else in this file, the page or install-doc changes.
-const SAMPLE_TX_USDC = `0x${'0'.repeat(63)}1`
-const SAMPLE_TX_SHARES = `0x${'0'.repeat(63)}2`
-const SAMPLE_PAYER = '0x0000000000000000000000000000000000000b0b'
+// The server's own samples are lib/checkout/samples.ts. Until that file is on this branch, the rows below stand in
+// for it: the same made-up rows, handed to the same builders, so the page reads the same before and after.
+// TO SWAP: delete everything from "STAND-IN: BEGIN" to "STAND-IN: END" and put these two lines in its place:
+//
+//   import { SAMPLE_SHARES_ORDER, SAMPLE_SHARES_PAID_EVENT, SAMPLE_STORE, SAMPLE_USDC_ORDER, SAMPLE_USDC_PAID_EVENT } from '@/lib/checkout/samples'
+//   export const GUIDE_SAMPLES_STAND_IN: boolean = false
+//
+// Nothing below the block, and nothing in the page or in install-doc, changes.
+import { describedOrder } from '@/lib/checkout/buyer-view'
+import { atomicOfCents, paidEvent, usdcOn, type OrderRow } from '@/lib/checkout/spec'
+import { composeLegs, receivedOf, type DirectHolding } from '@/lib/checkout/stock-direct'
 
-const base: OrderRow = {
-  id: 'co_sample_usdc',
+const zeroish = (bytes: number, tail: string) => `0x${tail.padStart(bytes * 2, '0')}`
+const NETWORK = 'eip155:8453'
+const MADE = new Date('2026-01-01T12:00:00.000Z')
+const PAID = new Date('2026-01-01T12:03:00.000Z')
+const SHARES_TX = zeroish(32, '2')
+
+const baseRow = (id: string, reference: string): OrderRow & { description: string } => ({
+  id,
   merchantId: 'cm_sample',
-  payoutAddress: '0x0000000000000000000000000000000000000000',
-  network: 'eip155:8453',
-  asset: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
-  amountAtomic: '430000000',
+  payoutAddress: zeroish(20, 'c1'),
+  network: NETWORK,
+  asset: (usdcOn(NETWORK)?.address ?? '').toLowerCase(),
+  amountAtomic: atomicOfCents(430_00),
   displayCurrency: 'USD',
   displayAmount: '430.00',
   fxRate: null,
-  reference: 'order-1042',
-  metadata: { cart: 'c_88' },
+  reference,
+  description: 'Sample order: two nights',
+  metadata: { cart: 'sample-cart' },
   successUrl: 'https://shop.example/thanks',
   cancelUrl: 'https://shop.example/cart',
   status: 'paid',
-  expiresAt: new Date('2026-12-29T12:15:00.000Z'),
-  payer: SAMPLE_PAYER,
+  expiresAt: new Date(MADE.getTime() + 15 * 60_000),
+  payer: zeroish(20, 'b1'),
   payKey: null,
   validBefore: null,
-  txHash: SAMPLE_TX_USDC,
-  paidAt: new Date('2026-12-29T12:03:41.000Z'),
+  txHash: null,
+  paidAt: PAID,
   settlingAt: null,
   checkedAt: null,
   note: null,
-  webhookAttempts: 0,
-  webhookLastAt: null,
-  webhookDeliveredAt: null,
+  webhookAttempts: 1,
+  webhookLastAt: PAID,
+  webhookDeliveredAt: PAID,
   isInternal: true,
-  createdAt: new Date('2026-12-29T12:00:00.000Z'),
-}
+  createdAt: MADE,
+})
+const E18 = BigInt(10) ** BigInt(18)
+const holding = (symbol: string, tail: string, shares: number, priceUsd: number): DirectHolding => ({ symbol, token: zeroish(20, tail), decimals: 18, balance: (BigInt(Math.round(shares * 100)) * E18) / BigInt(100) + BigInt(10) ** BigInt(10), priceUsd, priceAsOf: MADE.getTime() + 60_000, feed: 'sample' })
+const priced = composeLegs(430, [holding('AAPL', 'a1', 1.2, 250), holding('SPY', 'a2', 5, 650)], () => BigInt(0))
+const usdcRow = { ...baseRow('co_sample00000000000000usdc', 'sample-usdc-1042'), txHash: zeroish(32, '1') }
+const sharesRow = { ...baseRow('co_sample000000000000shares', 'sample-shares-1043'), txHash: SHARES_TX, received: priced.ok ? receivedOf({ legs: priced.legs }, SHARES_TX).map((r) => ({ ...r, minedAt: PAID.toISOString() })) : [] }
 
-// Two holdings, priced and cut by the code that prices a real payment: all of the first, and of the second only what
-// is still missing.
-const PRICED_AT = Date.parse('2026-12-29T12:03:20.000Z')
-const holding = (symbol: string, token: string, shares: string, priceUsd: number): DirectHolding => ({ symbol, token, decimals: 18, balance: BigInt(shares) * BigInt(10) ** BigInt(14), priceUsd, priceAsOf: PRICED_AT, feed: 'sample' })
-const composed = composeLegs(430, [holding('AAPL', '0x00000000000000000000000000000000000a4a91', '10000', 250), holding('SPY', '0x00000000000000000000000000000000000059e7', '50000', 600)], () => BigInt(0))
-const shareRow: OrderRow = {
-  ...base,
-  id: 'co_sample_shares',
-  txHash: SAMPLE_TX_SHARES,
-  received: composed.ok ? receivedOf({ legs: composed.legs }, SAMPLE_TX_SHARES).map((r) => ({ ...r, minedAt: '2026-12-29T12:03:38.000Z' })) : [],
-}
-
-const ORIGIN = 'https://www.pantessa.com'
-const AT = Date.parse('2026-12-29T12:04:00.000Z')
-const GUIDE_SAMPLES_SOURCE = {
-  usdcOrder: describedOrder(base, ORIGIN, AT) as Record<string, unknown>,
-  sharesOrder: describedOrder(shareRow, ORIGIN, AT) as Record<string, unknown>,
-  usdcEvent: paidEvent(base) as Record<string, unknown>,
-  sharesEvent: paidEvent(shareRow) as Record<string, unknown>,
-  // The store read (GET /api/checkout/store): a store that has not opted in, on a server that offers stocks.
-  store: { name: 'Sunset Deck', paused: false, livemode: true, stocks: { offered: true, shares: false } } as Record<string, unknown>,
-}
+const SAMPLE_USDC_ORDER = describedOrder(usdcRow, 'https://www.pantessa.com', PAID.getTime())
+const SAMPLE_SHARES_ORDER = describedOrder(sharesRow, 'https://www.pantessa.com', PAID.getTime())
+const SAMPLE_USDC_PAID_EVENT = paidEvent(usdcRow)
+const SAMPLE_SHARES_PAID_EVENT = paidEvent(sharesRow)
+// GET /api/checkout/store of a store that receives shares as they are, on a server that offers stocks.
+const SAMPLE_STORE = { name: 'Sample Store', paused: false, livemode: false, stocks: { offered: true, shares: true } }
 /** True while the rows above stand in for the server's own samples. A check reads it. */
 export const GUIDE_SAMPLES_STAND_IN: boolean = true
 // ── STAND-IN: END ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const pretty = (v: unknown) => JSON.stringify(v, null, 2)
-const data = (event: Record<string, unknown>) => (event.data ?? {}) as Record<string, unknown>
+/** The three fields that tell the two ways apart, cut from an event's data. */
+const paidFields = (event: { data: { amountUsdc: unknown; paidWith: unknown; received: unknown } }) => ({ amountUsdc: event.data.amountUsdc, paidWith: event.data.paidWith, received: event.data.received })
 
 /** The examples as objects, for a check that wants their keys. */
-export const GUIDE_SAMPLE_OBJECTS = GUIDE_SAMPLES_SOURCE
+export const GUIDE_SAMPLE_OBJECTS = { store: SAMPLE_STORE, usdcOrder: SAMPLE_USDC_ORDER, sharesOrder: SAMPLE_SHARES_ORDER, usdcEvent: SAMPLE_USDC_PAID_EVENT, sharesEvent: SAMPLE_SHARES_PAID_EVENT }
 
 /** The examples as the page prints them. */
 export const GUIDE_SAMPLES = {
   /** GET /api/checkout/store. */
-  store: pretty(GUIDE_SAMPLES_SOURCE.store),
+  store: pretty(SAMPLE_STORE),
   /** The whole webhook event of an order paid in shares. */
-  sharesEvent: pretty(GUIDE_SAMPLES_SOURCE.sharesEvent),
+  sharesEvent: pretty(SAMPLE_SHARES_PAID_EVENT),
   /** The whole order, read with the key, of an order paid in shares. */
-  sharesOrder: pretty(GUIDE_SAMPLES_SOURCE.sharesOrder),
-  /** For the contrast: only `paidWith` and `received` of an order paid in USDC. */
-  usdcPaid: pretty({ amountUsdc: data(GUIDE_SAMPLES_SOURCE.usdcEvent).amountUsdc, paidWith: data(GUIDE_SAMPLES_SOURCE.usdcEvent).paidWith, received: data(GUIDE_SAMPLES_SOURCE.usdcEvent).received }),
-  /** The same three fields of the order paid in shares, side by side with the one above. */
-  sharesPaid: pretty({ amountUsdc: data(GUIDE_SAMPLES_SOURCE.sharesEvent).amountUsdc, paidWith: data(GUIDE_SAMPLES_SOURCE.sharesEvent).paidWith, received: data(GUIDE_SAMPLES_SOURCE.sharesEvent).received }),
+  sharesOrder: pretty(SAMPLE_SHARES_ORDER),
+  /** For the contrast: only the three fields of an order paid in USDC. */
+  usdcPaid: pretty(paidFields(SAMPLE_USDC_PAID_EVENT)),
 } as const

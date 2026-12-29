@@ -174,7 +174,7 @@ export async function POST(request: Request) {
 
 /** The same handler with the package's helpers. */
 export const STOCKS_SNIPPET_PAID_SDK = `// app/api/pantessa/webhook/route.ts: the same handler with pantessa 1.4.0 or later.
-import { describeReceived, nextWebhookHandler, paidInShares, sharesReceived } from 'pantessa/checkout'
+import { describeReceived, nextWebhookHandler, paidInShares, sharesReceived, usdcReceived } from 'pantessa/checkout'
 
 export const runtime = 'nodejs'
 
@@ -197,13 +197,14 @@ export const POST = nextWebhookHandler({
           sharesAtomic: s.amountAtomic,
           decimals: s.decimals,
           priceUsd: s.priceUsd,
-          priceAsOf: String(s.priceAsOf),
+          priceAsOf: s.priceAsOf,
           valueUsd: s.valueUsd,
           txHash: s.txHash,
         })
       }
     } else {
-      await recordUsdc({ orderId: data.id, usdc: data.amountUsdc, txHash: data.txHash })
+      // USDC arrived on Base. usdcReceived reads it from \`received\`.
+      await recordUsdc({ orderId: data.id, usdc: usdcReceived(event).amount, txHash: data.txHash })
     }
   },
 })

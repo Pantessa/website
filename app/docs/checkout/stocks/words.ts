@@ -28,11 +28,3 @@ export const STOCKS_GUIDE_OFF = {
 
 /** The first version of the `pantessa` npm package that has the helpers the guide names. */
 export const STOCKS_HELPERS_FROM = '1.4.0'
-
-// ── STAND-IN: BEGIN (the "today" paragraph) ──────────────────────────────────────────────────────────────────────
-// How somebody outside Pantessa can try a whole share payment today. These words stand in until the measured
-// paragraph is written; replace the string and set STOCKS_TRY_TODAY_STAND_IN to false.
-export const STOCKS_TRY_TODAY =
-  'There is no sandbox for shares on pantessa.com: every order there is real, and a share payment moves real shares. To see one end to end, switch on shares as they are, make an order for one dollar, the smallest there is, and pay it from a wallet that holds a tokenized stock and a little ETH on Robinhood Chain.'
-export const STOCKS_TRY_TODAY_STAND_IN: boolean = true
-// ── STAND-IN: END ────────────────────────────────────────────────────────────────────────────────────────────────
