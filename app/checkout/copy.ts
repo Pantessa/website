@@ -24,6 +24,10 @@ export const CHECKOUT_TITLE_STOCKS = 'Pantessa Checkout: take payments in USDC a
 export const CHECKOUT_DESCRIPTION_STOCKS =
   'Send a pay link or add a pay button to your site. Buyers pay with USDC, ETH or tokenized stocks they hold. The money goes straight to your own address.'
 
+/** What kind of service it is, for structured data (`/` and /checkout say the same). Pantessa never holds a payment, so it is not called a processor. */
+export const CHECKOUT_SERVICE_TYPE = 'Checkout that takes payments in USDC'
+export const CHECKOUT_SERVICE_TYPE_STOCKS = 'Checkout that takes payments in USDC and tokenized stocks'
+
 /**
  * THE STORY, in the order a store owner asks it: what it is, the two ways to use it, what you receive, where the
  * money is. The Checkout section of the home page (components/home/front) and the top of this page read these same

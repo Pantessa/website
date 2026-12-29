@@ -25,7 +25,7 @@ import CheckoutFront from '@/components/home/front/CheckoutFront'
 import { HOME_FRONT_META } from '@/components/home/front/copy-hero'
 import { stockSourcesOn } from '@/lib/checkout/spec'
 import { CHECKOUT_CARD } from '@/lib/og-defaults'
-import { CHECKOUT_DESCRIPTION, CHECKOUT_DESCRIPTION_STOCKS, CHECKOUT_PATH } from '@/app/checkout/copy'
+import { CHECKOUT_DESCRIPTION, CHECKOUT_DESCRIPTION_STOCKS, CHECKOUT_PATH, CHECKOUT_SERVICE_TYPE, CHECKOUT_SERVICE_TYPE_STOCKS } from '@/app/checkout/copy'
 
 // `/` — THE FRONT DOOR IS THE APP (squad front-door, 2026-10-06, Nate: "the
 // landing page falls a bit flat and our new live page feels more alive …
@@ -116,7 +116,7 @@ function homeJsonLd(stocks: boolean): string {
       '@type': 'Service',
       '@id': `${SITE}${CHECKOUT_PATH}#service`,
       name: 'Pantessa Checkout',
-      serviceType: stocks ? 'Checkout that takes payments in USDC and tokenized stocks' : 'Checkout that takes payments in USDC',
+      serviceType: stocks ? CHECKOUT_SERVICE_TYPE_STOCKS : CHECKOUT_SERVICE_TYPE,
       description: stocks ? CHECKOUT_DESCRIPTION_STOCKS : CHECKOUT_DESCRIPTION,
       url: `${SITE}${CHECKOUT_PATH}`,
       provider: organization,
