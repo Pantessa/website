@@ -62,21 +62,24 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 export function paidNotice(store: string, o: OrderRow, origin: string): { subject: string; text: string; html: string } {
   const inShares = paidWithOf(o) === 'stock'
   const price = `${usdOfAtomic(o.amountAtomic).toFixed(2)} USDC${o.displayCurrency !== 'USD' && o.displayCurrency !== 'USDC' ? ` (${o.displayCurrency} ${o.displayAmount})` : ''}`
-  // The dashboard's own words for what came in (OrdersPanel): amount, symbol, chain. No dollar value is put on shares.
+  // The dashboard's own words for what came in (OrdersPanel): amount, symbol, chain.
   const arrived = (receivedFor(o) ?? []).map((r) => `${r.amount} ${r.symbol}${r.chain ? ` on ${r.chain}` : ''}`).join(' + ')
+  const worth = (receivedFor(o) ?? []).map((r) => (typeof r.valueUsd === 'number' && Number.isFinite(r.valueUsd) ? `${r.symbol} ${r.valueUsd.toFixed(2)} USD` : '')).filter(Boolean).join(' + ')
   const what = orderDescription(o)
   const url = `${origin.replace(/\/+$/, '')}${STORE_DASHBOARD_PATH}#cko-orders`
   const rows: [string, string][] = [
     ['Store', store],
     [inShares ? 'Order price' : 'Amount', price],
     ['Arrived', arrived],
+    // Shares: what each holding was worth at the price read when the buyer paid, as the order holds it. Not a price now.
+    ...(inShares && worth ? ([['Worth when paid', worth]] as [string, string][]) : []),
     ...(what ? ([['For', what]] as [string, string][]) : []),
     ['Order', o.id],
     ['Paid', when(o.paidAt ?? new Date())],
     ['Paid to', shortAddress(o.payoutAddress)],
   ]
   const lead = o.isInternal ? `A test order at ${store} was paid.` : `An order at ${store} was paid.`
-  const money = o.isInternal ? 'This was a test order, not a sale.' : `${inShares ? 'The shares' : 'The money'} went straight to your payout address. Pantessa never holds your money.`
+  const money = o.isInternal ? 'This was a test order, not a sale.' : inShares ? 'The shares went straight to your payout address on Robinhood Chain. No USDC was sent for this order: the order price is what the shares were sent to cover. Their worth moves with the market after they arrive. Pantessa never holds your money or your shares.' : 'The money went straight to your payout address. Pantessa never holds your money.'
   const stop = 'To stop these emails, turn them off in the store settings on your dashboard.'
   const subject = `${o.isInternal ? 'Test order paid' : 'Order paid'}: ${inShares ? arrived : price} · ${store}`
 

@@ -132,9 +132,11 @@ export async function checkoutMerchantPins(check: Check): Promise<void> {
   const dash = DASH_FILES.map((f) => ({ f, w: words(f) }))
   const banned = dash.flatMap(({ f, w }) => (w.match(/.{0,30}(stripe|instant|subscri|per month|\/mo\b|\bfees?\b|\$\s?\d|% fee|free\b).{0,30}/gi) ?? []).map((s) => `${f.split('/').pop()}: ${s}`))
   check('dashboard words: no price, no fee, no "Stripe", no "instant", no subscription, in any file of the dashboard', banned.length === 0, banned.slice(0, 4).join(' || '))
+  // Re-pinned 2026-12-29 (squad stocks): StocksChoice.tsx is the choice itself. The settings mount it behind showStocks
+  // and the first run behind stocksOffered; scripts/stocks-onboard-pins.ts holds both.
   const stocky = dash.flatMap(({ f, w }) => (/\b(stock|stocks|shares|tokenized)\b/i.test(w) ? [f.split('/').pop()] : []))
   const settings = code(`${DASH_DIR}/StoreSettings.tsx`)
-  check('dashboard words: stock words live only in SETTINGS_STOCKS (drawn behind the server\'s switch or the store\'s own opt-in) and in an order paid in shares', stocky.every((f) => ['SetupWords.ts', 'StoreSettings.tsx', 'OrdersPanel.tsx', 'SignalsShared.tsx', 'types.ts'].includes(String(f))) && /const showStocks = state\.stocksOffered === true \|\| m\.acceptStocks === true/.test(settings) && /\{showStocks \? \(/.test(settings) && !/\b(stock|shares)\b/i.test(words(`${DASH_DIR}/SetupFlow.tsx`) + words(`${DASH_DIR}/SetupNext.tsx`) + words(`${DASH_DIR}/KeysCard.tsx`) + words(`${DASH_DIR}/LinkForm.tsx`)), JSON.stringify(stocky))
+  check('dashboard words: stock words live only in SETTINGS_STOCKS (drawn behind the server\'s switch or the store\'s own opt-in) and in an order paid in shares', stocky.every((f) => ['SetupWords.ts', 'StoreSettings.tsx', 'StocksChoice.tsx', 'OrdersPanel.tsx', 'SignalsShared.tsx', 'types.ts'].includes(String(f))) && /const showStocks = state\.stocksOffered === true \|\| m\.acceptStocks === true/.test(settings) && /\{showStocks \? \(/.test(settings) && !/\b(stock|shares)\b/i.test(words(`${DASH_DIR}/SetupFlow.tsx`) + words(`${DASH_DIR}/SetupNext.tsx`) + words(`${DASH_DIR}/KeysCard.tsx`) + words(`${DASH_DIR}/LinkForm.tsx`)), JSON.stringify(stocky))
   const setupWords = src(`${DASH_DIR}/SetupWords.ts`)
   const stockBlock = /export const SETTINGS_STOCKS = \{[\s\S]*?\n\}/.exec(setupWords)?.[0] ?? ''
   check('dashboard words: outside SETTINGS_STOCKS, the setup words say nothing of stocks', !/\b(stock|shares|tokenized)\b/i.test(setupWords.replace(stockBlock, '').replace(/^\s*\/\/.*$|\/\*\*[\s\S]*?\*\//gm, '')))

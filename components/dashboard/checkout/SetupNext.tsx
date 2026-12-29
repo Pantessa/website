@@ -11,6 +11,7 @@
 
 import type { CheckoutState, Merchant } from './types'
 import { NEXT, SETTINGS_STOCKS, shortAddress, takesStocks } from './SetupWords'
+import { stockExplorerAddress } from './StocksChoice'
 
 const day = (iso: string | null | undefined) => {
   if (!iso) return null
@@ -65,6 +66,8 @@ export default function SetupNext({ state, merchant, justOpened }: { state: Chec
   const next = facts.find((f) => !f.done && f.go && (!f.optional || serverPath))
 
   const tone = merchant.paused ? 'bad' : state.test ? 'test' : state.on ? 'ok' : 'bad'
+  // What the store takes from holders of tokenized stocks, said only where the server offers them at all.
+  const accepts = takesStocks(state)
   const chip = merchant.paused ? NEXT.paused : !state.on ? 'Off' : state.test ? NEXT.test : NEXT.live
 
   return (
@@ -77,6 +80,17 @@ export default function SetupNext({ state, merchant, justOpened }: { state: Chec
       <p className="ckd-store__to">
         {NEXT.paidTo} <b title={merchant.payoutAddress}>{shortAddress(merchant.payoutAddress)}</b> {takesStocks(state) ? SETTINGS_STOCKS.paidIn : NEXT.paidIn}. <a href="#cko-set-payout" className="underline">Change</a>
       </p>
+      {state.stocksOffered === true ? (
+        <p className="ckd-store__more" data-cko-store-line={accepts ? 'on' : 'off'}>
+          {accepts ? SETTINGS_STOCKS.lineOn : SETTINGS_STOCKS.lineOff} <a href={SETTINGS_STOCKS.anchor} data-cko-store-line-go>{accepts ? SETTINGS_STOCKS.lineGoOn : SETTINGS_STOCKS.lineGoOff}</a>
+          {accepts ? (
+            <>
+              {' · '}
+              <a href={stockExplorerAddress(merchant.payoutAddress)} target="_blank" rel="noreferrer" data-cko-store-line-see>{SETTINGS_STOCKS.lineSee}</a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <ul className="ckd-facts" data-cko-facts>
         {facts.map((f) => (
           <li key={f.id} className="ckd-fact" data-fact={f.id} data-done={f.done ? '' : undefined} data-next={next?.id === f.id ? '' : undefined}>

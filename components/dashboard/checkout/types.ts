@@ -46,7 +46,9 @@ export interface Order {
   payer: string | null
   txHash: string | null
   /** What arrived: USDC on Base, or shares on Robinhood Chain. */
-  received?: { symbol: string; amount: string; chain: string }[] | null
+  received?: { symbol: string; amount: string; chain: string; valueUsd?: number }[] | null
+  /** How a paid order was paid: `stock` when shares arrived as they are, and no USDC did. */
+  paidWith?: 'usdc' | 'stock' | null
   createdAt: string
   livemode: boolean
   /** CAIP-2 network of the order, e.g. eip155:8453 (lane signals: the explorer link). */

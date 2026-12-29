@@ -93,7 +93,7 @@ export function outcomeWords(o: { status: number | null; error: string | null; m
 export function txHref(txHash: string | null | undefined, chainId?: number | null, network?: string | null): string | null {
   if (!txHash || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) return null
   const id = chainId ?? (network?.startsWith('eip155:') ? Number(network.slice(7)) : null)
-  const base: Record<number, string> = { 8453: 'https://basescan.org/tx/', 84532: 'https://sepolia.basescan.org/tx/', 4663: 'https://explorer.robinhood.com/tx/' }
+  const base: Record<number, string> = { 8453: 'https://basescan.org/tx/', 84532: 'https://sepolia.basescan.org/tx/', 4663: 'https://robinhoodchain.blockscout.com/tx/' }
   return id && base[id] ? base[id] + txHash : null
 }
 

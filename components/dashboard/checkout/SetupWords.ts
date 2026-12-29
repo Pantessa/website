@@ -198,7 +198,7 @@ export const SETTINGS_STOCKS = {
   sub: 'Take payments in USDC, a digital dollar, or in stock tokens, with a pay link or on your own site. The money or the shares go from the buyer straight to you. Pantessa never holds them.',
   paidIn: 'in USDC on Base, or in stock tokens on Robinhood Chain',
   title: 'Accept stock tokens as they are',
-  what: 'Off unless you turn it on. When it is on, a buyer who holds tokenized stocks on Robinhood Chain may send you the shares themselves in place of USDC. They arrive at this same payout address on Robinhood Chain, so it must be a plain wallet you control there. The number of shares is set from the last price read when the buyer presses, and after that the price risk is yours: the shares are not converted for you.',
+  what: 'Off unless you turn it on. When it is on, a buyer who holds tokenized stocks may send you the shares themselves in place of USDC. Nothing is sold, and nothing is converted for you.',
   on: 'Accept stock tokens',
   off: 'Stop accepting stock tokens',
   nowOn: 'On. A buyer may now pay with shares, sent to your payout address on Robinhood Chain.',
@@ -206,7 +206,70 @@ export const SETTINGS_STOCKS = {
   stateOn: 'On',
   stateOff: 'Off',
   notHere: 'Stocks are not switched on on this server yet, so this has no effect for now.',
+  anchor: '#cko-set-stocks',
+  // What every store has while the server offers stocks, with nothing to switch on.
+  haveTitle: 'Buyers who hold tokenized stocks can already pay you',
+  have: 'The buyer picks a stock they hold. It is sold for USDC in the buyer\'s own wallet, and you receive USDC on Base, like any other order. There is nothing to switch on.',
+  // The first run's one screen about it, shown once, after the payout address is saved.
+  runTitle: 'Tokenized stocks: what you have, and one choice',
+  choiceTitle: 'The choice: receive the shares themselves',
+  choiceName: 'In your store settings this is called "Accept stock tokens as they are".',
+  // What the owner is told before choosing, each under its own short heading.
+  facts: {
+    arrives: ['What arrives', (most: number) => `The shares themselves, as stock tokens: one holding, or up to ${most} together in one transaction. No USDC arrives for that order.`],
+    where: ['Where', (short: string) => `At your same payout address, ${short}, on Robinhood Chain. That is a different network from Base, where your USDC arrives.`],
+    worth: ['What they are worth', 'The number of shares is set from the last price read when the buyer presses, so they are worth the order\'s price at that moment. After they arrive, their worth moves with the market, up or down.'],
+    need: ['What you need', 'A plain wallet you control at that address: one whose recovery phrase or key you hold. A contract wallet, or a deposit address at an exchange, may not be able to receive shares on Robinhood Chain, and shares sent there can be out of your reach. To send or sell shares later, the wallet also needs a little ETH on Robinhood Chain, which that network charges to move anything.'],
+    usdc: ['Buyers who pay in USDC', 'Nothing changes for them. Each buyer picks how to pay: USDC, a stock sold for USDC, or shares as they are.'],
+    off: ['How to turn it off', 'One press in your store settings, at any time. Orders made after that are paid in USDC only. Shares you already received stay where they are.'],
+    books: ['Your books', 'How to record shares you receive is a question for your own accountant.'],
+  },
+  // Which wallet the payout address is, as far as this page can tell.
+  wallet: {
+    made: 'Your payout address is the wallet made for you when you signed in with email, Google or Apple. It is a plain wallet and can hold shares on Robinhood Chain. Shares that arrive show on your Wallet page here on Pantessa, and that page is where you send or sell them: this wallet cannot be opened in another wallet app from here today. Unless you have sent ETH to it on Robinhood Chain it has none, and until it does the shares in it cannot be moved.',
+    mine: 'Your payout address is the wallet you signed in with. To see shares in that wallet, add Robinhood Chain to it, or open your address on the explorer.',
+    other: 'Your payout address is not the wallet you signed in with, so this page cannot tell what kind of wallet it is. Check that it is a plain wallet whose recovery phrase or key you hold, and not a deposit address at an exchange.',
+  },
+  walletPage: 'Open my Wallet page',
+  see: 'See this address on the Robinhood Chain explorer',
+  // The first run's two buttons. The first leaves it off, which is how every store starts.
+  skip: 'Leave it off and go on',
+  go: 'Go on',
+  // The store page's one line.
+  lineOff: 'Buyers who hold tokenized stocks can already pay: theirs is sold for USDC in their own wallet, and you receive USDC. Receiving the shares themselves is off.',
+  lineOn: 'Receiving shares as they are is on: a buyer may send shares to this address on Robinhood Chain. Other buyers pay in USDC as before.',
+  lineGoOff: 'Read the choice',
+  lineGoOn: 'Change it',
+  lineSee: 'See the address',
+  // When the server will not turn it on for this payout address.
+  refusedTitle: 'Not turned on. Nothing was changed.',
+  refused: (short: string) => `Pantessa checked ${short} and could not confirm that it can hold shares on Robinhood Chain. Either it is a contract wallet on Base (a smart wallet, or one that needs several signatures) that does not exist on Robinhood Chain, or the check did not go through just now. Shares sent to such an address could be out of your reach, so this stays off.`,
+  refusedDo: [
+    'Try again in a few minutes, in case the check did not go through.',
+    'Or change the payout address to a plain wallet, one whose recovery phrase or key you hold, and then turn this on.',
+    'Or leave it off. Buyers who hold tokenized stocks can still pay, and you receive USDC.',
+  ],
+  refusedChange: 'Change the payout address',
+  // After it is on: what a buyer meets on the pay page, as a drawing. Not the pay page itself.
+  buyerTitle: 'What a buyer sees now',
+  buyerLede: 'On the pay page, a buyer whose wallet holds tokenized stocks on Robinhood Chain finds them in the list of ways to pay. A drawing, with made-up holdings:',
+  buyerWays: 'Ways to pay',
+  buyerRows: [
+    ['USDC', 'on Base', ''],
+    ['AAPL', 'covers part', 'sends shares'],
+    ['SPY', 'covers part', 'sends shares'],
+  ],
+  buyerSum: 'The two picked cover the order. One transaction, all of it or none of it.',
+  buyerNoticeLead: 'Before sending, the buyer is told:',
+  buyerNeeds: 'The buyer needs a little ETH on Robinhood Chain to send. A buyer who would rather not send shares pays in USDC as before.',
+  // A paid order's row, and the same words in the email and the file.
+  orderPrice: 'Price',
+  orderNoUsdc: 'Paid in shares. No USDC was sent for this order.',
 } as const
+
+/** Which wallet a store's payout address is, as far as the page can tell: the one made at an email, Google or Apple
+ *  sign-in, the one the owner signed in with, or some other address. */
+export const payoutWalletKind = (payout: string, wallet: string | null | undefined, madeAtSignIn: boolean): 'made' | 'mine' | 'other' => (!wallet || wallet.toLowerCase() !== payout.toLowerCase() ? 'other' : madeAtSignIn ? 'made' : 'mine')
 
 export const STATES = {
   loading: 'Opening your store',

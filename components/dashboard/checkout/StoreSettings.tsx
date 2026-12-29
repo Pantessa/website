@@ -1,7 +1,8 @@
 'use client'
 
 // The settings of a store that exists, each under a plain heading with one sentence of what it does and its own
-// Save: name, payout address, the email when an order is paid, webhook address, quote address, stock tokens, pause.
+// Save: name, payout address, the email when an order is paid, webhook address, quote address, stock tokens (its
+// own file, StocksChoice, which the first run draws too), pause.
 //
 // The checks are the server's and are not touched here (PATCH /api/checkout/merchant). Where the money goes, and
 // where a link's price is asked, change only with a fresh signature from the owner's wallet: the same two messages
@@ -17,6 +18,7 @@ import { useAccount, useSignMessage } from 'wagmi'
 import { payoutChangeMessage, quoteUrlChangeMessage } from '@/lib/checkout/spec'
 import type { CheckoutState, Merchant } from './types'
 import { SETTINGS, SETTINGS_STOCKS, shortAddress, whenText } from './SetupWords'
+import StocksChoice from './StocksChoice'
 
 /** The "order paid" email. Whether an address is on file is asked once this section is drawn, so the page never waits for it. */
 const MAIL = {
@@ -290,14 +292,8 @@ export default function StoreSettings({ state, merchant: m, onSaved }: { state: 
       </Section>
 
       {showStocks ? (
-        <Section id="cko-set-stocks" title={SETTINGS_STOCKS.title} what={SETTINGS_STOCKS.what} said={said.stocks ?? null}>
-          <div className="ckd-actions" data-cko-accept-stocks={m.acceptStocks ? 'on' : 'off'}>
-            <span className="ckd-chip" data-tone={m.acceptStocks ? 'ok' : undefined}>{m.acceptStocks ? SETTINGS_STOCKS.stateOn : SETTINGS_STOCKS.stateOff}</span>
-            <button type="button" className="ckd-btn ckd-btn--sm ckd-btn--quiet" disabled={busy !== null} onClick={() => void run('stocks', { acceptStocks: !m.acceptStocks }, m.acceptStocks ? SETTINGS_STOCKS.nowOff : SETTINGS_STOCKS.nowOn)} data-cko-stocks-toggle>
-              {m.acceptStocks ? SETTINGS_STOCKS.off : SETTINGS_STOCKS.on}
-            </button>
-          </div>
-          {state.stocksOffered === false ? <p className="ckd-fine">{SETTINGS_STOCKS.notHere}</p> : null}
+        <Section id="cko-set-stocks" title={SETTINGS_STOCKS.title} what={SETTINGS_STOCKS.what} said={null}>
+          <StocksChoice state={state} merchant={m} onSaved={onSaved} />
         </Section>
       ) : null}
 

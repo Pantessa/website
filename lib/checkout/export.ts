@@ -37,7 +37,8 @@ const COLUMNS: [string, (o: ExportRow, now: number) => string | null | undefined
   ['Amount', (o) => o.displayAmount],
   ['Currency', (o) => o.displayCurrency],
   ['USDC received', (o) => arrived(o).filter((r) => r.symbol === 'USDC').map((r) => r.amount).join(' + ')],
-  ['Other tokens received', (o) => arrived(o).filter((r) => r.symbol !== 'USDC').map((r) => `${r.amount} ${r.symbol}`).join(' + ')],
+  // Shares: how many, and what they were worth in dollars at the price read when the buyer paid (when the order holds it).
+  ['Other tokens received', (o) => arrived(o).filter((r) => r.symbol !== 'USDC').map((r) => `${r.amount} ${r.symbol}${r.worth ? ` (${r.worth} USD when paid)` : ''}`).join(' + ')],
   ['Description', (o) => orderDescription(o) ?? o.linkTitle],
   ['Reference', (o) => o.reference],
   ['Pay link ID', (o) => o.payLinkId],
@@ -46,7 +47,7 @@ const COLUMNS: [string, (o: ExportRow, now: number) => string | null | undefined
   ['Paid from', (o) => (o.status === 'paid' ? o.payer : null)],
   ['Mode', (o) => (o.isInternal ? 'test' : 'live')],
 ]
-const arrived = (o: OrderRow) => (receivedFor(o) ?? []).map((r) => ({ symbol: String(r.symbol ?? ''), amount: String(r.amount ?? ''), chain: String(r.chain ?? ''), txHash: String(r.txHash ?? '') }))
+const arrived = (o: OrderRow) => (receivedFor(o) ?? []).map((r) => ({ symbol: String(r.symbol ?? ''), amount: String(r.amount ?? ''), chain: String(r.chain ?? ''), txHash: String(r.txHash ?? ''), worth: typeof r.valueUsd === 'number' && Number.isFinite(r.valueUsd) ? r.valueUsd.toFixed(2) : '' }))
 
 export const EXPORT_HEADER = COLUMNS.map(([name]) => name)
 
