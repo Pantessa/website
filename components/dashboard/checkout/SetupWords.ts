@@ -220,7 +220,7 @@ export const SETTINGS_STOCKS = {
     where: ['Where', (short: string) => `At your same payout address, ${short}, on Robinhood Chain. That is a different network from Base, where your USDC arrives.`],
     worth: ['What they are worth', 'The number of shares is set from the last price read when the buyer presses, so they are worth the order\'s price at that moment. After they arrive, their worth moves with the market, up or down.'],
     need: ['What you need', 'A plain wallet you control at that address: one whose recovery phrase or key you hold. A contract wallet, or a deposit address at an exchange, may not be able to receive shares on Robinhood Chain, and shares sent there can be out of your reach. To send or sell shares later, the wallet also needs a little ETH on Robinhood Chain, which that network charges to move anything.'],
-    usdc: ['Buyers who pay in USDC', 'Nothing changes for them. Each buyer picks how to pay: USDC, a stock sold for USDC, or shares as they are.'],
+    usdc: ['What changes for buyers', 'Nothing changes for a buyer who pays with USDC or another coin. A buyer who picks a stock at your store then sends you the shares: selling that stock for USDC is no longer offered at your store while this is on.'],
     off: ['How to turn it off', 'One press in your store settings, at any time. Orders made after that are paid in USDC only. Shares you already received stay where they are.'],
     books: ['Your books', 'How to record shares you receive is a question for your own accountant.'],
   },
