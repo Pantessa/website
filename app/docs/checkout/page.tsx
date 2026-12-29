@@ -155,7 +155,8 @@ http.createServer((req, res) => {
     if (event.type === '${WEBHOOK_EVENT}') {
       // event.id is the same on every retry: handle it once.
       // event.data.reference and event.data.metadata are what you sent.
-      console.log('paid', event.data.id, event.data.amountUsdc, event.data.reference)
+      // event.data.amountUsdc is the order's price. event.data.received is what arrived.
+      console.log('paid', event.data.id, event.data.reference, event.data.paidWith, event.data.received)
     }
     res.writeHead(200).end() // any 2xx ends the retries
   })
