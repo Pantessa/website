@@ -39,6 +39,7 @@ import {
   CHECKOUT_SOURCES,
   CHECKOUT_STOCK_OFF,
   CHECKOUT_STOCK_SOURCE,
+  CHECKOUT_STOCKS_GUIDE,
   CHECKOUT_STORY,
   CHECKOUT_TITLE,
   CHECKOUT_TITLE_STOCKS,
@@ -235,7 +236,16 @@ export default function CheckoutPage() {
                     )
                   })}
                 </dl>
-                {stocks ? <p className="pco-fine">{CHECKOUT_SHARES_STEPS}</p> : <p className="pco-fine">{CHECKOUT_STOCK_OFF}</p>}
+                {stocks ? (
+                  <p className="pco-fine" data-stocks-guide-link>
+                    {CHECKOUT_SHARES_STEPS}{' '}
+                    <Link href={CHECKOUT_STOCKS_GUIDE.href} data-journey="Checkout: stocks guide">
+                      {CHECKOUT_STOCKS_GUIDE.link}
+                    </Link>
+                  </p>
+                ) : (
+                  <p className="pco-fine">{CHECKOUT_STOCK_OFF}</p>
+                )}
               </div>
               <ul className="pco-points">
                 {CHECKOUT_REVERSE.points.map(([lead, rest]) => (

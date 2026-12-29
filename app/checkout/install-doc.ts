@@ -1,17 +1,89 @@
 // app/checkout/install-doc.ts: the whole of /checkout/install.md. An AI coding tool is pointed at this one file, so it
 // must be enough alone: the env names, the two calls, the webhook check, the event, and the mistakes to avoid. The code
-// is app/checkout/snippets.ts, the same code /checkout and /docs/checkout show. No stock words here: the file is static
-// and cannot follow the server's switch, and an integration is the same whatever the buyer pays with.
+// is app/checkout/snippets.ts, the same code /checkout and /docs/checkout show.
+//
+// Stock words follow the server's switch (lib/checkout/spec stockSourcesOn), which the route reads on each request and
+// hands in here: checkoutInstallDoc(false) carries no stock word at all, and checkoutInstallDoc(true) adds one short
+// section written for a coding tool (what to branch on, what never to do). Its code is
+// app/docs/checkout/stocks/snippets.ts and its sample event is app/docs/checkout/stocks/samples.ts.
 import { DEFAULT_LIFETIME_SECONDS, MAX_LIFETIME_SECONDS, MAX_ORDER_CENTS, METADATA_MAX_CHARS, METADATA_MAX_KEYS, MIN_LIFETIME_SECONDS, MIN_ORDER_CENTS, REFERENCE_MAX, WEBHOOK_EVENT, WEBHOOK_ROUND_GAPS_MIN } from '@/lib/checkout/spec'
 import { ORDER_DESCRIPTION_MAX } from '@/lib/checkout/description'
 import { CHECKOUT_AI_PROMPT } from './copy'
 import { SNIPPET_CURL_ORDER, SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PAY, SNIPPET_NEXT_THANKS, SNIPPET_NEXT_WEBHOOK, SNIPPET_VERIFY } from './snippets'
+import { MAX_DIRECT_LEGS, STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
+import { STOCKS_SNIPPET_PAID_HTTP, STOCKS_SNIPPET_STORE_CURL, STOCKS_SNIPPET_TEST_HTTP } from '@/app/docs/checkout/stocks/snippets'
+import { GUIDE_SAMPLES } from '@/app/docs/checkout/stocks/samples'
+import { STOCKS_GUIDE, STOCKS_HELPERS_FROM } from '@/app/docs/checkout/stocks/words'
 
 const n = (x: number) => x.toLocaleString('en-US')
 const HOURS = Math.round(WEBHOOK_ROUND_GAPS_MIN.reduce<number>((a, b) => a + b, 0) / 60)
 const fence = (lang: string, code: string) => `\`\`\`${lang}\n${code}\n\`\`\``
 
-export const CHECKOUT_INSTALL_DOC = `# Install Pantessa Checkout
+/**
+ * The stocks section, for a coding tool: short, exact, imperative. Only ever part of the file while the server offers
+ * tokenized stocks.
+ */
+const STOCKS_SECTION = `## Tokenized stocks
+
+This server lets a buyer pay from tokenized stocks they hold on ${STOCK_CHAIN_LABEL}. Nothing above changes: the same
+order, the same pay page, the same webhook. There are two different outcomes, and your code must tell them apart.
+
+| | Sold for USDC | Shares as they are |
+|---|---|---|
+| Who turns it on | Nobody. Every store has it. | The store's owner, in the dashboard. Code cannot. |
+| What happens | The buyer sells just enough of a stock for USDC in their own wallet, then pays as usual. | The buyer sends the shares themselves. Nothing is sold. |
+| What arrives | USDC on Base, exactly the order's amount. | Shares on ${STOCK_CHAIN_LABEL}, at the same payout address. |
+| \`paidWith\` | \`usdc\` | \`stock\` |
+| \`received\` | One entry: the USDC transfer. | One entry per holding (at most ${MAX_DIRECT_LEGS}), each with \`priceUsd\`, \`priceAsOf\`, \`valueUsd\`. |
+| While the buyer pays | \`status: "open"\` and \`funding: true\` | \`status: "open"\` |
+
+Do:
+
+- Fulfil exactly as before, on the verified \`${WEBHOOK_EVENT}\` event or on a read order with \`status: "paid"\`. Paid is paid, whatever arrived.
+- Branch the store's RECORDS on \`data.paidWith\`. \`usdc\`: record \`amountUsdc\` of USDC. \`stock\`: record each entry of \`data.received\` (\`symbol\`, \`amountAtomic\`, \`decimals\`, \`valueUsd\`, \`priceAsOf\`, \`txHash\`) and no USDC.
+- To label a pay button truthfully, ask the store: \`GET https://www.pantessa.com/api/checkout/store\` with the same header. \`stocks.offered\`: a buyer can pay from tokenized stocks here. \`stocks.shares\`: this store receives the shares themselves. Any answer that is not 200: say nothing about stocks.
+
+Never:
+
+- Never record USDC for an order whose \`paidWith\` is \`stock\`. \`amountUsdc\` is the order's PRICE in dollars. No USDC moved.
+- Never treat \`funding: true\` as paid. The order is still \`open\`: keep holding the stock or the dates, fulfil nothing.
+- Never fulfil on anything but a verified paid event, or a read order that says \`status: "paid"\`.
+- Never do money maths on a display string. \`amount\` is rounded for people. The exact amount is \`amountAtomic\` with \`decimals\`. \`valueUsd\` is rounded to the cent per holding, so several may differ from \`amountUsdc\` by a cent.
+- Never send a field to ask for stocks, shares or a network on an order: there is none. Never try to change the store's setting with the key: it cannot.
+- Never treat \`expired\` as final for an order a buyer was paying in shares: a transfer mined late is still found, and the order then becomes \`paid\` with \`late: true\` on its \`received\` entries.
+- Never tell a buyer what their shares will be worth, and never write tax or investment advice into the store's pages.
+
+Ask the store:
+
+${fence('sh', STOCKS_SNIPPET_STORE_CURL)}
+
+${fence('json', GUIDE_SAMPLES.store)}
+
+The handler logic, with nothing to install. Call \`onPaid(event)\` from the webhook route above, after the signature check:
+
+${fence('ts', STOCKS_SNIPPET_PAID_HTTP)}
+
+The \`pantessa\` npm package has the same helpers from version ${STOCKS_HELPERS_FROM} (\`paidInShares\`, \`sharesReceived\`,
+\`describeReceived\`, \`store.retrieve\`, \`samplePaidEvent\`, \`sampleSharesPaidEvent\`, all from \`pantessa/checkout\`). Run
+\`npm view pantessa version\` first. If it answers anything older than ${STOCKS_HELPERS_FROM}, use the code above and do not import them.
+
+An event of an order paid in shares. It is a sample: \`livemode\` is false and the transaction does not exist.
+
+${fence('json', GUIDE_SAMPLES.sharesEvent)}
+
+Test the handler by posting that sample at the store's own webhook, signed with the store's own secret:
+
+${fence('js', STOCKS_SNIPPET_TEST_HTTP)}
+
+Not there: no refund call (the store sends back what it received, from its own wallet), no way to try a share payment
+without real shares, no second charge later, no selling of received shares by Pantessa. The buyer needs a little ETH
+on ${STOCK_CHAIN_LABEL} to send shares.
+
+The full guide: https://www.pantessa.com${STOCKS_GUIDE.path}
+`
+
+/** The whole file. `stocks`: the server offers tokenized stocks (lib/checkout/spec stockSourcesOn), read by the route. */
+export const checkoutInstallDoc = (stocks: boolean): string => `# Install Pantessa Checkout
 
 ${CHECKOUT_AI_PROMPT}
 
@@ -54,7 +126,7 @@ ${fence('sh', SNIPPET_CURL_ORDER)}
 ## Call 2: read an order
 
 \`GET https://www.pantessa.com/api/checkout/orders/<id>\` with the same header. \`status\` is \`open\`, \`processing\`,
-\`paid\`, \`expired\` or \`failed\`. A paid order carries \`txHash\`, \`payer\`, \`paidWith\` (\`usdc\` or \`stock\`) and
+\`paid\`, \`expired\` or \`failed\`. A paid order carries \`txHash\`, \`payer\`, \`paidWith\`${stocks ? ' (\`usdc\` or \`stock\`)' : ''} and
 \`received\` (what arrived). Use it on the thank-you page, and as the record if a webhook is lost.
 
 ${fence('sh', SNIPPET_CURL_READ)}
@@ -93,7 +165,7 @@ ${fence('js', SNIPPET_EXPRESS)}
 A store that has no server can make a pay link on https://www.pantessa.com/dashboard/checkout and send it to anyone
 (\`https://www.pantessa.com/pay/l/<id>\`). It carries a fixed price. The webhook works the same way for a link.
 
-## Mistakes to avoid
+${stocks ? `${STOCKS_SECTION}\n` : ''}## Mistakes to avoid
 
 - **Parsing the body before the check.** \`request.json()\`, \`express.json()\` or any body parser changes the bytes, and
   the signature no longer matches. Read the raw text, verify, then \`JSON.parse\`.
@@ -110,3 +182,6 @@ A store that has no server can make a pay link on https://www.pantessa.com/dashb
 
 Full reference: https://www.pantessa.com/docs/checkout
 `
+
+/** The file as a server that does not offer tokenized stocks serves it. */
+export const CHECKOUT_INSTALL_DOC = checkoutInstallDoc(false)
