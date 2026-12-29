@@ -26,7 +26,7 @@ import { signWebhook } from '../lib/broker-webhook'
 import { MIN_LEG_USD, STOCK_NOTICE } from '../lib/checkout/funding'
 import { SAMPLE_SHARES_PAID_EVENT, SAMPLE_STORE } from '../lib/checkout/samples'
 import { FUNDING_CEILING_SECONDS, WEBHOOK_EVENT, stockSourcesOn } from '../lib/checkout/spec'
-import { DIRECT_NOTICE, LATE_SCAN_MS, MAX_DIRECT_LEGS, MAX_QUOTES, MIN_DIRECT_USD, STOCK_CHAIN_ID, STOCK_CHAIN_LABEL } from '../lib/checkout/stock-direct'
+import { DIRECT_GAS_FLOOR_USD, DIRECT_NOTICE, LATE_SCAN_MS, MAX_DIRECT_LEGS, MAX_QUOTES, MIN_DIRECT_USD, STOCK_CHAIN_ID, STOCK_CHAIN_LABEL } from '../lib/checkout/stock-direct'
 import { STORE_STOCKS_KEYS, STORE_VIEW_KEYS } from '../lib/checkout/store-view'
 
 let pass = 0
@@ -136,7 +136,10 @@ async function sourcePins() {
   check('the page types no limit, chain or event name by hand', typed.length === 0, typed.join(','))
   check('the numbers the page derives are the code\'s (4 holdings, 6 share prices an order, $1 smallest holding, $5 smallest sale, 45 minutes, 30 minutes of looking)', MAX_DIRECT_LEGS === 4 && MAX_QUOTES === 6 && MIN_DIRECT_USD === 1 && MIN_LEG_USD.stock === 5 && FUNDING_CEILING_SECONDS / 60 === 45 && LATE_SCAN_MS / 60_000 === 30 && ['MAX_DIRECT_LEGS', 'MAX_QUOTES', 'MIN_DIRECT_USD', 'MIN_LEG_USD.stock', 'FUND_MINUTES', 'LATE_MINUTES', 'STOCK_CHAIN_ID', 'STOCK_CHAIN_LABEL'].every((c) => body.includes(`{${c}}`)))
   const direct = src('lib/checkout/stock-direct-server.ts')
-  check('the two things the page says in words are the code\'s: 90 seconds must be left, and about a cent of ETH covers the gas', /expiresAt\.getTime\(\) - Date\.now\(\) < 90_000/.test(direct) && /at least 90 seconds must be left/.test(prose) && /about a cent covers it/.test(direct) && /About a cent covers it/.test(prose))
+  // Re-pinned 2026-12-29 (review M2): "about a cent covers it" was false against the floors. The page now says a few cents,
+  // under a dollar is plenty, for BOTH ways; the code refuses a share row under DIRECT_GAS_FLOOR_USD and keeps a reserve when selling.
+  const fundingSrc = src('lib/checkout/funding.ts')
+  check('what the page says of time and gas is the code\'s: 90 seconds must be left; a few cents of ETH, under a dollar, for both ways', /expiresAt\.getTime\(\) - Date\.now\(\) < 90_000/.test(direct) && /at least 90 seconds must be left/.test(prose) && DIRECT_GAS_FLOOR_USD >= 0.02 && DIRECT_GAS_FLOOR_USD < 1 && /stockChain \? 0\.3 : 4/.test(fundingSrc) && !/[Aa]bout a cent/.test(prose) && (prose.match(/a few cents, and under a dollar is plenty/g) ?? []).length === 2 && /for this way too/.test(prose) && /cannot sell them for USDC there either/.test(prose))
   check('what the page says of the payout address is the code\'s check: contract code on Base and none on the stock chain is refused, at the opt-in and before a share payment', /const ok = !has\(onBase\) \|\| has\(onStock\)/.test(direct) && /payeeCanHold\(order\.payoutAddress, env\)/.test(direct) && /payeeCanHold\(payoutTo \?\? merchant\.payoutAddress\)/.test(src('app/api/checkout/merchant/route.ts')) && /contract code on Base and none on/.test(prose))
   check('a late transfer is what the code does: found after the time ran out, marked late, and the order paid', /late \? \{ late: true \} : \{\}/.test(direct) && /status: 'open', stockQuotedAt: \{ not: null \}, expiresAt: \{ gt: new Date\(Date\.now\(\) - LATE_SCAN_MS\) \}/.test(src('lib/checkout/pay.ts')) && /<code>late: true<\/code>/.test(body))
   check('one order is paid one way: at a store that takes shares the stock rows are left out of the sale plan', /const sources = direct \? listed\.filter\(\(s\) => s\.kind !== 'stock'\) : listed/.test(src('lib/checkout/fund-server.ts')) && /all of it in USDC, or all of it in shares/.test(prose))
@@ -180,12 +183,25 @@ async function sourcePins() {
     recordUsdc: async (line: unknown) => void calls.push(['usdc', line]),
   })
   check('the handler file reads the two sample events right: shares are shares with a price each, USDC is USDC', paid.paidInShares(sharesEvent.data) === true && paid.sharesReceived(sharesEvent.data).length === 2 && paid.whatArrived(sharesEvent.data) === '1.2000 AAPL + 0.2000 SPY (worth $430.00)' && paid.paidInShares(usdcEvent.data) === false && paid.sharesReceived(usdcEvent.data).length === 0 && paid.whatArrived(usdcEvent.data) === '430.00 USDC', `${paid.whatArrived(sharesEvent.data)} / ${paid.whatArrived(usdcEvent.data)}`)
+  // Re-pinned 2026-12-29 (review M1): the handler skips a sample by its id, so a signed sample posted at a deployed
+  // handler ships and records nothing. A real order id runs the whole of it; recordArrived is what a store's tests call.
   await paid.onPaid(sharesEvent)
-  const afterShares = calls.splice(0)
   await paid.onPaid(usdcEvent)
+  const afterSamples = calls.splice(0)
+  check('run on the two SAMPLE events the handler returns before it fulfils or records anything', sharesEvent.data.id.startsWith('co_sample') && usdcEvent.data.id.startsWith('co_sample') && afterSamples.length === 0, JSON.stringify(afterSamples).slice(0, 120))
+  const real = (e: { id: string; data: Record<string, any> }, id: string) => ({ id: `evt_${id}`, data: { ...e.data, id } })
+  await paid.onPaid(real(sharesEvent, 'co_7k2m9q4x8w1r5t3y6u0p2s4d'))
+  const afterShares = calls.splice(0)
+  await paid.onPaid(real(usdcEvent, 'co_7k2m9q4x8w1r5t3y6u0p2s4e'))
   const afterUsdc = calls.splice(0)
-  check('run on an order paid in shares it fulfils once, records each holding with its exact amount and price, and records NO USDC', afterShares.filter(([k]) => k === 'fulfil').length === 1 && afterShares.filter(([k]) => k === 'usdc').length === 0 && afterShares.filter(([k]) => k === 'shares').map(([, l]) => `${l.symbol}:${l.sharesAtomic}:${l.valueUsd}:${l.chainId}`).join() === `AAPL:1200000000000000000:300:${STOCK_CHAIN_ID},SPY:200000000000000000:130:${STOCK_CHAIN_ID}`, JSON.stringify(afterShares))
+  check('run on an order paid in shares it fulfils once, records each holding with its exact amount and price, and records NO USDC', afterShares.filter(([k]) => k === 'fulfil').length === 1 && afterShares.filter(([k]) => k === 'usdc').length === 0 && afterShares.filter(([k]) => k === 'shares').map(([, l]) => `${l.symbol}:${l.sharesAtomic}:${l.valueUsd}:${l.chainId}`).join() === `AAPL:1200000000000000000:300:${STOCK_CHAIN_ID},SPY:200000000000000000:130:${STOCK_CHAIN_ID}`, JSON.stringify(afterShares).slice(0, 200))
   check('run on an order paid in USDC it fulfils once and records the USDC, and no shares', afterUsdc.filter(([k]) => k === 'fulfil').length === 1 && afterUsdc.filter(([k]) => k === 'shares').length === 0 && afterUsdc.filter(([k]) => k === 'usdc').map(([, l]) => l.usdc).join() === '430.00')
+  await paid.recordArrived(sharesEvent.data)
+  const recorded = calls.splice(0)
+  check('recordArrived, which a store\'s own tests call, records a sample\'s two holdings and fulfils nothing', recorded.length === 2 && recorded.every(([k]) => k === 'shares'))
+  const GUARD = /\n\s*\/\/ A sample event is not a payment: its order id starts co_sample\. Answer 200; ship nothing, record nothing\.\n\s*if \(data\.id\.startsWith\('co_sample'\)\) return\n/
+  check('both printed handlers return on a sample id, with the one-line comment, before they fulfil or record', [byName('STOCKS_SNIPPET_PAID_HTTP'), byName('STOCKS_SNIPPET_PAID_SDK')].every((c) => GUARD.test(c) && c.search(GUARD) < c.indexOf('await fulfilOnce(') && c.search(GUARD) < c.indexOf('await recordShares(') && /ships only an order your own system made/.test(c)))
+  check('no handler, page or install.md offers livemode as the test for "nothing was paid"', STOCKS_SNIPPETS.every((x) => !/livemode/.test(x.code)) && !/never ship anything for|should never ship/.test(prose) && !/never ship anything for/.test(checkoutInstallDoc(true)) && /Do not use livemode for either check/.test(prose.replace(/\s+/g, ' ')) && /Never use `livemode` to decide whether a payment arrived/.test(checkoutInstallDoc(true)))
   const odd = [{ id: 'co_x', reference: null, amountUsdc: '9.00' }, { id: 'co_x', reference: null, amountUsdc: '9.00', paidWith: null, received: null }, { id: 'co_x', reference: null, amountUsdc: '9.00', paidWith: 'stock', received: null }, { id: 'co_x', reference: null, amountUsdc: '9.00', paidWith: 'stock', received: [{ symbol: 'AAPL', amount: '1', amountAtomic: '1', decimals: 18 }] }]
   check('hostile input never reads as money: no paidWith is USDC (an older server), shares with no list or no price give no entries and never the word USDC', paid.paidInShares(odd[0]) === false && paid.paidInShares(odd[1]) === false && paid.sharesReceived(odd[2]).length === 0 && paid.sharesReceived(odd[3]).length === 0 && !/USDC/.test(paid.whatArrived(odd[2])) && !/USDC/.test(paid.whatArrived(odd[3])))
 
@@ -198,6 +214,15 @@ async function sourcePins() {
   }
   const none = '{"offered":false,"shares":false}'
   check('the store read, run as written: the sample store reads as it is; a 404, a missing stocks object and a "yes" that is not true all read as no stocks', (await ask(true, GUIDE_SAMPLE_OBJECTS.store)) === '{"offered":true,"shares":true}' && (await ask(true, { stocks: { offered: true, shares: false } })) === '{"offered":true,"shares":false}' && (await ask(false, { error: 'x' })) === none && (await ask(true, {})) === none && (await ask(true, { stocks: { offered: 'yes', shares: 1 } })) === none)
+  // Cold start, 2026-12-29: a host can answer a missing API address with a web page and status 200. The read must not throw on it.
+  const pageStore = run(byName('STOCKS_SNIPPET_STORE_HTTP'), { fetch: async () => ({ ok: true, json: async () => JSON.parse('<!DOCTYPE html>') }) })
+  check('the store read, run as written, reads a 200 answer that is a web page and not JSON as no stocks, and does not throw', JSON.stringify(await pageStore.storeStocks().catch((e: unknown) => String(e))) === none)
+  const testSdk = STOCKS_SNIPPETS.find((x) => x.name === 'STOCKS_SNIPPET_TEST_SDK')
+  check('the package\'s test sender waits at its top level, so it is an .mts file and says how to run it', testSdk?.file === 'send-samples.mts' && /^\/\/ send-samples\.mts: /.test(testSdk.code) && /npx tsx send-samples\.mts/.test(testSdk.code) && /^for \(const event of /m.test(testSdk.code) && /^  const signature = await /m.test(testSdk.code))
+  const docsPage = src('app/docs/checkout/page.tsx')
+  const docsProse = docsPage.slice(docsPage.indexOf('export default function')).replace(/\{[^{}]*\}/g, ' ').replace(/<[^>]+>/g, ' ')
+  check('/docs/checkout: the USDC sample event is built from a row that carries the USDC contract, so received[0].token is not empty', /asset: \(usdcOn\('eip155:8453'\)\?\.address \?\? ''\)\.toLowerCase\(\)/.test(docsPage) && !/asset: '',/.test(docsPage))
+  check('/docs/checkout: the word is "store", and goods held for an open order are not called "the stock"', !/merchant/i.test(docsProse) && !/holding the stock/.test(docsProse) && !/holding the stock/.test(checkoutInstallDoc(true)))
   const words = [store.payWords({ offered: false, shares: false }), store.payWords({ offered: true, shares: false }), store.payWords({ offered: true, shares: true })]
   check('its button words name stocks only when offered, say "sold for USDC" or "as they are" by the store\'s setting, and promise nothing', !STOCK_WORD.test(JSON.stringify(words[0])) && /sold for USDC in your own wallet/.test(words[1].note) && /as they are/.test(words[2].note) && words.every((w) => neverIn(`${w.button} ${w.note}`).length === 0))
 
@@ -258,7 +283,7 @@ async function sourcePins() {
   // ── What is not there, and the words ──
   const notThere = body.slice(body.indexOf('<ul data-stocks-not-there>'), body.indexOf('<h2 id="questions">'))
   check('the page says plainly what is not there: refunds, a way to try without shares, a price, charging again later, conversion for the store, a choice per order, mixing, shares without gas', ['No refunds through Pantessa', 'No way to try a share payment without shares', 'No price announced', 'No charging a buyer again later', 'No conversion on your side', 'No choice per order', 'No mixing in one payment', 'No shares without gas'].every((w) => notThere.includes(w)))
-  check('how to try it says there is no sandbox and no test shares, then the three things that work today', /There is no sandbox for share payments, and there are no test shares/.test(prose) && /Three things work today/.test(prose) && /never ship anything for/.test(prose) && /answers 404, because it does not exist/.test(prose) && /a real transfer of real shares, not a test/.test(prose))
+  check('how to try it says there is no sandbox and no test shares, then the three things that work today', /There is no sandbox for share payments, and there are no test shares/.test(prose) && /Three things work today/.test(prose) && /Tell a sample by its id/.test(prose) && /skip a sample before they ship or record anything/.test(prose) && /Fulfil only an order your own system made/.test(prose) && /answers 404, because it does not exist/.test(prose) && /a real transfer of real shares, not a test/.test(prose))
   const said = [prose, ...Object.values(STOCKS_GUIDE), ...Object.values(STOCKS_GUIDE_OFF), CHECKOUT_STOCKS_GUIDE.link, ...STOCKS_SNIPPETS.map((s) => s.code)].join('\n')
   check('nothing the guide says, in its words or its code, names a price, a count, speed, another payment company, a partnership or the old name, or gives advice', said.length > 8000 && neverIn(said).length === 0, neverIn(said).join(' | '))
   check('the page recommends no place to sell or keep shares: it names no venue', !/uniswap|cow ?swap|hyperliquid|coinbase|binance|kraken|metamask|ledger/i.test(prose))
@@ -338,6 +363,14 @@ async function servedPins(BASE: string) {
     check(`${S}: /docs/checkout and /checkout do not link the guide`, docs.status === 200 && !linksGuide(docs.html) && front.status === 200 && !linksGuide(front.html))
     check(`${S}: install.md carries no stock word`, install.html === checkoutInstallDoc(false) && !STOCK_WORD.test(install.html), install.html.match(STOCK_WORD)?.[0] ?? '')
   }
+
+  // A JSX text that follows an inline element or a number and holds an entity loses its leading space when built
+  // (CLAUDE.md, "JSX entity-space bug"). Read the served pages for a word glued to what stands before it.
+  const column = (html: string) => (html.includes('<main') ? html.slice(html.indexOf('<main'), html.indexOf('</main>') > 0 ? html.indexOf('</main>') : undefined) : html)
+  const glued = [guide, docs, front].flatMap((pg) => [...column(pg.html).matchAll(/.{0,24}(?:<\/(?:em|strong|a|code)>|<!-- -->\d+<!-- -->)[a-zA-Z].{0,16}/g)].map((m) => textOf(`<i>${m[0]}</i>`)))
+  check(`${S}: no word on the guide, /docs/checkout or /checkout is glued to the code, link or number before it`, glued.length === 0, glued.slice(0, 4).join(' | '))
+  const docsSample = unescape(column(docs.html)).match(/"received": \[\s*\{[^}]*\}/)?.[0] ?? ''
+  check(`${S}: /docs/checkout's sample event names the USDC contract in received, as a real one does`, /"symbol": "USDC"/.test(docsSample) && /"token": "0x[0-9a-f]{40}"/.test(docsSample), docsSample.replace(/\s+/g, ' ').slice(0, 120))
 
   // ── A real browser: no sideways scroll at 390 or 1440, and what a reader sees ──
   const PORT = Number(process.env.CDP_PORT ?? 9682)
