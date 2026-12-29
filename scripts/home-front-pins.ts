@@ -104,7 +104,7 @@ export function homeFrontPins(check: Check) {
   const metaStocks = [HOME_FRONT_META.titleStocks, HOME_FRONT_META.descriptionStocks]
   check(
     "front on `/`: the title and the description are the front's (HOME_FRONT_META) through pageMeta, chosen by stockSourcesOn(); the plain pair names no stock, the stocks pair does; titles fit 60 and descriptions 155; both say what the page leads with (a pay link, the site, the wallet) and that a market is under it",
-    /const stocks = stockSourcesOn\(\)\s*return pageMeta\(\{ path: '\/', title: stocks \? HOME_FRONT_META\.titleStocks : HOME_FRONT_META\.title, description: stocks \? HOME_FRONT_META\.descriptionStocks : HOME_FRONT_META\.description \}\)/.test(page) &&
+    /const stocks = stockSourcesOn\(\)\s*return pageMeta\(\{ path: '\/', title: stocks \? HOME_FRONT_META\.titleStocks : HOME_FRONT_META\.title, description: stocks \? HOME_FRONT_META\.descriptionStocks : HOME_FRONT_META\.description, images: CHECKOUT_CARD \}\)/.test(page) && // RE-PINNED 2026-12-29: `/` names the Checkout card (lib/og-defaults), so pageMeta is handed `images`
       !metaPlain.some((t) => STOCK_WORD.test(t)) && metaStocks.every((t) => STOCK_WORD.test(t)) &&
       [HOME_FRONT_META.title, HOME_FRONT_META.titleStocks].every((t) => t.length <= 60 && t.startsWith('Pantessa')) &&
       [HOME_FRONT_META.description, HOME_FRONT_META.descriptionStocks].every((t) => t.length <= 155 && /pay link/.test(t) && /your site/.test(t) && /your wallet/.test(t) && /live market/.test(t)),

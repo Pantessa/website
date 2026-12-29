@@ -3,7 +3,7 @@ import Link from 'next/link'
 import Footer from '@/components/Footer'
 import SpineLink from '@/components/SpineLink'
 import { pageMeta } from '@/lib/page-meta'
-import { SITE_CARD } from '@/lib/og-defaults'
+import { CHECKOUT_CARD } from '@/lib/og-defaults'
 import { SITE_URL } from '@/lib/site-url'
 import { stockSourcesOn } from '@/lib/checkout/spec'
 import { STORE_DASHBOARD_PATH, STORE_START_PATH } from '@/lib/checkout/start-path'
@@ -57,7 +57,7 @@ export const dynamic = 'force-dynamic'
 
 export function generateMetadata(): Metadata {
   const stocks = stockSourcesOn()
-  return pageMeta({ path: CHECKOUT_PATH, title: stocks ? CHECKOUT_TITLE_STOCKS : CHECKOUT_TITLE, description: stocks ? CHECKOUT_DESCRIPTION_STOCKS : CHECKOUT_DESCRIPTION, images: SITE_CARD })
+  return pageMeta({ path: CHECKOUT_PATH, title: stocks ? CHECKOUT_TITLE_STOCKS : CHECKOUT_TITLE, description: stocks ? CHECKOUT_DESCRIPTION_STOCKS : CHECKOUT_DESCRIPTION, images: CHECKOUT_CARD })
 }
 
 const URL = `${SITE_URL}${CHECKOUT_PATH}`
