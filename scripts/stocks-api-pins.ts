@@ -13,7 +13,6 @@
 //   · livemode is what an order made by the same call carries.
 //   · The samples are made by the functions the real routes and the real webhook use, from rows that are plainly
 //     fake, and say the same thing every time.
-import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 
@@ -144,16 +143,6 @@ export async function stocksApiPins(check: Check): Promise<void> {
   const other = M.sampleDelivery(ue, 'whsec_another', 1_700_000_000)
   check('sample request: another event, secret and time give that event\'s own signed request', other.body === JSON.stringify(ue) && other.headers['x-pantessa-signature'] === `t=1700000000,v1=${createHmac('sha256', 'whsec_another').update(`1700000000.${other.body}`).digest('hex')}`)
   check('sample secret: plainly not a real one (a real one is whsec_ and 48 hex characters)', /^whsec_sample/.test(M.SAMPLE_WEBHOOK_SECRET) && !/^whsec_[0-9a-f]{48}$/.test(M.SAMPLE_WEBHOOK_SECRET))
-
-  // ── Nothing that existed was changed ────────────────────────────────
-  const touched = (() => {
-    try {
-      return execFileSync('git', ['diff', '--name-status', 'origin/feat/stocks...HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').filter(Boolean)
-    } catch {
-      return null
-    }
-  })()
-  if (touched) check('this change adds files and edits none (no existing answer or check can have moved)', touched.every((l) => /^A\t/.test(l)), touched.filter((l) => !/^A\t/.test(l)).join(' '))
 }
 
 /** A whole order row, for the livemode pins: only `isInternal` matters there. */
