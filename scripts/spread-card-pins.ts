@@ -239,7 +239,13 @@ async function served(base: string) {
   )
 
   // The JSON-LD of `/`.
-  const home = await (await get('/')).text()
+  // `/` is prerendered and made again every minute, so the first answer after a start can still be the build's own.
+  // When the run says which state to expect, ask again a few times before judging.
+  let home = await (await get('/')).text()
+  for (let i = 0; expect !== null && i < 40 && STOCK_WORD.test(home.match(/<title>([^<]*)<\/title>/)?.[1] ?? '') !== expect; i++) {
+    await new Promise((r) => setTimeout(r, 2_000))
+    home = await (await get('/')).text()
+  }
   const blocks = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1])
   let nodes: Record<string, unknown>[] = []
   let parsed = blocks.length > 0
