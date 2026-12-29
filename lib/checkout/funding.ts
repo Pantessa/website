@@ -277,6 +277,6 @@ export function planWays(amountUsd: number, sources: readonly PaySource[], targe
 }
 
 /** The plain words shown before a stock is sold. Every one of the three sentences is required by the spec. */
-export const STOCK_NOTICE = 'This sells some of your shares. A sale can be a taxable event. The shop receives dollars, not shares.'
+export const STOCK_NOTICE = 'This sells some of your shares. A sale can be a taxable event. The store receives dollars, not shares.'
 
 export type { FundChain, FundHolding, FundTarget }

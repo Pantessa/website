@@ -175,8 +175,8 @@ const dustFor = (_i: number, unit: bigint): bigint => (unit <= BigInt(1) ? BigIn
 export async function quoteDirect(order: OrderRow, merchant: { paused: boolean; acceptStocks?: boolean | null } | null, raw: Record<string, unknown>, env: Env = process.env): Promise<DirectAnswer> {
   const status = statusOf(order)
   if (status !== 'open') return refuse(409, status, status === 'expired' ? 'This order ran out of time. Nothing was sent.' : 'This order is not waiting for a payment.')
-  if (!merchant || merchant.paused) return refuse(403, 'refused', 'This shop is not taking payments just now. Nothing was sent.')
-  if (!directOn(merchant, env)) return refuse(403, 'refused', `This shop does not take shares as payment. ${NOTHING_SENT}`)
+  if (!merchant || merchant.paused) return refuse(403, 'refused', 'This store is not taking payments just now. Nothing was sent.')
+  if (!directOn(merchant, env)) return refuse(403, 'refused', `This store does not take shares as payment. ${NOTHING_SENT}`)
   const server = await checkoutServer()
   if (!server.open || server.network !== order.network) return refuse(503, 'refused', 'This order cannot be paid on this server just now. Nothing was sent.')
   const payer = typeof raw.payer === 'string' && /^0x[0-9a-fA-F]{40}$/.test(raw.payer) ? (raw.payer.toLowerCase() as `0x${string}`) : null
@@ -186,8 +186,8 @@ export async function quoteDirect(order: OrderRow, merchant: { paused: boolean; 
   if (symbols.length > MAX_DIRECT_LEGS) return refuse(409, 'refused', `At most ${MAX_DIRECT_LEGS} holdings can be combined in one payment. Pick fewer. Nothing was sent.`)
   // Said and acknowledged in this same request: giving up shares is a disposal, whoever receives them.
   if (raw.stockNoticeSeen !== true) return refuse(409, 'notice', DIRECT_NOTICE, { notice: DIRECT_NOTICE })
-  if (order.expiresAt.getTime() - Date.now() < 90_000) return refuse(409, 'refused', 'Too little time is left on this order to send shares safely. Go back to the shop and start again. Nothing was sent.')
-  if (!(await payeeCanHold(order.payoutAddress, env))) return refuse(409, 'refused', `This shop cannot receive shares on ${STOCK_CHAIN_LABEL} at its payout address. ${NOTHING_SENT}`)
+  if (order.expiresAt.getTime() - Date.now() < 90_000) return refuse(409, 'refused', 'Too little time is left on this order to send shares safely. Go back to the store and start again. Nothing was sent.')
+  if (!(await payeeCanHold(order.payoutAddress, env))) return refuse(409, 'refused', `This store cannot receive shares on ${STOCK_CHAIN_LABEL} at its payout address. ${NOTHING_SENT}`)
 
   const pick = [...symbols].sort().join(',')
   const answerFor = (q: DirectQuote) => ({ http: 200, body: { status: 'quoted', quote: q.id, plan: sendPlan(q, order.payoutAddress as `0x${string}`), notice: DIRECT_NOTICE, expiresAt: order.expiresAt.toISOString() } })
@@ -195,7 +195,7 @@ export async function quoteDirect(order: OrderRow, merchant: { paused: boolean; 
   const before = quotesOf(order.stockQuotes)
   const same = before.find((q) => q.payer === payer && q.pick === pick)
   if (same) return answerFor(same)
-  if (before.length >= MAX_QUOTES) return refuse(409, 'refused', 'This order has been priced in shares too many times. Go back to the shop and start again. Nothing was sent.')
+  if (before.length >= MAX_QUOTES) return refuse(409, 'refused', 'This order has been priced in shares too many times. Go back to the store and start again. Nothing was sent.')
 
   const read = await readPicked(payer, symbols, env)
   if ('unread' in read) return refuse(503, 'unread', `${read.unread} ${NOTHING_SENT}`)
