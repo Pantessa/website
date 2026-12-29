@@ -207,7 +207,7 @@
 /* Under the footer of a paid page: a question to the reader and one link. Small, muted, text only. The link's
    padding gives a thumb room without moving the line. */
 .cko__own { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted-2); }
-.cko__own a { padding: 10px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.cko__own a { padding: 15px 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .cko__own a:hover { color: var(--fg); }
 /* On paper the receipt is the page: no chip, no buttons, and nothing that is not the receipt. */
 @media print {
@@ -232,7 +232,7 @@
 .cko__midway { margin: 0 0 16px; padding: 12px; border: 1px solid var(--line); color: var(--fg); text-align: left; }
 .cko__rownote { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 /* A thumb's room (44 px) for the small links of the pay page and its receipt. */
-.ckof .cko__back { padding: 12px 0; margin-top: 8px; }
+.ckof .cko__back { padding: 13px 0; margin-top: 8px; }
 .cko__receiptacts .cko__link { min-height: 44px; }
 .cko__notice input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; }
 @media (max-width: 420px) {

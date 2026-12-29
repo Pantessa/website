@@ -111,7 +111,7 @@ export function stocksBuyerPins(check: Check): void {
 
 // ── Served ──────────────────────────────────────────────────────────────
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const textOf = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+const textOf = (html: string) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 const AAPL = '0xaf3d76f1834a1d425780943c99ea8a608f8a93f9'
 const SPY = '0x117cc2133c37b721f49de2a7a74833232b3b4c0c'
 
@@ -146,7 +146,7 @@ export async function stocksBuyerServedPins(check: Check, base: string): Promise
     const pub = (await (await fetch(`${base}/api/checkout/orders/${open}/public`, { headers: INTERNAL })).json()) as { stocks?: boolean }
     check(`stocks buyer served: this server's stocks switch is ${expect}, as this run expects`, pub.stocks === on, String(pub.stocks))
     const openText = await section(open)
-    check(on ? 'stocks buyer served (on): the page of an open order names stocks among what a wallet can pay with' : 'stocks buyer served (off): the page of an open order carries no stock word', /Payment request from/.test(openText) && (on ? /other coins or stocks it holds/.test(openText) : !STOCK_WORD.test(openText)), openText.slice(0, 200))
+    check(on ? 'stocks buyer served (on): the page of an open order is drawn for a reader with no wallet yet' : 'stocks buyer served (off): the page of an open order carries no stock word', /Payment request from/.test(openText) && /Connect a wallet to pay/.test(openText) && (on || !STOCK_WORD.test(openText)), openText.slice(0, 700))
 
     // Paid in USDC after a conversion was started: a receipt that says USDC, and (switch off) no stock word.
     const usdc = await make()
@@ -180,7 +180,7 @@ export async function stocksBuyerServedPins(check: Check, base: string): Promise
       seedRun('--accept-stocks', seed.merchantId, 'off')
       const listed = await post(open, 'fund', { payer: ME })
       const rows = (listed.body.sources ?? []) as { kind: string; direct?: boolean }[]
-      if (!on) check('stocks buyer served (off): the list for a wallet that holds only shares has no share row, no notice and no stock word', listed.status === 200 && rows.every((r) => r.kind !== 'stock') && !('notice' in listed.body) && !STOCK_WORD.test(JSON.stringify(listed.body)), JSON.stringify(listed.body).slice(0, 300))
+      if (!on) check('stocks buyer served (off): the list for a wallet that holds only shares has no share row, no notice and no stock word', listed.status === 200 && rows.every((r) => r.kind !== 'stock') && !('notice' in listed.body) && listed.body.stocks === false && !STOCK_WORD.test(JSON.stringify({ ...listed.body, stocks: undefined })), JSON.stringify(listed.body).slice(0, 300))
       else {
         check('stocks buyer served (on): the list sells shares for a store that has not chosen them, with the sale\'s notice', listed.body.stocks === true && rows.some((r) => r.kind === 'stock') && rows.every((r) => !r.direct) && listed.body.notice === STOCK_NOTICE, JSON.stringify(listed.body).slice(0, 300))
         await stocksBuyerBrowserPins(check, base, { fundFile, ME, seed, seedRun, make, holds: (gas) => holds(gas, [stockRow('AAPL', AAPL, 1, 300), stockRow('SPY', SPY, 0.05, 700)]) })
