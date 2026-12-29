@@ -41,7 +41,7 @@ Do:
 
 - Fulfil exactly as before, on the verified \`${WEBHOOK_EVENT}\` event or on a read order with \`status: "paid"\`. Paid is paid, whatever arrived.
 - Branch the store's RECORDS on \`data.paidWith\`. \`usdc\`: record \`amountUsdc\` of USDC. \`stock\`: record each entry of \`data.received\` (\`symbol\`, \`amountAtomic\`, \`decimals\`, \`valueUsd\`, \`priceAsOf\`, \`txHash\`) and no USDC.
-- To label a pay button truthfully, ask the store: \`GET https://www.pantessa.com/api/checkout/store\` with the same header. \`stocks.offered\`: a buyer can pay from tokenized stocks here. \`stocks.shares\`: this store receives the shares themselves. Any answer that is not 200: say nothing about stocks.
+- To label a pay button truthfully, ask the store: \`GET https://www.pantessa.com/api/checkout/store\` with the same header. \`stocks.offered\`: a buyer can pay from tokenized stocks here. \`stocks.shares\`: this store receives the shares themselves. Any answer that is not 200: say nothing about stocks. Keep the answer for about a minute; do not ask on every page view.
 
 Never:
 
@@ -67,7 +67,9 @@ The \`pantessa\` npm package has the same helpers from version ${STOCKS_HELPERS_
 \`describeReceived\`, \`store.retrieve\`, \`samplePaidEvent\`, \`sampleSharesPaidEvent\`, all from \`pantessa/checkout\`). Run
 \`npm view pantessa version\` first. If it answers anything older than ${STOCKS_HELPERS_FROM}, use the code above and do not import them.
 
-An event of an order paid in shares. It is a sample: \`livemode\` is false and the transaction does not exist.
+An event of an order paid in shares. It is a sample: \`livemode\` is false, its ids start \`co_sample\`, and the
+transaction and the token contracts do not exist. A handler must never ship anything for \`livemode: false\`, and
+reading this order back answers 404.
 
 ${fence('json', GUIDE_SAMPLES.sharesEvent)}
 

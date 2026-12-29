@@ -23,6 +23,7 @@ export interface StoreStocks {
   shares: boolean
 }
 
+// Keep the answer for about a minute on your side. Do not ask on every page view.
 export async function storeStocks(): Promise<StoreStocks> {
   const res = await fetch('https://www.pantessa.com/api/checkout/store', {
     headers: { authorization: \`Bearer \${process.env.PANTESSA_API_KEY}\` },

@@ -401,7 +401,7 @@ export default function CheckoutDocsPage() {
               <strong>Tokenized stocks.</strong>{' '}A buyer who holds a tokenized stock on {STOCK_CHAIN_LABEL} can sell
               just enough of it for USDC, in their own wallet, and you receive USDC as usual. The page says first that a
               sale can be a taxable event. If you opt in, the buyer sends the shares themselves instead: see{' '}
-              <a href="#shares">tokenized stocks</a>.
+              <a href="#tokenized-stocks-two-ways-two-outcomes">tokenized stocks</a>.
             </li>
           ) : (
             <li>
@@ -412,7 +412,7 @@ export default function CheckoutDocsPage() {
 
         {stocks ? (
           <>
-            <h2 id="shares">Tokenized stocks: two ways, two outcomes</h2>
+            <h2 id="tokenized-stocks-two-ways-two-outcomes">Tokenized stocks: two ways, two outcomes</h2>
             <p>
               A buyer who holds tokenized stocks on {STOCK_CHAIN_LABEL} can pay your store in one of two ways, and what
               you receive is different in each.

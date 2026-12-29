@@ -133,7 +133,7 @@ export default function CheckoutStocksGuide() {
       </DocsSummary>
 
       <div className="docs__prose">
-        <h2 id="two-ways">The two ways, side by side</h2>
+        <h2 id="the-two-ways-side-by-side">The two ways, side by side</h2>
         <table data-stocks-two-ways>
           <thead>
             <tr>
@@ -175,7 +175,7 @@ export default function CheckoutStocksGuide() {
             </tr>
             <tr>
               <td>
-                <code>paidWith</code>
+                <code style={{ whiteSpace: 'nowrap' }}>paidWith</code>
               </td>
               <td>
                 <code>usdc</code>
@@ -186,7 +186,7 @@ export default function CheckoutStocksGuide() {
             </tr>
             <tr>
               <td>
-                <code>received</code>
+                <code style={{ whiteSpace: 'nowrap' }}>received</code>
               </td>
               <td>One entry: the USDC transfer.</td>
               <td>
@@ -227,7 +227,7 @@ export default function CheckoutStocksGuide() {
           arrived only when <code>paidWith</code> is <code>usdc</code>.
         </p>
 
-        <h2 id="buyer">What the buyer sees and needs</h2>
+        <h2 id="what-the-buyer-sees-and-needs">What the buyer sees and needs</h2>
         <p>
           The buyer needs the tokens in a crypto wallet of their own, on {STOCK_CHAIN_LABEL}. Shares in a brokerage
           account are not in a wallet and cannot pay. The pay page reads the wallet and lists what it can pay with; a
@@ -241,7 +241,7 @@ export default function CheckoutStocksGuide() {
             ['Shares as they are', <span key="d" data-stocks-notice="shares">{DIRECT_NOTICE}</span>],
           ]}
         />
-        <h3 id="buyer-sold">When the shares are sold for USDC</h3>
+        <h3 id="when-the-shares-are-sold-for-usdc">When the shares are sold for USDC</h3>
         <ul>
           <li>
             The page sells just enough of the stock to cover the order, plus a small margin shown on the page in case the
@@ -252,12 +252,12 @@ export default function CheckoutStocksGuide() {
             order ends with, for exactly the order&rsquo;s amount, to your address.
           </li>
           <li>
-            It takes a few signatures and some minutes. The page says how many before the buyer starts. The buyer bears
-            the cost of the sale, shown before they sign.
+            It takes a few signatures and some minutes. The page says how many before the buyer starts. What the sale
+            costs is the buyer&rsquo;s, never your store&rsquo;s: you receive exactly the order&rsquo;s amount.
           </li>
           <li>If a step stops halfway, the buyer still holds their money, and your order is simply not paid.</li>
         </ul>
-        <h3 id="buyer-shares">When the shares are sent as they are</h3>
+        <h3 id="when-the-shares-are-sent-as-they-are">When the shares are sent as they are</h3>
         <ul>
           <li>
             <strong>The buyer needs a little ETH on {STOCK_CHAIN_LABEL}</strong>{' '}to pay for the transaction. About a
@@ -278,7 +278,7 @@ export default function CheckoutStocksGuide() {
           </li>
         </ul>
 
-        <h2 id="store">Receiving shares as they are: what your store needs</h2>
+        <h2 id="receiving-shares-as-they-are-what-your-store-needs">Receiving shares as they are: what your store needs</h2>
         <p>Everything in this section is about the second way only. If you receive USDC, skip to the code.</p>
         <DocsSteps>
           <DocsStep title="A plain wallet you control">
@@ -309,7 +309,7 @@ export default function CheckoutStocksGuide() {
             <p>
               A wallet app may show the shares only after you add the network (chain id {STOCK_CHAIN_ID}), and
               sometimes the token&rsquo;s contract too. To read the balance from your own code, see{' '}
-              <a href="#look">below</a>.
+              <a href="#4-look-at-what-arrived-from-your-own-code">below</a>.
             </p>
           </DocsStep>
           <DocsStep title="Know what you now hold">
@@ -333,36 +333,40 @@ export default function CheckoutStocksGuide() {
           receives is a question for your own accountant.
         </p>
 
-        <h2 id="code">The code</h2>
+        <h2 id="the-code">The code</h2>
         <p>
           <strong>Making the order does not change.</strong>{' '}There is no field on an order that asks for stocks or
           refuses them. What a buyer can pay with is decided by the server and by your store&rsquo;s setting, never by
           a request. Three things are worth adding to an integration that already works.
         </p>
 
-        <h3 id="ask">1. Ask your store what it takes</h3>
+        <h3 id="1-ask-your-store-what-it-takes">1. Ask your store what it takes</h3>
         <p>
           So your own pay button can say the truth. <code>GET /api/checkout/store</code>, with the same secret key as
           every other call:
         </p>
         <pre>{STOCKS_SNIPPET_STORE_CURL}</pre>
+        <p>The answer, here for a sample store that receives shares as they are:</p>
         <pre data-stocks-sample="store">{GUIDE_SAMPLES.store}</pre>
         <DocsFacts
           rows={[
             [<code key="o">stocks.offered</code>, 'This server lets a buyer pay from tokenized stocks at all. Sold for USDC, unless the next one is true.'],
             [<code key="s">stocks.shares</code>, 'Your store receives shares as they are: you switched it on, and the server offers stocks.'],
-            [<code key="p">paused</code>, 'Your store is not taking payments just now.'],
+            [<code key="p">paused</code>, 'Your store is not taking payments just now. A paused store keeps its two stock answers.'],
             [<code key="l">livemode</code>, <span key="lv">What <code>livemode</code> will be on an order this key makes.</span>],
           ]}
         />
-        <p>The answer never carries your payout address, a key or a secret. With no package:</p>
+        <p>
+          The answer never carries your payout address, a key or a secret. Keep it for about a minute on your side
+          rather than asking on every page view. With no package:
+        </p>
         <pre data-snippet="STOCKS_SNIPPET_STORE_HTTP">{STOCKS_SNIPPET_STORE_HTTP}</pre>
         <p>
           With <code>pantessa</code> {STOCKS_HELPERS_FROM} or later:
         </p>
         <pre data-snippet="STOCKS_SNIPPET_STORE_SDK">{STOCKS_SNIPPET_STORE_SDK}</pre>
 
-        <h3 id="handle">2. Handle a paid order</h3>
+        <h3 id="2-handle-a-paid-order">2. Handle a paid order</h3>
         <p>
           Paid is paid: fulfil the same way whatever arrived. The one thing to branch on is your records. With no
           package, this file has everything:
@@ -408,7 +412,7 @@ export default function CheckoutStocksGuide() {
           </li>
         </ul>
 
-        <h3 id="waiting">3. While the buyer is paying</h3>
+        <h3 id="3-while-the-buyer-is-paying">3. While the buyer is paying</h3>
         <p>
           A sale for USDC takes minutes, so the order is held once, until {FUND_MINUTES} minutes after it was made, and
           reads <code>funding: true</code> meanwhile. If you release stock or dates when an order expires, read{' '}
@@ -423,17 +427,18 @@ export default function CheckoutStocksGuide() {
           the shares back yourself.
         </p>
 
-        <h3 id="look">4. Look at what arrived, from your own code</h3>
+        <h3 id="4-look-at-what-arrived-from-your-own-code">4. Look at what arrived, from your own code</h3>
         <p>
           Pantessa marks an order paid only after reading the transfers on the chain. You can read the same thing
           without Pantessa:
         </p>
         <pre data-snippet="STOCKS_SNIPPET_BALANCE">{STOCKS_SNIPPET_BALANCE}</pre>
 
-        <h2 id="payloads">The payloads</h2>
+        <h2 id="the-payloads">The payloads</h2>
         <p>
           The <code>{WEBHOOK_EVENT}</code> event of an order paid in shares. These examples are built by the code that
-          builds the real ones, from a row that is plainly not real:
+          builds the real ones, from a row that is plainly not real: the token contracts are made up, and the prices
+          are round numbers nobody read from a market.
         </p>
         <pre data-stocks-sample="sharesEvent">{GUIDE_SAMPLES.sharesEvent}</pre>
         <p>
@@ -463,7 +468,7 @@ export default function CheckoutStocksGuide() {
           <code>chainId</code> on each entry of <code>received</code> for where something arrived.
         </p>
 
-        <h2 id="try">Try it</h2>
+        <h2 id="try-it">Try it</h2>
         <p data-stocks-try>
           There is no sandbox for share payments, and there are no test shares. On pantessa.com every order is real,
           and an order is marked paid in shares only when {STOCK_CHAIN_LABEL} shows the transfer, so nothing can stand
@@ -475,7 +480,7 @@ export default function CheckoutStocksGuide() {
               <code>GET /api/checkout/store</code> with your secret key (<code>checkout.store.retrieve()</code> in{' '}
               <code>pantessa</code> {STOCKS_HELPERS_FROM} or later) answers whether tokenized stocks are offered and
               whether your store receives shares as they are. It reads, and moves nothing. The code is{' '}
-              <a href="#ask">above</a>.
+              <a href="#1-ask-your-store-what-it-takes">above</a>.
             </p>
           </DocsStep>
           <DocsStep title="Test your own code with a sample">
@@ -501,13 +506,15 @@ export default function CheckoutStocksGuide() {
             <p>
               Switch on &ldquo;{SETTINGS_STOCKS.title}&rdquo; in your store, make the smallest order there is (
               {dollars(MIN_ORDER_CENTS)}), and pay it yourself from a wallet that holds a tokenized stock on{' '}
-              {STOCK_CHAIN_LABEL} and a little ETH there for gas. The shares arrive at your own payout address. This
-              is a real transfer of real shares, not a test.
+              {STOCK_CHAIN_LABEL} and a little ETH there for gas. The shares should then arrive at your own payout
+              address, and the order should read <code>paidWith: &quot;stock&quot;</code>: that is what the code is
+              built to do. It is a real transfer of real shares, not a test, which is why the smallest order is the
+              one to start with.
             </p>
           </DocsStep>
         </DocsSteps>
 
-        <h2 id="not-there">What is not there</h2>
+        <h2 id="what-is-not-there">What is not there</h2>
         <ul data-stocks-not-there>
           <li>
             <strong>No refunds through Pantessa.</strong>{' '}Checkout has no refund call. To give a buyer their shares
@@ -582,10 +589,10 @@ export default function CheckoutStocksGuide() {
           A buyer who was already given a number of shares for an open order can still send them, and the order is
           then paid in shares. No new order is priced in shares once it is off.
         </p>
-        <h3>Is this a partnership with anyone?</h3>
+        <h3>What is {STOCK_CHAIN_LABEL} to Pantessa?</h3>
         <p>
-          No. {STOCK_CHAIN_LABEL} is the network the tokens are on. Pantessa reads it and builds what the buyer&rsquo;s
-          own wallet signs.
+          A network, and nothing more: it is where the tokens are. Pantessa reads it and builds what the
+          buyer&rsquo;s own wallet signs.
         </p>
         <h3>Where does an AI coding tool read this?</h3>
         <p>
