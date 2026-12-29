@@ -84,7 +84,7 @@ function jsonLd(stocks: boolean, faq: readonly { q: string; a: string }[]) {
       '@context': 'https://schema.org',
       '@type': 'Service',
       name: 'Pantessa Checkout',
-      serviceType: 'Payment processing: USDC and tokenized-stock checkout',
+      serviceType: stocks ? 'Payment processing: USDC and tokenized-stock checkout' : 'Payment processing: USDC checkout',
       description,
       url: URL,
       provider: { '@type': 'Organization', name: 'Pantessa', url: SITE_URL },
