@@ -6,7 +6,6 @@ import HomeSurface from '@/components/home/HomeSurface'
 import MarketsShell from '@/components/markets/shell/MarketsShell'
 import { SITE } from '@/lib/docs'
 import { pageMeta } from '@/lib/page-meta'
-import { LINK_FEE_PCT } from '@/lib/fees'
 import { HOME_DESCRIPTION } from '@/lib/markets-copy'
 import { readTradability } from '@/lib/tradability-store'
 import { readTrending } from '@/app/markets/trending'
@@ -25,6 +24,8 @@ import SentHomeNotice from '@/components/SentHomeNotice'
 import CheckoutFront from '@/components/home/front/CheckoutFront'
 import { HOME_FRONT_META } from '@/components/home/front/copy-hero'
 import { stockSourcesOn } from '@/lib/checkout/spec'
+import { CHECKOUT_CARD } from '@/lib/og-defaults'
+import { CHECKOUT_DESCRIPTION, CHECKOUT_DESCRIPTION_STOCKS, CHECKOUT_PATH } from '@/app/checkout/copy'
 
 // `/` — THE FRONT DOOR IS THE APP (squad front-door, 2026-10-06, Nate: "the
 // landing page falls a bit flat and our new live page feels more alive …
@@ -44,8 +45,9 @@ import { stockSourcesOn } from '@/lib/checkout/spec'
 // Server component so it can export metadata + JSON-LD; the body is client
 // (live quotes, the stream).
 
-/** The market's own line, for the JSON-LD of the app this page also is. The page's `<title>`, its search snippet
- *  and its share card text are the Checkout front's (HOME_FRONT_META), since the front is what `/` opens on. */
+/** The market's own line, for the JSON-LD of the app this page also is. The page's `<title>`, its search snippet,
+ *  its share card (lib/og-defaults CHECKOUT_CARD) and its card text are the Checkout front's (HOME_FRONT_META),
+ *  since the front is what `/` opens on. */
 const DESCRIPTION = HOME_DESCRIPTION
 
 /** The Roster homepage tripwire (ROSTER-MEMO: flip when a stranger signs
@@ -58,7 +60,9 @@ const ROSTER_DESCRIPTION =
   'Hire AI agents into mandate slots — rebalance, DCA, protection, yield. They compete on public signed records and can only propose: every move lands in your inbox as a guarded, signable card. Non-custodial; firing is instant; there is nothing to withdraw.'
 
 /** A function, so the title and the snippet follow the same stocks switch the front's own words follow
- *  (lib/checkout/spec stockSourcesOn): `/` names stocks as a way to pay only while this server lists them. */
+ *  (lib/checkout/spec stockSourcesOn): `/` names stocks as a way to pay only while this server lists them.
+ *  The card is named here, for Open Graph and for X: without `images` this page would wear the site card
+ *  (app/opengraph-image.tsx, the market's board), which every market page still inherits. */
 export function generateMetadata(): Metadata {
   if (ROSTER_HOME) {
     return {
@@ -70,43 +74,67 @@ export function generateMetadata(): Metadata {
     }
   }
   const stocks = stockSourcesOn()
-  return pageMeta({ path: '/', title: stocks ? HOME_FRONT_META.titleStocks : HOME_FRONT_META.title, description: stocks ? HOME_FRONT_META.descriptionStocks : HOME_FRONT_META.description })
+  return pageMeta({ path: '/', title: stocks ? HOME_FRONT_META.titleStocks : HOME_FRONT_META.title, description: stocks ? HOME_FRONT_META.descriptionStocks : HOME_FRONT_META.description, images: CHECKOUT_CARD })
 }
 
-const JSON_LD = JSON.stringify([
-  // Who runs the site, and the accounts that are ours: how a search engine or
-  // a model ties the name to the company (2026-12-19). `@pantessa` on X is
-  // not ours, so the handle comes from lib/social and nowhere else.
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    '@id': `${SITE}/#organization`,
-    name: 'Pantessa',
-    legalName: 'Pantessa, Inc.',
-    alternateName: 'Yeetful',
-    url: SITE,
-    email: 'hello@pantessa.com',
-    sameAs: [X_PROFILE_URL, 'https://github.com/Pantessa', 'https://t.me/askpantessa', 'https://www.reddit.com/r/Pantessa', 'https://www.npmjs.com/package/pantessa'],
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: 'Pantessa',
-    url: SITE,
-    description: DESCRIPTION,
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'Pantessa Markets',
-    applicationCategory: 'FinanceApplication',
-    operatingSystem: 'Web',
-    description:
-      `Live charts for tokenized stocks (24/7 on Robinhood Chain), crypto spot and Hyperliquid perps where every chart is the order form: a chip builds a guarded on-chain transaction the visitor's own wallet signs. Unlimited watchlists and alerts, free. Short links that carry a plain-English ask — buy a tokenized stock, stake ETH, protect a position. Opening one connects the visitor’s own wallet; Pantessa compiles the ask into guarded on-chain transactions (deterministic builders, fail-closed checks, cross-chain funding included), the visitor signs, and every move is receipted. Creators earn half of Pantessa’s ${LINK_FEE_PCT} link conversion fee; the chat doubles as the link builder and embeds on any site.`,
-    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-    provider: { '@type': 'Organization', name: 'Pantessa', url: SITE },
-  },
-])
+/**
+ * What `/` tells a search engine or a model about itself, in the order the page shows it: who runs the site, the
+ * site, Checkout (what the page opens on), then the market under it. Stocks are named as a way to pay only while this
+ * server lists them (lib/checkout/spec stockSourcesOn), the same switch the visible words follow. It states no price,
+ * no rating and no count of anything.
+ */
+function homeJsonLd(stocks: boolean): string {
+  const organization = { '@id': `${SITE}/#organization` }
+  return JSON.stringify([
+    // Who runs the site, and the accounts that are ours: how a search engine or
+    // a model ties the name to the company (2026-12-19). `@pantessa` on X is
+    // not ours, so the handle comes from lib/social and nowhere else.
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      '@id': `${SITE}/#organization`,
+      name: 'Pantessa',
+      legalName: 'Pantessa, Inc.',
+      alternateName: 'Yeetful',
+      url: SITE,
+      email: 'hello@pantessa.com',
+      sameAs: [X_PROFILE_URL, 'https://github.com/Pantessa', 'https://t.me/askpantessa', 'https://www.reddit.com/r/Pantessa', 'https://www.npmjs.com/package/pantessa'],
+    },
+    // The site, in the words its own snippet uses: Checkout first, the market under it.
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      '@id': `${SITE}/#website`,
+      name: 'Pantessa',
+      url: SITE,
+      description: stocks ? HOME_FRONT_META.descriptionStocks : HOME_FRONT_META.description,
+      publisher: organization,
+    },
+    // What the page leads with. /checkout carries the full description (how to add it, the questions).
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      '@id': `${SITE}${CHECKOUT_PATH}#service`,
+      name: 'Pantessa Checkout',
+      serviceType: stocks ? 'Checkout that takes payments in USDC and tokenized stocks' : 'Checkout that takes payments in USDC',
+      description: stocks ? CHECKOUT_DESCRIPTION_STOCKS : CHECKOUT_DESCRIPTION,
+      url: `${SITE}${CHECKOUT_PATH}`,
+      provider: organization,
+    },
+    // The live market under it, which this page also is.
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      '@id': `${SITE}/#market`,
+      name: 'Pantessa Markets',
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'Web',
+      description: DESCRIPTION,
+      url: SITE,
+      provider: organization,
+    },
+  ]).replace(/</g, '\\u003c')
+}
 
 // ISR, not force-dynamic (QA's prod control, 2026-10-06): today's `/` is served
 // from Vercel's edge cache (first byte 0.12–0.63s) while the same index at
@@ -148,11 +176,12 @@ export default async function HomePage() {
   // table; null on a cold server, where neither side draws the chips), so the
   // page stays static.
   const hlPerps = liveHlPerpNames()
+  const stocks = stockSourcesOn()
   const hlHandoff = hlPerps ? `window.${HL_PERPS_HANDOFF_GLOBAL}=${JSON.stringify(hlPerps).replace(/</g, '\\u003c')}` : null
   return (
     <>
       {hlHandoff && <script dangerouslySetInnerHTML={{ __html: hlHandoff }} />}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON_LD }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: homeJsonLd(stocks) }} />
       {/* The home's posture, before first paint (lib/home-mode): a returning
           visitor's page is folded by CSS before a pixel is drawn. */}
       <script dangerouslySetInnerHTML={{ __html: HOME_MODE_BOOTSTRAP }} />
