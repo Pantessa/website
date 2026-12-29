@@ -66,7 +66,8 @@ export async function POST(request: Request) {
     return new Response('signature not verified', { status: 400 })
   }
   const event = JSON.parse(raw)
-  if (event.type === 'checkout.order.paid') {
+  // A sample event is not a payment: its order id starts co_sample. Answer 200; ship nothing, record nothing.
+  if (event.type === 'checkout.order.paid' && !event.data.id.startsWith('co_sample')) {
     // event.id is the same on every retry: fulfil each id once.
     // event.data.reference and event.data.metadata are what your server sent.
     await fulfilOnce(event.id, event.data.reference) // your own code: record event.id, then fulfil
@@ -110,7 +111,8 @@ app.post('/pantessa/webhook', express.raw({ type: 'application/json' }), async (
   const raw = req.body.toString('utf8')
   if (!signedByPantessa(req.get('x-pantessa-signature'), raw, process.env.PANTESSA_WEBHOOK_SECRET)) return res.status(400).end()
   const event = JSON.parse(raw)
-  if (event.type === 'checkout.order.paid') {
+  // A sample event is not a payment: its order id starts co_sample. Answer 200; ship nothing, record nothing.
+  if (event.type === 'checkout.order.paid' && !event.data.id.startsWith('co_sample')) {
     // event.id is the same on every retry: fulfil each id once.
     console.log('paid', event.data.id, event.data.reference)
   }

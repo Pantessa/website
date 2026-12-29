@@ -152,7 +152,8 @@ http.createServer((req, res) => {
   req.on('end', () => {
     if (!signedByPantessa(req.headers['x-pantessa-signature'], raw)) return void res.writeHead(400).end()
     const event = JSON.parse(raw)
-    if (event.type === '${WEBHOOK_EVENT}') {
+    // A sample event is not a payment: its order id starts co_sample. Answer 200; ship nothing, record nothing.
+    if (event.type === '${WEBHOOK_EVENT}' && !event.data.id.startsWith('co_sample')) {
       // event.id is the same on every retry: handle it once.
       // event.data.reference and event.data.metadata are what you sent.
       // event.data.amountUsdc is the order's price. event.data.received is what arrived.
