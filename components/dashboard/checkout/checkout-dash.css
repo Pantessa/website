@@ -155,3 +155,21 @@
    for a main button. */
 .ckd-anchor .max-w-xl, .ckd-anchor .max-w-3xl { max-width: 720px; }
 .ckd-anchor .btn--solid { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+
+/* ── The choice about tokenized stocks: terms under short headings, and a drawing of the pay page's list ── */
+.ckd-terms { margin: 14px 0 0; display: grid; gap: 12px; max-width: 62ch; }
+.ckd-terms dt { font-size: var(--fs-md); font-weight: 600; color: var(--fg); }
+.ckd-terms dd { margin: 2px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.ckd-terms + .ckd-note { margin: 16px 0 0; }
+.ckd-do { margin: 8px 0 0; padding: 0 0 0 18px; font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); }
+.ckd-do li + li { margin-top: 4px; }
+.ckd-buyer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ckd-buyer__page { margin: 10px 0; padding: 12px; border: 1px dashed var(--line); max-width: 360px; }
+.ckd-buyer__row { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
+.ckd-buyer__row i { flex: none; width: 10px; height: 10px; border: 1px solid var(--muted-2); align-self: center; }
+.ckd-buyer__row[data-picked] i { background: var(--accent); border-color: var(--accent); }
+.ckd-buyer__row b { font-family: var(--font-mono); font-weight: 500; color: var(--fg); }
+.ckd-buyer__sum { margin: 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--fg); }
+.ckd-buyer__notice { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--hot); font-size: var(--fs-sm); line-height: 1.5; color: var(--fg); max-width: 62ch; }
+.ckd-store__more { font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); margin: 8px 0 0; max-width: 62ch; }
+.ckd-store__more a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
