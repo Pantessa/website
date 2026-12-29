@@ -29,18 +29,21 @@ export async function sendEmail({
   html,
   text,
   replyTo,
+  idempotencyKey,
 }: {
   to: string
   subject: string
   html: string
   text?: string
   replyTo?: string
+  /** Resend keeps it for 24 hours: the same key again answers with the first result and sends nothing. */
+  idempotencyKey?: string
 }): Promise<boolean> {
   if (!RESEND_API_KEY || isUndeliverable(to)) return false
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { authorization: `Bearer ${RESEND_API_KEY}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${RESEND_API_KEY}`, 'content-type': 'application/json', ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}) },
       body: JSON.stringify({
         from: FROM,
         to,

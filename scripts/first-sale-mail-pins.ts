@@ -79,8 +79,10 @@ async function pure() {
   const upkeep = pay.slice(pay.indexOf('export async function upkeep'))
   check('source: pay.ts calls the email once, in upkeep, after the webhook', (pay.match(/mailPaid\(/g) ?? []).length === 1 && upkeep.indexOf('await fireWebhook(id)') > 0 && upkeep.indexOf('await fireWebhook(id)') < upkeep.indexOf('await mailPaid(id)'))
   const mail = code('lib/checkout/paid-mail.ts')
-  const writes = mail.match(/prisma\.\w+\.(update|updateMany|create|delete|upsert)\w*\([^\n]*/g) ?? []
-  check('source: the email code writes one thing, paid_mail_at, on an order that is paid and not yet taken up', writes.length === 1 && /status: 'paid', paidMailAt: null/.test(writes[0]) && /data: \{ paidMailAt: now \} \}\)/.test(writes[0]) && !/\$executeRaw|\$queryRaw/.test(mail), writes.join(' | '))
+  // Re-pinned 2026-12-29: a failed email is tried again, so the claim also counts tries (scripts/spread-books-pins.ts).
+  const writes = mail.match(/prisma\.\w+\.(update|updateMany|create|delete|upsert)\w*\(\{[\s\S]*?data: \{[^}]*\}/g) ?? []
+  const wrote = writes.flatMap((w) => [...w.slice(w.lastIndexOf('data: {')).matchAll(/(\w+): /g)].map((m) => m[1]).filter((k) => k !== 'data'))
+  check('source: the email code writes its own paid_mail columns and nothing else, and takes a try only on an order that is paid and is not taken up, or is due again', writes.length === 2 && (mail.match(/\.(update|updateMany|create|createMany|delete|deleteMany|upsert)\(\{?/g) ?? []).filter((w) => !/^\.update\($/.test(w)).length === 2 && wrote.every((k) => /^paidMail(At|Tries|RetryAt)$/.test(k)) && /status: 'paid'/.test(writes[0]) && /paidMailRetryAt: \{ lte: now \} \} : \{ paidMailAt: null \}/.test(writes[0]) && !/\$executeRaw|\$queryRaw/.test(mail), `${writes.length} ${wrote.join()}`)
   check('source: what is logged is a class or an outcome, never an address or an email', (mail.match(/console\.\w+\([^\n]*/g) ?? []).every((l) => !/\bto\b(?!r)|owner\)|merchant\.|order\.|\.message|mail\b(?!:)/.test(l.replace(/'[^']*'|`[^`$]*/g, ''))))
   check('source: the double answers only while the payment double is on (never on Vercel)', /if \(!file \|\| !fakePayOn\(env\)\) return null/.test(mail))
   check('source: a test event and "Send again" never reach the email', !/mailPaid|paid-mail/.test(code('lib/checkout/deliveries.ts') + code('lib/checkout/webhook.ts') + code('app/api/checkout/merchant/webhook-test/route.ts')))
