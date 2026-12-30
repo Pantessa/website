@@ -176,6 +176,8 @@ ws.onmessage = (msg) => {
 const Q = (sel) => `document.querySelector(${JSON.stringify(sel)})`
 const BANNED = /stripe|paypal|yeetful|\binstant(ly)?\b|subscri|recurring|\bpricing\b|\bmerchants?\b|tax[\s-]?free|guarantee|about a cent|\bshops?\b|\d[\d,]* (stores|merchants|customers)\b/gi
 const STOCKS = /\bstocks?\b|\bshares?\b|tokenized|Robinhood/i
+/** app/checkout/copy.ts CHECKOUT_STOCK_OFF: what /checkout and /docs/checkout say while the switch is off. */
+const STOCK_OFF_LINE = 'Paying with tokenized stocks is built and switched off for now.'
 
 /** A tab in a browser context of its own: nothing is shared between the owner and the buyer. */
 async function openTab(width, w, buyer = false) {
@@ -246,7 +248,15 @@ async function openTab(width, w, buyer = false) {
     check(`${width} ${name}: no sideways scroll`, s.sw <= s.iw, s.sw <= s.iw ? '' : `${s.sw} > ${s.iw}`)
     const bad = s.text.replace(/\bshop\.example\b/g, '').match(BANNED) ?? []
     check(`${width} ${name}: no banned word ("shop", "about a cent", "instant", another payment company, a count of stores)`, s.text.length > 40 && bad.length === 0, bad.join(', '))
-    if (!stockWordsAllowed) check(`${width} ${name}: no stock word while the switch is off`, !STOCKS.test(s.text), (s.text.match(/.{0,40}(stocks?|shares?|tokenized|Robinhood).{0,40}/i) ?? [])[0] ?? '')
+    if (!stockWordsAllowed) {
+      // The two public pages each say, in one sentence that main already carries, that paying with stocks is switched
+      // off. That sentence is the truth, and the only stock word either page may hold: it is counted, then set aside.
+      const said = s.text.split(STOCK_OFF_LINE).length - 1
+      const rest = s.text.split(STOCK_OFF_LINE).join(' ').replace(/Tokenized stocks\.\s*$/m, '')
+      const publicPage = name === '/checkout' || name === '/docs/checkout'
+      if (publicPage) check(`${width} ${name}: says once that paying with tokenized stocks is switched off`, said === 1, String(said))
+      check(`${width} ${name}: no stock word while the switch is off${publicPage ? ', but that one sentence' : ''}`, !STOCKS.test(publicPage ? rest : s.text), ((publicPage ? rest : s.text).match(/.{0,40}(stocks?|shares?|tokenized|Robinhood).{0,40}/i) ?? [])[0] ?? '')
+    }
     check(`${width} ${name}: no page error`, t.errors.length === 0, t.errors.slice(0, 2).join(' | '))
     t.errors.length = 0
     return s.text
