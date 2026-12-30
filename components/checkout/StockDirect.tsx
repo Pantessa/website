@@ -55,7 +55,7 @@ const recall = (orderId: string): string | null => {
   }
 }
 
-export default function StockDirect({ orderId, payer, merchant, selected, noticeSeen, disabled, label, className = 'btn btn--solid cko__pay', onPaid }: { orderId: string; payer: `0x${string}`; merchant: string; selected: string[]; noticeSeen: boolean; disabled?: boolean; label: string; className?: string; /** The shares arrived and the server read them on chain: the transaction this wallet sent, for the receipt. */ onPaid: (txHash?: string) => void }) {
+export default function StockDirect({ orderId, payer, merchant, selected, noticeSeen, disabled, label, className = 'btn btn--solid cko__pay', onPaid, onQuoted, onRefused }: { orderId: string; payer: `0x${string}`; merchant: string; selected: string[]; noticeSeen: boolean; disabled?: boolean; label: string; className?: string; /** The shares arrived and the server read them on chain: the transaction this wallet sent, for the receipt. */ onPaid: (txHash?: string) => void; /** The server priced the pick: what the wallet is about to be asked to send, for the list's step line. Display only. */ onQuoted?: (legs: { symbol: string; amount: string; usd: number }[]) => void; /** The server refused to price the pick while the order is still open: its sentence, for a list that reads the wallet again. */ onRefused?: (said: string) => void }) {
   const { chainId: walletChainId, connector } = useAccount()
   const { switchChainAsync } = useSwitchChain()
   const { sendTransactionAsync } = useSendTransaction()
@@ -114,9 +114,15 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
       const { data } = await post({ payer, select: selected, stockNoticeSeen: noticeSeen })
       const plan = data.plan
       if (data.status !== 'quoted' || !plan) {
-        setNote(data.reason ?? 'The shares could not be priced just now. Nothing was sent.')
+        const said = data.reason ?? 'The shares could not be priced just now. Nothing was sent.'
+        // Refused with the order still open (the price moved, the gas is gone, the store changed its mind): the list on
+        // screen is older than this answer, so it is read again and carries the sentence. Nothing was sent either way.
+        if (onRefused && (data.status === 'short' || data.status === 'refused' || data.status === 'unread')) onRefused(said)
+        else setNote(said)
         return
       }
+      // The step line shows these numbers from here on: the ones the wallet is asked to send.
+      onQuoted?.(plan.legs.map((l) => ({ symbol: l.symbol, amount: l.amount, usd: l.usd })))
       setStockChainId(plan.chainId)
       const lapsed = () => !!data.expiresAt && new Date(data.expiresAt).getTime() - Date.now() < 45_000
       if (walletChainId !== plan.chainId) {
@@ -126,18 +132,18 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
       let hash: `0x${string}`
       if (plan.kind === 'transfer') {
         const leg = plan.legs[0]
-        setBusy(`Confirm sending ${leg.amount} ${leg.symbol} in your wallet...`)
+        setBusy(`Confirm in your wallet: send ${leg.amount} ${leg.symbol}, worth $${leg.usd.toFixed(2)} at the price just read...`)
         hash = await sendTransactionAsync({ to: plan.tx.to, data: plan.tx.data, chainId: plan.chainId })
       } else {
         if (!client) {
           setNote('Robinhood Chain could not be read from this page. Nothing was sent.')
           return
         }
-        // An approval for each exact amount. Nothing reaches the shop in these steps.
+        // An approval for each exact amount. Nothing reaches the store in these steps.
         for (const leg of plan.legs) {
           const allowed = await client.readContract({ address: leg.token, abi: erc20Abi, functionName: 'allowance', args: [payer, plan.permit2] })
           if (allowed >= BigInt(leg.atoms)) continue
-          setBusy(`Approve ${leg.amount} ${leg.symbol} in your wallet...`)
+          setBusy(`Approve ${leg.amount} ${leg.symbol} in your wallet. Nothing is sent yet...`)
           const approval = await sendTransactionAsync({ to: leg.token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [plan.permit2, BigInt(leg.atoms)] }), chainId: plan.chainId })
           setBusy(`Waiting for the ${leg.symbol} approval...`)
           const done = await client.waitForTransactionReceipt({ hash: approval, timeout: 90_000 })
@@ -150,9 +156,9 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
           setNote(`Too little time is left on this order. Nothing was sent to ${merchant}. Go back and start again.`)
           return
         }
-        setBusy('Sign the payment in your wallet...')
+        setBusy('Sign the payment in your wallet. Nothing is sent yet...')
         const signature = await signTypedDataAsync({ domain: plan.typed.domain, types: plan.typed.types, primaryType: plan.typed.primaryType, message: { ...plan.typed.message, permitted: plan.typed.message.permitted.map((p) => ({ token: p.token, amount: BigInt(p.amount) })), nonce: BigInt(plan.typed.message.nonce), deadline: BigInt(plan.typed.message.deadline) } })
-        setBusy('Confirm the payment in your wallet: all the shares move in one transaction...')
+        setBusy('Confirm the payment in your wallet: all the shares move together in one transaction...')
         hash = await sendTransactionAsync({ to: plan.permit2, data: batchCalldata(plan, payer, signature), chainId: plan.chainId })
       }
       moved = true
@@ -165,7 +171,7 @@ export default function StockDirect({ orderId, payer, merchant, selected, notice
         return
       }
       reportWalletRefusal({ wallet: payer, artifact: 'tx', ask: `Pay order ${orderId} with shares (checkout, Robinhood Chain)`, detail: words, connector: connector?.id ?? connector?.name, chainId: walletChainId })
-      setNote(isReportableWalletError(words) ? `Your wallet could not do this on Robinhood Chain. Nothing was sent to ${merchant}, and your shares are still in your wallet.` : `You did not confirm, so nothing was sent to ${merchant}. Your shares are still in your wallet.`)
+      setNote(isReportableWalletError(words) ? `Your wallet could not do this on Robinhood Chain. Nothing was sent to ${merchant}, and your shares are still in your wallet. Check that the wallet can use Robinhood Chain and holds a little ETH there for gas, then press again, or pick another way to pay.` : `You did not confirm, so nothing was sent to ${merchant}. Your shares are still in your wallet. Press the button to try again, or pick another way to pay.`)
     } finally {
       inFlight.current = false
       setBusy(null)

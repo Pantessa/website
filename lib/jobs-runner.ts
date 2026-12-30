@@ -536,7 +536,7 @@ export async function buildSignArtifact(
     if (!row) throw new Error('There is no such order. Nothing was charged.')
     const status = orderStatusOf(row)
     if (status === 'paid') throw new Error('This order is already paid. Nothing more was charged.')
-    if (status === 'expired') throw new Error('This order ran out of time before it was paid. Nothing was charged: the USDC is still in your wallet. Go back to the shop and start again.')
+    if (status === 'expired') throw new Error('This order ran out of time before it was paid. Nothing was charged: the USDC is still in your wallet. Go back to the store and start again.')
     // A payment for it is being confirmed (this wallet's own, pressed on the pay page, or another's): wait, do not fail.
     if (status === 'processing') throw new StepShortError('A payment for this order is being confirmed. Nothing more is asked of you yet.')
     if (status !== 'open') throw new Error('This order cannot be paid just now. Nothing was charged.')
@@ -932,7 +932,7 @@ async function settleOrderStep(job: JobWithSteps, step: JobWithSteps['steps'][nu
   const row = (await prisma.checkoutOrder.findUnique({ where: { id: orderId } }).catch(() => null)) as OrderRow | null
   if (!row || row.status !== 'paid' || (row.payer ?? '').toLowerCase() !== job.wallet.toLowerCase()) return false
   const txHash = typeof row.txHash === 'string' && /^0x[0-9a-f]{64}$/.test(row.txHash) ? row.txHash : null
-  const result = { detail: 'Paid. The shop has been told.', orderId, ...(txHash ? { txHash, chainId: chainIdOf(row.network as Parameters<typeof chainIdOf>[0]) } : {}) }
+  const result = { detail: 'Paid. The store has been told.', orderId, ...(txHash ? { txHash, chainId: chainIdOf(row.network as Parameters<typeof chainIdOf>[0]) } : {}) }
   const claim = await prisma.jobStep.updateMany({ where: { id: step.id, status: step.status }, data: { status: 'done', result: result as object } })
   return claim.count === 1
 }

@@ -4,6 +4,8 @@
 //                        one JSON line. The owner has NO store: the drive opens one through the dashboard.
 //   --rows <owner>       what the dashboard made for that owner: the store, its links, its key rows, its deliveries
 //   --order <owner> <description>   an unpaid order of that owner's store with those words; prints its id
+//   --share-paid <owner>            a PAID test order of that owner's store whose `received` is two share holdings
+//                        (built by lib/checkout/stock-direct receivedOf); prints its id and its made-up transaction hash
 //   --mail <owner> <orderId>        how often the paid email was tried, and when it may be tried again
 //   --mail-due <owner> <orderId>    makes that next try due now (only when one is written down)
 //   --clean <owner>      removes every store of that owner with its orders, links, delivery records and rate buckets,
@@ -55,6 +57,17 @@ async function main() {
       const keys = await prisma.apiKey.deleteMany({ where: { ownerAddress: owner } })
       console.log(JSON.stringify({ cleaned: owner, merchants: merchants.count, orders: orders.count, links: links.count, keys: keys.count, deliveries, buckets }))
     }
+  } else if (cmd === '--share-paid') {
+    // An order paid in shares, as the stock route leaves one: `received` is built by the real builder from a quote of
+    // two holdings. Nothing was sent anywhere: the transaction hash is random and the token contracts are placeholders.
+    const store = await prisma.checkoutMerchant.findFirst({ where: { owner: String(a ?? '').toLowerCase() } })
+    if (!store) throw new Error('an owner with a store is needed')
+    const { receivedOf } = await import('../lib/checkout/stock-direct')
+    const txHash = `0x${randomBytes(32).toString('hex')}`
+    const leg = (symbol: string, n: number, atoms: string, priceUsd: number, usd: number) => ({ symbol, token: `0x${String(n).repeat(40)}`, decimals: 18, atoms, priceUsd, priceAsOf: Date.now() - 60_000, feed: 'the drive', usd })
+    const received = receivedOf({ legs: [leg('AAPL', 1, '123400000000000000', 178.61, 22.04), leg('SPY', 2, '31250000000000000', 670.72, 20.96)] }, txHash)
+    const o = await prisma.checkoutOrder.create({ data: { id: `co_${randomBytes(12).toString('hex')}`, merchantId: store.id, payoutAddress: store.payoutAddress, network: 'eip155:8453', asset: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', amountAtomic: '43000000', displayCurrency: 'USD', displayAmount: '43.00', description: 'Two nights in May (QA drive)', successUrl: 'https://shop.example/done', expiresAt: new Date(Date.now() + 900_000), status: 'paid', paidAt: new Date(), payer: `0x${'0'.repeat(39)}1`, txHash, received: JSON.parse(JSON.stringify(received)), isInternal: true } })
+    console.log(JSON.stringify({ id: o.id, txHash }))
   } else if (cmd === '--order' || cmd === '--mail' || cmd === '--mail-due') {
     const store = await prisma.checkoutMerchant.findFirst({ where: { owner: String(a ?? '').toLowerCase() } })
     if (!store || !b) throw new Error('an owner with a store, and a second word, are needed')
@@ -68,7 +81,7 @@ async function main() {
       console.log(JSON.stringify({ tries: o.paidMailTries, retryAt: o.paidMailRetryAt }))
     }
   } else {
-    console.error('usage: --owner | --rows <owner> | --order <owner> <description> | --mail[-due] <owner> <orderId> | --clean <owner>')
+    console.error('usage: --owner | --rows <owner> | --order <owner> <description> | --share-paid <owner> | --mail[-due] <owner> <orderId> | --clean <owner>')
     process.exit(1)
   }
   await prisma.$disconnect()

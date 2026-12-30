@@ -20,6 +20,7 @@ import {
   WEBHOOK_ROUND_GAPS_MIN,
   paidEvent,
   stockSourcesOn,
+  usdcOn,
   type OrderRow,
 } from '@/lib/checkout/spec'
 import {
@@ -33,7 +34,8 @@ import {
   REFUSAL_MAX,
   TITLE_MAX,
 } from '@/lib/checkout/link-spec'
-import { MAX_DIRECT_LEGS } from '@/lib/checkout/stock-direct'
+import { MAX_DIRECT_LEGS, STOCK_CHAIN_LABEL } from '@/lib/checkout/stock-direct'
+import { STOCKS_GUIDE } from './stocks/words'
 import { ORDER_DESCRIPTION_MAX } from '@/lib/checkout/description'
 import { CHECKOUT_INSTALL_PATH } from '@/app/checkout/copy'
 import { SNIPPET_CURL_ORDER, SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PAY, SNIPPET_NEXT_THANKS, SNIPPET_NEXT_WEBHOOK, SNIPPET_VERIFY } from '@/app/checkout/snippets'
@@ -46,6 +48,8 @@ import { SNIPPET_CURL_ORDER, SNIPPET_CURL_READ, SNIPPET_EXPRESS, SNIPPET_NEXT_PA
 //
 // Stock words follow the server's switch (spec stockSourcesOn), read when the page is rendered. The quickstarts are
 // app/checkout/snippets.ts, the same code /checkout and /checkout/install.md show (lane sdk-docs, 2026-12-21).
+// Tokenized stocks have a guide of their own, ./stocks (/docs/checkout/stocks): this page says in a few lines what
+// the two ways are and links there, and only while the switch is on.
 
 const PAGE = DOCS_PAGES.find((p) => p.slug === 'checkout')!
 
@@ -72,7 +76,8 @@ const SAMPLE_ROW: OrderRow = {
   merchantId: 'cm_sample',
   payoutAddress: '0x0000000000000000000000000000000000000000',
   network: 'eip155:8453',
-  asset: '',
+  // The USDC contract, as on a real row: the event's received[0].token is read from it.
+  asset: (usdcOn('eip155:8453')?.address ?? '').toLowerCase(),
   amountAtomic: '120500000',
   displayCurrency: 'USD',
   displayAmount: '120.50',
@@ -147,10 +152,12 @@ http.createServer((req, res) => {
   req.on('end', () => {
     if (!signedByPantessa(req.headers['x-pantessa-signature'], raw)) return void res.writeHead(400).end()
     const event = JSON.parse(raw)
-    if (event.type === '${WEBHOOK_EVENT}') {
+    // A sample event is not a payment: its order id starts co_sample. Answer 200; ship nothing, record nothing.
+    if (event.type === '${WEBHOOK_EVENT}' && !event.data.id.startsWith('co_sample')) {
       // event.id is the same on every retry: handle it once.
       // event.data.reference and event.data.metadata are what you sent.
-      console.log('paid', event.data.id, event.data.amountUsdc, event.data.reference)
+      // event.data.amountUsdc is the order's price. event.data.received is what arrived.
+      console.log('paid', event.data.id, event.data.reference, event.data.paidWith, event.data.received)
     }
     res.writeHead(200).end() // any 2xx ends the retries
   })
@@ -216,6 +223,13 @@ export default function CheckoutDocsPage() {
           You hear about it from the <code>{WEBHOOK_EVENT}</code> webhook, signed with your webhook secret, or by reading
           the order.
         </li>
+        {stocks ? (
+          <li>
+            A buyer who holds tokenized stocks can pay with them too. By default they are sold for USDC in the
+            buyer&rsquo;s own wallet; a store can choose to receive the shares as they are. The guide:{' '}
+            <Link href={STOCKS_GUIDE.path}>{STOCKS_GUIDE.link}</Link>.
+          </li>
+        ) : null}
         <li>Pay links take payments with no code: a fixed price, or a price your own server sets each time.</li>
         <li>
           Quickstarts below for a pay link, curl, Next.js and Express. An AI coding tool can read{' '}
@@ -230,7 +244,7 @@ export default function CheckoutDocsPage() {
             <p>
               Sign in and open <SpineLink href="/dashboard/checkout">/dashboard/checkout</SpineLink>. Give the store
               a name (buyers see it on the pay page), the address on Base you want to be paid at, and, if you want one, a
-              webhook URL. The webhook secret is shown once, when the merchant is made: keep it.
+              webhook URL. The webhook secret is shown once, when the store is made: keep it.
             </p>
           </DocsStep>
           <DocsStep title="Make your secret API key">
@@ -257,10 +271,10 @@ export default function CheckoutDocsPage() {
 
         <h2>The one secret key</h2>
         <p>
-          The key makes and reads orders and pay links for the merchant its wallet owns. It cannot create a merchant,
-          and it can never change where the merchant is paid: that takes your signed-in session on Pantessa and a
+          The key makes and reads orders and pay links for the store its wallet owns. It cannot create a store,
+          and it can never change where the store is paid: that takes your signed-in session on Pantessa and a
           signature from your wallet. A call with no key, or a key that does not act for its owner, answers{' '}
-          <strong>401</strong>. A key whose wallet has no merchant yet answers <strong>403</strong>.
+          <strong>401</strong>. A key whose wallet has no store yet answers <strong>403</strong>.
         </p>
 
         <h2 id="make-an-order">Make an order</h2>
@@ -344,7 +358,7 @@ export default function CheckoutDocsPage() {
           </tbody>
         </table>
         <p>
-          There is no field for the address to be paid. Every order is paid to your merchant&rsquo;s payout address,
+          There is no field for the address to be paid. Every order is paid to your store&rsquo;s payout address,
           copied onto the order when it is made. One key makes at most {ORDERS_PER_KEY_HOURLY} orders an hour.
         </p>
 
@@ -353,8 +367,8 @@ export default function CheckoutDocsPage() {
         <p>
           <code>GET /api/checkout/orders/:id</code> is the record when a webhook is lost.{' '}
           <code>GET /api/checkout/orders</code> lists your orders, newest first, and takes <code>status</code>,{' '}
-          <code>since</code> (a date) and <code>limit</code>{' '}(up to 500, default 100). Another merchant&rsquo;s order
-          answers 404, like one that does not exist.
+          <code>since</code> (a date) and <code>limit</code>{' '}(up to 500, default 100). The list answers{' '}
+          <code>{`{ "orders": [ ... ] }`}</code>. Another store&rsquo;s order answers 404, like one that does not exist.
         </p>
         <DocsFacts
           rows={[
@@ -367,12 +381,13 @@ export default function CheckoutDocsPage() {
         />
         <p>
           An order also carries <code>funding: true</code> while its buyer is converting what they hold into USDC (see
-          below). Its status stays <code>open</code>: keep holding the stock for it.
+          below). Its status stays <code>open</code>: it is not paid yet, so keep the goods or the dates held for it and fulfil
+          nothing.
         </p>
 
         <h2>The pay page and the ways to pay</h2>
         <p>
-          The order&rsquo;s <code>url</code> is <code>/pay/&lt;id&gt;</code>. It shows your merchant&rsquo;s name, the
+          The order&rsquo;s <code>url</code> is <code>/pay/&lt;id&gt;</code>. It shows your store&rsquo;s name, the
           amount and the time left, and nothing else: never your metadata, your reference or your payout address.
         </p>
         <ul>
@@ -388,10 +403,10 @@ export default function CheckoutDocsPage() {
           </li>
           {stocks ? (
             <li>
-              <strong>Tokenized stocks.</strong>{' '}A buyer can sell some of a stock token on Robinhood Chain for USDC to
-              cover the order, in their own wallet, and you receive USDC as usual. The page says first that a sale can be
-              a taxable event. If you opt in, the buyer can send the shares themselves instead: see{' '}
-              <a href="#shares">receive shares as they are</a>.
+              <strong>Tokenized stocks.</strong>{' '}A buyer who holds a tokenized stock on {STOCK_CHAIN_LABEL} can sell
+              just enough of it for USDC, in their own wallet, and you receive USDC as usual. The page says first that a
+              sale can be a taxable event. If you opt in, the buyer sends the shares themselves instead: see{' '}
+              <a href="#tokenized-stocks-two-ways-two-outcomes">tokenized stocks</a>.
             </li>
           ) : (
             <li>
@@ -402,26 +417,28 @@ export default function CheckoutDocsPage() {
 
         {stocks ? (
           <>
-        <h2 id="shares">Receive shares as they are (opt-in)</h2>
-        <p>
-          Off by default. A merchant who turns on <strong>Accept stock tokens as they are</strong>{' '}in the dashboard can
-          be paid with tokenized stocks on Robinhood Chain: the buyer sends the shares themselves to the same payout
-          address, one holding or several together in a single transaction, and nothing is converted. One holding is one
-          transaction from the buyer&rsquo;s wallet, paid for with a little ETH on Robinhood Chain. Several (up to{' '}
-          {MAX_DIRECT_LEGS}) take an approval for each, then one signature and one transaction that moves them all or none. The number of
-          shares comes from the last price Pantessa read when the buyer pressed, and it stands for the order&rsquo;s
-          hold. An order is marked paid only when the chain shows every quoted transfer, from the listed token
-          contracts, to your address.
-        </p>
-        <p>
-          A paid order and its webhook carry <code>paidWith</code>{' '}(<code>usdc</code> or <code>stock</code>) and{' '}
-          <code>received</code>: a list of what arrived, each with <code>symbol</code>, <code>token</code>,{' '}
-          <code>amount</code>, <code>amountAtomic</code>, <code>chain</code>, <code>chainId</code> and <code>txHash</code>,
-          and for shares the <code>priceUsd</code>, <code>priceAsOf</code> and <code>valueUsd</code> they were valued
-          at. <code>amountUsdc</code> is still the order&rsquo;s price in dollars; when <code>paidWith</code> is{' '}
-          <code>stock</code> no USDC moved. A store that has not opted in is always paid in USDC on Base, and{' '}
-          <code>received</code> then lists that one transfer.
-        </p>
+            <h2 id="tokenized-stocks-two-ways-two-outcomes">Tokenized stocks: two ways, two outcomes</h2>
+            <p>
+              A buyer who holds tokenized stocks on {STOCK_CHAIN_LABEL} can pay your store in one of two ways, and what
+              you receive is different in each.
+            </p>
+            <ul>
+              <li>
+                <strong>Sold for USDC in the buyer&rsquo;s own wallet.</strong>{' '}Every store has this, with nothing to
+                switch on. You receive USDC on Base, and <code>paidWith</code> is <code>usdc</code>.
+              </li>
+              <li>
+                <strong>Shares as they are.</strong>{' '}Off until you switch it on in your store&rsquo;s settings. The
+                buyer sends the shares themselves, one holding or up to {MAX_DIRECT_LEGS} together in one transaction,
+                to your same payout address on {STOCK_CHAIN_LABEL}. Nothing is sold, and <code>paidWith</code> is{' '}
+                <code>stock</code>. <code>amountUsdc</code>{' '}is still the order&rsquo;s price in dollars, and no USDC
+                moved.
+              </li>
+            </ul>
+            <p>
+              What the buyer needs, what your store needs to receive shares, the code that keeps your records right and
+              the full payloads are in one guide: <Link href={STOCKS_GUIDE.path}>{STOCKS_GUIDE.link}</Link>.
+            </p>
           </>
         ) : null}
 
@@ -431,6 +448,18 @@ export default function CheckoutDocsPage() {
           real one):
         </p>
         <pre>{SAMPLE_EVENT}</pre>
+        <p>
+          <code>received</code> lists what arrived at your address: each entry has <code>symbol</code>,{' '}
+          <code>token</code>, <code>decimals</code>, <code>amountAtomic</code>, <code>amount</code>, <code>chain</code>,{' '}
+          <code>chainId</code> and <code>txHash</code>. <code>paidWith</code> says how the order was paid
+          {stocks ? (
+            <>
+              : <code>usdc</code>, or <code>stock</code> when shares arrived as they are (see{' '}
+              <Link href={STOCKS_GUIDE.path}>{STOCKS_GUIDE.link}</Link>)
+            </>
+          ) : null}
+          . A paid order read with your key carries the same two fields.
+        </p>
         <DocsFacts
           rows={[
             [<code key="s">X-Pantessa-Signature</code>, <span key="sv"><code>t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code>, where v1 is HMAC-SHA256 of <code>&lt;t&gt;.&lt;raw body&gt;</code> under your webhook secret.</span>],
@@ -498,7 +527,7 @@ export default function CheckoutDocsPage() {
           </li>
           <li>
             <code>PATCH /api/checkout/links/:id</code> with <code>{`{ "active": false }`}</code> closes a link, and{' '}
-            <code>true</code> opens it again. A merchant keeps at most {LINKS_PER_MERCHANT} links.
+            <code>true</code> opens it again. A store keeps at most {LINKS_PER_MERCHANT} links.
           </li>
           <li>
             A link opens at most {LINK_OPENS_IP_HOURLY} times an hour from one connection and {LINK_OPENS_LINK_HOURLY}{' '}
@@ -524,7 +553,7 @@ export default function CheckoutDocsPage() {
             <code>successUrl</code>, <code>cancelUrl</code> and <code>expiresInSeconds</code>. Sign it with an{' '}
             <code>X-Pantessa-Signature</code> header whose v1 is HMAC-SHA256 of{' '}
             <code>&lt;t&gt;.&lt;the request&rsquo;s id&gt;.&lt;body&gt;</code>, with <code>t</code> within{' '}
-            {QUOTE_CLOCK_MIN} minutes of Pantessa&rsquo;s clock.
+            {QUOTE_CLOCK_MIN}{' '}minutes of Pantessa&rsquo;s clock.
           </li>
         </ol>
         <pre>{NODE_QUOTE}</pre>
@@ -541,7 +570,7 @@ export default function CheckoutDocsPage() {
           Test mode belongs to a server, not to a call. On a server in test mode (Base Sepolia, which runs only on a copy
           of Pantessa on your own machine, never on pantessa.com) orders are not real payments, and every order reads{' '}
           <code>livemode: false</code>. The dashboard says so at the top. On pantessa.com every order is real USDC
-          on Base: try the whole flow with a {MIN_USD} order, the smallest there is.
+          on Base{stocks ? ', or real shares at a store that receives them' : ''}: try the whole flow with a {MIN_USD} order, the smallest there is.
         </p>
 
         <h2>What Pantessa never does</h2>

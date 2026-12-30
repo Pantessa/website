@@ -9,6 +9,15 @@
 // code, and a store page that asks for no key and no webhook; no key is made and the webhook secret is never on screen,
 // until the owner presses for a key and the store becomes a site store. Each way once at 390 wide and once at 1440.
 //
+// TOKENIZED STOCKS (squad stocks, 2026-12-29). Where the server offers them, both ways meet one screen after the payout
+// address (what the store already has, and the choice to receive the shares themselves) and go on with one press that
+// sends nothing. A third fresh owner then walks the choice: skips it in the first run, finds the store page's one line,
+// is refused once (the server's own refusal, played back by this script, because the payment double passes every
+// address), opts in, sees what a buyer will see, reads a share-paid order in the list, the email and the file, and opts
+// out. With the switch off the same owner meets no screen, no line, no section and no stock word. EXPECT_STOCKS=on|off
+// says which of the two this run must be; CHECKOUT_MAIL_FAKE_FILE (the file the server was started with) lets it read
+// the email.
+//
 //   MK2_AI_MOCK=1 XCALLS_FAKE=1 CREDITS_X402_FAKE=1 CHECKOUT_LOCAL_URLS=1 CHECKOUT_STOCK_SOURCES=1 npx next start -p <port>
 //   BASE=http://localhost:<port> [CDP_PORT=9645] [SHOP_PORT=4598] [SHOTS=<dir>] [SHOT_PREFIX=qa] node scripts/checkout-merchant-drive.mjs
 //
@@ -120,6 +129,9 @@ await new Promise((r) => (ws.onopen = r))
 let seq = 0
 const pending = new Map()
 const pageErrors = []
+/** While set, a request to turn "accept stock tokens" ON is answered with the server's own refusal, and counted. */
+let refusal = null
+const refused = []
 /** Every write the page sends, as "METHOD /path": the links way must never ask for a key. */
 const writes = []
 ws.onmessage = (m) => {
@@ -127,6 +139,13 @@ ws.onmessage = (m) => {
   if (d.id && pending.has(d.id)) {
     pending.get(d.id)(d)
     pending.delete(d.id)
+    return
+  }
+  if (d.method === 'Fetch.requestPaused') {
+    const r = d.params.request
+    const refuse = refusal && r.method === 'PATCH' && /"acceptStocks":true/.test(r.postData ?? '')
+    if (refuse) refused.push(r.postData)
+    void send(refuse ? 'Fetch.fulfillRequest' : 'Fetch.continueRequest', refuse ? { requestId: d.params.requestId, responseCode: 400, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ error: refusal })).toString('base64') } : { requestId: d.params.requestId }, d.sessionId)
     return
   }
   if (d.method === 'Network.requestWillBeSent' && d.params.request.method !== 'GET' && d.params.request.url.startsWith(BASE)) writes.push(`${d.params.request.method} ${new URL(d.params.request.url).pathname}`)
@@ -228,6 +247,159 @@ async function toPayout(W, way, seed) {
   check(`${W}: it says what the owner receives and what they can do with it`, /digital dollar/.test(get) && /your own wallet/.test(get) && /exchange or a bank/.test(get), get.replace(/\n+/g, ' | '))
 }
 
+const STOCK_WORDS = /\bstocks?\b|\bshares\b|tokenized|Robinhood/i
+const EXPECT = process.env.EXPECT_STOCKS === 'on' ? true : process.env.EXPECT_STOCKS === 'off' ? false : null
+const MAIL_FILE = process.env.CHECKOUT_MAIL_FAKE_FILE ?? ''
+const mails = () => (MAIL_FILE && fs.existsSync(`${MAIL_FILE}.sent`) ? fs.readFileSync(`${MAIL_FILE}.sent`, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+/** Whether this server offers tokenized stocks, as the dashboard's own read says. */
+const offered = () => ev(`fetch('/api/checkout/merchant', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.stocksOffered === true)`)
+const patches = () => writes.filter((w) => w === 'PATCH /api/checkout/merchant').length
+
+/** The first run's one screen about tokenized stocks, where the server offers them: read it, and go on with one press. */
+async function pastChoice(W, stepsWant) {
+  const at = await until(`['choice', 'keys', 'link'].includes(${PAGE}) ? ${PAGE} : null`, 20000)
+  const on = await offered()
+  if (EXPECT !== null) check(`${W}: the stocks switch is the one this run expects`, on === EXPECT, String(on))
+  if (!on) return check(`${W}: with the switch off the first run has no screen about stocks`, at !== 'choice', String(at))
+  const text = String(await ev(`${Q('[data-cko-first-choice]')}?.innerText ?? ''`))
+  check(`${W}: after the payout address, one screen says what the store already has and the one choice, and the stepper has not moved`, at === 'choice' && /can already pay you/.test(text) && /sold for USDC in the buyer's own wallet/.test(text) && /nothing to switch on/.test(text) && /receive the shares themselves/.test(text) && (await steps()) === stepsWant, `${at} ${await steps()}`)
+  const state = await ev(`({ state: ${Q('[data-cko-accept-stocks]')}?.getAttribute('data-cko-accept-stocks'), facts: document.querySelectorAll('[data-cko-stocks-facts] dt').length, skip: ${Q('[data-cko-stocks-skip]')}?.getAttribute('data-cko-stocks-skip'), drawn: !!${Q('[data-cko-buyer-sees]')} })`)
+  check(`${W}: it is off, with seven things said before the choice, and nothing is drawn of the pay page yet`, state.state === 'off' && state.facts === 7 && state.skip === 'skip' && !state.drawn, JSON.stringify(state))
+  const before = patches()
+  check(`${W}: "Leave it off and go on" takes a real press`, await press('[data-cko-stocks-skip]'))
+  const went = await until(`['keys', 'link'].includes(${PAGE}) ? ${PAGE} : null`, 10000)
+  check(`${W}: one press goes on, and it sent nothing`, !!went && patches() === before, `${went} ${patches() - before}`)
+}
+
+/** The choice about tokenized stocks, walked by a fresh owner of a links store. */
+async function runStocks(width) {
+  const W = `${width} stocks`
+  const S = `${width}-stocks`
+  const { seed, targetId } = await openAs(width)
+  console.log(`── ${width} wide · the stocks choice · owner ${seed.owner} (fresh, no store)`)
+  await send('Page.navigate', { url: `${BASE}/dashboard/checkout` }, sessionId)
+  check(`${W}: the first run opens on the name`, !!(await until(`${PAGE} === 'setup' && ${Q('#cko-name')} ? 1 : null`, 40000)))
+  await type('#cko-name', 'Casa da Drive QA')
+  await press('[data-cko-next]')
+  await until(`${Q('[data-cko-way="links"]')} ? 1 : null`, 10000)
+  await press('[data-cko-way="links"]')
+  await until(`${Q('[data-cko-create]')} ? 1 : null`, 10000)
+  check(`${W}: "Open my store" takes a real press`, await press('[data-cko-create]'))
+  const at = await until(`['choice', 'link'].includes(${PAGE}) ? ${PAGE} : null`, 20000)
+  const on = await offered()
+
+  if (!on) {
+    // ── The switch is off: not one stock word, anywhere ──
+    check(`${W}: switch off: the first run goes straight to the link`, at === 'link', String(at))
+    const first = String(await ev(TEXT))
+    await press('[data-cko-link-done]')
+    await until(`${PAGE} === 'store' && ${Q('[data-cko-facts]')} ? 1 : null`, 15000)
+    await sleep(500)
+    const all = `${first}\n${await ev(TEXT)}`
+    const parts = await ev(`({ line: !!${Q('[data-cko-store-line]')}, section: !!${Q('#cko-set-stocks')}, choice: !!${Q('[data-cko-stocks-choice]')} })`)
+    check(`${W}: switch off: no line on the store page, no section in the settings, and not one stock word in the dashboard`, !parts.line && !parts.section && !parts.choice && !STOCK_WORDS.test(all), `${JSON.stringify(parts)} ${(all.match(/.{0,30}(stocks?|shares|tokenized|Robinhood).{0,30}/i) ?? [])[0] ?? ''}`)
+    await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+    await shot(`${PREFIX}-${S}-off-store`)
+    return void (await send('Target.closeTarget', { targetId }))
+  }
+
+  // ── 1. The first run offers it once, off, and one press skips it ──
+  const card = String(await ev(`${Q('[data-cko-first-choice]')}?.innerText ?? ''`))
+  check(`${W}: the screen says where shares would arrive, that their worth moves with the market, what the owner needs, that USDC still works and how to turn it off`, at === 'choice' && /same payout address/.test(card) && /on Robinhood Chain/.test(card) && /moves with the market, up or down/.test(card) && /recovery phrase or key you hold/.test(card) && /deposit address at an exchange/.test(card) && /a little ETH on Robinhood Chain/.test(card) && /Nothing changes for a buyer who pays with USDC/.test(card) && /no longer offered at your store/.test(card) && /One press in your store settings/.test(card) && /your own accountant/.test(card), card.replace(/\n+/g, ' | ').slice(0, 300))
+  check(`${W}: it says what happens and never whether to do it`, !/\b(recommend|should|best|worth it|we suggest|good idea|upside|profit|gain|earn|invest)\b/i.test(card), (card.match(/.{0,30}\b(recommend|should|best|worth it|we suggest|good idea|upside|profit|gain|earn|invest)\b.{0,30}/i) ?? [])[0] ?? '')
+  const wallet = await ev(`({ kind: ${Q('[data-cko-stocks-wallet]')}?.getAttribute('data-cko-stocks-wallet'), see: ${Q('[data-cko-stocks-see]')}?.href ?? null })`)
+  check(`${W}: it knows the payout address is the wallet signed in with, and links to that address on the chain's explorer`, wallet.kind === 'mine' && wallet.see === `https://robinhoodchain.blockscout.com/address/${seed.owner}`, JSON.stringify(wallet))
+  const s0 = await sideways()
+  check(`${W}: the screen has no sideways scroll`, s0.sw <= s0.iw && s0.over.length === 0, JSON.stringify(s0))
+  await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-01-first-run`)
+  await ev(`${Q('[data-cko-stocks-wallet]')}?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-01b-first-run-end`)
+  check(`${W}: "Leave it off and go on" takes a real press`, await press('[data-cko-stocks-skip="skip"]'))
+  check(`${W}: next is the first link, and no change was sent`, !!(await until(`${PAGE} === 'link' ? 1 : null`, 10000)) && patches() === 0, String(patches()))
+  check(`${W}: "I will make one later" takes a real press`, await press('[data-cko-link-done]'))
+  await until(`${PAGE} === 'store' && ${Q('[data-cko-facts]')} ? 1 : null`, 15000)
+  await sleep(400)
+
+  // ── 2. The store page: its state in one line, with a way in ──
+  const line = await ev(`({ state: ${Q('[data-cko-store-line]')}?.getAttribute('data-cko-store-line'), text: ${Q('[data-cko-store-line]')}?.innerText ?? '', header: document.querySelector('.dash__sub')?.innerText ?? '' })`)
+  check(`${W}: the store page says in one line what the store has and that receiving shares is off; the header still says USDC only`, line.state === 'off' && /can already pay/.test(line.text) && /you receive USDC/.test(line.text) && /Receiving the shares themselves is off/.test(line.text) && !/stock/i.test(line.header), JSON.stringify(line))
+  await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-02-store-off`)
+  check(`${W}: "Read the choice" takes a real press`, await press('[data-cko-store-line-go]'))
+  await sleep(500)
+  const inView = await ev(`(() => { const b = ${Q('#cko-set-stocks')}?.getBoundingClientRect(); return !!b && b.top >= 0 && b.top < window.innerHeight && location.hash === '#cko-set-stocks' })()`)
+  check(`${W}: it lands on the one setting that flips it, with the same explanation`, inView === true && (await ev(`document.querySelectorAll('#cko-set-stocks [data-cko-stocks-facts] dt').length`)) === 7 && (await ev(`document.querySelectorAll('[data-cko-stocks-toggle]').length`)) === 1)
+
+  // ── 3. An address the server refuses: words to act on ──
+  refusal = String(/acceptStocks && !\(await payeeCanHold[^\n]*error: `([^`]+)`/.exec(fs.readFileSync('app/api/checkout/merchant/route.ts', 'utf8'))?.[1] ?? '').replace('${STOCK_CHAIN_LABEL}', 'Robinhood Chain')
+  check(`${W}: the route still refuses a payout address that cannot hold shares, in its own sentence`, /contract wallet on Base/.test(refusal) && /Nothing was changed/.test(refusal), refusal.slice(0, 80))
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/checkout/merchant', requestStage: 'Request' }] }, sessionId)
+  check(`${W}: "Accept stock tokens" takes a real press (the server's refusal is played back)`, await press('[data-cko-stocks-toggle]'))
+  const no = String((await until(`${Q('[data-cko-stocks-refused]')}?.innerText || null`, 10000)) ?? '')
+  check(`${W}: refused: it says nothing was changed, why in plain words, and three things the owner can do`, refused.length >= 1 && /Not turned on\. Nothing was changed/.test(no) && /could not confirm that it can hold shares on Robinhood Chain/.test(no) && /Try again in a few minutes/.test(no) && /change the payout address to a plain wallet/.test(no) && /leave it off/.test(no) && (await ev(`${Q('[data-cko-stocks-refused-change]')}?.getAttribute('href')`)) === '#cko-set-payout', no.replace(/\n+/g, ' | ').slice(0, 240))
+  check(`${W}: refused: the store is still off, on the page and on the server`, (await ev(`${Q('[data-cko-accept-stocks]')}?.getAttribute('data-cko-accept-stocks')`)) === 'off' && (await ev(`fetch('/api/checkout/merchant', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.merchant.acceptStocks)`)) === false)
+  await ev(`${Q('#cko-set-stocks')}?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-03-settings-off`)
+  await ev(`${Q('[data-cko-stocks-refused]')}?.scrollIntoView({ block: 'center' })`)
+  await shot(`${PREFIX}-${S}-04-refused`)
+  refusal = null
+  await send('Fetch.disable', {}, sessionId)
+
+  // ── 4. Opting in ──
+  check(`${W}: "Accept stock tokens" takes a real press`, await press('[data-cko-stocks-toggle]'))
+  const nowOn = await until(`${Q('[data-cko-accept-stocks]')}?.getAttribute('data-cko-accept-stocks') === 'on' && ${Q('[data-cko-buyer-sees]')} ? 1 : null`, 15000)
+  const buyer = String(await ev(`(${Q('[data-cko-buyer-sees]')}?.innerText ?? '') + ' ' + (${Q('[data-cko-buyer-notice]')}?.innerText ?? '')`))
+  // RE-PINNED 2026-12-29 (squad stocks, lane payfix): the buyer's notice says "store" where it said "shop".
+  check(`${W}: it is on, and the page draws what a buyer will see, with the notice the buyer reads before sending`, nowOn === 1 && /What a buyer sees now/.test(buyer) && /shares as they are/.test(buyer) && /can be a taxable event/.test(buyer) && /The store receives the shares themselves, not dollars/.test(buyer) && (await ev(`${Q('[data-cko-buyer-sees]')}.querySelectorAll('button, a, input').length`)) === 0, buyer.replace(/\n+/g, ' | ').slice(0, 200))
+  await ev(`${Q('[data-cko-buyer-sees]')}?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-05-on-buyer-sees`)
+  const lineOn = await ev(`({ state: ${Q('[data-cko-store-line]')}?.getAttribute('data-cko-store-line'), text: ${Q('[data-cko-store-line]')}?.innerText ?? '', see: ${Q('[data-cko-store-line-see]')}?.href ?? null, header: document.querySelector('.dash__sub')?.innerText ?? '', to: ${Q('.ckd-store__to')}?.innerText ?? '' })`)
+  check(`${W}: the store page's line, its header and its "Paid to" now say shares may arrive on Robinhood Chain, and USDC as before`, lineOn.state === 'on' && /Receiving shares as they are is on/.test(lineOn.text) && /pay in USDC as before/.test(lineOn.text) && lineOn.see === `https://robinhoodchain.blockscout.com/address/${seed.owner}` && /stock tokens/.test(lineOn.header) && /stock tokens on Robinhood Chain/.test(lineOn.to), JSON.stringify(lineOn).slice(0, 300))
+  await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
+  await shot(`${PREFIX}-${S}-06-store-on`)
+
+  // ── 5. A share-paid order: the list, the email, the file ──
+  if (MAIL_FILE) {
+    fs.writeFileSync(MAIL_FILE, JSON.stringify({ [seed.owner]: ['owner@shop.example'] }))
+    fs.rmSync(`${MAIL_FILE}.sent`, { force: true })
+  }
+  const paid = seedRun('--share-paid', seed.owner)
+  await ev(`fetch('/api/checkout/orders/${paid.id}/public', { cache: 'no-store' }).then((r) => r.status)`)
+  await send('Page.reload', {}, sessionId)
+  const row = String((await until(`${PAGE} === 'store' && ${Q('[data-checkout-order="paid"]')}?.innerText || null`, 30000)) ?? '')
+  const tx = await ev(`[...${Q('[data-checkout-order="paid"]')}.querySelectorAll('a')].find((a) => a.innerText === 'Transaction')?.href ?? null`)
+  check(`${W}: the order's row calls the USDC figure its price, says what arrived and what it was worth at the price read for this payment, and that no USDC was sent`, /Paid/.test(row) && /Price 43\.00 USDC/.test(row) && /Arrived: 0\.1234 AAPL on Robinhood Chain \(worth 22\.04 USD at the price read for this payment\) \+ 0\.03125 SPY on Robinhood Chain \(worth 20\.96 USD at the price read for this payment\)/.test(row) && /Paid in shares\. No USDC was sent for this order\./.test(row), row.replace(/\n+/g, ' | ').slice(0, 300))
+  check(`${W}: its transaction link goes to the Robinhood Chain explorer`, tx === `https://robinhoodchain.blockscout.com/tx/${paid.txHash}`, String(tx))
+  await ev(`${Q('[data-cko-seat="orders"]')}?.scrollIntoView({ block: 'start' })`)
+  await sleep(200)
+  await shot(`${PREFIX}-${S}-07-order-in-shares`)
+  const csv = String(await ev(`fetch('/api/checkout/merchant/export', { cache: 'no-store' }).then((r) => r.text())`))
+  const [head, ...lines] = csv.replace(/^\uFEFF/, '').trim().split('\r\n').map((l) => l.split(','))
+  const cell = (name) => lines.find((l) => l[0] === paid.id)?.[head.indexOf(name)]
+  check(`${W}: the orders file: no USDC received, the shares with what they were worth at the price read for this payment, and Robinhood Chain`, cell('USDC received') === '' && cell('Other tokens received') === '0.1234 AAPL (22.04 USD at the price read for this payment) + 0.03125 SPY (20.96 USD at the price read for this payment)' && cell('Chain') === 'Robinhood Chain' && cell('Amount') === '43.00' && cell('Status') === 'paid', JSON.stringify(lines.find((l) => l[0] === paid.id)))
+  if (MAIL_FILE) {
+    for (let i = 0; i < 40 && mails().length === 0; i++) await sleep(250)
+    const mail = mails()[0] ?? { subject: '', text: '' }
+    console.log(`   email subject: ${mail.subject}\n${String(mail.text).split('\n').map((l) => `   | ${l}`).join('\n')}`)
+    check(`${W}: one email: its subject names the shares and no USDC; it gives the price, what arrived, what it was worth at the price read for this payment, and says no USDC was sent`, mails().length === 1 && /^Test order paid: 0\.1234 AAPL on Robinhood Chain \+ 0\.03125 SPY on Robinhood Chain/.test(mail.subject) && !/USDC/.test(mail.subject) && mail.text.includes('Order price: 43.00 USDC') && mail.text.includes('Arrived: 0.1234 AAPL on Robinhood Chain + 0.03125 SPY on Robinhood Chain') && mail.text.includes('Worth at the price read for this payment: AAPL 22.04 USD + SPY 20.96 USD') && !/^Amount:/m.test(mail.text), `${mails().length} ${mail.subject}`)
+  } else console.log('   (no CHECKOUT_MAIL_FAKE_FILE: the email was not read)')
+
+  // ── 6. Opting out ──
+  await ev(`${Q('#cko-set-stocks')}?.scrollIntoView({ block: 'start' })`)
+  check(`${W}: "Stop accepting stock tokens" takes a real press`, /Stop accepting/.test(String(await ev(`${Q('[data-cko-stocks-toggle]')}?.innerText`))) && (await press('[data-cko-stocks-toggle]')))
+  const nowOff = await until(`${Q('[data-cko-accept-stocks]')}?.getAttribute('data-cko-accept-stocks') === 'off' && ${Q('[data-cko-store-line]')}?.getAttribute('data-cko-store-line') === 'off' ? 1 : null`, 15000)
+  const after = await ev(`({ header: document.querySelector('.dash__sub')?.innerText ?? '', drawn: !!${Q('[data-cko-buyer-sees]')}, said: ${Q('#cko-set-stocks [data-checkout-note]')}?.innerText ?? '', row: ${Q('[data-checkout-order="paid"]')}?.innerText ?? '' })`)
+  check(`${W}: off again: the line and the header say USDC, the drawing is gone, and the order already paid in shares still reads as shares`, nowOff === 1 && !/stock/i.test(after.header) && !after.drawn && /Every order is paid in USDC on Base again/.test(after.said) && /Paid in shares/.test(after.row), JSON.stringify(after).slice(0, 300))
+  await shot(`${PREFIX}-${S}-08-off-again`)
+  const s2 = await sideways()
+  check(`${W}: no sideways scroll, nothing past the right edge`, s2.sw <= s2.iw && s2.over.length === 0, JSON.stringify(s2))
+  const text = String(await ev(TEXT))
+  check(`${W}: no price of Checkout, no "instant", no payment company, and Robinhood only as the chain's name`, !/stripe|instant|subscri|\bfee\b|partner/i.test(text) && (text.match(/Robinhood(?! Chain)/g) ?? []).length === 0, (text.match(/.{0,30}(stripe|instant|subscri|\bfee\b|partner|Robinhood(?! Chain)).{0,30}/i) ?? [])[0] ?? '')
+  check(`${W}: the mock wallet was asked to sign nothing`, ((await ev('window.__asked || []')) ?? []).length === 0)
+  await send('Target.closeTarget', { targetId })
+}
+
 async function run(width) {
   const W = `${width}`
   const { seed, targetId } = await openAs(width)
@@ -244,6 +416,7 @@ async function run(width) {
 
   // ── 2. Open my store: the secret, then the key ───────────────────────
   check(`${W}: "Open my store" takes a real press`, await press('[data-cko-create]'))
+  await pastChoice(W, 'Store,Payout*,Keys,Next')
   const hookSecret = await until(`${PAGE} === 'keys' ? (${Q('[data-cko-hook-secret]')}?.textContent ?? null) : null`, 20000)
   check(`${W}: the store is open and the webhook secret is on screen once`, /^whsec_/.test(String(hookSecret)), String(hookSecret).slice(0, 10))
   check(`${W}: "Make my secret key" takes a real press`, await press('[data-cko-make-key]'))
@@ -354,6 +527,7 @@ async function runLinks(width) {
   check(`${W}: the stepper reads the links way`, (await steps()) === 'Store,Payout*,Link,Share', String(await steps()))
   await shot(`${PREFIX}-${S}-03-payout`)
   check(`${W}: "Open my store" takes a real press`, await press('[data-cko-create]'))
+  await pastChoice(W, 'Store,Payout*,Link,Share')
   const form = await until(`${PAGE} === 'link' && ${Q('#cko-link-title')} && ${Q('[data-checkout-links-empty]')} ? 1 : null`, 20000)
   check(`${W}: next is the link maker, in place`, form === 1 && (await steps()) === 'Store,Payout,Link*,Share', String(await steps()))
   const secret = String(seedRun('--rows', seed.owner).stores[0]?.webhookSecret ?? '')
@@ -409,7 +583,8 @@ async function runLinks(width) {
   await shot(`${PREFIX}-${S}-08-key-made`)
 
   // Stock tokens on: the header follows the store's own setting.
-  if (await press('[data-cko-stocks-toggle]')) {
+  if (!(await offered())) check(`${W}: with the switch off the settings have no stock toggle`, !(await ev(`!!${Q('[data-cko-stocks-toggle]')}`)))
+  else if (await press('[data-cko-stocks-toggle]')) {
     const on = await until(`/stock tokens/.test(document.querySelector('.dash__sub')?.innerText ?? '') ? document.querySelector('.dash__sub').innerText : null`, 15000)
     check(`${W}: with stock tokens accepted, the header says so`, !!on, String(on))
     await ev(`document.querySelector('.ckd')?.scrollIntoView({ block: 'start' })`)
@@ -425,6 +600,7 @@ try {
   for (const w of WIDTHS) {
     await run(w)
     await runLinks(w)
+    await runStocks(w)
   }
   check('no page error in any run', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
 } catch (e) {

@@ -7,6 +7,7 @@
 
 import { heading, type Merchant, type Order } from './types'
 import { txHref, useDeliveries, when, type OrderHook } from './SignalsShared'
+import { SETTINGS_STOCKS } from './SetupWords'
 
 function statusWords(o: Order): { text: string; tone: 'done' | 'fail' | 'wait' | 'quiet' } {
   if (o.status === 'paid') return { text: 'Paid', tone: 'done' }
@@ -51,17 +52,20 @@ export default function OrdersPanel({ merchant: m, orders }: { merchant: Merchan
               const received = o.status === 'paid' && o.received?.length ? o.received : null
               const tx = received?.[0] as { txHash?: string; chainId?: number } | undefined
               const href = txHref(tx?.txHash ?? o.txHash, tx?.chainId ?? null, o.network)
+              // Paid in shares: the USDC figure is the order's price, and no USDC arrived.
+              const inShares = o.status === 'paid' && o.paidWith === 'stock'
               const eur = o.displayCurrency !== 'USDC' && o.displayCurrency !== 'USD' && o.displayAmount ? ` (${o.displayCurrency} ${o.displayAmount})` : ''
               return (
                 <li key={o.id} className="border-t border-[color:var(--line)] py-3" data-checkout-order={o.status}>
                   <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                     <span className="text-sm font-medium" style={{ color: toneColor[st.tone] }}>{st.text}</span>
-                    <span className="mono text-sm">{o.amountUsdc} USDC{eur}</span>
+                    <span className="mono text-sm" data-checkout-order-amount={inShares ? 'price' : 'usdc'}>{inShares ? `${SETTINGS_STOCKS.orderPrice} ` : ''}{o.amountUsdc} USDC{eur}</span>
                     <span className="mono text-xs text-[color:var(--muted)] whitespace-nowrap">{o.status === 'paid' && o.paidAt ? `paid ${when(o.paidAt)}` : `made ${when(o.createdAt)}`}</span>
                     {o.livemode ? null : <span className="mono text-[11px] uppercase tracking-wider text-[color:var(--muted-2)]">test</span>}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--muted)]">
-                    {received ? <span>Arrived: {received.map((r) => `${r.amount} ${r.symbol}${r.chain ? ` on ${r.chain}` : ''}`).join(' + ')}</span> : null}
+                    {received ? <span data-checkout-order-arrived>Arrived: {received.map((r) => `${r.amount} ${r.symbol}${r.chain ? ` on ${r.chain}` : ''}${inShares && typeof r.valueUsd === 'number' ? ` (worth ${r.valueUsd.toFixed(2)} USD at the price read for this payment)` : ''}`).join(' + ')}</span> : null}
+                    {inShares ? <span data-checkout-order-shares>{SETTINGS_STOCKS.orderNoUsdc}</span> : null}
                     {o.reference ? <span className="break-all">Your reference: <span className="mono">{o.reference}</span></span> : null}
                     <span className="mono break-all">{o.id}</span>
                   </div>

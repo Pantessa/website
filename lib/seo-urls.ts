@@ -37,6 +37,10 @@ import { perpHubRows } from '@/lib/hub-seo'
 import { ROBINHOOD_COIN_PERPS } from '@/lib/robinhood-tickers'
 import { SITE_URL as SITE } from '@/lib/site-url'
 import { STORE_START_PATH } from '@/lib/checkout/start-path'
+import { stockSourcesOn } from '@/lib/checkout/spec'
+
+/** /docs/checkout/stocks (app/docs/checkout/stocks/words.ts STOCKS_GUIDE.path; a pin holds the two together). */
+const STOCKS_GUIDE_PATH = '/docs/checkout/stocks'
 
 type Freq = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
 
@@ -107,6 +111,9 @@ export async function indexableUrls(): Promise<MetadataRoute.Sitemap> {
     page('/x/leaderboard', 'hourly', 0.7),
     // Docs come from the registry: a page flips `ready` and it is indexed.
     ...readyPages().map((p) => page(p.slug ? `/docs/${p.slug}` : '/docs', 'monthly', p.slug === '' ? 0.9 : 0.8)),
+    // The tokenized-stocks guide under Take a payment: listed only while this server offers them. Switched off, the
+    // page is one screen that says so and asks not to be indexed.
+    ...(stockSourcesOn() ? [page(STOCKS_GUIDE_PATH, 'monthly', 0.8)] : []),
     page('/blog', 'weekly', 0.8),
     // Every symbol chartPairFor accepts and NO other (the gate the OG route
     // and the page title read): a feedless listing (CASHCAT, SATS), a stable

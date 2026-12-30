@@ -245,8 +245,9 @@ try {
   const k1 = await open(L1)
   const t1 = (await ev(TEXT)) ?? ''
   check(
+    // RE-PINNED 2026-12-29 (squad stocks, lane buyer): the summary now says what the minutes measure ("from start to finish") and where the signatures are made.
     'L1: a connected wallet holding USDC on Ethereum is shown what the link buys, then its one way to pay, picked, with the conversion, the buffer in words, the signatures and the buy as the last step',
-    k1 === 'legs' && t1.startsWith(`${ASK}. Paid in USDC on Base, from this wallet.`) && /One way to pay from this wallet\./.test(t1) && /USDC on Ethereum/.test(t1) && /\$400\.00 · covers it · 3 signatures, about 6 min/.test(t1) && /Convert 51\.5 USDC on Ethereum \(about \$51\.50\) into USDC on Base, in your own wallet/.test(t1) && /plus 3% \(at least \$0\.25\) for fees and price moves/.test(t1) && /About 3 signatures and 6 minutes\./.test(t1) && t1.includes(`\n${ASK}\n`) && (await ev(LEGS)) === '1' && (await ev(`${SRC('ethereum:USDC')}?.checked`)) === true,
+    k1 === 'legs' && t1.startsWith(`${ASK}. Paid in USDC on Base, from this wallet.`) && /One way to pay from this wallet\./.test(t1) && /USDC on Ethereum/.test(t1) && /\$400\.00 · covers it · 3 signatures, about 6 min/.test(t1) && /Convert 51\.5 USDC on Ethereum \(about \$51\.50\) into USDC on Base, in your own wallet/.test(t1) && /plus 3% \(at least \$0\.25\) for fees and price moves/.test(t1) && /About 3 signatures in your wallet and about 6 minutes from start to finish\./.test(t1) && t1.includes(`\n${ASK}\n`) && (await ev(LEGS)) === '1' && (await ev(`${SRC('ethereum:USDC')}?.checked`)) === true,
     t1.replace(/\n/g, ' | ').slice(0, 400),
   )
   check('L1: the list was drawn with no press, the link did not run on connection, and neither the wallet nor the chat was asked for anything', (await ev(`${SPLASH} ? 1 : 0`)) === 1 && sentTo(L1).length === 0 && asked.length === 0)

@@ -354,13 +354,15 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
   // What the store received, in words: USDC, or the shares a store that takes them was sent.
   const got = order.received?.length ? order.received.map((r) => `${r.amount} ${r.symbol}`).join(' and ') : `${order.amountUsdc} USDC`
   const gotChain = order.received?.length ? (order.received[0].chain || 'Robinhood Chain') : order.chain
+  // Words only: a paid order whose store was sent shares as they are. No USDC moved, so its receipt never says USDC.
+  const paidInShares = order.status === 'paid' && !!order.received?.length && order.received.some((r) => r.symbol !== 'USDC')
   const paidAt = order.paidAt ? new Date(order.paidAt) : null
   const paidWhen = paidAt && !Number.isNaN(paidAt.getTime()) ? paidAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null
   const txUrl = receipt ? explorerTxFor(receipt.chainId, receipt.tx) : null
   const receiptText = [
     `Paid to ${order.merchant}`,
     ...(whatFor ? [`For: ${whatFor}`] : []),
-    `Amount: ${fiat} (${got} on ${gotChain})`,
+    ...(paidInShares ? [`Price: ${fiat}`, `Paid with: ${got} on ${gotChain} (shares as they are, worth $${order.amountUsdc} at the prices read when pay was pressed; nothing was sold)`] : [`Amount: ${fiat} (${got} on ${gotChain})`]),
     ...(paidWhen ? [`When: ${paidWhen}`] : []),
     `Order: ${order.id}`,
     ...(txUrl ? [`Transaction: ${txUrl}`] : []),
@@ -414,7 +416,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       {/* The hold's countdown sits with the amount it holds, above the button and the ways to pay. */}
       <div className="cko__sub">
         <p className="cko__usdc mono">
-          {order.amountUsdc} USDC on {order.chain}
+          {paidInShares ? `Paid in shares on ${gotChain}` : `${order.amountUsdc} USDC on ${order.chain}`}
         </p>
         {payable(order.status) && left !== null && (
           <p className="cko__clock mono" data-cko-clock>
@@ -448,6 +450,11 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
               </p>
             </div>
           ) : null}
+          {order.status === 'funding' && !step && (
+            <p className="cko__fine cko__midway" data-cko-funding>
+              You started converting what you hold into USDC. Finish it in the chat, or press Pay here once the USDC is in your wallet. If a step fails or the time runs out first, nothing is charged and your money is still in your wallet{order.stocks ? ', as USDC for anything already sold or converted' : ''}.
+            </p>
+          )}
           {/* A connected wallet gets the list of ways to pay (the Pay button is the "USDC on Base" way inside it);
               anyone else, and the job card's step, gets the button alone. */}
           {here && !step && left !== 0 ? (
@@ -485,11 +492,6 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
               </li>
             </ol>
           ) : null}
-          {order.status === 'funding' && !step && (
-            <p className="cko__fine" data-cko-funding>
-              You started converting what you hold into USDC. Finish it in the chat, or press Pay here once the USDC is in your wallet. If a step fails or the time runs out first, nothing is charged and your money is still in your wallet.
-            </p>
-          )}
         </>
       )}
       {order.status === 'processing' && (
@@ -511,7 +513,9 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
             <span className="cko__tick" aria-hidden>
               ✓
             </span>
-            {paidHere ? 'Paid.' : 'This order is paid.'} {got} went straight to {order.merchant}.{paidHere ? '' : ' Nothing more is owed.'}
+            {paidInShares
+              ? `${paidHere ? 'Paid in shares.' : 'This order is paid, in shares.'} ${got} went straight to ${order.merchant}, as they are. Nothing was sold.${paidHere ? '' : ' Nothing more is owed.'}`
+              : `${paidHere ? 'Paid.' : 'This order is paid.'} ${got} went straight to ${order.merchant}.${paidHere ? '' : ' Nothing more is owed.'}`}
           </p>
           <dl className="cko__rows">
             <div>
@@ -524,12 +528,38 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
                 <dd>{whatFor}</dd>
               </div>
             ) : null}
-            <div>
-              <dt>Amount</dt>
-              <dd className="mono">
-                {fiat} · {got} on {gotChain}
-              </dd>
-            </div>
+            {paidInShares ? (
+              <>
+                <div>
+                  <dt>Price</dt>
+                  <dd className="mono">{fiat}</dd>
+                </div>
+                <div data-cko-paid-shares>
+                  <dt>Paid with</dt>
+                  <dd>
+                    <span className="mono">
+                      {got} on {gotChain}
+                    </span>
+                    <span className="cko__rownote">Shares as they are, worth ${order.amountUsdc} at the prices read when pay was pressed. Nothing was sold, and the store received the shares themselves.</span>
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <div>
+                <dt>Amount</dt>
+                <dd className="mono">
+                  {fiat} · {got} on {gotChain}
+                </dd>
+              </div>
+            )}
+            {!paidInShares && order.converted ? (
+              <div data-cko-paid-converted>
+                <dt>How</dt>
+                <dd>
+                  Paid in USDC. Before paying, a conversion into USDC was started in the paying wallet. This receipt shows what the store received. Anything {order.stocks ? 'sold or converted' : 'converted'} beyond the price is still in that wallet as USDC.
+                </dd>
+              </div>
+            ) : null}
             {paidWhen ? (
               <div>
                 <dt>When</dt>
@@ -581,7 +611,7 @@ export default function PayOrder({ order: first, step, what }: { order: PublicOr
       )}
       {order.status === 'expired' && (
         <p className="cko__state" role="status">
-          This order expired before it was paid. Nothing was charged.{order.converted ? ' Anything you converted is still in your wallet as USDC.' : ''} {order.restartUrl ? 'Start again to get a fresh price.' : back ? `Go back to ${back} and start again to get a fresh price.` : 'Go back to the store and start again to get a fresh price.'}
+          This order expired before it was paid. Nothing was charged.{order.converted ? ` Anything you converted is still in your wallet as USDC.${order.stocks ? ' Shares that were already sold stay sold: what they sold for is that USDC.' : ''}` : ''} {order.restartUrl ? 'Start again to get a fresh price.' : back ? `Go back to ${back} and start again to get a fresh price.` : 'Go back to the store and start again to get a fresh price.'}
         </p>
       )}
       {order.status === 'failed' && (

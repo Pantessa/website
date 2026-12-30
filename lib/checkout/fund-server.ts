@@ -98,7 +98,7 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
   // The same three refusals the pay door gives, BEFORE anything is planned: nobody converts holdings for an order
   // that cannot then be paid (review 2026-12-18).
   const merchant = await findMerchant(order.merchantId)
-  if (!merchant || merchant.paused) return refuse(403, 'refused', 'This shop is not taking payments just now. Nothing was charged, and nothing was sold.')
+  if (!merchant || merchant.paused) return refuse(403, 'refused', 'This store is not taking payments just now. Nothing was charged, and nothing was sold.')
   const server = await checkoutServer()
   if (!server.open || server.network !== order.network) return refuse(503, 'refused', 'This order cannot be paid on this server just now. Nothing was charged, and nothing was sold.')
   const token = usdcOn(order.network)
@@ -148,7 +148,7 @@ export async function fundOrder(order: OrderRow, raw: Record<string, unknown>, e
     if (ways.plan) {
       // Shares are picked: the plan is the send, and it is started at the stock door (the orders' /stock route), never here.
       Object.assign(body, { selected: ways.selected, plan: ways.plan, coverable: ways.coverable, ...(ways.coverable ? {} : { mostUsd: ways.mostUsd, neededUsd: amountUsd }), notice: DIRECT_NOTICE })
-      if (raw.start === true) return { http: 409, body: { ...body, reason: 'Shares are sent to the shop from the pay page. Nothing was sold.' } }
+      if (raw.start === true) return { http: 409, body: { ...body, reason: 'Shares are sent to the store from the pay page. Nothing was sold.' } }
       return { http: 200, body }
     }
     const coverable = best.kind !== 'short' || ways.coverable
